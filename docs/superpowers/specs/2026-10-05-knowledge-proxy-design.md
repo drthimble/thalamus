@@ -1,7 +1,7 @@
 # knowledge-proxy — Design
 
 **Datum:** 2026-10-05
-**Status:** Design abgestimmt, Spec-Review ausstehend
+**Status:** Freigegeben (Spec-Review 2026-10-05), Implementierungsplan folgt
 
 ## 1. Kontext und Ziele
 
@@ -39,8 +39,9 @@ Agents, später evtl. OpenWebUI. Schnittstelle nach außen ist **nur MCP** (Stre
 ## 3. Umfang
 
 **v1:** Core (Config, Auth/Scopes, Envelope, Call-Log, Drift-Check, CLI, Smoke-Test),
-Quelle Hindsight, Quelle Wiki (lesen/suchen), Wiki-Format v2 mit Validator (Report-Modus),
-einmaliges Migrationsskript, Containerfile, README mit Härtungs-Checkliste.
+Quelle Hindsight, Quelle Wiki (lesen, hybride Suche mit optionalem TEI), Wiki-Format v2 mit
+Validator (Report-Modus, Front Matter per JSON Schema), einmaliges Migrationsskript,
+Containerfile, README mit Härtungs-Checkliste.
 
 **Später (Design berücksichtigt es, Bau erst mit Auslöser):** LightRAG (inkl. Explore),
 News-Radar, Write-Tools (`pr_only`, `direct_write`, Radar-Submit), Maintenance-Jobs,
@@ -49,7 +50,7 @@ Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur 
 
 **Bewusst nicht geplant:** Aliases für umbenannte Wiki-Seiten (stören das Browsen in Forgejo;
 Ersatz siehe §9.5), automatisch generierte README-Indizes, REST-Schnittstelle, OAuth/JWT,
-Embeddings für die Wiki-Suche, Front Matter per JSON Schema, Diátaxis-Typen.
+eigene Embedding-Modelle in der Facade (nur TEI per HTTP), Diátaxis-Typen.
 
 ## 4. Architektur und Struktur
 
@@ -77,6 +78,7 @@ src/knowledge_proxy/
       sync.py               Clone/Pull, Lock, TTL, Git-Isolation
       page.py               Seitenmodell (Parse einmal, nutzen für Index + Validator)
       index.py              SQLite FTS5
+      semantic.py           TEI-Client (embed, rerank), Embedding-Cache, Vektorsuche
       schema/               Validator + `wiki-schema.toml`-Modell
   interfaces/               Ausgänge
     mcp/
@@ -112,8 +114,10 @@ class Source(Protocol):
 `mcp.tool(cap.handler, name=cap.name, description=…, auth=require_scopes(cap.scope))`.
 Tool-Namen beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
 
-**Abhängigkeiten:** `fastmcp~=4.0`, `markdown-it-py`, `pyyaml`. Rest stdlib (`tomllib`,
-`sqlite3`, `asyncio`-Subprozess für git). Python 3.13, `uv`.
+**Abhängigkeiten:** `fastmcp~=4.0`, `markdown-it-py`, `jsonschema`, `pyyaml`, `httpx`.
+`markdown-it-py` (über `rich`) und `jsonschema` (über das MCP-SDK) kommen ohnehin mit FastMCP und
+werden nur explizit deklariert; `httpx` ist für TEI und später LightRAG. Rest stdlib
+(`tomllib`, `sqlite3`, `asyncio`-Subprozess für git). Python 3.13, `uv`.
 
 ## 5. Trust und Envelope
 
@@ -157,6 +161,11 @@ TOML-Datei (Pfad per `KP_CONFIG`), Secrets nie in der Datei, nur Verweise per `*
 host = "0.0.0.0"
 port = 8000
 data_dir_env = "KP_DATA_DIR"
+
+[tei]                              # optional; ohne diese Sektion nur FTS-Suche
+embed_url  = "http://<tei-host>:<port>"   # Embedding-Modell (mehrsprachig, z. B. bge-m3)
+rerank_url = "http://<tei-host>:<port>"   # Reranker (mehrsprachig, z. B. bge-reranker-v2-m3)
+timeout    = "10s"
 
 [clients.hermes]
 token_sha256 = "…"
@@ -272,12 +281,25 @@ URL, `.git/config` oder `ps`. Grund: Ohne diese Isolation griffe git bei fehlend
 abgelaufenem Token still auf andere Credentials zurück (beobachtet: macOS-Keychain-Helper).
 Die genaue Header-Form gegen Forgejo wird im ersten Integrationstest bestätigt.
 
-### 9.3 Suche
-SQLite FTS5 im Speicher mit **Trigram-Tokenizer** (Teilwörter: „teig“ findet „Sauerteig“).
-Indexiert: Pfad, Titel, Überschriften, Tags, Text; BM25 mit höherem Gewicht für Titel und
-Überschriften; Ausschnitte per `snippet()`. Die Query wird bereinigt (Wörter gequotet, mit OR
-verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt. Bei einem neuen HEAD wird der
-Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
+### 9.3 Suche (hybrid)
+**Lexikalisch:** SQLite FTS5 im Speicher mit **Trigram-Tokenizer** (Teilwörter: „teig“ findet
+„Sauerteig“). Indexiert: Pfad, Titel, Überschriften, Tags, Text; BM25 mit höherem Gewicht für
+Titel und Überschriften; Ausschnitte per `snippet()`. Die Query wird bereinigt (Wörter gequotet,
+mit OR verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt. Bei einem neuen HEAD
+wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
+
+**Semantisch (nur mit `[tei]`):** Gewinn sind Treffer über Sprachgrenzen („apple tree pruning“ →
+„Apfelbaum“) und über Synonyme („reverse proxy“ → nginx-Seite).
+- Einheit ist der H2-Abschnitt (liefert der Parser). Vektoren über TEI `/embed`.
+- Embedding-Cache in SQLite unter `$KP_DATA_DIR`, Schlüssel = Hash aus Abschnittstext und
+  Modellname; nach einem Pull werden nur geänderte Abschnitte neu eingebettet.
+- Vektorsuche als Kosinus-Ähnlichkeit in reinem Python (bei 300–2.000 Abschnitten 30–200 ms;
+  numpy erst bei deutlich mehr Inhalt).
+
+**Ablauf einer Suche:** Top 20 aus FTS ∪ Top 20 aus der Vektorsuche → TEI `/rerank` bestimmt die
+Reihenfolge → `limit` Treffer, pro Seite zusammengefasst. Der Reranker ist die Zusammenführung;
+es gibt keine Gewichte zu tunen. Ist TEI nicht erreichbar: nur FTS, Warnung
+`semantic_unavailable`. Ohne `[tei]`: nur FTS, ohne Warnung.
 
 ### 9.4 Tools pro Wiki
 | Tool | Liefert |
@@ -333,9 +355,15 @@ base   = 1                                  # Basis-Regeln, versioniert im Valid
 ignore = ["skill/**", "_*.md", "SCHEMA.md"]
 max_age_days = 365
 
-[fields]
+[frontmatter]                               # JSON Schema (Draft 2020-12), in TOML geschrieben
+type = "object"
 required = ["type", "updated"]
-status   = ["draft", "stable"]
+additionalProperties = false                # unbekannte Felder → als Warnung gemeldet
+[frontmatter.properties]
+type    = { enum = ["fact", "recipe", "plant"] }
+updated = { type = "string", format = "date" }
+status  = { enum = ["draft", "stable"] }
+tags    = { type = "array", items = { type = "string" } }
 
 [types.fact]                                # Default-Typ
 paths    = ["**"]
@@ -353,13 +381,20 @@ max_age_days = 730
 ```
 Der Typ folgt dem spezifischsten passenden Glob. Abschnittsnamen werden tolerant verglichen
 (Groß-/Kleinschreibung, abschließender Doppelpunkt). Steht im Front Matter ein `type`, muss er
-zum Schema passen.
+zum Glob-Typ passen.
+
+**Front Matter per JSON Schema:** `[frontmatter]` ist Standard-JSON-Schema; ein Typ kann ein
+eigenes Fragment `[types.<typ>.frontmatter]` mitbringen, das per `allOf` dazukommt. Geprüft wird
+mit `jsonschema` und `iter_errors`, also alle Fehler auf einmal (wichtig für Write-Tools: ein
+Agent korrigiert alles in einer Runde). Das Schema lässt sich Agents vor dem Schreiben als JSON
+mitgeben. Der YAML-Loader wandelt Datumsangaben nicht automatisch um, sonst wäre
+`updated: 2026-06-03` ein Datumsobjekt statt eines Strings.
 
 ### 10.3 Regeln (base 1)
 | Code | Prüfung | Schwere |
 |---|---|---|
-| `FM` | Front Matter fehlt/unparsebar, Pflichtfeld fehlt, ungültiger Wert | Fehler |
-| `FM_UNKNOWN` | unbekanntes Feld (fängt Tippfehler) | Warnung |
+| `FM` | Front Matter fehlt/unparsebar oder verletzt das JSON Schema (je Verstoß ein Issue) | Fehler |
+| `FM_UNKNOWN` | unbekanntes Feld laut `additionalProperties` (fängt Tippfehler) | Warnung |
 | `TITLE` | nicht genau ein H1 am Anfang | Fehler |
 | `SECTION` | Pflichtabschnitt fehlt / ist leer | Fehler / Warnung |
 | `KEYS` | erwarteter Fakten-Key fehlt | Warnung |
@@ -412,7 +447,7 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 | Befehl | Zweck |
 |---|---|
 | `kp serve` | Server starten |
-| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz. Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift) |
+| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert. Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg) |
 | `kp upstream diff/accept <quelle>` | §11 |
 | `kp validate …` | §10.4 |
 | `kp token new <client>` | Token erzeugen, Hash ausgeben |
@@ -421,8 +456,8 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 
 - **Container:** Alpine, Python 3.13, git; läuft ohne Root; Speicherlimit z. B. `-m 512M`.
 - **Netze:** `--network ai_shared --network ai_internal`. Das erste Netz (`ai_shared`) bekommt
-  Gateway, DNS und Port-Forwarding: LAN-Port für Laptop/Handy, Egress zu Forgejo. Hindsight wird
-  über `ai_internal` per Name erreicht; Fallback ist die IP in der Config (§18).
+  Gateway, DNS und Port-Forwarding: LAN-Port für Laptop/Handy, Egress zu Forgejo und TEI.
+  Hindsight wird über `ai_internal` per Name erreicht; Fallback ist die IP in der Config (§18).
 - **Mounts:** Volume für `/data`; Config read-only unter `/config/knowledge-proxy.toml`;
   Secrets als Dateien unter `/run/secrets/` oder per Env.
 - **LAN-Port** aus deinem API-Band (30000–39999), festgelegt beim Deployment.
@@ -488,7 +523,9 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 10. Upstream-Drift und Protokoll-Mix (FastMCP-4-Client gegen FastMCP-3-Server): gepinnte
     Versionen, Smoke-Test, Drift-Check.
 11. `explore` ist langsam (~5 LLM-Calls): Timeout-Deckel, dann nur `recall` mit Warnung.
-12. Forgejo nicht erreichbar oder Clone defekt: §9.1.
+12. Forgejo nicht erreichbar oder Clone defekt: §9.1. TEI nicht erreichbar: Suche fällt auf FTS
+    zurück (§9.3); ein Modellwechsel in TEI macht den Embedding-Cache ungültig (Modellname im
+    Schlüssel), der Neuaufbau läuft automatisch.
 13. Nur ein Prozess, kein Multi-Worker (Pull-Lock ist prozesslokal).
 14. Apple Container gibt VM-Speicher nicht an macOS zurück: Speicherlimit, gelegentlicher
     Neustart.
@@ -505,8 +542,10 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
   Degradierung und Drift-Fälle (fehlt, geändert, neu).
 - **Wiki:** Fixture-Repo (`git init` im Temp-Verzeichnis) als Remote: TTL, Lock bei parallelen
   Requests, Stale bei totem Remote, Trigram-Suche, Path Traversal, Umbenennung (§9.5),
-  Git-Isolation (kein Credential-Helper wirksam).
-- **Validator:** je Regel eine Fixture-Seite mit erwarteten Issues.
+  Git-Isolation (kein Credential-Helper wirksam). Semantische Suche gegen einen Fake-TEI
+  (`httpx.MockTransport`): Rerank-Reihenfolge, Cache-Treffer, Fallback auf FTS.
+- **Validator:** je Regel eine Fixture-Seite mit erwarteten Issues; JSON-Schema-Fälle inkl.
+  mehrerer Verstöße pro Seite und Datum ohne Auto-Umwandlung.
 - **Gegen echte Dienste:** `kp smoke`, manuell bzw. nach Deployment.
 
 ## 18. Offene Punkte
@@ -517,6 +556,9 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
    bis zum Umzug der Pipeline einen LAN-Port, dann ist auf diesem Weg das Token die einzige
    Grenze.
 3. **LAN-Port der Facade** aus dem API-Band wählen.
+4. **TEI:** welche Modelle (für Treffer über Sprachgrenzen müssen beide mehrsprachig sein, z. B.
+   `bge-m3` und `bge-reranker-v2-m3`) und wo TEI läuft (nativ oder Container); daraus folgen
+   `embed_url`/`rerank_url` und der Netzweg.
 
 **Geklärt:**
 - Hermes nutzt Hindsights nativen Memory-Provider nicht, weil er schreiben kann. Der Zugriff
@@ -533,7 +575,8 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 | Drift-Check | 80 | v1 |
 | Hindsight (Client, 6 Tools inkl. `explore`) | 150 | v1 |
 | Wiki (Sync, Git-Isolation, Index, Tools, Umbenennung) | 320 | v1 |
-| Validator | 250 | v1 |
+| Semantische Suche (TEI-Client, Cache, Vektorsuche, Rerank) | 120 | v1, optional per Config |
+| Validator (inkl. JSON Schema für Front Matter) | 240 | v1 |
 | Migrationsskript (außerhalb des Pakets) | 120 | v1, einmalig |
-| **Summe Dienst** | **~1.200** | plus Tests |
+| **Summe Dienst** | **~1.300** | plus Tests |
 | `memory_search_all`, LightRAG, Radar, Write-Tools, Maintenance | – | später, mit Auslöser |
