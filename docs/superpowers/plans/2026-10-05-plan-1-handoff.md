@@ -8,12 +8,14 @@ Plan: `docs/superpowers/plans/2026-10-05-plan-1-core-hindsight.md`.
 - Branch `feat/plan-1-core-hindsight` im Worktree `.claude/worktrees/plan-1-core-hindsight`
   (vom lokalen `main` abgezweigt; `origin/main` existiert noch nicht, nichts gepusht).
 - **Tasks 0–14 umgesetzt**, jeder mit Spec-Review und Code-Review; Review-Funde sind als
-  Folge-Commits eingearbeitet. Test-Suite: **186 passed**.
+  Folge-Commits eingearbeitet. Test-Suite: **198 passed**.
 - `output_schema` der Upstream-Tools ist im Vertrag gepinnt (Commits `86c8a07`, `dadcbb4`); der
   konkrete Wert wird erst in Task 15 sichtbar.
 - Task 15 (manuell, User): Anleitung unter
   `docs/superpowers/plans/2026-10-05-plan-1-task-15-anleitung.md`.
-- Der Abschluss-Review des Branches läuft.
+- Abschluss-Review des Branches (Opus) erledigt: Urteil „ready to merge“ nach den Fixes
+  `97d8e35`…`4c6d7e7` (u. a. generische Upstream-Fehlertexte, `*_env`-Namensprüfung,
+  `server.data_dir_env` entfernt, `max_tokens` ≥ 1, Drift-Loop-Test).
 - Die Implementierung weicht an vielen Stellen bewusst vom Plan-Code ab (Review-Fixes). Der
   Code im Branch ist maßgeblich, nicht der Plan-Text; Spec und Plan sind nachgezogen (Plan:
   Abschnitt „Abweichungen nach Review“).
@@ -22,9 +24,8 @@ Plan: `docs/superpowers/plans/2026-10-05-plan-1-core-hindsight.md`.
 
 1. **Task 13 ist abgeschlossen** (letzter Commit `4f42c81`, Re-Review bestanden). Unverifiziert
    und in der README als „untested“ markiert: der `chown`-Fix für ein root-eigenes Volume, die
-   Env-Vererbung bei `container exec`, der SSH-Tunnel vom Laptop. Kleiner Doku-Nachtrag: Bei
-   #2051 zuerst den Netzwerk-Helper neu starten statt `container system stop/start`, das alle
-   ~30 Container stoppt.
+   Env-Vererbung bei `container exec`, der SSH-Tunnel vom Laptop. Container- und Netzbetrieb
+   regelt der User selbst; dazu keine weitere Doku-Arbeit.
 2. **Task 14 (Containerfile) erledigt** (Commits `15593dc`, `2e0228b`): zweistufiges Image,
    uv gepinnt, `uv sync --locked`, `.dockerignore` als Allowlist, kein git (kommt mit Plan 2).
    `FASTMCP_TELEMETRY_MODE` braucht kein ENV, `build_server` setzt es selbst. Die Container-Config
@@ -36,8 +37,10 @@ Plan: `docs/superpowers/plans/2026-10-05-plan-1-core-hindsight.md`.
    einmal), Smoke-Test, Server mit Claude Code, `explore` mit Claude Desktop gegen 60-s-Timeouts
    (Clients auf TS-SDK-Basis brechen oft nach 60 s ab; ggf. `explore.timeout` senken, Worst Case =
    `explore.timeout + timeout`) und den Lock-Commit.
-4. **Abschluss-Review** des ganzen Branches (stärkstes Modell; läuft), danach
-   `superpowers:finishing-a-development-branch` (Merge/PR; Remote ist Forgejo `origin`).
+4. **Abschluss-Review** erledigt (siehe Stand). Offen: Merge/PR
+   (`superpowers:finishing-a-development-branch`; Remote ist Forgejo `origin`). Nicht behoben,
+   bewusst: Ein eingefügtes Secret, das zufällig ein gültiger Variablenname ist, erscheint in
+   der Meldung „environment variable … is unset or empty“.
 5. **Spec und Plan nachziehen:** erledigt (Commit `docs: align spec, plan and handoff with the
    reviewed code`). Spec §4, §5, §6, §8, §11, §12, §14 folgen dem Code; der Plan hat den Abschnitt
    „Abweichungen nach Review“.
