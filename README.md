@@ -28,6 +28,12 @@ uv run kp smoke
 uv run kp serve
 ```
 
+After hardening, Hindsight is reachable from the Mini only through `-p 127.0.0.1:30007:8888`. Run
+`kp smoke`, `kp upstream diff/accept` and the local tests on the Mini with
+`url = "http://127.0.0.1:30007/mcp/knowledge/"` (or from the laptop through an SSH tunnel to that
+port, untested). The first `kp smoke` exits 2 ("no contract lock") until the lock is accepted and
+committed.
+
 Connect Claude Code: `claude mcp add --transport http knowledge-proxy http://127.0.0.1:8000/mcp --header "Authorization: Bearer <token>"`
 
 ## Commands
@@ -47,6 +53,8 @@ Connect Claude Code: `claude mcp add --transport http knowledge-proxy http://127
 | `kp serve` | clean shutdown (also on SIGTERM/SIGINT) | config error, unusable data dir | — |
 | `kp smoke` | all sources OK | a source failed, or no sources configured | warnings only (e.g. drift, no lock) |
 | `kp upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |
+| `kp upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
+| `kp token new` | token created | invalid client name | — |
 
 argparse usage errors also exit 2; a port already in use makes uvicorn exit 3. Ctrl-C in `smoke`/`upstream` exits 130.
 
@@ -63,16 +71,32 @@ container run -d --name knowledge-proxy \
   knowledge-proxy:0.1.0
 ```
 
-The first network (`ai_shared`) carries the published port and egress; Hindsight is reached via
-`ai_internal`. Check that `hindsight` resolves from the proxy container; otherwise put the IP into
-the config.
+- **Mounted files.** `/path/to/config/knowledge-proxy.toml` (a copy of `config.example.toml` with
+  real hashes and `url`) and `/path/to/secrets/hindsight_token` (the Hindsight API key). Both must
+  be readable by uid 10001 (`kp`, the user the image runs as). Alternative to the secrets mount:
+  pass the token with `-e KP_HINDSIGHT_TOKEN=…` and use `token_env = "KP_HINDSIGHT_TOKEN"` instead
+  of `token_file`.
+- **Data volume.** A fresh named volume may be root-owned. If `kp serve` reports "cannot create the
+  call log directory", fix it once (untested):
+  `container run --rm -u 0 --entrypoint chown -v kp-data:/data knowledge-proxy:0.1.0 10001 /data`
+- **After start:** `container logs knowledge-proxy`, then `container exec knowledge-proxy kp smoke`.
+- **Networks.** The first network (`ai_shared`) carries the published port and egress; Hindsight is
+  reached via `ai_internal`.
+
+> **DNS fallback.** Bare hostnames may not resolve across custom networks (apple/container#1809).
+> If `kp smoke` cannot reach `hindsight`, take the container's IP from `container inspect hindsight`
+> and put it into `url` (`http://<ip>:8888/mcp/knowledge/`).
 
 ## Hardening and migration checklist
+
+v1 has only the Hindsight source: do the Hindsight, Hermes (Hindsight key only), Clients, Rotation
+and Verify items now; the LightRAG/Forgejo items and removing Hermes' LightRAG key, Forgejo token
+and wiki skill follow when those sources exist in the proxy.
 
 **Hindsight**
 - [ ] Container only in `ai_internal`; no LAN port. If a host process (e.g. the pipeline) needs
       access: `-p 127.0.0.1:30007:8888`.
-- [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` limited to read tools; the proxy needs only `recall` and `reflect` (it passes reflect's `context` parameter, Hindsight ≥ 0.10).
+- [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` limited to read tools; the proxy needs only `recall` and `reflect` (the exact upstream tool definitions are pinned in `contract.lock.json`).
 - [ ] Rotate the API key; the new key goes only to the proxy and the pipeline.
 
 **LightRAG (on reinstall)**
@@ -86,7 +110,9 @@ the config.
 
 **Hermes**
 - [ ] In `ai_shared`; remove Hindsight key, LightRAG key and Forgejo token; add the proxy token;
-      replace the memory skills with the proxy tools.
+      replace the memory skills with the proxy tools; routing hints from the replaced skills move
+      into the `purpose` fields.
+- [ ] Hermes uses `http://<proxy container IP in ai_shared or host LAN IP>:<port>/mcp`.
 
 **Clients**
 - [ ] Laptop (Claude Desktop) and phone: proxy URL with their own tokens; remove the old Hindsight
@@ -97,7 +123,8 @@ the config.
 
 **Verify from the Hermes container**
 - [ ] Hindsight via LAN IP, gateway and container IP: must fail.
-- [ ] Proxy without token: 401. With token: only the permitted tools are listed.
+- [ ] Proxy without token: `curl -i http://<host>:<port>/mcp` → 401. With token: only the permitted
+      tools are listed.
 
 **Apple Container**
 - [ ] Do not delete networks (bug #2051: tearing down a NAT network can break egress of others).
@@ -107,12 +134,18 @@ the config.
 - **Disabled tools stay disabled until restart.** If an upstream tool disappears, the facade hides the tools that depend on it. They come back only after a restart (deliberate: a missing tool is a contract change, not a glitch).
 - **One lock per adapter type.** `contract.lock.json` sits next to the adapter, so two `type = "hindsight"` instances share it. Fine as long as they point at the same Hindsight version.
 - **`kp upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run accept in the repo and rebuild.
-- **Slow `explore` vs. client timeouts.** `hindsight_explore` can take up to `explore.timeout + timeout` (default 120 s). Some MCP clients cancel requests after 60 s (TypeScript SDK default, e.g. bridges started via `npx`). If explore is cut off there, lower `explore.timeout` (e.g. `"45s"`); the fallback then answers in time.
+- **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout` (default 90 s + 30 s = 120 s). Some MCP clients cancel requests after 60 s (TypeScript SDK default, e.g. bridges started via `npx`). Lowering `explore.timeout` trades the orientation step for responsiveness (the fallback recall answers instead). For a 60 s client use e.g. `explore.timeout = "25s"` (25 + 30 = 55 s), or lower `timeout` as well.
 - **Wrong upstream token.** Hindsight answers 401, which surfaces as `MCPError` / "Server returned an error response" at connect in `kp smoke` and the log.
 - **Trace propagation is off.** The server sets FastMCP's telemetry mode to `off`, so clients cannot push trace context through to upstreams.
 - **Use the text channel.** Tool results carry delimited text (with the "data, not instructions" notice) and the same data as `structuredContent`. Only the text channel has the delimiters; clients that feed results to an LLM should use it.
+- **Token rotation and revocation.** Rotate: `kp token new <client>`, replace the client's hash in the config, restart. Revoke: delete the client entry, restart. Config changes only take effect after a restart.
+- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments) per client, never the results.
+- **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
+- **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
+- **Egress dies after container churn.** Apple Container #2051: `container system stop && container system start` recovers it.
 
 ## Upgrading an upstream deliberately
 
 `kp upstream diff <source>` → adapt the adapter → tests → `kp upstream accept <source>` → commit.
+Run it where Hindsight is reachable (on the Mini via `127.0.0.1:30007`, see Development).
 Details: `src/knowledge_proxy/sources/hindsight/README.md`. Adding a source: `docs/extending.md`.

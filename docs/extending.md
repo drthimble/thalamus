@@ -7,20 +7,27 @@ source, `interfaces/`, or FastMCP server APIs (an upstream `fastmcp.Client` is f
 
 1. Create `sources/<type>/` with:
    - `config.py`: a `StrictModel` for the `[sources.<name>]` section (`type: Literal["<type>"]`,
-     `purpose: str`, `trust: Trust`, secret references as `<key>_env` / `<key>_file`).
+     `purpose: str`, `trust: Trust`, secret references as `<key>_env` / `<key>_file`). Declare both
+     secret fields (`StrictModel` forbids extras) and read them with `core.config.resolve_secret`.
    - `__init__.py`: a class implementing `core.source.Source` (`name`, `trust`, `purpose`,
      `capabilities()`, `start(disable)`, `stop()`, `smoke()`) and
-     `build(name, section, app) -> Source`.
+     `build(name, section, app) -> Source`. `source.name` must equal the config instance name
+     (enforced at startup).
    - Capabilities return `core.envelope.Envelope`; expected failures raise `SourceError`.
-   - Follow the rules in the `Source` docstring (`core/source.py`): no I/O while building, `start()` returns quickly, `capabilities()` is pure, `smoke()` never raises and works without `start()`, `SourceError` texts reach the client verbatim (no secrets, no internal URLs).
-   - Tool names must be unique across all sources; startup fails on a collision. Name tools `<name>_<verb>`.
-   - Optional: implement `core.drift.HasContract` (`lock_path`, `used_by`, `contract()`) to get
-     drift detection and `kp upstream diff/accept`.
-2. Register it in `core/registry.py` → `_builders()`: one line.
+   - Follow the rules in the `Source` docstring (`core/source.py`): no I/O while building,
+     `start()` returns quickly, `capabilities()` is pure, `smoke()` never raises and works without
+     `start()`, `SourceError` texts reach the client verbatim (no secrets, no internal URLs).
+   - Tool names must be unique across all sources; startup fails on a collision. Name tools
+     `<name>_<verb>`.
+   - Optional: `core.drift.HasContract` (`lock_path`, `used_by`, `contract()`) gives you
+     `kp upstream diff/accept`. Runtime drift checks (periodic compare, `disable(...)`,
+     `upstream_drift` notice) are the source's own job: see `HindsightSource.check_drift`, using
+     `core.drift.compare/load_lock`.
+2. Register it in `core/registry.py` → `_builders()`: two lines (a local import and a dict entry).
 3. Add a config section and grant clients `<name>:read`.
 4. Tests next to the others under `tests/sources/<type>/`.
 
 ## Remove a source
 
-Delete the folder, the registry line, the config section and the client scopes. Startup fails on
-leftover scopes, so nothing is silently granted.
+Delete the folder, the registry lines, the config section, the client scopes and
+`tests/sources/<type>/`. Startup fails on leftover scopes, so nothing is silently granted.

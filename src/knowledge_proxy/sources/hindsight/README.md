@@ -4,7 +4,7 @@ Read-only adapter for a bank-scoped Hindsight MCP endpoint (`/mcp/<bank>/`).
 
 | Facade tool | Upstream | Notes |
 |---|---|---|
-| `<name>_explore` | reflect → recall | reflect-first: orienting reflect (budget low), then recalls of the suggested queries (budget mid); falls back to a direct recall |
+| `<name>_explore` | reflect → recall | reflect-first: orienting reflect (budget low), then recalls of the suggested queries (budget mid); falls back to a direct recall. The budgets are config defaults (`explore.reflect_budget`, `explore.followup_budget`) |
 | `<name>_recall` | recall | no LLM, fast |
 | `<name>_reflect` | reflect | LLM synthesis, budget capped at low/mid |
 

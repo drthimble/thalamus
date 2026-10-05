@@ -4,7 +4,7 @@
 # The data directory (call log, later wiki clones) comes from $KP_DATA_DIR (default ./data).
 
 [server]
-host = "0.0.0.0"   # needed inside the container; the built-in default is 127.0.0.1
+host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs
 port = 8000
 
 # One section per client. Create a token with `kp token new <client>` and paste the hash here.
@@ -19,6 +19,7 @@ scopes = ["hindsight:read"]
 
 [sources.hindsight]
 type = "hindsight"
+# drop the facts_wiki sentences until the wiki source exists
 purpose = """Long-term memory distilled from all AI chats (user and agents): past decisions, \
 design discussions, experience, preferences. Experience, not current truth: older design-phase \
 discussions may be outdated, so cross-check the current state in facts_wiki. For past context and \
