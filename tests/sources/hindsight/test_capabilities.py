@@ -124,6 +124,12 @@ async def test_explore_falls_back_to_a_direct_recall(hindsight_server, options):
     assert recall_queries(state) == ["Q?"]
 
 
+async def test_degraded_notice_is_plain(hindsight_server):
+    url, _ = await hindsight_server(reflect_result={"error": "llm down", "text": ""})
+    env = await tools(url)["explore"].handler(question="Q?")
+    assert env.warnings[0].message == "orientation failed; direct recall instead"
+
+
 async def test_explore_fails_when_everything_fails(hindsight_server):
     url, _ = await hindsight_server(fail_recall=True, reflect_result={"error": "llm down", "text": ""})
     with pytest.raises(SourceError):

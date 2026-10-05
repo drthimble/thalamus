@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
+
+from pydantic import Field
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Notice
@@ -98,10 +100,8 @@ class HindsightTools:
         }
         try:
             data = await self.upstream.call("reflect", arguments, timeout=cfg.timeout)
-        except SourceError as exc:
-            warnings.append(
-                Notice("explore_degraded", f"orientation failed ({type(exc).__name__}); direct recall instead")
-            )
+        except SourceError:
+            warnings.append(Notice("explore_degraded", "orientation failed; direct recall instead"))
             return "", []
         structured = data.get("structured_output")
         if not isinstance(structured, dict):
@@ -150,7 +150,9 @@ class HindsightTools:
             return await self.explore(question)
 
         async def recall(
-            query: str, budget: Literal["low", "mid", "high"] = "mid", max_tokens: int | None = None
+            query: str,
+            budget: Literal["low", "mid", "high"] = "mid",
+            max_tokens: Annotated[int, Field(ge=1)] | None = None,
         ) -> Envelope:
             return self._envelope(await self._recall(query, budget, max_tokens))
 
