@@ -70,6 +70,7 @@ def test_missing_file(tmp_path):
         ("[clients]\nhermes = 'x'", "client 'hermes' must be a table"),
         ("[sources]\na = 'type'", "source 'a' must be a table"),
         ("[server]\nport = 99999", "port"),
+        ('[server]\ndata_dir_env = "KP_DATA_DIR"', "data_dir_env"),
         (f'[clients."a\\n"]\ntoken_sha256 = "{HASH}"', "invalid client name"),
         ("= broken", "kp.toml"),
     ],
@@ -93,6 +94,14 @@ def test_secrets_are_not_echoed_in_errors(tmp_path):
 
 def test_resolve_secret_from_env():
     assert resolve_secret({"token_env": "T"}, "token", env={"T": " s3cret \n"}) == "s3cret"
+
+
+@pytest.mark.parametrize("value", ["sk-live-Zx9Zx9Zx9", "has space", "1ABC", "A=B", 42])
+def test_resolve_secret_rejects_invalid_env_names_without_echoing_them(value):
+    with pytest.raises(ConfigError) as exc:
+        resolve_secret({"token_env": value}, "token", env={str(value): "x"})
+    assert "'token_env' is not a valid environment variable name" in str(exc.value)
+    assert str(value) not in str(exc.value)
 
 
 def test_resolve_secret_from_file(tmp_path):

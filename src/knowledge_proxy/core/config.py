@@ -21,6 +21,7 @@ class ConfigError(ValueError):
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h)")
 _UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
+_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 NAME_RULE = "start with a lowercase letter, then lowercase letters, digits or '_'"
 _TOP_LEVEL = {"server", "clients", "sources"}
 
@@ -57,7 +58,6 @@ class ServerConfig(StrictModel):
     name: str = "knowledge-proxy"
     host: str = "127.0.0.1"  # the container config sets 0.0.0.0 explicitly
     port: int = Field(8000, ge=1, le=65535)
-    data_dir_env: str = "KP_DATA_DIR"
 
 
 class ClientConfig(StrictModel):
@@ -112,7 +112,7 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
             raise ConfigError(f"invalid source name {name!r}: {NAME_RULE}")
         if "type" not in _table(section, f"source {name!r}"):
             raise ConfigError(f"source {name!r}: missing 'type'")
-    data_dir = Path(env.get(server.data_dir_env) or "data")
+    data_dir = Path(env.get("KP_DATA_DIR") or "data")
     return AppConfig(server=server, clients=clients, sources=sources, data_dir=data_dir)
 
 
@@ -123,6 +123,8 @@ def resolve_secret(section: Mapping[str, Any], key: str, env: Mapping[str, str] 
     if bool(env_name) == bool(file_name):
         raise ConfigError(f"set exactly one of '{key}_env' or '{key}_file'")
     if env_name:
+        if not _ENV_NAME.fullmatch(str(env_name)):  # may be the pasted secret: never echo it
+            raise ConfigError(f"'{key}_env' is not a valid environment variable name")
         value = env.get(str(env_name), "")
         if not value.strip():
             raise ConfigError(f"environment variable {env_name} (from '{key}_env') is unset or empty")

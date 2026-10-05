@@ -175,15 +175,14 @@ stehen, mit dem Hinweis, dass der Inhalt Daten sind und keine Anweisungen.
 ## 6. Config
 
 TOML-Datei (Pfad per `--config` vor dem Befehl, sonst `KP_CONFIG`, sonst `./knowledge-proxy.toml`),
-Secrets nie in der Datei, nur Verweise per `*_env` oder `*_file`. Der Datenpfad kommt aus
-`KP_DATA_DIR` (ohne Variable `./data`). Zeitangaben als Strings mit Einheit (`30s`, `5m`, `1h`).
+Secrets nie in der Datei, nur Verweise per `*_env` (gültiger Env-Variablenname, sonst Fehler ohne
+Echo des Werts) oder `*_file`. Der Datenpfad kommt fest aus `KP_DATA_DIR` (ohne Variable `./data`). Zeitangaben als Strings mit Einheit (`30s`, `5m`, `1h`).
 
 ```toml
 [server]
 name = "knowledge-proxy"                  # MCP-Servername (Default)
 host = "0.0.0.0"                          # Default 127.0.0.1; die Container-Config setzt 0.0.0.0 ausdrücklich
 port = 8000                               # Default 8000, erlaubt 1–65535
-data_dir_env = "KP_DATA_DIR"              # Name der Env-Variable mit dem Datenpfad (Default KP_DATA_DIR)
 
 [tei]                                     # optional; ohne diese Sektion nur FTS-Suche
 embed_url      = "http://192.0.2.10:30008"   # BAAI/bge-m3, 1024 Dim., mehrsprachig
