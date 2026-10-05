@@ -129,3 +129,37 @@ async def test_corrupt_lock_still_disables_missing_tools(hindsight_server, tmp_p
     report = await source.check_drift(disabled.update)
     assert report.no_lock
     assert disabled == {"hindsight_reflect", "hindsight_explore"}
+
+
+async def test_smoke_reports_a_bad_result_shape_instead_of_raising(hindsight_server, tmp_path):
+    url, _ = await hindsight_server(memories=lambda q: None)
+    source = make_source(url, tmp_path)
+    write_lock(source.lock_path, await source.contract())
+    result = await source.smoke()
+    assert not result.ok
+
+
+async def test_smoke_fails_on_missing_upstream_tools(hindsight_server, tmp_path):
+    url, _ = await hindsight_server(include_reflect=False)
+    result = await make_source(url, tmp_path).smoke()
+    assert not result.ok
+    assert "upstream tools missing: ['reflect']" in result.detail
+
+
+async def test_smoke_mentions_a_version_change(hindsight_server, tmp_path):
+    url, _ = await hindsight_server()
+    source = make_source(url, tmp_path)
+    lock = await source.contract()
+    lock["server_version"] = "0.9.0"
+    write_lock(source.lock_path, lock)
+    result = await source.smoke()
+    assert result.ok
+    assert "version changed" in result.detail
+
+
+def test_build_token_error_names_the_source(monkeypatch, tmp_path):
+    monkeypatch.delenv("KP_TEST_HS_TOKEN", raising=False)
+    section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}
+    with pytest.raises(ConfigError) as exc:
+        build("hindsight", section, app(tmp_path, {}))
+    assert "source 'hindsight'" in str(exc.value)

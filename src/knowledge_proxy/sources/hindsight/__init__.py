@@ -78,6 +78,8 @@ class HindsightSource:
             log.warning("%s: upstream changed %s; run `kp upstream diff %s`", self.name, sorted(report.changed), self.name)
         if report.added:
             log.info("%s: new upstream tools (not exposed): %s", self.name, sorted(report.added))
+        if report.version_changed:
+            log.info("%s: upstream server version changed (contract unchanged for used tools)", self.name)
         if report.no_lock:
             log.warning("%s: no contract lock; run `kp upstream accept %s`", self.name, self.name)
         return report
@@ -91,7 +93,7 @@ class HindsightSource:
                 await self.check_drift(disable)
                 delay = self.config.drift_check_interval
             except Exception as exc:
-                log.warning("%s: drift check failed: %s", self.name, exc)
+                log.warning("%s: drift check failed: %r", self.name, exc)
                 delay = min(RETRY_AFTER_FAILURE, self.config.drift_check_interval)
             await asyncio.sleep(delay)
 
@@ -106,23 +108,24 @@ class HindsightSource:
         started = time.perf_counter()
         try:
             report = compare(load_lock(self.lock_path), await self.contract(), set(self.used_by))
-            data = await self.upstream.call(
-                "recall", {"query": self.config.smoke_query, "budget": "low"}, timeout=self.config.timeout
-            )
+            if report.missing:
+                return SmokeResult(
+                    self.name, False, f"upstream tools missing: {sorted(report.missing)}", _ms(started)
+                )
+            items = await self._tools._recall(self.config.smoke_query, "low")
         except Exception as exc:
             return SmokeResult(self.name, False, f"{type(exc).__name__}: {exc}", _ms(started))
-        ms = _ms(started)
-        if report.missing:
-            return SmokeResult(self.name, False, f"upstream tools missing: {sorted(report.missing)}", ms)
         warnings = []
         if report.no_lock:
             warnings.append(f"no contract lock – run `kp upstream accept {self.name}`")
         if report.changed:
             warnings.append(f"upstream changed {sorted(report.changed)} – run `kp upstream diff {self.name}`")
-        detail = f"recall ok ({len(data.get('results', []))} results)"
+        detail = f"recall ok ({len(items)} results)"
         if report.added:
             detail += f"; new upstream tools, not exposed: {sorted(report.added)}"
-        return SmokeResult(self.name, True, detail, ms, warnings)
+        if report.version_changed:
+            detail += "; upstream server version changed"
+        return SmokeResult(self.name, True, detail, _ms(started), warnings)
 
 
 def build(name: str, section: dict[str, Any], app: AppConfig) -> HindsightSource:
@@ -130,5 +133,8 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> HindsightSource
         config = HindsightConfig(**section)
     except ValidationError as exc:
         raise ConfigError(f"source {name!r}: {exc}") from None
-    token = resolve_secret(section, "token")
+    try:
+        token = resolve_secret(section, "token")
+    except ConfigError as exc:
+        raise ConfigError(f"source {name!r}: {exc}") from None
     return HindsightSource(name, config, HindsightUpstream(config.url, token, config.timeout))
