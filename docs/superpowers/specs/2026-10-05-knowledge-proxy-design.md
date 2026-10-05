@@ -1,0 +1,539 @@
+# knowledge-proxy — Design
+
+**Datum:** 2026-10-05
+**Status:** Design abgestimmt, Spec-Review ausstehend
+
+## 1. Kontext und Ziele
+
+Ein kleiner MCP-Server als **einzige Memory-Facade** für Agents und eigene Clients.
+
+1. **Security (Hauptmotiv):** Heute hält Hermes den Hindsight-Key. MCP ist zwar auf Read-Tools
+   eingeschränkt, die REST-API teilt aber URL, Port und Key; Hindsight kennt keine
+   Read-only-Tokens. Künftig kennt **nur die Facade** die Upstream-Credentials; Clients haben
+   eigene Tokens, die nur für die Facade gelten.
+2. **Eine Memory-Schicht für mehrere Clients:** Die „wann welche Quelle“-Logik wandert aus dem
+   Hermes-Skill in Config und Tool-Descriptions und gilt damit für jeden Client.
+3. **Erzwungenes statt konventionelles Verhalten:** z. B. ist das Wiki immer frisch, weil die
+   Facade selbst pullt (heute pullt Hermes per Skill; die Daten waren schon länger veraltet).
+4. **Provenance:** Jeder Treffer trägt Quelle und Trust-Level.
+5. **Observability:** Welches Tool wird für welche Query gerufen, damit die Descriptions mit der
+   Zeit besser werden.
+
+Clients: Hermes (Apple Container), Claude Desktop/Code auf Laptop, Handy (per VPN), eigene
+Agents, später evtl. OpenWebUI. Schnittstelle nach außen ist **nur MCP** (Streamable HTTP).
+
+## 2. Leitprinzipien
+
+- **Facade, kein Router:** explizite Tools pro Quelle, der Agent entscheidet.
+- **Komplexität gegen Nutzen abwägen:** ein kleiner, gut wartbarer Dienst. Features kommen erst
+  mit einem konkreten Auslöser (siehe Budget in §19).
+- **Explizite Adapter statt Proxy-Passthrough:** Jedes Facade-Tool ist eigener Code mit
+  eigener Signatur und Beschreibung. Begründung: Der FastMCP-Proxy leitet eingehende Header
+  (inkl. `Authorization`) per Default upstream weiter; Upstream-Schemaänderungen kämen
+  unbemerkt durch. Mit Adaptern ist die Allowlist die Konstruktion selbst.
+- **v1 ist read-only.** Config und Scopes sind aber so angelegt, dass Write-Modi ohne Umbau
+  dazukommen.
+- **Bestehende Konventionen vor neuen Formaten** (stdlib, TOML-Config wie `spine.toml`,
+  Muster aus knowledge-pipeline: Protocol + Registry + ein Ordner pro Anbieter).
+
+## 3. Umfang
+
+**v1:** Core (Config, Auth/Scopes, Envelope, Call-Log, Drift-Check, CLI, Smoke-Test),
+Quelle Hindsight, Quelle Wiki (lesen/suchen), Wiki-Format v2 mit Validator (Report-Modus),
+einmaliges Migrationsskript, Containerfile, README mit Härtungs-Checkliste.
+
+**Später (Design berücksichtigt es, Bau erst mit Auslöser):** LightRAG (inkl. Explore),
+News-Radar, Write-Tools (`pr_only`, `direct_write`, Radar-Submit), Maintenance-Jobs,
+`memory_search_all` (ab drei Quellen), weitere Hindsight-Read-Tools, Forgejo Action für den
+Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`).
+
+**Bewusst nicht geplant:** Aliases für umbenannte Wiki-Seiten (stören das Browsen in Forgejo;
+Ersatz siehe §9.5), automatisch generierte README-Indizes, REST-Schnittstelle, OAuth/JWT,
+Embeddings für die Wiki-Suche, Front Matter per JSON Schema, Diátaxis-Typen.
+
+## 4. Architektur und Struktur
+
+```
+src/knowledge_proxy/
+  core/                     zentral, kennt keine konkrete Quelle
+    capability.py           Capability: Name, Beschreibung, Scope, Handler (async fn)
+    source.py               Source-Protocol + FakeSource (Tests)
+    envelope.py             Trust, Envelope, Item, Warning
+    registry.py             SOURCE_BUILDERS = {"hindsight": …, "wiki": …}
+    config.py               TOML + Env laden; Quell-Sektionen validiert die Quelle selbst
+    auth.py                 Clients, Token-Hashes, Scope-Prüfung (ohne FastMCP)
+    drift.py                Lock lesen, vergleichen, Report erzeugen
+    observability.py        Call-Log-Schreiber (JSONL, Rotation)
+  sources/                  Eingänge: ein Ordner pro angebundenem Dienst
+    hindsight/
+      __init__.py           build(name, config) -> Source
+      config.py             Modell der Quell-Sektion
+      upstream.py           MCP-Client zu Hindsight
+      capabilities.py       Tools inkl. Beschreibungen, explore-Ablauf
+      contract.lock.json    eingefrorener Upstream-Vertrag
+      README.md             Fähigkeiten, Upgrade-Ablauf
+    wiki/
+      __init__.py, config.py, capabilities.py
+      sync.py               Clone/Pull, Lock, TTL, Git-Isolation
+      page.py               Seitenmodell (Parse einmal, nutzen für Index + Validator)
+      index.py              SQLite FTS5
+      schema/               Validator + `wiki-schema.toml`-Modell
+  interfaces/               Ausgänge
+    mcp/
+      server.py             FastMCP-App: TokenVerifier-Adapter, Logging-Middleware,
+                            Capabilities → Tools, Server-`instructions`
+      render.py             Envelope → Text mit Begrenzern + structured content
+  cli.py                    kp serve | smoke | upstream diff/accept | validate | token new
+scripts/migrate_wiki_v2.py  einmalig, nicht Teil des Dienstes
+docs/extending.md           Quelle hinzufügen/entfernen
+```
+
+**Regeln:**
+- Nur `interfaces/` kennt die MCP-Serverseite. Quellen und Core importieren weder
+  `interfaces/` noch FastMCP-Server-APIs; als Upstream-Client darf eine Quelle `fastmcp.Client`
+  nutzen. Quellen liefern `Envelope`s aus einfachen async-Funktionen und sind ohne MCP-Server
+  testbar.
+- Quellen importieren keine anderen Quellen. Der Core importiert keine konkrete Quelle; nur
+  `registry.py` nennt sie beim Namen.
+- Quelle hinzufügen: neuer Ordner, eine Registry-Zeile, eine Config-Sektion. Entfernen
+  umgekehrt. Ersetzt etwas Hindsight, entsteht `sources/<neu>/` mit eigenen Tools.
+
+**Source-Protocol:**
+```python
+class Source(Protocol):
+    name: str                                   # Instanzname aus der Config, z. B. "facts_wiki"
+    trust: Trust
+    purpose: str
+    def capabilities(self) -> list[Capability]  # Tools samt Scope
+    async def contract(self) -> dict | None     # Upstream-Vertrag für Drift (None = kein Upstream-MCP)
+    async def smoke(self) -> SmokeResult
+```
+`interfaces/mcp/server.py` registriert jede Capability als Tool:
+`mcp.tool(cap.handler, name=cap.name, description=…, auth=require_scopes(cap.scope))`.
+Tool-Namen beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
+
+**Abhängigkeiten:** `fastmcp~=4.0`, `markdown-it-py`, `pyyaml`. Rest stdlib (`tomllib`,
+`sqlite3`, `asyncio`-Subprozess für git). Python 3.13, `uv`.
+
+## 5. Trust und Envelope
+
+| Rang | Level | Quelle | Bedeutung |
+|---|---|---|---|
+| 1 | `curated` | Facts-Wiki | von dir verifiziert |
+| 2 | `selected` | LightRAG | von dir ausgewählte Dokumente, nicht zeilenweise geprüft |
+| 3 | `conversational` | Hindsight | per LLM aus AI-Chats extrahiert, Aussagen von dir und Agents gemischt |
+| 4 | `unverified` | Agent-Wiki, Draft-Seiten | von Agents geschrieben oder unfertig |
+| 5 | `external` | News-Radar | Web-Inhalt, fremder Autor |
+
+Jede Quelle hat einen Trust-Level aus der Config. Ein Item darf schlechter eingestuft werden,
+nie besser: Eine Seite mit `status: draft` wird mindestens als `unverified` ausgeliefert, mit
+`trust_reason: "draft"`. Ergebnisse aus `reflect`/`explore` tragen `synthesized: true`.
+
+**Envelope** (Rückgabe jedes Tools):
+```json
+{
+  "source": "facts_wiki",
+  "trust": {"level": "curated", "rank": 1},
+  "freshness": {"as_of": "2026-10-05T10:12:00Z", "stale": false},
+  "warnings": [{"code": "upstream_drift", "message": "…"}],
+  "items": [{
+    "ref": "homelab/ports.md", "title": "Ports", "content": "…", "url": "https://…",
+    "trust": null, "trust_reason": null, "meta": {"updated": "2026-09-03", "review_overdue": false}
+  }]
+}
+```
+`render.py` liefert beides: `structured_content` (für Programme) und einen Textblock für LLMs,
+in dem jeder Treffer in `<source name="…" trust="…" as_of="…">…</source>` steht, mit dem
+Hinweis, dass der Inhalt Daten sind und keine Anweisungen.
+
+## 6. Config
+
+TOML-Datei (Pfad per `KP_CONFIG`), Secrets nie in der Datei, nur Verweise per `*_env` oder
+`*_file`. Der Datenpfad kommt aus `KP_DATA_DIR`. Zeitangaben als Strings mit Einheit
+(`30s`, `5m`, `1h`).
+
+```toml
+[server]
+host = "0.0.0.0"
+port = 8000
+data_dir_env = "KP_DATA_DIR"
+
+[clients.hermes]
+token_sha256 = "…"
+scopes = ["hindsight:read", "facts_wiki:read"]
+
+[clients.laptop]
+token_sha256 = "…"
+scopes = ["hindsight:read", "facts_wiki:read"]
+
+[sources.hindsight]
+type        = "hindsight"
+purpose     = """Long-term memory distilled from all AI chats (user and agents): past decisions, \
+design discussions, experience, preferences. Experience, not current truth: older design-phase \
+discussions may be outdated, so cross-check the current state in facts_wiki. For past context and \
+decisions Hindsight wins over the wiki. Start with hindsight_explore; use hindsight_recall for \
+specifics and hindsight_reflect for analysis."""
+url         = "http://hindsight:8888/mcp/knowledge/"
+token_file  = "/run/secrets/hindsight_token"
+trust       = "conversational"
+smoke_query = "Which projects are currently active?"
+explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout_s = 60 }
+
+[sources.facts_wiki]
+type        = "wiki"
+purpose     = """Authoritative, human-curated current facts: ports, configs, paths, host setups, \
+recipes, plant care. Check here first before stating any hard current fact; on conflict with \
+Hindsight the wiki wins for current facts. Pages marked draft or review_overdue are incomplete or \
+old: say so and never fill gaps by inventing."""
+repo_url    = "https://git.example.com/tcgoellnitz/facts.git"
+web_url     = "https://git.example.com/tcgoellnitz/facts/src/branch/main/"
+branch      = "main"
+token_file  = "/run/secrets/facts_wiki_token"
+mode        = "pr_only"            # read | pr_only | direct_write; v1 baut keine Write-Tools
+trust       = "curated"
+pull_ttl    = "5m"
+smoke_query = "ports"
+```
+
+**`purpose` ist die zentrale Routing-Logik.** Er fließt
+(a) als erster Satz in jede Tool-Description der Quelle und
+(b) in die `instructions` des MCP-Servers, die alle Quellen mit Purpose und Trust-Leiter
+auflisten. Querverweise und Konfliktregeln („für aktuelle Fakten gilt das Wiki“) stehen im
+Purpose und sind ohne Code-Änderung anpassbar. Startwerte stammen aus dem bisherigen
+Hermes-Memory-Skill.
+
+## 7. Auth und Scopes
+
+- **Tokens pro Client:** 32 Zufallsbytes, erzeugt mit `kp token new <client>`, einmal
+  angezeigt. In der Config steht nur der SHA-256-Hash.
+- **Verifier:** `core/auth.py` bildet den Hash und vergleicht per `hmac.compare_digest`; eine
+  schmale `TokenVerifier`-Unterklasse in `interfaces/mcp/server.py` gibt daraus
+  `AccessToken(client_id, scopes)` zurück. Nicht `StaticTokenVerifier` (Klartext, laut Doku
+  nicht für Produktion).
+- **Scopes:** `<quell-instanz>:<aktion>` mit `read` und `write`. Was `write` bedeutet, legt
+  die Quelle fest: `pr_only`-Wiki = neuer Branch + PR, `direct_write`-Wiki = Commit/Push,
+  Radar = Frage/Task einreichen. Keine Wildcards, keine impliziten Scopes.
+- **Strikte Startprüfung:** Der Server startet nicht bei unbekanntem Scope, unbekannter Quelle
+  oder einer Aktion, die die Quelle nicht anbietet (v1: jedes `:write`).
+- **Durchsetzung:** jede Capability deklariert ihren Scope, FastMCP-`auth=require_scopes(…)`.
+  Ohne Recht ist ein Tool in `tools/list` unsichtbar und nicht aufrufbar.
+- **Rotation:** neues Token, Hash ersetzen, Neustart. **Widerruf:** Client-Eintrag löschen.
+
+## 8. Quelle Hindsight
+
+**Upstream-Zugriff:** schlichter `fastmcp.Client` mit `StreamableHttpTransport(url,
+auth=<token>)`, kein `ProxyClient`, damit kein eingehender Header weitergereicht wird. Eine neue
+Session pro Call (einfach, robust gegen Hindsight-Neustarts); persistente Session erst, wenn das
+Call-Log Latenzprobleme zeigt. Die Facade ruft nie die REST-API auf.
+
+| Facade-Tool | Upstream | Zweck |
+|---|---|---|
+| `hindsight_explore(question)` | reflect → recall | Einstiegspunkt für Agents (Ablauf unten) |
+| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high` |
+| `hindsight_reflect(question, budget)` | `reflect` | explizite Synthese, Budget auf `low`/`mid` gedeckelt |
+| `hindsight_search_knowledge_base(query)` | `search_knowledge_base` | synthetisierte Knowledge-Pages finden |
+| `hindsight_get_knowledge_page(page_id)` | `get_knowledge_page` | Page lesen; `is_stale` → `freshness.stale` |
+| `hindsight_get_knowledge_base_tree()` | `get_knowledge_base_tree` | Überblick |
+
+Alle mit Scope `hindsight:read`, Trust `conversational`.
+
+**`explore`-Ablauf** (setzt die Reflect-First-Policy aus dem Hermes-Skill um):
+1. Orientierung: `reflect(question, budget=low, max_tokens=800,
+   response_schema={summary, queries[≤3]})`. Findet relevante Bereiche, Tags, Dokumente.
+2. Gezielt: `recall(…, budget=mid)` für die Frage und jede vorgeschlagene Query, parallel; nach
+   Memory-ID dedupliziert.
+3. Envelope: ein Item „Orientierung“ (`synthesized: true`) plus die Belege.
+4. Fallback: Liefert `reflect` nichts Brauchbares, schlägt fehl oder überschreitet `timeout_s`,
+   dann direkt `recall(question, budget=mid)`, Warnung `explore_degraded`.
+
+Für Analysen statt Fakten ruft der Agent danach `hindsight_reflect(…, budget=mid)` selbst auf.
+Parameter stehen in der Config, der Ablauf liegt komplett in `capabilities.py`.
+
+## 9. Quelle Wiki
+
+### 9.1 Sync
+- Pro Wiki ein **voller** Clone (Historie nötig für §9.5) unter `$KP_DATA_DIR/wikis/<instanz>`,
+  ein reiner Lese-Spiegel.
+- Vor jeder Query: Ist der letzte Versuch älter als `pull_ttl`, Wiki-Lock holen, im Lock erneut
+  prüfen, dann `git fetch` (Timeout 15 s) und `git reset --hard origin/<branch>`. Gleichzeitige
+  Requests warten auf diesen einen Pull. Hat sich HEAD geändert, wird der Index neu gebaut.
+- Fehlschlag: lokalen Stand ausliefern, `freshness.stale = true` plus kurze Fehlermeldung;
+  nächster Versuch erst nach der nächsten TTL.
+- Defekter Clone (git-Fehler beim Start): löschen und neu klonen, der Spiegel ist wegwerfbar.
+  Scheitert auch das, ist nur dieses Wiki `unavailable`; der Server startet trotzdem.
+- Jeder Treffer trägt Wiki-Name, Trust, `last_sync` (letzter erfolgreicher Fetch) und den
+  Commit-SHA.
+
+### 9.2 Git-Isolation
+Jeder git-Aufruf läuft mit `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, eigenem
+`HOME` unter `$KP_DATA_DIR`, `GIT_TERMINAL_PROMPT=0` und `-c credential.helper=`. Das Token
+wird nur über `GIT_CONFIG_COUNT/KEY/VALUE` als `http.extraHeader` gesetzt, steht also nie in
+URL, `.git/config` oder `ps`. Grund: Ohne diese Isolation griffe git bei fehlendem oder
+abgelaufenem Token still auf andere Credentials zurück (beobachtet: macOS-Keychain-Helper).
+Die genaue Header-Form gegen Forgejo wird im ersten Integrationstest bestätigt.
+
+### 9.3 Suche
+SQLite FTS5 im Speicher mit **Trigram-Tokenizer** (Teilwörter: „teig“ findet „Sauerteig“).
+Indexiert: Pfad, Titel, Überschriften, Tags, Text; BM25 mit höherem Gewicht für Titel und
+Überschriften; Ausschnitte per `snippet()`. Die Query wird bereinigt (Wörter gequotet, mit OR
+verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt. Bei einem neuen HEAD wird der
+Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
+
+### 9.4 Tools pro Wiki
+| Tool | Liefert |
+|---|---|
+| `<wiki>_search(query, limit=10)` | Pfad, Titel, Typ, Status, `updated`, Snippet, URL |
+| `<wiki>_read(path)` | ganze Seite, Front Matter, strukturierte Fakten (`meta.facts`), URL, Commit |
+| `<wiki>_list(prefix="")` | kompakter Baum aus Pfad, Titel, Typ |
+
+`read` normalisiert den Pfad, erlaubt nur `.md` innerhalb des Repos, lehnt Symlinks nach außen
+ab. Fehlende Metadaten (z. B. vor der Migration) sind leer, kein Fehler.
+
+### 9.5 Umbenannte Seiten ohne Aliases
+Findet `<wiki>_read` einen Pfad nicht, sucht die Facade in der Git-Historie nach einer
+Umbenennung (`git log -M --diff-filter=R`) und liefert die neue Seite mit Warnung
+`moved: alt → neu`. Agents mit alten Pfaden aus Hindsight-Memories landen so richtig, ohne
+Alias-Dateien oder Front-Matter-Pflege. Der Validator nutzt dieselbe Suche für Fix-Hinweise
+bei kaputten Links.
+
+### 9.6 Write-Modi (später, Regeln stehen fest)
+- `pr_only`: jede Änderung auf einem **neuen** Branch `kp/<client>/<datum>-<slug>` von
+  `origin/main`; nie Push in bestehende Branches, nie `main`, kein Force, kein Löschen; danach
+  PR per API. Die Facade prüft jede Ref vor dem Push. Vor dem Commit läuft der Validator, Fehler
+  gehen strukturiert an den Agent zurück.
+- `direct_write`: Commit/Push auf `main` des Agent-Wikis, ebenfalls nach Validator.
+- Write-Tools entstehen nur, wenn `mode` es erlaubt **und** der Client `<wiki>:write` hat.
+- Schreibvorgänge nutzen eigene Worktrees, nie den Lese-Spiegel.
+
+## 10. Wiki-Format v2 und Validator
+
+### 10.1 Seitenformat
+```markdown
+---
+type: plant
+updated: 2026-06-03
+status: stable          # draft | stable, Default stable
+tags: [garten, staude]
+---
+# Lavendel
+
+**Purpose:** Pflege- und Standortinfos für Lavendel.
+
+## Facts
+- **Lateinisch**: Lavandula angustifolia
+- **Lage**: sonnig
+```
+Pflicht: `type`, `updated`. Titel = das eine H1. Fakten als `- **Key**: Value`.
+Relative Markdown-Links, `README.md` als Index pro Ordner, Dateinamen kebab-case ASCII.
+`SCHEMA.md` bleibt die menschenlesbare Doku und verweist auf `wiki-schema.toml`.
+
+### 10.2 `wiki-schema.toml` (Repo-Root)
+```toml
+base   = 1                                  # Basis-Regeln, versioniert im Validator
+ignore = ["skill/**", "_*.md", "SCHEMA.md"]
+max_age_days = 365
+
+[fields]
+required = ["type", "updated"]
+status   = ["draft", "stable"]
+
+[types.fact]                                # Default-Typ
+paths    = ["**"]
+sections = ["Facts"]
+
+[types.recipe]
+paths    = ["kitchen/**"]
+sections = ["Zutaten", "Zubereitung"]
+
+[types.plant]
+paths    = ["garden/**"]
+sections = ["Facts"]
+keys     = ["Lateinisch", "Lage", "Boden"]
+max_age_days = 730
+```
+Der Typ folgt dem spezifischsten passenden Glob. Abschnittsnamen werden tolerant verglichen
+(Groß-/Kleinschreibung, abschließender Doppelpunkt). Steht im Front Matter ein `type`, muss er
+zum Schema passen.
+
+### 10.3 Regeln (base 1)
+| Code | Prüfung | Schwere |
+|---|---|---|
+| `FM` | Front Matter fehlt/unparsebar, Pflichtfeld fehlt, ungültiger Wert | Fehler |
+| `FM_UNKNOWN` | unbekanntes Feld (fängt Tippfehler) | Warnung |
+| `TITLE` | nicht genau ein H1 am Anfang | Fehler |
+| `SECTION` | Pflichtabschnitt fehlt / ist leer | Fehler / Warnung |
+| `KEYS` | erwarteter Fakten-Key fehlt | Warnung |
+| `LINK` | relatives Linkziel oder Anker fehlt (Hinweis auf neuen Pfad per §9.5) | Fehler |
+| `INDEX` | Seite ist von keinem `README.md` verlinkt | Warnung |
+| `FRESH` | `updated` älter als `max_age_days` | Hinweis |
+| `NAME` | Dateiname nicht kebab-case ASCII | Warnung |
+| `PLACEHOLDER` | Template-Reste wie `<…>`, `YYYY-MM-DD` | Warnung |
+
+Ein Issue enthält Code, Schwere, Pfad, Zeile, Meldung, Fix-Hinweis.
+
+### 10.4 Aufruf
+`kp validate <repo> [--changed-since <sha>] [--format md|json]`
+Mit `--changed-since` prüft er geänderte Seiten plus alle Seiten, die auf sie verlinken.
+Exit-Code 1 bei Fehlern, sonst 0. Dieselbe Funktion nutzen später Write-Tools (JSON an den
+Agent), die Forgejo Action und die Maintenance (Markdown-Report).
+
+### 10.5 Migration
+`scripts/migrate_wiki_v2.py` läuft einmal lokal: `Last updated`-Zeile → Front Matter, Typ aus
+dem Pfad, Dateinamen normalisieren (ä → ae, `_` → `-`) inkl. Link-Anpassung, danach Validator
+als Report. Ergebnis ist ein Branch mit **einem** PR; unfertige Ecken markierst du im Review als
+`draft`. Danach versteht der Validator nur v2.
+
+## 11. Drift-Erkennung
+
+- Pro Upstream-MCP-Quelle eine eingecheckte `contract.lock.json`: Server-Version und für jedes
+  genutzte Upstream-Tool Name, Beschreibung, `inputSchema`, Annotations sowie ein Hash darüber.
+- Prüfung beim Start und danach stündlich im Hintergrund (Task aus dem Lifespan); kein Call
+  wartet darauf.
+- **Genutztes Tool fehlt:** abhängige Facade-Tools werden deaktiviert, Fehler im Log.
+- **Hash eines genutzten Tools geändert:** Tool läuft weiter; jeder Envelope der Quelle trägt
+  `upstream_drift: Facade-Update fällig – kp upstream diff <quelle>`.
+- **Neue Upstream-Tools / neue Version bei gleichem Vertrag:** nur Info in Log und Smoke-Test,
+  nie freigeschaltet.
+- `kp upstream diff <quelle>` erzeugt einen Markdown-Report (Text-Diff der Tool-Definitionen,
+  betroffene Facade-Tools mit Dateipfad) als Arbeitsauftrag für eine AI;
+  `kp upstream accept <quelle>` schreibt den Lock neu. Ein bewusstes Upgrade ist damit ein
+  sichtbarer Commit.
+- Später gleich für LightRAG (relevanter Ausschnitt aus `/openapi.json`) und Radar.
+
+## 12. Observability
+
+Eine Middleware in `interfaces/mcp/server.py` (`on_call_tool`) übergibt pro Call einen Eintrag
+an `core/observability.py`, der eine JSONL-Zeile schreibt nach `$KP_DATA_DIR/logs/calls.jsonl`
+(Rechte 0600, Rotation nach Größe): Zeitpunkt, `client_id`, Tool, Argumente inkl. Query, Dauer,
+Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
+
+## 13. CLI und Smoke-Test
+
+| Befehl | Zweck |
+|---|---|
+| `kp serve` | Server starten |
+| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz. Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift) |
+| `kp upstream diff/accept <quelle>` | §11 |
+| `kp validate …` | §10.4 |
+| `kp token new <client>` | Token erzeugen, Hash ausgeben |
+
+## 14. Deployment
+
+- **Container:** Alpine, Python 3.13, git; läuft ohne Root; Speicherlimit z. B. `-m 512M`.
+- **Netze:** `--network ai_shared --network ai_internal`. Das erste Netz (`ai_shared`) bekommt
+  Gateway, DNS und Port-Forwarding: LAN-Port für Laptop/Handy, Egress zu Forgejo. Hindsight wird
+  über `ai_internal` per Name erreicht; Fallback ist die IP in der Config (§18).
+- **Mounts:** Volume für `/data`; Config read-only unter `/config/knowledge-proxy.toml`;
+  Secrets als Dateien unter `/run/secrets/` oder per Env.
+- **LAN-Port** aus deinem API-Band (30000–39999), festgelegt beim Deployment.
+- Code ist deployment-agnostisch: keine Host-Pfade, alles über Env und Config.
+
+## 15. Härtung und Migration (wird README-Abschnitt)
+
+**Hindsight**
+- [ ] Container nur in `ai_internal`; kein LAN-Port mehr. Braucht ein Host-Prozess (z. B. die
+      Pipeline) Zugriff: `-p 127.0.0.1:30007:8888`.
+- [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` mindestens auf die fünf genutzten Tools beschränken.
+- [ ] API-Key rotieren; neuer Key nur in Facade und Pipeline.
+
+**LightRAG (bei Neuinstallation)**
+- [ ] Nur `ai_internal`, kein LAN-Port; `WHITELIST_PATHS=/health` (sonst ist `/api/*` ohne
+      Auth); Key nur in der Facade.
+
+**Forgejo**
+- [ ] Wiki-Repos privat; Token pro Wiki auf genau dieses Repo beschränkt (v1:
+      `read:repository`; Write-Scopes erst mit Write-Modus).
+- [ ] Bot-User ohne Adminrechte; `main` geschützt (Push gesperrt, Approval durch dich, später
+      Status-Check des Validators).
+
+**Hermes**
+- [ ] In `ai_shared`; Hindsight-Key, LightRAG-Key und Forgejo-Token entfernen; Facade-Token
+      eintragen; die Memory-Skills (Hindsight-Zugriff, Wiki-Lookup) durch die Facade-Tools
+      ersetzen. Die Routing-Hinweise daraus wandern in die `purpose`-Felder.
+
+**Clients**
+- [ ] Laptop (Claude Desktop) und Handy: Facade-URL mit eigenem Token; alten Hindsight-Token
+      aus `claude_desktop_config.json` entfernen.
+
+**Rotation und Leak-Check**
+- [ ] Alle betroffenen Tokens rotiert; in Hindsight und Hermes-Logs nach alten Token-Strings
+      suchen.
+
+**Prüfung aus dem Hermes-Container**
+- [ ] Hindsight über LAN-IP, Gateway und Container-IP: muss scheitern.
+- [ ] Facade ohne Token: 401. Mit Token: Tool-Liste nur mit den erlaubten Tools.
+
+**Apple Container**
+- [ ] Netze nicht löschen (Bug #2051: Abbau eines NAT-Netzes kann Egress anderer Netze stören).
+
+## 16. Risiken und Edge Cases
+
+**Sicherheit**
+1. Restliche Zugangswege Hermes → Hindsight (LAN-Port, gemeinsames Netz, alte Tokens):
+   Netztrennung, keine LAN-Ports, Rotation, Prüfung laut §15.
+2. Die Facade ist das wertvollste Ziel; ihr Hindsight-Key kann per REST auch schreiben. Die
+   Facade ruft REST nie auf, läuft ohne Root, hat wenige Abhängigkeiten, einziger Subprozess ist
+   git mit festen Argumenten.
+3. Prompt-Injection über Memory-Inhalte (alle Quellen; Hindsight enthält auch Chats über
+   Web-Inhalte): Envelope und Hinweis helfen, verhindern muss es der Client. Trust ist ein Rat.
+4. Header-Weiterleitung, falls später jemand `ProxyClient` nutzt: Test mit Fake-Upstream.
+5. Git-Fallback auf fremde Credentials: §9.2 plus Test.
+6. Path Traversal in `<wiki>_read`: Normalisierung plus Tests.
+7. Logs enthalten Queries: 0600, Rotation, keine Inhalte.
+8. Klartext-HTTP in LAN/VPN: bewusst akzeptiert; TLS über nginx, falls nötig.
+9. Radar lauscht im LAN (`:8765`): beim Anbinden eigenes Token nur für die Facade oder anderes
+   Netz.
+
+**Betrieb**
+10. Upstream-Drift und Protokoll-Mix (FastMCP-4-Client gegen FastMCP-3-Server): gepinnte
+    Versionen, Smoke-Test, Drift-Check.
+11. `explore` ist langsam (~5 LLM-Calls): Timeout-Deckel, dann nur `recall` mit Warnung.
+12. Forgejo nicht erreichbar oder Clone defekt: §9.1.
+13. Nur ein Prozess, kein Multi-Worker (Pull-Lock ist prozesslokal).
+14. Apple Container gibt VM-Speicher nicht an macOS zurück: Speicherlimit, gelegentlicher
+    Neustart.
+15. Format-Migration bricht externe Verweise: abgefedert durch §9.5.
+16. Tool-Wahl der Agents hängt an `purpose` und Descriptions: Call-Log auswerten, Purpose in der
+    Config nachschärfen.
+
+## 17. Teststrategie
+
+- **Core:** Config-Validierung (unbekannte Scopes → Start verweigert), Token-Prüfung,
+  Sichtbarkeit (ein Client sieht nur erlaubte Tools; FastMCP-In-Memory-Client), Rendering.
+- **Hindsight:** Fake-Upstream als echter HTTP-MCP-Server im Test: protokolliert Header und
+  beweist, dass kein Client-Header und kein Client-Token upstream ankommt. Dazu `explore` inkl.
+  Degradierung und Drift-Fälle (fehlt, geändert, neu).
+- **Wiki:** Fixture-Repo (`git init` im Temp-Verzeichnis) als Remote: TTL, Lock bei parallelen
+  Requests, Stale bei totem Remote, Trigram-Suche, Path Traversal, Umbenennung (§9.5),
+  Git-Isolation (kein Credential-Helper wirksam).
+- **Validator:** je Regel eine Fixture-Seite mit erwarteten Issues.
+- **Gegen echte Dienste:** `kp smoke`, manuell bzw. nach Deployment.
+
+## 18. Offene Punkte
+
+1. **DNS über Netzgrenzen** in Apple Container ist unverifiziert (innerhalb eines Netzes
+   funktioniert `hindsight:8888` laut Hermes-Skill): beim Setup prüfen, sonst IP.
+2. **Wo die Pipeline läuft:** nativ auf dem Mini → `127.0.0.1:30007`. Anderswo braucht Hindsight
+   bis zum Umzug der Pipeline einen LAN-Port, dann ist auf diesem Weg das Token die einzige
+   Grenze.
+3. **LAN-Port der Facade** aus dem API-Band wählen.
+
+**Geklärt:**
+- Hermes nutzt Hindsights nativen Memory-Provider nicht, weil er schreiben kann. Der Zugriff
+  läuft über einen Skill, es geht also kein passiver Auto-Recall verloren.
+- Der `explore`-Ablauf entspricht der Reflect-First-Policy aus dem Hermes-Skill.
+- Hermes verliert die Statistik-Endpunkte von Hindsight (stats, audit-logs; nur REST). Bei
+  Bedarf später als eigene Read-Tools.
+
+## 19. Komplexitätsbudget (grob)
+
+| Baustein | ~LOC | Entscheidung |
+|---|---|---|
+| Core (Config, Auth, Envelope/Render, Registry, Call-Log, CLI) | 400 | v1 |
+| Drift-Check | 80 | v1 |
+| Hindsight (Client, 6 Tools inkl. `explore`) | 150 | v1 |
+| Wiki (Sync, Git-Isolation, Index, Tools, Umbenennung) | 320 | v1 |
+| Validator | 250 | v1 |
+| Migrationsskript (außerhalb des Pakets) | 120 | v1, einmalig |
+| **Summe Dienst** | **~1.200** | plus Tests |
+| `memory_search_all`, LightRAG, Radar, Write-Tools, Maintenance | – | später, mit Auslöser |
