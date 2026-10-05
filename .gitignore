@@ -1,5 +1,6 @@
-# IDE
+# IDE and OS
 .idea/
+.DS_Store
 
 # Python
 __pycache__/
