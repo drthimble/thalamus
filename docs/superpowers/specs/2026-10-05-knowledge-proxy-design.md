@@ -45,7 +45,7 @@ Containerfile, README mit Härtungs-Checkliste.
 
 **Später (Design berücksichtigt es, Bau erst mit Auslöser):** LightRAG (inkl. Explore),
 News-Radar, Write-Tools (`pr_only`, `direct_write`, Radar-Submit), Maintenance-Jobs,
-`memory_search_all` (ab drei Quellen), weitere Hindsight-Read-Tools, Forgejo Action für den
+`memory_search_all` (ab drei Quellen), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
 Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`).
 
 **Bewusst nicht geplant:** Aliases für umbenannte Wiki-Seiten (stören das Browsen in Forgejo;
@@ -162,10 +162,14 @@ host = "0.0.0.0"
 port = 8000
 data_dir_env = "KP_DATA_DIR"
 
-[tei]                              # optional; ohne diese Sektion nur FTS-Suche
-embed_url  = "http://<tei-host>:<port>"   # Embedding-Modell (mehrsprachig, z. B. bge-m3)
-rerank_url = "http://<tei-host>:<port>"   # Reranker (mehrsprachig, z. B. bge-reranker-v2-m3)
-timeout    = "10s"
+[tei]                                     # optional; ohne diese Sektion nur FTS-Suche
+embed_url      = "http://192.0.2.10:30008"   # BAAI/bge-m3, 1024 Dim., mehrsprachig
+rerank_url     = "http://192.0.2.10:30009"   # BAAI/bge-reranker-v2-m3, mehrsprachig
+batch_size     = 32                       # = max_client_batch_size beider TEI-Instanzen
+max_concurrent = 2                        # pro Endpunkt; TEI wird mit Hindsight geteilt
+query_timeout  = "10s"                    # Live-Suche; danach FTS-Reihenfolge
+index_timeout  = "120s"                   # Bulk-Embed beim Indexaufbau
+rerank_candidates = 40                    # FTS-Top-20 ∪ Vektor-Top-20
 
 [clients.hermes]
 token_sha256 = "…"
@@ -186,7 +190,7 @@ url         = "http://hindsight:8888/mcp/knowledge/"
 token_file  = "/run/secrets/hindsight_token"
 trust       = "conversational"
 smoke_query = "Which projects are currently active?"
-explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout_s = 60 }
+explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
 
 [sources.facts_wiki]
 type        = "wiki"
@@ -233,27 +237,32 @@ Hermes-Memory-Skill.
 **Upstream-Zugriff:** schlichter `fastmcp.Client` mit `StreamableHttpTransport(url,
 auth=<token>)`, kein `ProxyClient`, damit kein eingehender Header weitergereicht wird. Eine neue
 Session pro Call (einfach, robust gegen Hindsight-Neustarts); persistente Session erst, wenn das
-Call-Log Latenzprobleme zeigt. Die Facade ruft nie die REST-API auf.
+Call-Log Latenzprobleme zeigt. Die Facade ruft nie die REST-API auf. Hindsight meldet Fehler
+nicht als MCP-Fehler, sondern als normales Ergebnis mit Feld `error`
+(`{"error": "…", "results": []}`); der Adapter wandelt das in einen Fehler um. `recall` liefert
+`{"results": [{id, text, fact_type, mentioned_at, occurred_start, document_id, tags, scores, …}]}`,
+`reflect` liefert `{"text": …}` plus `structured_output`, wenn ein `response_schema` übergeben
+wurde.
 
 | Facade-Tool | Upstream | Zweck |
 |---|---|---|
 | `hindsight_explore(question)` | reflect → recall | Einstiegspunkt für Agents (Ablauf unten) |
 | `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high` |
 | `hindsight_reflect(question, budget)` | `reflect` | explizite Synthese, Budget auf `low`/`mid` gedeckelt |
-| `hindsight_search_knowledge_base(query)` | `search_knowledge_base` | synthetisierte Knowledge-Pages finden |
-| `hindsight_get_knowledge_page(page_id)` | `get_knowledge_page` | Page lesen; `is_stale` → `freshness.stale` |
-| `hindsight_get_knowledge_base_tree()` | `get_knowledge_base_tree` | Überblick |
-
-Alle mit Scope `hindsight:read`, Trust `conversational`.
+Alle mit Scope `hindsight:read`, Trust `conversational`. Die Knowledge-Base-Tools
+(`search_knowledge_base`, `get_knowledge_page`, `get_knowledge_base_tree`) kommen später: Die
+Knowledge Base der Bank `knowledge` ist derzeit leer (Stand 2026-10-05).
 
 **`explore`-Ablauf** (setzt die Reflect-First-Policy aus dem Hermes-Skill um):
-1. Orientierung: `reflect(question, budget=low, max_tokens=800,
-   response_schema={summary, queries[≤3]})`. Findet relevante Bereiche, Tags, Dokumente.
-2. Gezielt: `recall(…, budget=mid)` für die Frage und jede vorgeschlagene Query, parallel; nach
-   Memory-ID dedupliziert.
+1. Gleichzeitig starten: Orientierung per `reflect(question, budget=low, max_tokens=800,
+   response_schema={summary, queries[≤3]})` und `recall(question, budget=mid)`. Das parallele
+   `recall` ist zugleich der fertige Fallback.
+2. Liefert `reflect` rechtzeitig: `recall(…, budget=mid)` für jede vorgeschlagene Query,
+   parallel; alle Belege nach Memory-ID dedupliziert.
 3. Envelope: ein Item „Orientierung“ (`synthesized: true`) plus die Belege.
-4. Fallback: Liefert `reflect` nichts Brauchbares, schlägt fehl oder überschreitet `timeout_s`,
-   dann direkt `recall(question, budget=mid)`, Warnung `explore_degraded`.
+4. Fallback: Liefert `reflect` nichts Brauchbares, schlägt fehl oder überschreitet `timeout`,
+   kommen nur die Belege aus dem parallelen `recall`, Warnung `explore_degraded`. Gemessen: ein
+   `reflect` mit Budget `low` brauchte im Test länger als 60 s, daher der Default `90s`.
 
 Für Analysen statt Fakten ruft der Agent danach `hindsight_reflect(…, budget=mid)` selbst auf.
 Parameter stehen in der Config, der Ablauf liegt komplett in `capabilities.py`.
@@ -468,7 +477,8 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 **Hindsight**
 - [ ] Container nur in `ai_internal`; kein LAN-Port mehr. Braucht ein Host-Prozess (z. B. die
       Pipeline) Zugriff: `-p 127.0.0.1:30007:8888`.
-- [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` mindestens auf die fünf genutzten Tools beschränken.
+- [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` auf Read-Tools beschränken; die Facade braucht nur
+      `recall` und `reflect`.
 - [ ] API-Key rotieren; neuer Key nur in Facade und Pipeline.
 
 **LightRAG (bei Neuinstallation)**
@@ -522,7 +532,8 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 **Betrieb**
 10. Upstream-Drift und Protokoll-Mix (FastMCP-4-Client gegen FastMCP-3-Server): gepinnte
     Versionen, Smoke-Test, Drift-Check.
-11. `explore` ist langsam (~5 LLM-Calls): Timeout-Deckel, dann nur `recall` mit Warnung.
+11. `explore` ist langsam (~5 LLM-Calls, im Test > 60 s): paralleles `recall`, Timeout-Deckel,
+    dann nur die Recall-Belege mit Warnung.
 12. Forgejo nicht erreichbar oder Clone defekt: §9.1. TEI nicht erreichbar: Suche fällt auf FTS
     zurück (§9.3); ein Modellwechsel in TEI macht den Embedding-Cache ungültig (Modellname im
     Schlüssel), der Neuaufbau läuft automatisch.
@@ -555,10 +566,7 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 2. **Wo die Pipeline läuft:** nativ auf dem Mini → `127.0.0.1:30007`. Anderswo braucht Hindsight
    bis zum Umzug der Pipeline einen LAN-Port, dann ist auf diesem Weg das Token die einzige
    Grenze.
-3. **LAN-Port der Facade** aus dem API-Band wählen.
-4. **TEI:** welche Modelle (für Treffer über Sprachgrenzen müssen beide mehrsprachig sein, z. B.
-   `bge-m3` und `bge-reranker-v2-m3`) und wo TEI läuft (nativ oder Container); daraus folgen
-   `embed_url`/`rerank_url` und der Netzweg.
+3. **LAN-Port der Facade** aus dem API-Band wählen (30007–30009 sind belegt).
 
 **Geklärt:**
 - Hermes nutzt Hindsights nativen Memory-Provider nicht, weil er schreiben kann. Der Zugriff
@@ -566,6 +574,9 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 - Der `explore`-Ablauf entspricht der Reflect-First-Policy aus dem Hermes-Skill.
 - Hermes verliert die Statistik-Endpunkte von Hindsight (stats, audit-logs; nur REST). Bei
   Bedarf später als eigene Read-Tools.
+- TEI: `BAAI/bge-m3` unter `:30008`, `BAAI/bge-reranker-v2-m3` unter `:30009`, beide
+  mehrsprachig (geprüft: „Apfelbaum schneiden“ ↔ „apple tree pruning“ Kosinus 0,73). Die Facade
+  erreicht TEI über die LAN-IP.
 
 ## 19. Komplexitätsbudget (grob)
 
@@ -573,7 +584,7 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 |---|---|---|
 | Core (Config, Auth, Envelope/Render, Registry, Call-Log, CLI) | 400 | v1 |
 | Drift-Check | 80 | v1 |
-| Hindsight (Client, 6 Tools inkl. `explore`) | 150 | v1 |
+| Hindsight (Client, 3 Tools inkl. `explore`) | 120 | v1 |
 | Wiki (Sync, Git-Isolation, Index, Tools, Umbenennung) | 320 | v1 |
 | Semantische Suche (TEI-Client, Cache, Vektorsuche, Rerank) | 120 | v1, optional per Config |
 | Validator (inkl. JSON Schema für Front Matter) | 240 | v1 |
