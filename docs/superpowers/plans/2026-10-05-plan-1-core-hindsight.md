@@ -29,8 +29,8 @@ Der Code im Branch ist maßgeblich; die Task-Texte unten zeigen den Stand vor de
 
 **Core**
 - `Trust` ist ein `StrEnum`; verglichen wird über `.rank`, nie mit `<` (`envelope.py:11-25`).
-- Config: Pydantic gibt Eingabewerte nicht in Fehlermeldungen aus (`hide_input_in_errors`; nur die Dauer-Meldung nennt den Wert, `config.py:35`), Sektionen müssen Tabellen sein, Port 1–65535, Dauern endlich und ≥ 0 (ganzer String, `fullmatch`), Nicht-UTF-8-Secret-Dateien werden gemeldet; `pydantic>=2.12` ist direkt deklariert, weil `config.py` es importiert (`config.py:21-39,53,59,76-86,134-135`, `pyproject.toml:9`).
-- `ServerConfig.host` hat den Default `127.0.0.1` (Plan: `0.0.0.0`); die Container-Config setzt `0.0.0.0` ausdrücklich (`config.py:58`). Client- und Quellnamen prüft `valid_name` (`NAME_RULE`, `config.py:23-24,42-44`).
+- Config: Pydantic gibt Eingabewerte nicht in Fehlermeldungen aus (`hide_input_in_errors`; nur die Dauer-Meldung nennt den Wert, `config.py:35`), Sektionen müssen Tabellen sein, Port 1–65535, Dauern endlich und ≥ 0 (ganzer String, `fullmatch`), Nicht-UTF-8-Secret-Dateien werden gemeldet, `<key>_env` muss ein gültiger Variablenname sein (der Fehler nennt den Wert nicht, `config.py:126`); `pydantic>=2.12` ist direkt deklariert, weil `config.py` es importiert (`config.py:21-39,53,59,76-86,134-135`, `pyproject.toml:9`).
+- `ServerConfig.host` hat den Default `127.0.0.1` (Plan: `0.0.0.0`); die Container-Config setzt `0.0.0.0` ausdrücklich (`config.py:59`). `server.data_dir_env` ist entfernt: der Datenpfad kommt fest aus `KP_DATA_DIR` (`config.py:115`). Client- und Quellnamen prüft `valid_name` (`NAME_RULE`, `config.py:23-24,42-44`).
 - Auth: leere Tokens werden abgewiesen; bei geteiltem Token nennt der Fehler beide Clients (`auth.py:33-41`).
 - Registry: `build_sources` prüft den Typ (String), den Instanznamen der gebauten Quelle und doppelte Tool-Namen; das `Source`-Docstring hält die Quellenregeln fest (`registry.py:26-34`, `source.py:30-42`).
 - Call-Log: ein Datensatz pro Zeile (U+2028/2029/0085 maskiert), Rechte 0600 auch bei bestehender Datei (`observability.py:25-31`).
@@ -50,12 +50,12 @@ Der Code im Branch ist maßgeblich; die Task-Texte unten zeigen den Stand vor de
 
 **Hindsight**
 - Upstream-Client: `mode="legacy"` (Hindsight läuft auf FastMCP 3); das Limit eines Aufrufs ist Client-Timeout und per `asyncio.timeout` zugleich Frist über alle Requests des Aufrufs (keine harte Deadline: der Session-Abbau kann um bis zu ein Lese-Timeout überschreiten, die harte Grenze ist `Capability.timeout`); `contract()` hat dieselbe Frist (`upstream.py:37-48,63-66`).
-- `SourceError`-Texte sind nur bei Ausnahmen generisch (`hindsight <tool> call failed (<Klasse>)`, Details im Log, `upstream.py:49-51`); von Hindsight gemeldete Fehler (`is_error` oder Feld `error`) tragen den Upstream-Text, auf 300 Zeichen gekürzt (`upstream.py:23-28,52-60`).
+- `SourceError`-Texte sind auf beiden Wegen generisch: `hindsight <tool> call failed (<Klasse>)` bei Ausnahmen, `hindsight <tool> failed (upstream error)` bei von Hindsight gemeldeten Fehlern (`is_error` oder Feld `error`); die Details (auf 300 Zeichen gekürzt) stehen nur im Log, nie beim Client (`upstream.py:23-28,49-59`).
 - `_payload` entpackt `{"result": …}` und liest JSON-Text; alles andere ist ein `SourceError` (`upstream.py:90-104`).
 - `HindsightConfig`: `url` muss mit `http://` oder `https://` beginnen, alle Dauern sind `> 0` (`PositiveDuration`) (`sources/hindsight/config.py:12,20,26,31-33`).
-- Orientierung: `ORIENTATION_SCHEMA` (Konstante) ist jetzt `orientation_schema(max_followups)` mit Feldbeschreibungen; dazu kommt `context=ORIENTATION_CONTEXT`. Das Limit setzt `upstream.call(timeout=explore.timeout)`, nicht `asyncio.wait_for`. Die Antwort wird robust gelesen (kein dict, doppelte Queries) (`capabilities.py:21-43,90-115`).
+- Orientierung: `ORIENTATION_SCHEMA` (Konstante) ist jetzt `orientation_schema(max_followups)` mit Feldbeschreibungen; dazu kommt `context=ORIENTATION_CONTEXT`. Das Limit setzt `upstream.call(timeout=explore.timeout)`, nicht `asyncio.wait_for`. Die Antwort wird robust gelesen (kein dict, doppelte Queries); die Warnung `explore_degraded` nennt keine Fehlerklasse (`capabilities.py:21-43,92-117`).
 - `memory_item` toleriert fehlende Felder und Tags, die keine Liste sind; `_recall` ohne Ergebnisliste und `reflect` mit leerer Antwort sind `SourceError`; `explore` reicht Nicht-`SourceError`-Ausnahmen durch statt sie als Warnung zu zeigen (`capabilities.py:46-59,85-87,123-125,161-163`).
-- Die Texte nennen `explore.timeout + timeout` als Obergrenze von `explore`, `max_tokens` bei `recall` und die Budgetstufen bei `reflect`; die Tool-Timeouts sind `timeout + 5`, `reflect_timeout + 5` und `explore.timeout + timeout + 10` (`capabilities.py:166-193`).
+- Die Texte nennen `explore.timeout + timeout` als Obergrenze von `explore`, `max_tokens` bei `recall` (muss ≥ 1 sein, `Field(ge=1)`; das Tool-Schema hat `minimum: 1`) und die Budgetstufen bei `reflect`; die Tool-Timeouts sind `timeout + 5`, `reflect_timeout + 5` und `explore.timeout + timeout + 10` (`capabilities.py:152-156,168-196`).
 - `smoke()` wirft nie, prüft fehlende Tools vor dem Recall und meldet Versionswechsel (`sources/hindsight/__init__.py:107-129`).
 
 **CLI**

@@ -264,7 +264,9 @@ auth=<token>)`, kein `ProxyClient`, damit kein eingehender Header weitergereicht
 Session pro Call (einfach, robust gegen Hindsight-Neustarts); persistente Session erst, wenn das
 Call-Log Latenzprobleme zeigt. Die Facade ruft nie die REST-API auf. Hindsight meldet Fehler
 nicht als MCP-Fehler, sondern als normales Ergebnis mit Feld `error`
-(`{"error": "…", "results": []}`); der Adapter wandelt das in einen Fehler um. `recall` liefert
+(`{"error": "…", "results": []}`); der Adapter wandelt das (wie `is_error`) in einen `SourceError` mit
+generischem Text um (`hindsight <tool> failed (upstream error)`), der Upstream-Text steht nur im
+Log, weil er interne URLs, Keys oder fremde Anweisungen enthalten kann. `recall` liefert
 `{"results": [{id, text, fact_type, mentioned_at, occurred_start, document_id, tags, scores, …}]}`,
 `reflect` liefert `{"text": …}` plus `structured_output`, wenn ein `response_schema` übergeben
 wurde.
@@ -290,7 +292,7 @@ können.
 | Facade-Tool | Upstream | Zweck |
 |---|---|---|
 | `hindsight_explore(question)` | reflect → recall | Einstiegspunkt für Agents (Ablauf unten) |
-| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096) |
+| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` (≥ 1) begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096) |
 | `hindsight_reflect(question, budget="low")` | `reflect` | explizite Synthese; `budget` ∈ `low`/`mid`, kein `high` |
 Alle mit Scope `hindsight:read`, Trust `conversational`. Die Knowledge-Base-Tools
 (`search_knowledge_base`, `get_knowledge_page`, `get_knowledge_base_tree`) kommen später: Die
