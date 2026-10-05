@@ -213,6 +213,7 @@ async def test_requests_without_a_valid_token_get_401(log_path):
                 assert response.status_code == 401
 
 
+# Only the setting is checked; the fake upstream does not expose request _meta.
 def test_build_server_turns_off_trace_propagation(log_path):
     import fastmcp
 

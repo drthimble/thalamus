@@ -1,7 +1,12 @@
 import copy
 import json
+import signal
+
+import pytest
+from fastmcp import FastMCP
 
 from knowledge_proxy.cli import cmd_smoke, cmd_upstream, main
+from knowledge_proxy.core import registry
 from knowledge_proxy.core.auth import hash_token
 from knowledge_proxy.core.source import FakeSource, SmokeResult
 
@@ -105,3 +110,66 @@ async def test_upstream_accept_reports_an_unwritable_lock(tmp_path, capsys):
     source = ContractSource("hs", tmp_path / "missing-dir" / "lock.json", CONTRACT)
     assert await cmd_upstream("accept", "hs", [source]) == 1
     assert "cannot write" in capsys.readouterr().err
+
+
+def write_config(tmp_path, clients=True, scopes='["fake:read"]'):
+    text = '[server]\nport = 8123\n\n[sources.fake]\ntype = "fake"\n'
+    if clients:
+        text += f'\n[clients.hermes]\ntoken_sha256 = "{"a" * 64}"\nscopes = {scopes}\n'
+    path = tmp_path / "kp.toml"
+    path.write_text(text)
+    return path
+
+
+@pytest.fixture
+def fake_builders(monkeypatch):
+    monkeypatch.setattr(registry, "_builders", lambda: {"fake": lambda name, section, app: FakeSource(name)})
+
+
+def test_serve_wires_http_transport_sigterm_and_call_log(tmp_path, monkeypatch, fake_builders):
+    seen = {}
+
+    def fake_run(self, **kwargs):
+        seen.update(kwargs)
+        seen["sigterm"] = signal.getsignal(signal.SIGTERM)
+
+    monkeypatch.setattr(FastMCP, "run", fake_run)
+    monkeypatch.setenv("KP_DATA_DIR", str(tmp_path / "data"))
+    before = signal.getsignal(signal.SIGTERM)
+    assert main(["--config", str(write_config(tmp_path)), "serve"]) == 0
+    assert (seen["transport"], seen["path"], seen["host"], seen["port"]) == ("http", "/mcp", "127.0.0.1", 8123)
+    assert seen["sigterm"] is signal.default_int_handler
+    assert signal.getsignal(signal.SIGTERM) is before
+    assert (tmp_path / "data" / "logs").is_dir()
+
+
+def test_serve_rejects_unknown_scopes(tmp_path, capsys, fake_builders):
+    assert main(["--config", str(write_config(tmp_path, scopes='["fake:write"]')), "serve"]) == 1
+    assert "unknown scopes" in capsys.readouterr().err
+
+
+def test_serve_warns_without_clients(tmp_path, monkeypatch, caplog, fake_builders):
+    monkeypatch.setattr(FastMCP, "run", lambda self, **kwargs: None)
+    monkeypatch.setenv("KP_DATA_DIR", str(tmp_path / "data"))
+    assert main(["--config", str(write_config(tmp_path, clients=False)), "serve"]) == 0
+    assert "no clients configured" in caplog.text
+
+
+def test_serve_reports_an_unusable_data_dir(tmp_path, monkeypatch, capsys, fake_builders):
+    blocker = tmp_path / "blocker"
+    blocker.write_text("")  # a file where the data directory should be
+    monkeypatch.setenv("KP_DATA_DIR", str(blocker))
+    assert main(["--config", str(write_config(tmp_path)), "serve"]) == 1
+    assert "cannot create the call log directory" in capsys.readouterr().err
+
+
+def test_main_dispatches_smoke_and_upstream(tmp_path, capsys, fake_builders):
+    config = str(write_config(tmp_path))
+    assert main(["--config", config, "smoke"]) == 0
+    assert "OK   fake" in capsys.readouterr().out
+    assert main(["--config", config, "upstream", "diff", "fake"]) == 1  # FakeSource has no upstream contract
+
+
+async def test_smoke_without_sources_fails(capsys):
+    assert await cmd_smoke([]) == 1
+    assert "no sources configured" in capsys.readouterr().err

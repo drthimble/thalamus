@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import logging
+import signal
 import sys
 
 from knowledge_proxy.core.auth import ClientRegistry, new_token
@@ -17,7 +18,10 @@ from knowledge_proxy.core.source import SmokeResult, Source
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="kp", description="knowledge-proxy: one MCP endpoint for memory")
-    parser.add_argument("--config", help="path to the TOML config (default: $KP_CONFIG)")
+    parser.add_argument(
+        "--config",
+        help="path to the TOML config (default: $KP_CONFIG, else ./knowledge-proxy.toml); put it before the command",
+    )
     sub = parser.add_subparsers(dest="cmd", required=True)
     sub.add_parser("serve", help="run the MCP server")
     sub.add_parser("smoke", help="send one test query per source")
@@ -29,6 +33,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    for noisy in ("httpx", "httpx2", "mcp.client.streamable_http"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     try:
         if args.cmd == "token":
             return cmd_token_new(args.client)
@@ -42,6 +48,8 @@ def main(argv: list[str] | None = None) -> int:
     except ConfigError as exc:
         print(f"config error: {exc}", file=sys.stderr)
         return 1
+    except KeyboardInterrupt:
+        return 130
 
 
 def cmd_token_new(client: str) -> int:
@@ -66,13 +74,29 @@ def cmd_serve(config: AppConfig, sources: list[Source]) -> int:
     registry.check_scopes(offered_scopes(sources))
     if not config.clients:
         logging.getLogger(__name__).warning("no clients configured: every request will be rejected")
-    call_log = CallLog(config.data_dir / "logs" / "calls.jsonl")
+    log_path = config.data_dir / "logs" / "calls.jsonl"
+    try:
+        call_log = CallLog(log_path)
+    except OSError as exc:
+        print(f"cannot create the call log directory {log_path.parent}: {exc.strerror}", file=sys.stderr)
+        return 1
     mcp = build_server(sources, registry, call_log, name=config.server.name)
-    mcp.run(transport="http", host=config.server.host, port=config.server.port, path="/mcp", show_banner=False)
+    # uvicorn re-raises SIGTERM after its graceful shutdown; as KeyboardInterrupt it unwinds through
+    # FastMCP's lifespan, so every Source.stop() runs.
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+    try:
+        mcp.run(transport="http", host=config.server.host, port=config.server.port, path="/mcp", show_banner=False)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        signal.signal(signal.SIGTERM, previous)
     return 0
 
 
 async def cmd_smoke(sources: list[Source]) -> int:
+    if not sources:
+        print("no sources configured", file=sys.stderr)
+        return 1
     failed = warned = False
     for source in sources:
         try:
@@ -99,7 +123,8 @@ async def cmd_upstream(action: str, name: str, sources: list[Source]) -> int:
     try:
         current = await source.contract()
     except Exception as exc:
-        print(f"cannot read the upstream contract of {name!r}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        reason = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+        print(f"cannot read the upstream contract of {name!r}: {reason}", file=sys.stderr)
         return 1
     if action == "accept":
         try:

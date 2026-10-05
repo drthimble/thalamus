@@ -44,7 +44,7 @@ def valid_name(name: str) -> bool:
     return bool(_NAME.fullmatch(name))
 
 
-Duration =Annotated[float, BeforeValidator(parse_duration)]
+Duration = Annotated[float, BeforeValidator(parse_duration)]
 
 
 class StrictModel(BaseModel):
@@ -103,12 +103,12 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
     server = _model(ServerConfig, raw.get("server", {}), "[server]")
     clients = {}
     for name, section in _table(raw.get("clients", {}), "[clients]").items():
-        if not _NAME.fullmatch(name):
+        if not valid_name(name):
             raise ConfigError(f"invalid client name {name!r}: {NAME_RULE}")
         clients[name] = _model(ClientConfig, section, f"client {name!r}")
     sources = _table(raw.get("sources", {}), "[sources]")
     for name, section in sources.items():
-        if not _NAME.fullmatch(name):
+        if not valid_name(name):
             raise ConfigError(f"invalid source name {name!r}: {NAME_RULE}")
         if "type" not in _table(section, f"source {name!r}"):
             raise ConfigError(f"source {name!r}: missing 'type'")

@@ -114,7 +114,8 @@ class HindsightSource:
                 )
             items = await self._tools._recall(self.config.smoke_query, "low")
         except Exception as exc:
-            return SmokeResult(self.name, False, f"{type(exc).__name__}: {exc}", _ms(started))
+            reason = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+            return SmokeResult(self.name, False, reason, _ms(started))
         warnings = []
         if report.no_lock:
             warnings.append(f"no contract lock – run `kp upstream accept {self.name}`")
