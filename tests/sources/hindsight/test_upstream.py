@@ -23,7 +23,7 @@ def test_config_defaults_and_durations():
 
 def test_config_rejects_unknown_keys():
     with pytest.raises(ValidationError):
-        HindsightConfig(type="hindsight", purpose="p", url="u", tokn_env="X")
+        HindsightConfig(type="hindsight", purpose="p", url="http://h/mcp/", tokn_env="X")
 
 
 async def test_call_returns_payload_and_sends_only_own_token(hindsight_server):
