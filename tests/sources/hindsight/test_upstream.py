@@ -34,11 +34,17 @@ async def test_call_returns_payload_and_sends_only_own_token(hindsight_server):
     assert state["headers"][-1]["authorization"] == "Bearer UPSTREAM-SECRET"
 
 
-async def test_error_field_becomes_source_error(hindsight_server):
-    url, _ = await hindsight_server(fail_recall=True)
+@pytest.mark.parametrize(
+    "options,detail",
+    [({"fail_recall": True}, "recall exploded"), ({"raise_recall": True}, "postgres://")],
+    ids=["error-field", "is-error"],
+)
+async def test_upstream_errors_become_generic_source_errors(hindsight_server, options, detail):
+    url, _ = await hindsight_server(**options)
     with pytest.raises(SourceError) as exc:
         await HindsightUpstream(url, "t", 5.0).call("recall", {"query": "q"})
-    assert "recall exploded" in str(exc.value)
+    assert str(exc.value) == "hindsight recall failed (upstream error)"
+    assert detail not in str(exc.value)
 
 
 async def test_unreachable_upstream_raises_source_error():

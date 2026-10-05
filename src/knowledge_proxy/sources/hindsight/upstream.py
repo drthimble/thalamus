@@ -52,12 +52,11 @@ class HindsightUpstream:
         if result.is_error:
             text = _short(_text(result))
             log.warning("hindsight %s returned an error: %s", tool, text)
-            raise SourceError(f"hindsight {tool} failed: {text}")
+            raise SourceError(f"hindsight {tool} failed (upstream error)")  # detail stays in the log
         payload = _payload(result)
         if payload.get("error"):
-            text = _short(payload["error"])
-            log.warning("hindsight %s reported an error: %s", tool, text)
-            raise SourceError(f"hindsight {tool} failed: {text}")
+            log.warning("hindsight %s reported an error: %s", tool, _short(payload["error"]))
+            raise SourceError(f"hindsight {tool} failed (upstream error)")
         return payload
 
     async def contract(self) -> Contract:

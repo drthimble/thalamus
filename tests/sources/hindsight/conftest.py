@@ -31,6 +31,7 @@ def make_fake_hindsight(
     reflect_result=None,
     reflect_delay=0.0,
     fail_recall=False,
+    raise_recall=False,
     include_reflect=True,
     recall_description="Search memories.",
 ):
@@ -41,6 +42,8 @@ def make_fake_hindsight(
     async def recall(query: str, max_tokens: int = 4096, budget: str = "high") -> dict:
         state["headers"].append(get_http_headers(include_all=True))
         state["calls"].append(("recall", query, budget))
+        if raise_recall:
+            raise RuntimeError("recall crashed: postgres://user:pw@db/hindsight")  # reaches us as is_error
         if fail_recall(query) if callable(fail_recall) else fail_recall:
             return {"error": "recall exploded", "results": []}
         return {"results": memories(query)}

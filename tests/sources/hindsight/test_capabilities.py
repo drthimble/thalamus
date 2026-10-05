@@ -199,6 +199,7 @@ async def test_explore_reports_partial_failures(hindsight_server):
     env = await tools(url)["explore"].handler(question="Q?")
     assert [i.ref for i in env.items] == ["orientation", "m-a"]
     assert [w.code for w in env.warnings] == ["partial_failure"]
+    assert "recall exploded" not in env.warnings[0].message  # upstream detail stays in the log
 
 
 async def test_reflect_with_empty_answer_is_an_error(hindsight_server):
