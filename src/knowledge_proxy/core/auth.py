@@ -30,11 +30,15 @@ class Identity:
 class ClientRegistry:
     def __init__(self, clients: Mapping[str, ClientConfig]):
         self._clients = [(name, c.token_sha256, frozenset(c.scopes)) for name, c in clients.items()]
-        digests = [digest for _, digest, _ in self._clients]
-        if len(set(digests)) != len(digests):
-            raise ConfigError("two clients share the same token")
+        seen: dict[str, str] = {}
+        for name, digest, _ in self._clients:
+            if digest in seen:
+                raise ConfigError(f"clients {seen[digest]!r} and {name!r} share the same token")
+            seen[digest] = name
 
     def verify(self, token: str) -> Identity | None:
+        if not token:
+            return None
         digest = hash_token(token)
         found = None
         for name, expected, scopes in self._clients:  # no early exit: same work for every token

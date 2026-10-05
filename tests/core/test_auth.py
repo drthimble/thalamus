@@ -31,6 +31,8 @@ def test_verify_returns_identity():
     identity = r.verify("tok-h")
     assert identity.client_id == "hermes"
     assert identity.scopes == frozenset({"hindsight:read"})
+    assert r.verify("tok-l").client_id == "laptop"
+    assert r.verify("tok-l").scopes == frozenset()
     assert r.verify("wrong") is None
 
 
@@ -38,6 +40,7 @@ def test_duplicate_tokens_are_rejected():
     with pytest.raises(ConfigError) as exc:
         registry(a=("same", []), b=("same", []))
     assert "same token" in str(exc.value)
+    assert "'a'" in str(exc.value) and "'b'" in str(exc.value)
 
 
 def test_check_scopes_rejects_unknown_scopes():
@@ -45,4 +48,11 @@ def test_check_scopes_rejects_unknown_scopes():
     with pytest.raises(ConfigError) as exc:
         r.check_scopes({"hindsight:read"})
     assert "hindsight:write" in str(exc.value)
+    assert "hermes" in str(exc.value)
     registry(ok=("t2", ["hindsight:read"])).check_scopes({"hindsight:read"})
+
+
+def test_empty_token_never_matches():
+    r = registry(empty=("", []))
+    assert r.verify("") is None
+    assert ClientRegistry({}).verify("anything") is None
