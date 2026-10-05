@@ -79,7 +79,7 @@ class HindsightSource:
         if report.added:
             log.info("%s: new upstream tools (not exposed): %s", self.name, sorted(report.added))
         if report.version_changed:
-            log.info("%s: upstream server version changed (contract unchanged for used tools)", self.name)
+            log.info("%s: upstream server version changed", self.name)
         if report.no_lock:
             log.warning("%s: no contract lock; run `kp upstream accept %s`", self.name, self.name)
         return report

@@ -7,6 +7,7 @@ import functools
 import logging
 import time
 
+import fastmcp
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
 from fastmcp.server.auth import AccessToken, TokenVerifier, require_scopes
@@ -112,6 +113,8 @@ def build_server(
     name: str = "knowledge-proxy",
 ) -> FastMCP:
     """Build the MCP server. Serve it over HTTP only: FastMCP skips per-tool auth checks on stdio."""
+    # Clients must not be able to inject trace context that our upstream clients would propagate.
+    fastmcp.settings.telemetry_mode = "off"
     disabled: set[str] = set()
 
     def disable(names: set[str]) -> None:

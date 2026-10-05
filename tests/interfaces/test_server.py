@@ -211,3 +211,10 @@ async def test_requests_without_a_valid_token_get_401(log_path):
             for auth in ({}, {"Authorization": "Bearer nope"}):
                 response = await http.post(srv.url, json=body, headers={**accept, **auth})
                 assert response.status_code == 401
+
+
+def test_build_server_turns_off_trace_propagation(log_path):
+    import fastmcp
+
+    server([FakeSource("alpha")], log_path)
+    assert fastmcp.settings.telemetry_mode == "off"
