@@ -13,12 +13,17 @@ uv sync
 uv run pytest
 ```
 
-Local run against a real Hindsight (config file is git-ignored):
+Local run against a real Hindsight (the copied config is git-ignored; the example does not start unchanged on purpose):
 
 ```bash
-cp config.example.toml knowledge-proxy.local.toml   # adjust url, token_env, clients
-uv run kp token new laptop                           # paste the hash into the config
-export KP_CONFIG=knowledge-proxy.local.toml
+cp config.example.toml knowledge-proxy.local.toml
+uv run kp token new laptop
+```
+
+Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`.
+
+```bash
+export KP_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token>
 uv run kp smoke
 uv run kp serve
 ```
