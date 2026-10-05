@@ -1,0 +1,54 @@
+from datetime import datetime, timezone
+
+from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust, worst
+
+
+def test_trust_ranks_follow_the_ladder():
+    assert [t.rank for t in Trust] == [1, 2, 3, 4, 5]
+    assert Trust.CURATED.rank == 1
+    assert Trust.EXTERNAL.rank == 5
+
+
+def test_worst_picks_the_less_trustworthy_level():
+    assert worst(Trust.CURATED, Trust.UNVERIFIED) is Trust.UNVERIFIED
+    assert worst(Trust.EXTERNAL, Trust.CURATED) is Trust.EXTERNAL
+
+
+def test_item_can_downgrade_but_never_upgrade():
+    env = Envelope(
+        source="facts_wiki",
+        trust=Trust.CURATED,
+        items=[Item(ref="a.md", content="x", trust=Trust.UNVERIFIED, trust_reason="draft")],
+    )
+    item = env.to_dict()["items"][0]
+    assert item["trust"] == {"level": "unverified", "rank": 4}
+    assert item["trust_reason"] == "draft"
+
+    env = Envelope(
+        source="agent_wiki",
+        trust=Trust.UNVERIFIED,
+        items=[Item(ref="b.md", content="y", trust=Trust.CURATED, trust_reason="claims curated")],
+    )
+    item = env.to_dict()["items"][0]
+    assert item["trust"] == {"level": "unverified", "rank": 4}
+    assert item["trust_reason"] is None
+
+
+def test_to_dict_shape():
+    ts = datetime(2026, 10, 5, 10, 12, tzinfo=timezone.utc)
+    env = Envelope(
+        source="hindsight",
+        trust=Trust.CONVERSATIONAL,
+        stale=True,
+        as_of=ts,
+        warnings=[Notice("upstream_drift", "update due")],
+        items=[Item(ref="m1", content="c", synthesized=True, meta={"k": 1})],
+    )
+    d = env.to_dict()
+    assert d["source"] == "hindsight"
+    assert d["trust"] == {"level": "conversational", "rank": 3}
+    assert d["freshness"] == {"as_of": "2026-10-05T10:12:00+00:00", "stale": True}
+    assert d["warnings"] == [{"code": "upstream_drift", "message": "update due"}]
+    assert d["items"][0]["synthesized"] is True
+    assert d["items"][0]["meta"] == {"k": 1}
+    assert d["items"][0]["trust"] == {"level": "conversational", "rank": 3}

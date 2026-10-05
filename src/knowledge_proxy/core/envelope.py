@@ -1,0 +1,80 @@
+"""Provenance envelope: every tool result carries source, trust and freshness."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from enum import Enum
+from typing import Any
+
+
+class Trust(str, Enum):
+    """Trust ladder; definition order is the rank (1 = most trustworthy)."""
+
+    CURATED = "curated"
+    SELECTED = "selected"
+    CONVERSATIONAL = "conversational"
+    UNVERIFIED = "unverified"
+    EXTERNAL = "external"
+
+    @property
+    def rank(self) -> int:
+        return list(Trust).index(self) + 1
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"level": self.value, "rank": self.rank}
+
+
+def worst(a: Trust, b: Trust) -> Trust:
+    """The less trustworthy of two levels (higher rank)."""
+    return a if a.rank >= b.rank else b
+
+
+@dataclass
+class Notice:
+    code: str
+    message: str
+
+
+@dataclass
+class Item:
+    ref: str
+    content: str
+    title: str | None = None
+    url: str | None = None
+    trust: Trust | None = None  # may only downgrade the source trust, never upgrade it
+    trust_reason: str | None = None
+    synthesized: bool = False
+    meta: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class Envelope:
+    source: str
+    trust: Trust
+    items: list[Item] = field(default_factory=list)
+    warnings: list[Notice] = field(default_factory=list)
+    stale: bool = False
+    as_of: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source": self.source,
+            "trust": self.trust.as_dict(),
+            "freshness": {"as_of": self.as_of.isoformat(timespec="seconds"), "stale": self.stale},
+            "warnings": [{"code": w.code, "message": w.message} for w in self.warnings],
+            "items": [self._item_dict(item) for item in self.items],
+        }
+
+    def _item_dict(self, item: Item) -> dict[str, Any]:
+        effective = self.trust if item.trust is None else worst(self.trust, item.trust)
+        return {
+            "ref": item.ref,
+            "title": item.title,
+            "content": item.content,
+            "url": item.url,
+            "trust": effective.as_dict(),
+            "trust_reason": item.trust_reason if effective != self.trust else None,
+            "synthesized": item.synthesized,
+            "meta": item.meta,
+        }
