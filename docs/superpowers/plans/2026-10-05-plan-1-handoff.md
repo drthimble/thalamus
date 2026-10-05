@@ -1,12 +1,55 @@
-# Übergabe: Umsetzung Plan 1 (Stand 2026-10-05)
+# Übergabe: knowledge-proxy (Stand 2026-10-05, abends)
 
 Für die nächste Session. Spec: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
-Plan: `docs/superpowers/plans/2026-10-05-plan-1-core-hindsight.md`.
+Pläne: `docs/superpowers/plans/2026-10-05-plan-{1-core-hindsight,2-wiki-source,3-wiki-format-v2}.md`.
 
-## Stand
+## Nächste Schritte
 
-- Branch `feat/plan-1-core-hindsight` im Worktree `.claude/worktrees/plan-1-core-hindsight`
-  (vom lokalen `main` abgezweigt; `origin/main` existiert noch nicht, nichts gepusht).
+1. **Task 15 von Plan 1** (User, manuell): im Worktree `.claude/worktrees/plan-1-core-hindsight`
+   nach `docs/superpowers/plans/2026-10-05-plan-1-task-15-anleitung.md`; danach Lock-Commit.
+2. **Merge nach `main`** (User, im Haupt-Checkout; Sessions dürfen ihn nicht anfassen):
+   `git -C /Users/me/PycharmProjects/knowledge-proxy merge --ff-only feat/plan-1-core-hindsight`.
+   Der Branch enthält auch die Pläne 2 und 3 (siehe unten), ein Merge bringt also alles.
+   Danach auf Wunsch `git push` (Forgejo `origin`, `origin/main` existiert).
+3. **Plan 2 umsetzen** mit `superpowers:subagent-driven-development` (Arbeitsweise unten),
+   danach Plan 3. Beide enden mit einem manuellen Task für den User (Plan 2 Task 13: Forgejo-Token
+   und Header-Form, Suchqualität, `kp smoke` im Container; Plan 3 Task 10: Migration des
+   Facts-Wikis als PR).
+
+## Pläne 2 und 3
+
+- Geschrieben am 2026-10-05 (Commits `9c886f3`, `d219fd5`). Jeder Code-Block stammt aus einem
+  grün gelaufenen Prototyp; Plan 2 wurde Task für Task rot/grün auf einer frischen Kopie von
+  `main` nachgespielt (**319 passed**), Plan 3 darauf aufbauend (**376 passed**). Die Prototypen
+  lagen im Session-Scratchpad und sind nicht dauerhaft; die Pläne sind in sich vollständig.
+- Vorab verifiziert: git-Isolation (feindlicher Credential-Helper läuft nie, Token nur als
+  `http.extraHeader`, Redirects aus), FTS5 Trigram mit `remove_diacritics`, YAML ohne
+  Datumsumwandlung, TEI 1.9.4 (`/info`, `/embed`, `/rerank`, Batch-Limit 32, `truncate`).
+  Offen bis Plan 2 Task 13: Header-Form gegen Forgejo (Basic mit Token als Passwort; Fallback
+  `Authorization: token …` ist eine Zeile), Trigram im Alpine-SQLite.
+- Entscheidungen, die du kennen solltest (alle in den Abschnitten „Abweichungen von der Spec“):
+  - Plan 2: kein `mode`-Feld bis zu Write-Tools; `ignore` in der Wiki-Config; Token optional;
+    `httpx2` statt `httpx`; eigener zeilenbasierter Parser statt `markdown-it-py`; Embeddings
+    im Hintergrund (eine Suche wartet nie darauf); `max_concurrent` pro Wiki; git-Timeouts
+    beenden die ganze Prozessgruppe (sonst lief der HTTP-Helfer weiter).
+  - Plan 3: README-Seiten sind Indexseiten (nur TITLE/LINK/PLACEHOLDER); Abschnittsnamen ohne
+    Klammerzusatz verglichen („Zutaten (3 Personen):“ = „Zutaten“); Links müssen die exakte
+    Schreibweise treffen (Forgejo unterscheidet Groß/Klein); `TODO` gilt als Platzhalter.
+  - `wiki-schema.toml` des Facts-Wikis gegen die echten Seiten abgestimmt: `fact` ohne
+    Pflichtabschnitt (Homelab-Seiten sind Tabellen), Pflanzen-Keys nur `Lateinisch` und `Lage`
+    (`Boden` steht nur auf 5 von 31 Seiten), Rezepte veralten erst nach 10 Jahren.
+  - Migration als getrenntes Einmal-Skript (`scripts/migrate_wiki_v2.py`, Trockenlauf, dann
+    `--apply` auf einen Branch, ein Commit, nie Push). Auf einer Kopie des echten Wikis: 65
+    Seiten mit Front Matter, 20 Umbenennungen, 3 Drafts; danach 4 echte Fehler (ein falscher
+    Link in `garden/README.md`, drei Rezepte mit abweichenden Abschnitten), 30 Warnungen.
+  - Umfang über dem Spec-Budget (§19): Wiki-Quelle ~770 statt ~440 Zeilen, Validator ~365 statt
+    ~240, Skript ~170 statt ~120. Geprüft: Das Mehr steckt in Garantien (Antwortprüfung,
+    generische Fehler, Clone-Übernahme), nicht in Extras.
+
+## Stand Plan 1
+
+- Gemergt nach `main` (`c1278b6`) und nach Forgejo gepusht (`origin/main`). Worktree
+  `.claude/worktrees/plan-1-core-hindsight` bleibt für Task 15 bestehen.
 - **Tasks 0–14 umgesetzt**, jeder mit Spec-Review und Code-Review; Review-Funde sind als
   Folge-Commits eingearbeitet. Test-Suite: **198 passed**.
 - `output_schema` der Upstream-Tools ist im Vertrag gepinnt (Commits `86c8a07`, `dadcbb4`); der
@@ -37,10 +80,9 @@ Plan: `docs/superpowers/plans/2026-10-05-plan-1-core-hindsight.md`.
    einmal), Smoke-Test, Server mit Claude Code, `explore` mit Claude Desktop gegen 60-s-Timeouts
    (Clients auf TS-SDK-Basis brechen oft nach 60 s ab; ggf. `explore.timeout` senken, Worst Case =
    `explore.timeout + timeout`) und den Lock-Commit.
-4. **Abschluss-Review** erledigt (siehe Stand). Offen: Merge/PR
-   (`superpowers:finishing-a-development-branch`; Remote ist Forgejo `origin`). Nicht behoben,
-   bewusst: Ein eingefügtes Secret, das zufällig ein gültiger Variablenname ist, erscheint in
-   der Meldung „environment variable … is unset or empty“.
+4. **Abschluss-Review** erledigt, gemergt und gepusht. Nicht behoben, bewusst: Ein eingefügtes
+   Secret, das zufällig ein gültiger Variablenname ist, erscheint in der Meldung
+   „environment variable … is unset or empty“.
 5. **Spec und Plan nachziehen:** erledigt (Commit `docs: align spec, plan and handoff with the
    reviewed code`). Spec §4, §5, §6, §8, §11, §12, §14 folgen dem Code; der Plan hat den Abschnitt
    „Abweichungen nach Review“.
@@ -72,10 +114,13 @@ Plan: `docs/superpowers/plans/2026-10-05-plan-1-core-hindsight.md`.
 - Commit-Trailer: Subagents setzen den Trailer ihres eigenen Modells (z. B. Sonnet 5.5);
   akzeptiert.
 
-## Danach
+- Die Pläne 2 und 3 sind so geschrieben, dass der Plan-Code gelaufen ist; Abweichungen beim
+  Umsetzen trotzdem als Folge-Commits mit Review, und am Ende wie bei Plan 1 Spec/Plan nachziehen
+  (beide Pläne enthalten dafür schon exakte Spec-Ersetzungen).
+- Container- und Netzwerkbetrieb (Apple Container) regelt der User; dazu nur kurz dokumentieren.
 
-Plan 2 (Wiki-Quelle inkl. TEI-Hybridsuche) und Plan 3 (Wiki-Format v2, Validator, Migration)
-schreiben, wenn Plan 1 gemergt ist. Lehren aus Plan 1 direkt einplanen:
+## Lehren aus Plan 1 (in Plan 2/3 eingeplant)
+
 - `SourceError`-Texte generisch, Details ins Log.
 - Timeouts pro Aufruf; die harte Grenze ist der Tool-Timeout (`Capability.timeout`), nicht `asyncio.timeout` (Session-Abbau kann überschreiten).
 - Upstream-/LLM-Formen robust parsen.
