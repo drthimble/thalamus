@@ -19,9 +19,10 @@ def test_parse_duration(value, seconds):
     assert parse_duration(value) == seconds
 
 
-def test_parse_duration_rejects_garbage():
+@pytest.mark.parametrize("value", ["5 minutes", "-5s", -5, float("nan"), float("inf"), True, "5"])
+def test_parse_duration_rejects_invalid(value):
     with pytest.raises(ValueError):
-        parse_duration("5 minutes")
+        parse_duration(value)
 
 
 def test_load_minimal_config(tmp_path):
@@ -65,12 +66,29 @@ def test_missing_file(tmp_path):
         (f'[clients.Bad-Name]\ntoken_sha256 = "{HASH}"', "invalid client name"),
         ("[sources.Bad]\ntype = 'x'", "invalid source name"),
         ("[sources.ok]\nurl = 'x'", "missing 'type'"),
+        ("server = 5", "[server] must be a table"),
+        ("[clients]\nhermes = 'x'", "client 'hermes' must be a table"),
+        ("[sources]\na = 'type'", "source 'a' must be a table"),
+        ("[server]\nport = 99999", "port"),
+        (f'[clients."a\\n"]\ntoken_sha256 = "{HASH}"', "invalid client name"),
+        ("= broken", "kp.toml"),
     ],
 )
 def test_invalid_configs(tmp_path, text, needle):
     with pytest.raises(ConfigError) as exc:
         load_config(write(tmp_path, text), env={})
     assert needle in str(exc.value)
+
+
+def test_secrets_are_not_echoed_in_errors(tmp_path):
+    secret = "Zx9" * 14 + "q"  # 43 chars, like the token printed by `kp token new`
+    with pytest.raises(ConfigError) as exc:
+        load_config(write(tmp_path, f'[clients.a]\ntoken_sha256 = "{secret}"'), env={})
+    assert secret not in str(exc.value)
+    assert "client 'a'" in str(exc.value)
+    with pytest.raises(ConfigError) as exc:
+        load_config(write(tmp_path, f'[server]\ntoken = "{secret}"'), env={})
+    assert secret not in str(exc.value)
 
 
 def test_resolve_secret_from_env():
