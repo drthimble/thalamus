@@ -1,0 +1,8 @@
+# Allowlist: the image build needs only these paths. Everything else (secrets, local configs,
+# .venv, worktrees, data) stays out of the build context.
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!src
+**/__pycache__
