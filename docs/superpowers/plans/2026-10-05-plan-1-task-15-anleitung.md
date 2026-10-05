@@ -17,7 +17,7 @@ cp config.example.toml knowledge-proxy.local.toml
 uv run kp token new laptop
 ```
 
-`kp token new` zeigt den Laptop-Token einmalig an (notieren, du brauchst ihn in Schritt 6 und 7)
+`kp token new` zeigt den Laptop-Token einmalig an (notieren, du brauchst ihn in Schritt 7 und 8)
 und einen `token_sha256`-Hash. In `knowledge-proxy.local.toml` (git-ignoriert) ändern:
 
 - `[server]`: `host = "127.0.0.1"`.
@@ -86,13 +86,14 @@ Erwartet: `OK   hindsight …  recall ok (N results)` und `exit 0`.
 
 ## 7. Server mit Claude Code ausprobieren
 
-Terminal 1:
+Terminal 1 muss die Shell aus Schritt 2 sein (nur sie hat `KP_CONFIG` und den Token; ein frisches
+Terminal scheitert mit „config file not found“):
 
 ```bash
 uv run kp serve
 ```
 
-Terminal 2 (ohne Token muss der Server ablehnen):
+Terminal 2 (braucht keine Umgebung; ohne Token muss der Server ablehnen):
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/mcp
