@@ -1,6 +1,9 @@
 # Build stage: install the locked dependencies and the package into /app/.venv.
+# The venv's scripts and python symlink hard-code /app/.venv and /usr/local/bin/python3.13:
+# keep that path and the Python version identical in both stages.
 FROM python:3.13-alpine AS build
 COPY --from=ghcr.io/astral-sh/uv:0.12.23 /uv /usr/local/bin/uv
+# Compile .pyc now (site-packages is read-only for kp at runtime); use the image's Python, never a downloaded one.
 ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
