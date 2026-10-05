@@ -5,6 +5,8 @@ from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust, worst
 
 def test_trust_ranks_follow_the_ladder():
     assert [t.rank for t in Trust] == [1, 2, 3, 4, 5]
+    assert [t.value for t in Trust] == ["curated", "selected", "conversational", "unverified", "external"]
+    assert f"{Trust.CURATED}" == "curated"
     assert Trust.CURATED.rank == 1
     assert Trust.EXTERNAL.rank == 5
 
@@ -49,6 +51,13 @@ def test_to_dict_shape():
     assert d["trust"] == {"level": "conversational", "rank": 3}
     assert d["freshness"] == {"as_of": "2026-10-05T10:12:00+00:00", "stale": True}
     assert d["warnings"] == [{"code": "upstream_drift", "message": "update due"}]
-    assert d["items"][0]["synthesized"] is True
-    assert d["items"][0]["meta"] == {"k": 1}
-    assert d["items"][0]["trust"] == {"level": "conversational", "rank": 3}
+    assert d["items"][0] == {
+        "ref": "m1",
+        "title": None,
+        "content": "c",
+        "url": None,
+        "trust": {"level": "conversational", "rank": 3},
+        "trust_reason": None,
+        "synthesized": True,
+        "meta": {"k": 1},
+    }

@@ -4,12 +4,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from enum import Enum
+from enum import StrEnum
 from typing import Any
 
 
-class Trust(str, Enum):
-    """Trust ladder; definition order is the rank (1 = most trustworthy)."""
+class Trust(StrEnum):
+    """Trust ladder; definition order is the rank (1 = most trustworthy).
+
+    Compare levels by `.rank`, never with `<` (string order is alphabetical).
+    """
 
     CURATED = "curated"
     SELECTED = "selected"
