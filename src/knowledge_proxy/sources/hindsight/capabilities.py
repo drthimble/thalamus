@@ -18,27 +18,43 @@ USED_BY: dict[str, tuple[str, ...]] = {
     "reflect": ("reflect", "explore"),
 }
 
-ORIENTATION_SCHEMA = {
-    "type": "object",
-    "properties": {
-        "summary": {"type": "string"},
-        "queries": {"type": "array", "items": {"type": "string"}, "maxItems": 5},
-    },
-    "required": ["summary", "queries"],
-}
+ORIENTATION_CONTEXT = (
+    "Orientation step: summarize briefly what memory holds on this question and suggest "
+    "targeted search queries for the supporting details."
+)
+
+
+def orientation_schema(max_queries: int) -> dict[str, Any]:
+    return {
+        "type": "object",
+        "properties": {
+            "summary": {
+                "type": "string",
+                "description": "Brief overview of what memory holds on this; name relevant projects, tags and documents.",
+            },
+            "queries": {
+                "type": "array",
+                "items": {"type": "string"},
+                "maxItems": max_queries,
+                "description": "Short, specific search queries that retrieve the supporting memories.",
+            },
+        },
+        "required": ["summary", "queries"],
+    }
 
 
 def memory_item(memory: dict[str, Any]) -> Item:
     when = memory.get("occurred_start") or memory.get("mentioned_at") or ""
+    tags = memory.get("tags")
     meta = {
         "type": memory.get("fact_type"),
-        "date": when[:10] or None,
-        "tags": ", ".join(memory.get("tags") or []) or None,
+        "date": str(when)[:10] or None,
+        "tags": ", ".join(str(t) for t in tags if t) if isinstance(tags, list) else None,
         "document": memory.get("document_id"),
     }
     return Item(
-        ref=str(memory.get("id", "")),
-        content=str(memory.get("text", "")),
+        ref=str(memory.get("id") or ""),
+        content=str(memory.get("text") or ""),
         meta={key: value for key, value in meta.items() if value},
     )
 
@@ -66,15 +82,19 @@ class HindsightTools:
         if max_tokens:
             arguments["max_tokens"] = max_tokens
         data = await self.upstream.call("recall", arguments, timeout=self.config.timeout)
-        return [memory_item(m) for m in data.get("results", [])]
+        results = data.get("results")
+        if not isinstance(results, list):
+            raise SourceError("hindsight recall returned no result list")
+        return [memory_item(m) for m in results if isinstance(m, dict)]
 
     async def _orient(self, question: str, warnings: list[Notice]) -> tuple[str, list[str]]:
         cfg = self.config.explore
         arguments = {
             "query": question,
+            "context": ORIENTATION_CONTEXT,
             "budget": cfg.reflect_budget,
             "max_tokens": cfg.reflect_max_tokens,
-            "response_schema": ORIENTATION_SCHEMA,
+            "response_schema": orientation_schema(cfg.max_followups),
         }
         try:
             data = await self.upstream.call("reflect", arguments, timeout=cfg.timeout)
@@ -83,13 +103,16 @@ class HindsightTools:
                 Notice("explore_degraded", f"orientation failed ({type(exc).__name__}); direct recall instead")
             )
             return "", []
-        structured = data.get("structured_output") or {}
+        structured = data.get("structured_output")
+        if not isinstance(structured, dict):
+            structured = {}
         summary = str(structured.get("summary") or data.get("text") or "").strip()
         if not summary:
             warnings.append(Notice("explore_degraded", "orientation returned nothing useful; direct recall instead"))
             return "", []
-        queries = [q.strip() for q in structured.get("queries") or [] if isinstance(q, str) and q.strip()]
-        return summary, queries[: cfg.max_followups]
+        raw = structured.get("queries")
+        queries = [q.strip() for q in raw if isinstance(q, str) and q.strip()] if isinstance(raw, list) else []
+        return summary, list(dict.fromkeys(queries))[: cfg.max_followups]
 
     async def explore(self, question: str) -> Envelope:
         warnings: list[Notice] = []
@@ -97,16 +120,20 @@ class HindsightTools:
         targets = queries or [question]
         budget = self.config.explore.followup_budget
         results = await asyncio.gather(*(self._recall(q, budget) for q in targets), return_exceptions=True)
+        for result in results:
+            if isinstance(result, BaseException) and not isinstance(result, SourceError):
+                raise result  # programming errors stay masked by the interface, never shown as warnings
+        errors = [r for r in results if isinstance(r, SourceError)]
         items: list[Item] = []
         seen: set[str] = set()
-        errors = [r for r in results if isinstance(r, Exception)]
         for result in results:
-            if isinstance(result, Exception):
+            if isinstance(result, SourceError):
                 continue
             for item in result:
-                if item.ref not in seen:
-                    seen.add(item.ref)
-                    items.append(item)
+                if item.ref and item.ref in seen:
+                    continue
+                seen.add(item.ref)
+                items.append(item)
         if errors and len(errors) == len(results) and not summary:
             raise errors[0]
         if errors:
@@ -131,7 +158,9 @@ class HindsightTools:
             data = await self.upstream.call(
                 "reflect", {"query": question, "budget": budget}, timeout=cfg.reflect_timeout
             )
-            text = str(data.get("text", ""))
+            text = str(data.get("text") or "").strip()
+            if not text:
+                raise SourceError("hindsight reflect returned an empty answer")
             return self._envelope([Item(ref="reflect", title="Synthesis", content=text, synthesized=True)])
 
         return [
@@ -139,8 +168,8 @@ class HindsightTools:
                 f"{n}_explore",
                 "Entry point for questions about past conversations, decisions and experience. Runs a "
                 "small orienting reflection first, then targeted recalls, and returns the orientation "
-                f"(synthesized) plus the supporting memories. Can take up to {int(cfg.explore.timeout)} s. "
-                f"For one specific detail use {n}_recall.",
+                "(synthesized) plus the supporting memories. "
+                f"Can take up to {int(cfg.explore.timeout + cfg.timeout)} s. For one specific detail use {n}_recall.",
                 f"{n}:read",
                 explore,
                 timeout=cfg.explore.timeout + cfg.timeout + 10,
@@ -148,15 +177,16 @@ class HindsightTools:
             Capability(
                 f"{n}_recall",
                 "Targeted memory search without LLM synthesis (fast). Returns stored memories with type, "
-                "date and tags. budget (low|mid|high) controls how thoroughly Hindsight searches.",
+                "date and tags. budget (low|mid|high) controls how thoroughly Hindsight searches; "
+                "max_tokens caps the total size of the returned memories (upstream default 4096).",
                 f"{n}:read",
                 recall,
                 timeout=cfg.timeout + 5,
             ),
             Capability(
                 f"{n}_reflect",
-                "Reasoned synthesis across all memories (LLM, slow). Use for analysis or 'what should "
-                f"I ...' questions, typically after {n}_explore. The answer is synthesized, not a stored fact.",
+                "Reasoned synthesis across all memories (LLM, slow). Use for analysis or 'what should I ...' questions, typically "
+                f"after {n}_explore. budget low is quicker, mid considers more memories. The answer is synthesized, not a stored fact.",
                 f"{n}:read",
                 reflect,
                 timeout=cfg.reflect_timeout + 5,

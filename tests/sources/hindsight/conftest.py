@@ -35,13 +35,13 @@ def make_fake_hindsight(
     recall_description="Search memories.",
 ):
     mcp = FastMCP("fake-hindsight", version="0.10.2")
-    state: dict[str, list] = {"headers": [], "calls": []}
+    state: dict[str, list] = {"headers": [], "calls": [], "reflect_args": []}
 
     @mcp.tool(description=recall_description, annotations={"readOnlyHint": True})
     async def recall(query: str, max_tokens: int = 4096, budget: str = "high") -> dict:
         state["headers"].append(get_http_headers(include_all=True))
         state["calls"].append(("recall", query, budget))
-        if fail_recall:
+        if fail_recall(query) if callable(fail_recall) else fail_recall:
             return {"error": "recall exploded", "results": []}
         return {"results": memories(query)}
 
@@ -49,10 +49,17 @@ def make_fake_hindsight(
 
         @mcp.tool(description="Synthesize an answer.", annotations={"readOnlyHint": True})
         async def reflect(
-            query: str, budget: str = "low", max_tokens: int = 4096, response_schema: dict | None = None
+            query: str,
+            context: str | None = None,
+            budget: str = "low",
+            max_tokens: int = 4096,
+            response_schema: dict | None = None,
         ) -> dict:
             state["headers"].append(get_http_headers(include_all=True))
             state["calls"].append(("reflect", query, budget))
+            state["reflect_args"].append(
+                {"context": context, "budget": budget, "max_tokens": max_tokens, "response_schema": response_schema}
+            )
             if reflect_delay:
                 await asyncio.sleep(reflect_delay)
             if reflect_result is not None:

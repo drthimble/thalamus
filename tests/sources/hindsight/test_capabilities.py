@@ -111,8 +111,9 @@ async def test_explore_caps_the_followups(hindsight_server):
         {"reflect_delay": 2.0},
         {"reflect_result": {"text": "", "structured_output": {"summary": "", "queries": []}}},
         {"reflect_result": {"error": "llm down", "text": ""}},
+        {"reflect_result": {"text": "", "structured_output": "not a dict"}},
     ],
-    ids=["timeout", "empty-orientation", "reflect-error"],
+    ids=["timeout", "empty-orientation", "reflect-error", "bad-structured-output"],
 )
 async def test_explore_falls_back_to_a_direct_recall(hindsight_server, options):
     url, state = await hindsight_server(**options)
@@ -147,3 +148,66 @@ async def test_reflect_may_take_longer_than_the_base_timeout(hindsight_server):
     url, _ = await hindsight_server(reflect_delay=1.0, reflect_result={"text": "slow answer"})
     env = await tools(url, timeout="0.5s", reflect_timeout="5s")["reflect"].handler(question="Q?")
     assert env.items[0].content == "slow answer"
+
+
+def test_memory_item_tolerates_odd_values():
+    item = memory_item({"id": None, "text": None, "tags": ["a", None, 3], "occurred_start": 20260101, "fact_type": None})
+    assert item.ref == ""
+    assert item.content == ""
+    assert item.meta == {"date": "20260101", "tags": "a, 3"}
+    assert memory_item({"id": "x", "text": "t", "tags": "abc"}).meta == {}
+
+
+def test_memory_item_prefers_occurred_start():
+    item = memory_item(
+        {"id": "x", "text": "t", "occurred_start": "2025-01-02T00:00:00Z", "mentioned_at": "2026-06-06T00:00:00Z"}
+    )
+    assert item.meta["date"] == "2025-01-02"
+
+
+async def test_explore_sends_the_orientation_request(hindsight_server):
+    url, state = await hindsight_server()
+    await tools(url, explore={"max_followups": 2})["explore"].handler(question="Q?")
+    args = state["reflect_args"][0]
+    assert args["budget"] == "low"
+    assert args["max_tokens"] == 800
+    assert args["context"]
+    assert args["response_schema"]["properties"]["queries"]["maxItems"] == 2
+
+
+async def test_explore_ignores_malformed_queries(hindsight_server):
+    url, state = await hindsight_server(
+        reflect_result={"text": "O", "structured_output": {"summary": "O", "queries": "pro"}}
+    )
+    await tools(url)["explore"].handler(question="Q?")
+    assert recall_queries(state) == ["Q?"]
+
+
+async def test_explore_deduplicates_suggested_queries(hindsight_server):
+    url, state = await hindsight_server(
+        reflect_result={"text": "O", "structured_output": {"summary": "O", "queries": ["a", "a", "b"]}}
+    )
+    await tools(url)["explore"].handler(question="Q?")
+    assert recall_queries(state) == ["a", "b"]
+
+
+async def test_explore_reports_partial_failures(hindsight_server):
+    url, _ = await hindsight_server(
+        fail_recall=lambda q: q == "b",
+        reflect_result={"text": "O", "structured_output": {"summary": "O", "queries": ["a", "b"]}},
+    )
+    env = await tools(url)["explore"].handler(question="Q?")
+    assert [i.ref for i in env.items] == ["orientation", "m-a"]
+    assert [w.code for w in env.warnings] == ["partial_failure"]
+
+
+async def test_reflect_with_empty_answer_is_an_error(hindsight_server):
+    url, _ = await hindsight_server(reflect_result={"text": None})
+    with pytest.raises(SourceError):
+        await tools(url)["reflect"].handler(question="Q?")
+
+
+async def test_recall_with_bad_shape_is_a_source_error(hindsight_server):
+    url, _ = await hindsight_server(memories=lambda q: None)
+    with pytest.raises(SourceError):
+        await tools(url)["recall"].handler(query="q")
