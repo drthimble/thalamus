@@ -1,0 +1,43 @@
+"""Append-only JSONL log of tool calls: which client used which tool for which query."""
+
+from __future__ import annotations
+
+import json
+import os
+import threading
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+
+class CallLog:
+    """File mode 0600, no result contents. Rotates to calls.jsonl.1 … .<keep> by size."""
+
+    def __init__(self, path: Path, max_bytes: int = 10_000_000, keep: int = 3):
+        self.path = path
+        self.max_bytes = max_bytes
+        self.keep = keep
+        self._lock = threading.Lock()
+        path.parent.mkdir(parents=True, exist_ok=True)
+
+    def write(self, entry: dict[str, Any]) -> None:
+        record = {"ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **entry}
+        line = json.dumps(record, ensure_ascii=False, default=str)
+        with self._lock:
+            self._rotate_if_needed()
+            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+            with os.fdopen(fd, "a", encoding="utf-8") as handle:
+                handle.write(line + "\n")
+
+    def _rotate_if_needed(self) -> None:
+        try:
+            size = self.path.stat().st_size
+        except FileNotFoundError:
+            return
+        if size < self.max_bytes:
+            return
+        for i in range(self.keep - 1, 0, -1):
+            older = self.path.with_name(f"{self.path.name}.{i}")
+            if older.exists():
+                older.replace(self.path.with_name(f"{self.path.name}.{i + 1}"))
+        self.path.replace(self.path.with_name(f"{self.path.name}.1"))
