@@ -1,7 +1,10 @@
+import asyncio
 import copy
+from types import SimpleNamespace
 
 import pytest
 
+import knowledge_proxy.sources.hindsight as hindsight
 from knowledge_proxy.core.config import AppConfig, ConfigError, ServerConfig
 from knowledge_proxy.core.drift import HasContract, write_lock
 from knowledge_proxy.core.registry import build_sources
@@ -92,6 +95,31 @@ async def test_start_and_stop_do_not_hang(hindsight_server, tmp_path):
     await source.start(lambda names: None)
     await source.stop()
     assert source._task is None
+
+
+@pytest.mark.parametrize("interval,retry", [("10m", 60.0), ("5s", 5.0)])
+async def test_drift_loop_waits_the_interval_after_success_and_retries_sooner_after_failure(
+    monkeypatch, tmp_path, interval, retry
+):
+    source = make_source("http://unused/mcp", tmp_path, drift_check_interval=interval)
+    outcomes = iter([None, RuntimeError("down"), None])
+
+    async def check_drift(disable):
+        if (outcome := next(outcomes)) is not None:
+            raise outcome
+
+    delays = []
+
+    async def sleep(delay):
+        delays.append(delay)
+        if len(delays) == 3:
+            raise asyncio.CancelledError  # stops the endless loop
+
+    monkeypatch.setattr(source, "check_drift", check_drift)
+    monkeypatch.setattr(hindsight, "asyncio", SimpleNamespace(sleep=sleep))  # not asyncio.sleep itself
+    with pytest.raises(asyncio.CancelledError):
+        await source._drift_loop(lambda names: None)
+    assert delays == [source.config.drift_check_interval, retry, source.config.drift_check_interval]
 
 
 def test_build_reads_token_from_env(monkeypatch, tmp_path):
