@@ -71,6 +71,7 @@ class HindsightUpstream:
                 t.name: {
                     "description": t.description,
                     "input_schema": t.input_schema,
+                    "output_schema": t.output_schema,
                     "annotations": (
                         t.annotations.model_dump(by_alias=True, exclude_none=True, mode="json")
                         if t.annotations

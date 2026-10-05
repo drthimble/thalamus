@@ -11,7 +11,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from knowledge_proxy.core.config import ConfigError
 
-# {"server_version": str | None, "tools": {name: {"description", "input_schema", "annotations"}}}
+# {"server_version": str | None, "tools": {name: {"description", "input_schema", "output_schema", "annotations"}}}
 Contract = dict[str, Any]
 
 
