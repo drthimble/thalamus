@@ -1,0 +1,98 @@
+import pytest
+
+from knowledge_proxy.core.config import ConfigError, load_config, parse_duration, resolve_secret
+
+HASH = "a" * 64
+
+
+def write(tmp_path, text):
+    path = tmp_path / "kp.toml"
+    path.write_text(text)
+    return path
+
+
+@pytest.mark.parametrize(
+    "value,seconds",
+    [("250ms", 0.25), ("30s", 30.0), ("5m", 300.0), ("1h", 3600.0), ("0.5s", 0.5), (12, 12.0)],
+)
+def test_parse_duration(value, seconds):
+    assert parse_duration(value) == seconds
+
+
+def test_parse_duration_rejects_garbage():
+    with pytest.raises(ValueError):
+        parse_duration("5 minutes")
+
+
+def test_load_minimal_config(tmp_path):
+    path = write(
+        tmp_path,
+        f"""
+[clients.hermes]
+token_sha256 = "{HASH}"
+scopes = ["hindsight:read"]
+
+[sources.hindsight]
+type = "hindsight"
+""",
+    )
+    cfg = load_config(path, env={"KP_DATA_DIR": str(tmp_path / "d")})
+    assert cfg.server.port == 8000
+    assert cfg.clients["hermes"].scopes == ["hindsight:read"]
+    assert cfg.sources["hindsight"]["type"] == "hindsight"
+    assert cfg.data_dir == tmp_path / "d"
+
+
+def test_config_path_and_default_data_dir(tmp_path):
+    path = write(tmp_path, "")
+    cfg = load_config(env={"KP_CONFIG": str(path)})
+    assert cfg.clients == {}
+    assert str(cfg.data_dir) == "data"
+
+
+def test_missing_file(tmp_path):
+    with pytest.raises(ConfigError) as exc:
+        load_config(tmp_path / "nope.toml", env={})
+    assert "not found" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    "text,needle",
+    [
+        ("[nonsense]\nx = 1", "unknown top-level"),
+        ("[server]\nprot = 1", "prot"),
+        ('[clients.a]\ntoken_sha256 = "short"', "token_sha256"),
+        (f'[clients.Bad-Name]\ntoken_sha256 = "{HASH}"', "invalid client name"),
+        ("[sources.Bad]\ntype = 'x'", "invalid source name"),
+        ("[sources.ok]\nurl = 'x'", "missing 'type'"),
+    ],
+)
+def test_invalid_configs(tmp_path, text, needle):
+    with pytest.raises(ConfigError) as exc:
+        load_config(write(tmp_path, text), env={})
+    assert needle in str(exc.value)
+
+
+def test_resolve_secret_from_env():
+    assert resolve_secret({"token_env": "T"}, "token", env={"T": " s3cret \n"}) == "s3cret"
+
+
+def test_resolve_secret_from_file(tmp_path):
+    secret = tmp_path / "token"
+    secret.write_text("from-file\n")
+    assert resolve_secret({"token_file": str(secret)}, "token", env={}) == "from-file"
+
+
+@pytest.mark.parametrize(
+    "section,env,needle",
+    [
+        ({}, {}, "exactly one"),
+        ({"token_env": "T", "token_file": "/x"}, {}, "exactly one"),
+        ({"token_env": "T"}, {}, "unset or empty"),
+        ({"token_file": "/does/not/exist"}, {}, "cannot read"),
+    ],
+)
+def test_resolve_secret_errors(section, env, needle):
+    with pytest.raises(ConfigError) as exc:
+        resolve_secret(section, "token", env=env)
+    assert needle in str(exc.value)
