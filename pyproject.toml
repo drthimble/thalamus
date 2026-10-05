@@ -1,0 +1,30 @@
+[project]
+name = "knowledge-proxy"
+version = "0.1.0"
+description = "MCP memory facade: one authenticated endpoint for Hindsight, wikis and more"
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "fastmcp>=4.0.11,<4.1",
+]
+
+[project.scripts]
+kp = "knowledge_proxy.cli:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=1.0",
+]
+
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/knowledge_proxy"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+addopts = "--import-mode=importlib"

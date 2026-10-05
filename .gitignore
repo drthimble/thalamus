@@ -16,3 +16,6 @@ data/
 secrets/
 .env
 *.env
+
+# Local configs with real endpoints
+*.local.toml
