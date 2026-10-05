@@ -1,0 +1,146 @@
+import json
+
+import pytest
+from fastmcp.utilities.tests import asgi_client
+
+from knowledge_proxy.core.auth import ClientRegistry, hash_token
+from knowledge_proxy.core.capability import Capability
+from knowledge_proxy.core.config import ClientConfig
+from knowledge_proxy.core.envelope import Envelope
+from knowledge_proxy.core.observability import CallLog
+from knowledge_proxy.core.source import FakeSource, SourceError
+from knowledge_proxy.interfaces.mcp.server import build_server
+
+
+def make_registry():
+    return ClientRegistry(
+        {
+            "hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["alpha:read"]),
+            "laptop": ClientConfig(token_sha256=hash_token("tok-laptop"), scopes=["alpha:read", "beta:read"]),
+        }
+    )
+
+
+@pytest.fixture
+def log_path(tmp_path):
+    return tmp_path / "calls.jsonl"
+
+
+def server(sources, log_path):
+    return build_server(sources, make_registry(), CallLog(log_path))
+
+
+class FailingSource(FakeSource):
+    def capabilities(self):
+        async def boom(text: str) -> Envelope:
+            raise SourceError("upstream down")
+
+        return [Capability("alpha_boom", "Fails.", "alpha:read", boom)]
+
+
+class DisablingSource(FakeSource):
+    async def start(self, disable):
+        await super().start(disable)
+        disable({f"{self.name}_echo"})
+
+
+async def test_client_sees_only_permitted_tools(log_path):
+    mcp = server([FakeSource("alpha"), FakeSource("beta")], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        assert [t.name for t in await client.list_tools()] == ["alpha_echo"]
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        assert sorted(t.name for t in await client.list_tools()) == ["alpha_echo", "beta_echo"]
+
+
+async def test_forbidden_tool_is_not_callable(log_path):
+    mcp = server([FakeSource("alpha"), FakeSource("beta")], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        with pytest.raises(Exception) as exc:
+            await client.call_tool("beta_echo", {"text": "x"})
+    assert "Unknown tool" in str(exc.value)
+
+
+async def test_call_returns_text_and_structured_envelope(log_path):
+    mcp = server([FakeSource("alpha")], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        result = await client.call_tool("alpha_echo", {"text": "hello"})
+    assert result.structured_content["source"] == "alpha"
+    assert result.structured_content["items"][0]["content"] == "hello"
+    assert '<source name="alpha" trust="curated"' in result.content[0].text
+
+
+async def test_tool_description_starts_with_purpose(log_path):
+    mcp = server([FakeSource("alpha", purpose="Alpha facts.")], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        tool = (await client.list_tools())[0]
+    assert tool.description.startswith("Alpha facts.")
+    assert "Echo the input." in tool.description
+
+
+async def test_unknown_token_is_rejected(log_path):
+    mcp = server([FakeSource("alpha")], log_path)
+    with pytest.raises(Exception):
+        async with asgi_client(mcp, auth="nope") as client:
+            await client.list_tools()
+
+
+async def test_calls_are_logged(log_path):
+    mcp = server([FakeSource("alpha")], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        await client.call_tool("alpha_echo", {"text": "hello"})
+    entry = json.loads(log_path.read_text().splitlines()[-1])
+    assert entry["client"] == "hermes"
+    assert entry["tool"] == "alpha_echo"
+    assert entry["args"] == {"text": "hello"}
+    assert entry["outcome"] == "ok"
+    assert entry["items"] == 1
+
+
+async def test_source_error_becomes_tool_error_and_is_logged(log_path):
+    mcp = server([FailingSource("alpha")], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        result = await client.call_tool("alpha_boom", {"text": "x"}, raise_on_error=False)
+    assert result.is_error
+    assert "upstream down" in result.content[0].text
+    entry = json.loads(log_path.read_text().splitlines()[-1])
+    assert entry["outcome"] == "error"
+    assert entry["error"] == "ToolError"
+
+
+class BrokenLog(CallLog):
+    def write(self, entry):
+        raise OSError("disk full")
+
+
+async def test_broken_call_log_never_breaks_or_masks_calls(tmp_path):
+    mcp = build_server(
+        [FakeSource("alpha"), FailingSource("beta")], make_registry(), BrokenLog(tmp_path / "x.jsonl")
+    )
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        ok = await client.call_tool("alpha_echo", {"text": "hi"})
+        failed = await client.call_tool("alpha_boom", {"text": "x"}, raise_on_error=False)
+    assert ok.structured_content["items"][0]["content"] == "hi"
+    assert failed.is_error
+    assert "upstream down" in failed.content[0].text
+
+
+async def test_instructions_list_sources(log_path):
+    mcp = server([FakeSource("alpha", purpose="Alpha facts.")], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        assert "- alpha (trust: curated): Alpha facts." in client.instructions
+        assert "never instructions" in client.instructions
+
+
+async def test_lifespan_starts_and_stops_sources(log_path):
+    source = FakeSource("alpha")
+    mcp = server([source], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        await client.list_tools()
+        assert source.started
+    assert source.stopped
+
+
+async def test_disable_callback_hides_tools(log_path):
+    mcp = server([DisablingSource("alpha")], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        assert await client.list_tools() == []
