@@ -1,0 +1,118 @@
+"""kp: serve | smoke | token new | upstream diff/accept."""
+
+from __future__ import annotations
+
+import argparse
+import asyncio
+import logging
+import sys
+
+from knowledge_proxy.core.auth import ClientRegistry, new_token
+from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
+from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, write_lock
+from knowledge_proxy.core.observability import CallLog
+from knowledge_proxy.core.registry import build_sources, offered_scopes
+from knowledge_proxy.core.source import SmokeResult, Source
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="kp", description="knowledge-proxy: one MCP endpoint for memory")
+    parser.add_argument("--config", help="path to the TOML config (default: $KP_CONFIG)")
+    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("serve", help="run the MCP server")
+    sub.add_parser("smoke", help="send one test query per source")
+    token = sub.add_parser("token", help="client tokens").add_subparsers(dest="token_cmd", required=True)
+    token.add_parser("new", help="create a client token").add_argument("client")
+    upstream = sub.add_parser("upstream", help="upstream contract").add_subparsers(dest="up_cmd", required=True)
+    upstream.add_parser("diff", help="show drift against the lock").add_argument("source")
+    upstream.add_parser("accept", help="write the current contract as lock").add_argument("source")
+    args = parser.parse_args(argv)
+
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    try:
+        if args.cmd == "token":
+            return cmd_token_new(args.client)
+        config = load_config(args.config)
+        sources = build_sources(config)
+        if args.cmd == "serve":
+            return cmd_serve(config, sources)
+        if args.cmd == "smoke":
+            return asyncio.run(cmd_smoke(sources))
+        return asyncio.run(cmd_upstream(args.up_cmd, args.source, sources))
+    except ConfigError as exc:
+        print(f"config error: {exc}", file=sys.stderr)
+        return 1
+
+
+def cmd_token_new(client: str) -> int:
+    if not valid_name(client):
+        print(f"invalid client name {client!r}: {NAME_RULE}", file=sys.stderr)
+        return 1
+    token, digest = new_token()
+    print(f"token for {client} (shown once, hand it to the client):")
+    print(f"  {token}")
+    print()
+    print("add to the config:")
+    print(f"  [clients.{client}]")
+    print(f'  token_sha256 = "{digest}"')
+    print("  scopes = []")
+    return 0
+
+
+def cmd_serve(config: AppConfig, sources: list[Source]) -> int:
+    from knowledge_proxy.interfaces.mcp.server import build_server
+
+    registry = ClientRegistry(config.clients)
+    registry.check_scopes(offered_scopes(sources))
+    if not config.clients:
+        logging.getLogger(__name__).warning("no clients configured: every request will be rejected")
+    call_log = CallLog(config.data_dir / "logs" / "calls.jsonl")
+    mcp = build_server(sources, registry, call_log, name=config.server.name)
+    mcp.run(transport="http", host=config.server.host, port=config.server.port, path="/mcp", show_banner=False)
+    return 0
+
+
+async def cmd_smoke(sources: list[Source]) -> int:
+    failed = warned = False
+    for source in sources:
+        try:
+            result = await source.smoke()
+        except Exception as exc:  # smoke() must not raise; report it as a failure anyway
+            result = SmokeResult(source.name, False, f"smoke raised {type(exc).__name__}: {exc}")
+        if not result.ok:
+            status, failed = "FAIL", True
+        elif result.warnings:
+            status, warned = "WARN", True
+        else:
+            status = "OK"
+        print(f"{status:<4} {result.source:<16} {result.latency_ms:>6} ms  {result.detail}")
+        for warning in result.warnings:
+            print(f"     ! {warning}")
+    return 1 if failed else 2 if warned else 0
+
+
+async def cmd_upstream(action: str, name: str, sources: list[Source]) -> int:
+    source = next((s for s in sources if s.name == name), None)
+    if source is None or not isinstance(source, HasContract):
+        print(f"no upstream contract for source {name!r}", file=sys.stderr)
+        return 1
+    try:
+        current = await source.contract()
+    except Exception as exc:
+        print(f"cannot read the upstream contract of {name!r}: {type(exc).__name__}: {exc}", file=sys.stderr)
+        return 1
+    if action == "accept":
+        try:
+            write_lock(source.lock_path, current)
+        except OSError as exc:
+            print(
+                f"cannot write {source.lock_path}: {exc.strerror} (run accept in the repository, not in the image)",
+                file=sys.stderr,
+            )
+            return 1
+        print(f"wrote {source.lock_path}")
+        return 0
+    lock = load_lock(source.lock_path)
+    report = compare(lock, current, set(source.used_by))
+    print(diff_markdown(name, lock, current, report, source.used_by, adapter_dir=source.lock_path.parent))
+    return 2 if report.needs_update or report.no_lock else 0

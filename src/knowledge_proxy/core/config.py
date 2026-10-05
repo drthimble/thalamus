@@ -21,7 +21,7 @@ class ConfigError(ValueError):
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h)")
 _UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
-_NAME_RULE = "start with a lowercase letter, then lowercase letters, digits or '_'"
+NAME_RULE = "start with a lowercase letter, then lowercase letters, digits or '_'"
 _TOP_LEVEL = {"server", "clients", "sources"}
 
 
@@ -39,7 +39,12 @@ def parse_duration(value: Any) -> float:
     return seconds
 
 
-Duration = Annotated[float, BeforeValidator(parse_duration)]
+def valid_name(name: str) -> bool:
+    """Rule for client and source names (TOML keys, tool and scope prefixes)."""
+    return bool(_NAME.fullmatch(name))
+
+
+Duration =Annotated[float, BeforeValidator(parse_duration)]
 
 
 class StrictModel(BaseModel):
@@ -99,12 +104,12 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
     clients = {}
     for name, section in _table(raw.get("clients", {}), "[clients]").items():
         if not _NAME.fullmatch(name):
-            raise ConfigError(f"invalid client name {name!r}: {_NAME_RULE}")
+            raise ConfigError(f"invalid client name {name!r}: {NAME_RULE}")
         clients[name] = _model(ClientConfig, section, f"client {name!r}")
     sources = _table(raw.get("sources", {}), "[sources]")
     for name, section in sources.items():
         if not _NAME.fullmatch(name):
-            raise ConfigError(f"invalid source name {name!r}: {_NAME_RULE}")
+            raise ConfigError(f"invalid source name {name!r}: {NAME_RULE}")
         if "type" not in _table(section, f"source {name!r}"):
             raise ConfigError(f"source {name!r}: missing 'type'")
     data_dir = Path(env.get(server.data_dir_env) or "data")
