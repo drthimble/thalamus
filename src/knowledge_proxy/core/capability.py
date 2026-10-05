@@ -1,0 +1,21 @@
+"""A capability is one tool of a source, independent of the interface that exposes it."""
+
+from __future__ import annotations
+
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass
+
+from knowledge_proxy.core.envelope import Envelope
+
+Handler = Callable[..., Awaitable[Envelope]]
+
+
+@dataclass(frozen=True)
+class Capability:
+    """The handler's signature (type hints, defaults) becomes the tool's input schema."""
+
+    name: str  # full tool name, e.g. "hindsight_recall"
+    description: str  # tool-specific text; the interface prepends the source purpose
+    scope: str  # e.g. "hindsight:read"
+    handler: Handler
+    timeout: float | None = None
