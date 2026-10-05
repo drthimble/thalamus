@@ -55,7 +55,7 @@ async def test_contract_lists_tools_and_version(hindsight_server):
     recall = contract["tools"]["recall"]
     assert recall["description"] == "Search memories."
     assert "query" in recall["input_schema"]["properties"]
-    assert recall["output_schema"]["type"] == "object"
+    assert recall["output_schema"] == {"type": "object", "additionalProperties": True}
     assert recall["annotations"]["readOnlyHint"] is True
 
 
