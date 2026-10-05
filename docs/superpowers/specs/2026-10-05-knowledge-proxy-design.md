@@ -254,15 +254,18 @@ Alle mit Scope `hindsight:read`, Trust `conversational`. Die Knowledge-Base-Tool
 Knowledge Base der Bank `knowledge` ist derzeit leer (Stand 2026-10-05).
 
 **`explore`-Ablauf** (setzt die Reflect-First-Policy aus dem Hermes-Skill um):
-1. Gleichzeitig starten: Orientierung per `reflect(question, budget=low, max_tokens=800,
-   response_schema={summary, queries[≤3]})` und `recall(question, budget=mid)`. Das parallele
-   `recall` ist zugleich der fertige Fallback.
-2. Liefert `reflect` rechtzeitig: `recall(…, budget=mid)` für jede vorgeschlagene Query,
-   parallel; alle Belege nach Memory-ID dedupliziert.
+1. Orientierung: `reflect(question, budget=low, max_tokens=800,
+   response_schema={summary, queries[≤3]})`. Findet relevante Bereiche, Tags, Dokumente.
+2. Gezielt: `recall(…, budget=mid)` nur für die vorgeschlagenen Queries (untereinander
+   parallel), nach Memory-ID dedupliziert. Liefert `reflect` eine Zusammenfassung ohne Queries,
+   wird stattdessen die Frage selbst recallt.
 3. Envelope: ein Item „Orientierung“ (`synthesized: true`) plus die Belege.
 4. Fallback: Liefert `reflect` nichts Brauchbares, schlägt fehl oder überschreitet `timeout`,
-   kommen nur die Belege aus dem parallelen `recall`, Warnung `explore_degraded`. Gemessen: ein
-   `reflect` mit Budget `low` brauchte im Test länger als 60 s, daher der Default `90s`.
+   dann `recall(question, budget=mid)`, Warnung `explore_degraded`. Bewusst sequenziell: Ein
+   paralleles Roh-`recall` wäre genau der Einzel-Recall, den die Policy vermeiden will, und
+   kostete bei jedem Aufruf Hindsight- und TEI-Last; `recall` ist ohne LLM schnell, der Fallback
+   kostet also nur Sekunden. Gemessen: ein `reflect` mit Budget `low` brauchte im Test länger
+   als 60 s, daher der Default `90s`.
 
 Für Analysen statt Fakten ruft der Agent danach `hindsight_reflect(…, budget=mid)` selbst auf.
 Parameter stehen in der Config, der Ablauf liegt komplett in `capabilities.py`.
@@ -532,8 +535,8 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 **Betrieb**
 10. Upstream-Drift und Protokoll-Mix (FastMCP-4-Client gegen FastMCP-3-Server): gepinnte
     Versionen, Smoke-Test, Drift-Check.
-11. `explore` ist langsam (~5 LLM-Calls, im Test > 60 s): paralleles `recall`, Timeout-Deckel,
-    dann nur die Recall-Belege mit Warnung.
+11. `explore` ist langsam (~5 LLM-Calls, im Test > 60 s): Timeout-Deckel, danach direkt
+    `recall` mit Warnung.
 12. Forgejo nicht erreichbar oder Clone defekt: §9.1. TEI nicht erreichbar: Suche fällt auf FTS
     zurück (§9.3); ein Modellwechsel in TEI macht den Embedding-Cache ungültig (Modellname im
     Schlüssel), der Neuaufbau läuft automatisch.
