@@ -27,6 +27,19 @@ class SmokeResult:
 
 @runtime_checkable
 class Source(Protocol):
+    """Contract for a memory source. Rules the interface and the CLI rely on:
+
+    - `name` is the config instance name; tools are `<name>_<verb>`, scopes `<name>:read|write`.
+    - Building a source does no I/O; `start()` opens resources and must return promptly
+      (spawn background tasks instead of awaiting long work).
+    - `capabilities()` is cheap, side-effect free and returns the same tools on every call.
+      Every handler parameter needs a type annotation (it becomes the tool's input schema).
+    - `disable(names)` takes full tool names (`Capability.name`).
+    - Expected failures raise `SourceError`; its message reaches the client verbatim, so it must
+      not contain secrets. Any other exception is masked.
+    - `smoke()` never raises; failures are reported as `SmokeResult(ok=False, ...)`.
+    """
+
     name: str
     trust: Trust
     purpose: str

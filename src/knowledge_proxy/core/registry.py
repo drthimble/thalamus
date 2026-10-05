@@ -17,12 +17,20 @@ def _builders() -> dict[str, SourceBuilder]:
 
 def build_sources(config: AppConfig, builders: dict[str, SourceBuilder] | None = None) -> list[Source]:
     builders = _builders() if builders is None else builders
-    sources = []
+    sources: list[Source] = []
+    owner: dict[str, str] = {}  # tool name -> source name; FastMCP would silently overwrite duplicates
     for name, section in config.sources.items():
         kind = section["type"]
-        if kind not in builders:
+        if not isinstance(kind, str) or kind not in builders:
             raise ConfigError(f"source {name!r}: unknown type {kind!r}; known: {sorted(builders)}")
-        sources.append(builders[kind](name, section, config))
+        source = builders[kind](name, section, config)
+        if not isinstance(source, Source) or source.name != name:
+            raise ConfigError(f"source {name!r}: builder for type {kind!r} returned a mismatched source")
+        for cap in source.capabilities():
+            if cap.name in owner:
+                raise ConfigError(f"tool {cap.name!r} is offered by both {owner[cap.name]!r} and {name!r}")
+            owner[cap.name] = name
+        sources.append(source)
     return sources
 
 
