@@ -213,7 +213,7 @@ url         = "http://hindsight:8888/mcp/knowledge/"
 token_file  = "/run/secrets/hindsight_token"
 trust       = "conversational"
 smoke_query = "Which projects are currently active?"
-timeout     = "30s"                       # pro recall-Aufruf (Default 30s), harte Deadline, siehe §8
+timeout     = "30s"                       # pro recall-Aufruf (Default 30s), Frist pro Aufruf, siehe §8
 reflect_timeout = "120s"                  # pro reflect-Aufruf (Default 120s)
 drift_check_interval = "1h"               # Abstand der Drift-Prüfungen, siehe §11 (Default 1h)
 explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
@@ -270,12 +270,14 @@ nicht als MCP-Fehler, sondern als normales Ergebnis mit Feld `error`
 `reflect` liefert `{"text": …}` plus `structured_output`, wenn ein `response_schema` übergeben
 wurde.
 
-**Timeouts** gelten pro Aufruf und sind eine harte Deadline für den ganzen Aufruf: Das Limit des
-Aufrufs ist der Client-Timeout (er begrenzt auch jedes einzelne HTTP-Lesen) und zugleich die
-Frist (`asyncio.timeout`) über alle Requests des Aufrufs; danach `SourceError`
-(`upstream.py` `call`). Limits: `recall` und `contract()` nutzen `timeout` (Default `30s`),
-`reflect` nutzt `reflect_timeout` (`120s`), der Orientierungsschritt von `explore` nutzt
-`explore.timeout` (`90s`). Dazu trägt jede Capability einen äußeren FastMCP-Tool-Timeout
+**Timeouts** gelten pro Aufruf: Das Limit des Aufrufs ist der Client-Timeout (er begrenzt auch
+jedes einzelne HTTP-Lesen) und zugleich die Frist (`asyncio.timeout`) über alle Requests des
+Aufrufs; danach `SourceError` (`upstream.py` `call`). Das ist keine harte Deadline: Der Session-
+Abbau des Clients (HTTP DELETE) läuft nach Ablauf noch und kann bis zu ein Lese-Timeout (= das
+Limit) überschreiten; ein hängendes DELETE kann auch einen schnellen, erfolgreichen Aufruf zum
+`TimeoutError` machen. Die harte Grenze ist der FastMCP-Tool-Timeout (s. u.). Limits: `recall` und
+`contract()` nutzen `timeout` (Default `30s`), `reflect` nutzt `reflect_timeout` (`120s`), der
+Orientierungsschritt von `explore` nutzt `explore.timeout` (`90s`). Dazu trägt jede Capability einen äußeren FastMCP-Tool-Timeout
 (`Capability.timeout`): `timeout + 5` für `recall`, `reflect_timeout + 5` für `reflect`,
 `explore.timeout + timeout + 10` für `explore`. Der schlimmste Fall von `explore` ist
 `explore.timeout + timeout` (Orientierung, dann die parallelen Recalls; mit den Defaults 120 s). Die

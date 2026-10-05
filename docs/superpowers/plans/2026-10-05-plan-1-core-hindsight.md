@@ -49,7 +49,7 @@ Der Code im Branch ist maßgeblich; die Task-Texte unten zeigen den Stand vor de
 - Die Drift-Prüfung loggt einen `LockError` und behandelt den Lock als fehlend; fehlende Upstream-Tools werden trotzdem deaktiviert (`sources/hindsight/__init__.py:66-71`).
 
 **Hindsight**
-- Upstream-Client: `mode="legacy"` (Hindsight läuft auf FastMCP 3); das Limit eines Aufrufs ist Client-Timeout und per `asyncio.timeout` zugleich harte Deadline über den ganzen Aufruf; `contract()` hat dieselbe Deadline (`upstream.py:37-48,63-66`).
+- Upstream-Client: `mode="legacy"` (Hindsight läuft auf FastMCP 3); das Limit eines Aufrufs ist Client-Timeout und per `asyncio.timeout` zugleich Frist über alle Requests des Aufrufs (keine harte Deadline: der Session-Abbau kann um bis zu ein Lese-Timeout überschreiten, die harte Grenze ist `Capability.timeout`); `contract()` hat dieselbe Frist (`upstream.py:37-48,63-66`).
 - `SourceError`-Texte sind nur bei Ausnahmen generisch (`hindsight <tool> call failed (<Klasse>)`, Details im Log, `upstream.py:49-51`); von Hindsight gemeldete Fehler (`is_error` oder Feld `error`) tragen den Upstream-Text, auf 300 Zeichen gekürzt (`upstream.py:23-28,52-60`).
 - `_payload` entpackt `{"result": …}` und liest JSON-Text; alles andere ist ein `SourceError` (`upstream.py:90-104`).
 - `HindsightConfig`: `url` muss mit `http://` oder `https://` beginnen, alle Dauern sind `> 0` (`PositiveDuration`) (`sources/hindsight/config.py:12,20,26,31-33`).

@@ -41,8 +41,8 @@ class HindsightUpstream:
     async def call(self, tool: str, arguments: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
         limit = timeout or self._timeout
         try:
-            # The client timeout also caps every HTTP read, so it must be this call's limit;
-            # asyncio.timeout makes it a hard end-to-end deadline across all requests of the call.
+            # The client timeout also caps every HTTP read, so it must be this call's limit; asyncio.timeout bounds
+            # all requests of the call, but session teardown may overshoot. The hard bound is Capability.timeout.
             async with asyncio.timeout(limit):
                 async with self._client(limit) as client:
                     result = await client.call_tool(tool, arguments, timeout=limit, raise_on_error=False)

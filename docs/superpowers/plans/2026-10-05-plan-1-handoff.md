@@ -74,7 +74,7 @@ Plan: `docs/superpowers/plans/2026-10-05-plan-1-core-hindsight.md`.
 Plan 2 (Wiki-Quelle inkl. TEI-Hybridsuche) und Plan 3 (Wiki-Format v2, Validator, Migration)
 schreiben, wenn Plan 1 gemergt ist. Lehren aus Plan 1 direkt einplanen:
 - `SourceError`-Texte generisch, Details ins Log.
-- Timeouts pro Aufruf als harte Deadline.
+- Timeouts pro Aufruf; die harte Grenze ist der Tool-Timeout (`Capability.timeout`), nicht `asyncio.timeout` (Session-Abbau kann überschreiten).
 - Upstream-/LLM-Formen robust parsen.
 - Fakes als echte Server in Tests.
 - TEI-Werte: Batch 32, max. 2 parallel, Query-Timeout 10 s, Index-Timeout 120 s.
