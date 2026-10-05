@@ -7,10 +7,16 @@ Plan: `docs/superpowers/plans/2026-10-05-plan-1-core-hindsight.md`.
 
 - Branch `feat/plan-1-core-hindsight` im Worktree `.claude/worktrees/plan-1-core-hindsight`
   (vom lokalen `main` abgezweigt; `origin/main` existiert noch nicht, nichts gepusht).
-- **Tasks 0–13 umgesetzt**, jeder mit Spec-Review und Code-Review; Review-Funde sind als
+- **Tasks 0–14 umgesetzt**, jeder mit Spec-Review und Code-Review; Review-Funde sind als
   Folge-Commits eingearbeitet. Test-Suite: **186 passed**.
+- `output_schema` der Upstream-Tools ist im Vertrag gepinnt (Commits `86c8a07`, `dadcbb4`); der
+  konkrete Wert wird erst in Task 15 sichtbar.
+- Task 15 (manuell, User): Anleitung unter
+  `docs/superpowers/plans/2026-10-05-plan-1-task-15-anleitung.md`.
+- Der Abschluss-Review des Branches läuft.
 - Die Implementierung weicht an vielen Stellen bewusst vom Plan-Code ab (Review-Fixes). Der
-  Code im Branch ist maßgeblich, nicht der Plan-Text.
+  Code im Branch ist maßgeblich, nicht der Plan-Text; Spec und Plan sind nachgezogen (Plan:
+  Abschnitt „Abweichungen nach Review“).
 
 ## Offen in Plan 1
 
@@ -19,31 +25,22 @@ Plan: `docs/superpowers/plans/2026-10-05-plan-1-core-hindsight.md`.
    Env-Vererbung bei `container exec`, der SSH-Tunnel vom Laptop. Kleiner Doku-Nachtrag: Bei
    #2051 zuerst den Netzwerk-Helper neu starten statt `container system stop/start`, das alle
    ~30 Container stoppt.
-2. **Task 14 (Containerfile):** wie im Plan. Zusätzlich: Die Wheel-Prüfung soll auch
-   `contract.lock.json` listen, sobald es existiert (nach Task 15). `FASTMCP_TELEMETRY_MODE`
-   braucht kein ENV, `build_server` setzt es selbst. Die Container-Config muss
-   `host = "0.0.0.0"` setzen (Default ist 127.0.0.1).
-3. **Task 15 (User, manuell):** wie im Plan, plus
-   - nach `kp upstream accept hindsight` erneut `kp upstream diff hindsight` → Exit 0
-     (Stabilität der Vertrags-Felder), nach einem Hindsight-Neustart noch einmal;
-   - prüfen, ob Hindsight `output_schema` deklariert; falls ja, ggf. in den Vertrag aufnehmen;
-   - `explore` mit Claude Desktop testen: Clients auf TS-SDK-Basis brechen oft nach 60 s ab;
-     ggf. `explore.timeout` senken (Worst Case = `explore.timeout + timeout`).
-4. **Abschluss-Review** des ganzen Branches (stärkstes Modell), danach
+2. **Task 14 (Containerfile) erledigt** (Commits `15593dc`, `2e0228b`): zweistufiges Image,
+   uv gepinnt, `uv sync --locked`, `.dockerignore` als Allowlist, kein git (kommt mit Plan 2).
+   `FASTMCP_TELEMETRY_MODE` braucht kein ENV, `build_server` setzt es selbst. Die Container-Config
+   muss `host = "0.0.0.0"` setzen (Default ist 127.0.0.1). Rest: Die Wheel-Prüfung soll auch
+   `contract.lock.json` listen, sobald es existiert (nach Task 15).
+3. **Task 15 (User, manuell):** Schritt-für-Schritt in
+   `docs/superpowers/plans/2026-10-05-plan-1-task-15-anleitung.md`. Sie deckt ab: Lock schreiben,
+   Stabilitätsprüfung (`kp upstream diff hindsight` → Exit 0, nach einem Hindsight-Neustart noch
+   einmal), Smoke-Test, Server mit Claude Code, `explore` mit Claude Desktop gegen 60-s-Timeouts
+   (Clients auf TS-SDK-Basis brechen oft nach 60 s ab; ggf. `explore.timeout` senken, Worst Case =
+   `explore.timeout + timeout`) und den Lock-Commit.
+4. **Abschluss-Review** des ganzen Branches (stärkstes Modell; läuft), danach
    `superpowers:finishing-a-development-branch` (Merge/PR; Remote ist Forgejo `origin`).
-5. **Spec und Plan nachziehen** (Doku-Drift aus den Reviews):
-   - §4: `Source` hat `start(disable)`/`stop()`; `contract()` ist optional über
-     `core.drift.HasContract`; `_builders()` statt `SOURCE_BUILDERS`;
-     `build(name, section, app)`; `Capability.timeout`; Registry prüft Namen und
-     Tool-Kollisionen.
-   - §5: `Notice` statt `Warning`; Item-Trust wird immer explizit ausgegeben; `as_of` mit
-     `+00:00`.
-   - §6: `server.host` Default 127.0.0.1; `server.name`.
-   - §8: KB-Tools vertagt; Orientierung mit `context` und beschriebenem Schema; `recall` mit
-     `budget`; Timeouts pro Aufruf (Client-Timeout = Aufruf-Limit + harte Deadline).
-   - §11: Lock-Fehler → `LockError`; Report zeigt den Vertrag auch ohne Lock.
-   - FastMCP-Telemetrie ist aus (keine Trace-Weitergabe an Upstreams).
-   - Im Plan einen kurzen Abschnitt „Abweichungen nach Review“ ergänzen.
+5. **Spec und Plan nachziehen:** erledigt (Commit `docs: align spec, plan and handoff with the
+   reviewed code`). Spec §4, §5, §6, §8, §11, §12, §14 folgen dem Code; der Plan hat den Abschnitt
+   „Abweichungen nach Review“.
 
 ## Bewusst zurückgestellt (aus Reviews, niedrige Priorität)
 
@@ -81,3 +78,7 @@ schreiben, wenn Plan 1 gemergt ist. Lehren aus Plan 1 direkt einplanen:
 - Upstream-/LLM-Formen robust parsen.
 - Fakes als echte Server in Tests.
 - TEI-Werte: Batch 32, max. 2 parallel, Query-Timeout 10 s, Index-Timeout 120 s.
+- Container: Das Image braucht `apk add --no-cache git`, sobald die Wiki-Quelle kommt (heute
+  enthält die Laufzeit-Stage nur das venv). Sobald git-Subprozesse existieren, `container run
+  --init` verwenden: `kp serve` läuft als PID 1 und räumt verwaiste Kindprozesse (Zombies) sonst
+  nicht ab.

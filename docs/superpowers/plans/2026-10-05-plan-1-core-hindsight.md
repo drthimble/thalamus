@@ -23,12 +23,58 @@
 
 **Verifizierte Hindsight-Fakten (v0.10.2):** `recall` liefert `{"results": [{id, text, fact_type, mentioned_at, occurred_start, document_id, tags, scores, …}]}`, `reflect` liefert `{"text": …}` plus `structured_output` bei `response_schema`. Fehler kommen als normales Ergebnis `{"error": "…", …}`, nicht als MCP-Fehler.
 
+## Abweichungen nach Review
+
+Der Code im Branch ist maßgeblich; die Task-Texte unten zeigen den Stand vor den Reviews. Task 15 (manuell) hat eine ausführliche Anleitung: `docs/superpowers/plans/2026-10-05-plan-1-task-15-anleitung.md`.
+
+**Core**
+- `Trust` ist ein `StrEnum`; verglichen wird über `.rank`, nie mit `<` (`envelope.py:11-25`).
+- Config: Eingabewerte erscheinen nie in Fehlermeldungen (`hide_input_in_errors`), Sektionen müssen Tabellen sein, Port 1–65535, Dauern endlich und ≥ 0 (ganzer String, `fullmatch`), Nicht-UTF-8-Secret-Dateien werden gemeldet; `pydantic>=2.12` ist direkt deklariert, weil `config.py` es importiert (`config.py:21-39,53,59,76-86,134-135`, `pyproject.toml:9`).
+- `ServerConfig.host` hat den Default `127.0.0.1` (Plan: `0.0.0.0`); die Container-Config setzt `0.0.0.0` ausdrücklich (`config.py:58`). Client- und Quellnamen prüft `valid_name` (`NAME_RULE`, `config.py:23-24,42-44`).
+- Auth: leere Tokens werden abgewiesen; bei geteiltem Token nennt der Fehler beide Clients (`auth.py:33-41`).
+- Registry: `build_sources` prüft den Typ (String), den Instanznamen der gebauten Quelle und doppelte Tool-Namen; das `Source`-Docstring hält die Quellenregeln fest (`registry.py:26-34`, `source.py:30-42`).
+- Call-Log: ein Datensatz pro Zeile (U+2028/2029/0085 maskiert), Rechte 0600 auch bei bestehender Datei (`observability.py:25-31`).
+
+**MCP-Interface**
+- Render: Jedes `<` im Inhalt wird zu `&lt;` (Plan: nur `</`), Attribute und Warnungen sind einzeilig, Meta-Schlüssel müssen `[A-Za-z_][A-Za-z0-9_-]*` entsprechen und dürfen keine reservierten Namen sein (`render.py:19-43,56`).
+- Die Call-Log-Middleware loggt die Klasse der eigentlichen Ursache (`__cause__`, z. B. `SourceError` statt `ToolError`), kennt `outcome="cancelled"`, und ein defektes Log bricht oder maskiert keinen Aufruf (`server.py:49-81`).
+- Der Lifespan stoppt nur gestartete Quellen (auch wenn ein späteres `start()` wirft); `disable` ist idempotent und führt eine eigene Menge (`server.py:118-140`).
+- `build_server` setzt `fastmcp.settings.telemetry_mode = "off"`: keine Trace-Weitergabe an Upstreams (`server.py:117`). `build_instructions` erzeugt die Trust-Leiter aus `Trust`.
+
+**Drift**
+- Der Vertrag pinnt jedes Upstream-Tool mit `description`, `input_schema`, `output_schema` und `annotations` (nach Alias, z. B. `readOnlyHint`), dazu `server_version`; kein Hash (`upstream.py:63-83`, Commit `86c8a07`).
+- `added` zählt nur ungenutzte Tools, die im Lock fehlen (`drift.py:56`).
+- `load_lock` wirft `LockError` (Unterklasse von `ConfigError`) bei unlesbarem oder ungültigem Lock; `write_lock` schreibt atomar über `.tmp` und `os.replace` (`drift.py:18,61-76`).
+- `diff_markdown` zeigt ohne Lock den vollständigen Vertrag der genutzten Tools, nennt das Adapter-Verzeichnis und unterscheidet „Removed upstream“, „Not in the lock yet“ und „Changed upstream“ (`drift.py:88-133`).
+- Die Drift-Prüfung loggt einen `LockError` und behandelt den Lock als fehlend; fehlende Upstream-Tools werden trotzdem deaktiviert (`sources/hindsight/__init__.py:66-71`).
+
+**Hindsight**
+- Upstream-Client: `mode="legacy"` (Hindsight läuft auf FastMCP 3); das Limit eines Aufrufs ist Client-Timeout und per `asyncio.timeout` zugleich harte Deadline über den ganzen Aufruf; `contract()` hat dieselbe Deadline (`upstream.py:37-48,63-66`).
+- `SourceError`-Texte sind generisch (`hindsight <tool> call failed (<Klasse>)`); Details stehen im Log, Upstream-Fehlertexte sind auf 300 Zeichen gekürzt (`upstream.py:23-28,49-60`).
+- `_payload` entpackt `{"result": …}` und liest JSON-Text; alles andere ist ein `SourceError` (`upstream.py:90-104`).
+- `HindsightConfig`: `url` muss mit `http://` oder `https://` beginnen, alle Dauern sind `> 0` (`PositiveDuration`) (`sources/hindsight/config.py:12,20,26,31-33`).
+- Orientierung: `ORIENTATION_SCHEMA` (Konstante) ist jetzt `orientation_schema(max_followups)` mit Feldbeschreibungen; dazu kommt `context=ORIENTATION_CONTEXT`. Das Limit setzt `upstream.call(timeout=explore.timeout)`, nicht `asyncio.wait_for`. Die Antwort wird robust gelesen (kein dict, doppelte Queries) (`capabilities.py:21-43,90-115`).
+- `memory_item` toleriert fehlende Felder und Tags, die keine Liste sind; `_recall` ohne Ergebnisliste und `reflect` mit leerer Antwort sind `SourceError`; `explore` reicht Nicht-`SourceError`-Ausnahmen durch statt sie als Warnung zu zeigen (`capabilities.py:46-59,85-87,123-125,161-163`).
+- Die Texte nennen `explore.timeout + timeout` als Obergrenze von `explore`, `max_tokens` bei `recall` und die Budgetstufen bei `reflect`; die Tool-Timeouts sind `timeout + 5`, `reflect_timeout + 5` und `explore.timeout + timeout + 10` (`capabilities.py:166-193`).
+- `smoke()` wirft nie, prüft fehlende Tools vor dem Recall und meldet Versionswechsel (`sources/hindsight/__init__.py:107-129`).
+
+**CLI**
+- `--config` steht vor dem Befehl; `token new` prüft den Clientnamen (`cli.py:21-24,55-58`).
+- `serve`: SIGTERM läuft als `KeyboardInterrupt` durch den Lifespan, damit jedes `Source.stop()` läuft; ein nicht anlegbares Datenverzeichnis ergibt Exit 1 statt Traceback; ohne Clients gibt es eine Warnung; `httpx` und `mcp.client.streamable_http` loggen nur ab WARNING (`cli.py:35-37,70-93`).
+- `smoke`: Exit 1 ohne Quellen; wirft `smoke()` doch, zählt das als FAIL (`cli.py:96-110`).
+- `upstream`: Fehler beim Lesen des Vertrags oder Schreiben des Locks geben Exit 1 mit Hinweis (`accept` ist eine Repo-Aktion); Ctrl-C ergibt Exit 130 (`cli.py:51-52,123-137`).
+
+**Container**
+- Task 14: `.dockerignore` als Allowlist (`*`, dann `!pyproject.toml`, `!uv.lock`, `!README.md`, `!src`) statt der `.containerignore`-Blockliste (`.dockerignore:3-8`).
+- Zwei Stufen: Build-Stage mit gepinntem uv (`0.12.23`, nicht `:latest`), `uv sync --locked --no-dev --no-editable` (nicht `--frozen`), `UV_COMPILE_BYTECODE=1`, `UV_PYTHON_DOWNLOADS=never`; die Laufzeit-Stage enthält nur `/app/.venv`. Pfad `/app/.venv` und Python-Version müssen in beiden Stufen gleich bleiben (`Containerfile:4-19`).
+- Kein `git` im Image; es kommt mit der Wiki-Quelle (Plan 2). Die gemountete Config muss `host = "0.0.0.0"` setzen (`Containerfile:26`).
+
 ---
 
 ## Dateistruktur nach Plan 1
 
 ```
-pyproject.toml, uv.lock, .python-version, .containerignore, Containerfile
+pyproject.toml, uv.lock, .python-version, .dockerignore, Containerfile
 config.example.toml, README.md, docs/extending.md
 src/knowledge_proxy/
   __init__.py                     __version__
@@ -42,7 +88,7 @@ src/knowledge_proxy/
     source.py                     SourceError, SmokeResult, DisableFn, Source, FakeSource
     registry.py                   build_sources, offered_scopes
     observability.py              CallLog
-    drift.py                      Contract, DriftReport, compare, load_lock, write_lock, diff_markdown, HasContract
+    drift.py                      Contract, LockError, DriftReport, compare, load_lock, write_lock, diff_markdown, HasContract
   interfaces/
     __init__.py
     mcp/
@@ -55,7 +101,7 @@ src/knowledge_proxy/
       __init__.py                 HindsightSource, build
       config.py                   ExploreConfig, HindsightConfig
       upstream.py                 HindsightUpstream
-      capabilities.py             USED_BY, ORIENTATION_SCHEMA, memory_item, HindsightTools
+      capabilities.py             USED_BY, ORIENTATION_CONTEXT, orientation_schema, memory_item, HindsightTools
       contract.lock.json          (entsteht in Task 15 per `kp upstream accept`)
       README.md
 tests/

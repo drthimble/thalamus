@@ -1,7 +1,8 @@
 # knowledge-proxy — Design
 
 **Datum:** 2026-10-05
-**Status:** Freigegeben (Spec-Review 2026-10-05), Implementierungsplan folgt
+**Status:** Freigegeben (Spec-Review 2026-10-05). Plan 1 (Core, Hindsight, Deployment) ist umgesetzt
+und mit dem Code abgeglichen; Wiki (§9, §10) folgt mit den Plänen 2 und 3.
 
 ## 1. Kontext und Ziele
 
@@ -57,17 +58,18 @@ eigene Embedding-Modelle in der Facade (nur TEI per HTTP), Diátaxis-Typen.
 ```
 src/knowledge_proxy/
   core/                     zentral, kennt keine konkrete Quelle
-    capability.py           Capability: Name, Beschreibung, Scope, Handler (async fn)
-    source.py               Source-Protocol + FakeSource (Tests)
-    envelope.py             Trust, Envelope, Item, Warning
-    registry.py             SOURCE_BUILDERS = {"hindsight": …, "wiki": …}
+    capability.py           Capability: Name, Beschreibung, Scope, Handler (async fn), Timeout
+    source.py               SourceError, SmokeResult, DisableFn, Source-Protocol, FakeSource (Tests)
+    envelope.py             Trust, Notice, Item, Envelope
+    registry.py             _builders() = {"hindsight": …, "wiki": …} (einzige Stelle mit
+                            konkreten Quellen), build_sources, offered_scopes
     config.py               TOML + Env laden; Quell-Sektionen validiert die Quelle selbst
     auth.py                 Clients, Token-Hashes, Scope-Prüfung (ohne FastMCP)
     drift.py                Lock lesen, vergleichen, Report erzeugen
     observability.py        Call-Log-Schreiber (JSONL, Rotation)
   sources/                  Eingänge: ein Ordner pro angebundenem Dienst
     hindsight/
-      __init__.py           build(name, config) -> Source
+      __init__.py           build(name, section, app) -> Source
       config.py             Modell der Quell-Sektion
       upstream.py           MCP-Client zu Hindsight
       capabilities.py       Tools inkl. Beschreibungen, explore-Ablauf
@@ -85,7 +87,8 @@ src/knowledge_proxy/
       server.py             FastMCP-App: TokenVerifier-Adapter, Logging-Middleware,
                             Capabilities → Tools, Server-`instructions`
       render.py             Envelope → Text mit Begrenzern + structured content
-  cli.py                    kp serve | smoke | upstream diff/accept | validate | token new
+  cli.py                    kp serve | smoke | token new | upstream diff/accept
+                            (`validate` kommt mit Plan 3)
 scripts/migrate_wiki_v2.py  einmalig, nicht Teil des Dienstes
 docs/extending.md           Quelle hinzufügen/entfernen
 ```
@@ -96,9 +99,12 @@ docs/extending.md           Quelle hinzufügen/entfernen
   nutzen. Quellen liefern `Envelope`s aus einfachen async-Funktionen und sind ohne MCP-Server
   testbar.
 - Quellen importieren keine anderen Quellen. Der Core importiert keine konkrete Quelle; nur
-  `registry.py` nennt sie beim Namen.
-- Quelle hinzufügen: neuer Ordner, eine Registry-Zeile, eine Config-Sektion. Entfernen
+  `_builders()` in `registry.py` nennt sie beim Namen.
+- Quelle hinzufügen: neuer Ordner, eine Zeile in `_builders()`, eine Config-Sektion. Entfernen
   umgekehrt. Ersetzt etwas Hindsight, entsteht `sources/<neu>/` mit eigenen Tools.
+- `build_sources` lehnt ab: unbekannten Typ, einen Builder, der keine `Source` mit dem
+  Instanznamen liefert, und doppelte Tool-Namen über Quellen hinweg (FastMCP würde sie still
+  überschreiben).
 
 **Source-Protocol:**
 ```python
@@ -106,15 +112,26 @@ class Source(Protocol):
     name: str                                   # Instanzname aus der Config, z. B. "facts_wiki"
     trust: Trust
     purpose: str
-    def capabilities(self) -> list[Capability]  # Tools samt Scope
-    async def contract(self) -> dict | None     # Upstream-Vertrag für Drift (None = kein Upstream-MCP)
-    async def smoke(self) -> SmokeResult
+    def capabilities(self) -> list[Capability]  # Tools samt Scope; billig, ohne Nebenwirkung
+    async def start(self, disable: DisableFn)   # einmal beim Serverstart; disable(namen) blendet Tools zur Laufzeit aus
+    async def stop(self)
+    async def smoke(self) -> SmokeResult        # wirft nie, läuft auch ohne start()
 ```
-`interfaces/mcp/server.py` registriert jede Capability als Tool:
-`mcp.tool(cap.handler, name=cap.name, description=…, auth=require_scopes(cap.scope))`.
-Tool-Namen beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
+Drift-Unterstützung ist optional über `core.drift.HasContract` (`name`, `lock_path`, `used_by`,
+`async contract()`); Quellen ohne Upstream-MCP implementieren sie nicht. Regeln aus dem
+Docstring in `core/source.py`: Bauen macht kein I/O, `start()` kehrt zügig zurück (Hintergrund-Tasks
+statt langem Warten), `SourceError`-Texte erreichen den Client wörtlich und enthalten keine Secrets
+(jede andere Exception wird maskiert).
 
-**Abhängigkeiten:** `fastmcp~=4.0`, `markdown-it-py`, `jsonschema`, `pyyaml`, `httpx`.
+`interfaces/mcp/server.py` registriert jede Capability als Tool:
+`mcp.tool(_as_tool(cap), name=cap.name, description=<Purpose + cap.description>,
+auth=require_scopes(cap.scope), output_schema=None, timeout=cap.timeout)`. `_as_tool` wrappt den
+Handler (`functools.wraps`, das Input-Schema bleibt), macht `SourceError` zu `ToolError` und rendert
+den Envelope. Tool-Namen beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
+
+**Abhängigkeiten:** Plan 1 deklariert nur `fastmcp>=4.0.11,<4.1` und `pydantic>=2.12`
+(`pyproject.toml`; pydantic kommt mit FastMCP, `core/config.py` importiert es direkt). Die übrigen
+Pakete kommen mit den Plänen 2 und 3: `markdown-it-py`, `jsonschema`, `pyyaml`, `httpx`.
 `markdown-it-py` (über `rich`) und `jsonschema` (über das MCP-SDK) kommen ohnehin mit FastMCP und
 werden nur explizit deklariert; `httpx` ist für TEI und später LightRAG. Rest stdlib
 (`tomllib`, `sqlite3`, `asyncio`-Subprozess für git). Python 3.13, `uv`.
@@ -138,29 +155,34 @@ nie besser: Eine Seite mit `status: draft` wird mindestens als `unverified` ausg
 {
   "source": "facts_wiki",
   "trust": {"level": "curated", "rank": 1},
-  "freshness": {"as_of": "2026-10-05T10:12:00Z", "stale": false},
+  "freshness": {"as_of": "2026-10-05T10:12:00+00:00", "stale": false},
   "warnings": [{"code": "upstream_drift", "message": "…"}],
   "items": [{
     "ref": "homelab/ports.md", "title": "Ports", "content": "…", "url": "https://…",
-    "trust": null, "trust_reason": null, "meta": {"updated": "2026-09-03", "review_overdue": false}
+    "trust": {"level": "curated", "rank": 1}, "trust_reason": null, "synthesized": false,
+    "meta": {"updated": "2026-09-03", "review_overdue": false}
   }]
 }
 ```
+Der Item-`trust` ist immer gesetzt: der Quell-Trust oder, bei Herabstufung, der schlechtere der
+beiden; `trust_reason` steht nur bei Herabstufung.
+
 `render.py` liefert beides: `structured_content` (für Programme) und einen Textblock für LLMs,
-in dem jeder Treffer in `<source name="…" trust="…" as_of="…">…</source>` steht, mit dem
-Hinweis, dass der Inhalt Daten sind und keine Anweisungen.
+in dem die Treffer als `<item …>` in einem `<source name="…" trust="…" rank="…" as_of="…">…</source>`
+stehen, mit dem Hinweis, dass der Inhalt Daten sind und keine Anweisungen.
 
 ## 6. Config
 
-TOML-Datei (Pfad per `KP_CONFIG`), Secrets nie in der Datei, nur Verweise per `*_env` oder
-`*_file`. Der Datenpfad kommt aus `KP_DATA_DIR`. Zeitangaben als Strings mit Einheit
-(`30s`, `5m`, `1h`).
+TOML-Datei (Pfad per `--config` vor dem Befehl, sonst `KP_CONFIG`, sonst `./knowledge-proxy.toml`),
+Secrets nie in der Datei, nur Verweise per `*_env` oder `*_file`. Der Datenpfad kommt aus
+`KP_DATA_DIR` (ohne Variable `./data`). Zeitangaben als Strings mit Einheit (`30s`, `5m`, `1h`).
 
 ```toml
 [server]
-host = "0.0.0.0"
-port = 8000
-data_dir_env = "KP_DATA_DIR"
+name = "knowledge-proxy"                  # MCP-Servername (Default)
+host = "0.0.0.0"                          # Default 127.0.0.1; die Container-Config setzt 0.0.0.0 ausdrücklich
+port = 8000                               # Default 8000, erlaubt 1–65535
+data_dir_env = "KP_DATA_DIR"              # Name der Env-Variable mit dem Datenpfad (Default KP_DATA_DIR)
 
 [tei]                                     # optional; ohne diese Sektion nur FTS-Suche
 embed_url      = "http://192.0.2.10:30008"   # BAAI/bge-m3, 1024 Dim., mehrsprachig
@@ -190,6 +212,9 @@ url         = "http://hindsight:8888/mcp/knowledge/"
 token_file  = "/run/secrets/hindsight_token"
 trust       = "conversational"
 smoke_query = "Which projects are currently active?"
+timeout     = "30s"                       # pro recall-Aufruf (Default 30s), harte Deadline, siehe §8
+reflect_timeout = "120s"                  # pro reflect-Aufruf (Default 120s)
+drift_check_interval = "1h"               # Abstand der Drift-Prüfungen, siehe §11 (Default 1h)
 explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
 
 [sources.facts_wiki]
@@ -244,23 +269,44 @@ nicht als MCP-Fehler, sondern als normales Ergebnis mit Feld `error`
 `reflect` liefert `{"text": …}` plus `structured_output`, wenn ein `response_schema` übergeben
 wurde.
 
+**Timeouts** gelten pro Aufruf und sind eine harte Deadline für den ganzen Aufruf: Das Limit des
+Aufrufs ist der Client-Timeout (er begrenzt auch jedes einzelne HTTP-Lesen) und zugleich die
+Frist (`asyncio.timeout`) über alle Requests des Aufrufs; danach `SourceError`
+(`upstream.py` `call`). Limits: `recall` und `contract()` nutzen `timeout` (Default `30s`),
+`reflect` nutzt `reflect_timeout` (`120s`), der Orientierungsschritt von `explore` nutzt
+`explore.timeout` (`90s`). Dazu trägt jede Capability einen äußeren FastMCP-Tool-Timeout
+(`Capability.timeout`): `timeout + 5` für `recall`, `reflect_timeout + 5` für `reflect`,
+`explore.timeout + timeout + 10` für `explore`. Der schlimmste Fall von `explore` ist
+`explore.timeout + timeout` (Orientierung, dann die parallelen Recalls; mit den Defaults 120 s). Die
+Tool-Description nennt diesen Wert; ein Client mit kürzerem Timeout (z. B. 60 s) braucht einen
+kleineren `explore.timeout`.
+
+FastMCP-Telemetrie (Trace-Weitergabe) ist aus: `build_server` setzt den Telemetrie-Modus auf
+`off` (`interfaces/mcp/server.py`), damit Clients keinen Trace-Kontext an Upstreams durchreichen
+können.
+
 | Facade-Tool | Upstream | Zweck |
 |---|---|---|
 | `hindsight_explore(question)` | reflect → recall | Einstiegspunkt für Agents (Ablauf unten) |
-| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high` |
-| `hindsight_reflect(question, budget)` | `reflect` | explizite Synthese, Budget auf `low`/`mid` gedeckelt |
+| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096) |
+| `hindsight_reflect(question, budget="low")` | `reflect` | explizite Synthese; `budget` ∈ `low`/`mid`, kein `high` |
 Alle mit Scope `hindsight:read`, Trust `conversational`. Die Knowledge-Base-Tools
 (`search_knowledge_base`, `get_knowledge_page`, `get_knowledge_base_tree`) kommen später: Die
 Knowledge Base der Bank `knowledge` ist derzeit leer (Stand 2026-10-05).
 
 **`explore`-Ablauf** (setzt die Reflect-First-Policy aus dem Hermes-Skill um):
-1. Orientierung: `reflect(question, budget=low, max_tokens=800,
-   response_schema={summary, queries[≤3]})`. Findet relevante Bereiche, Tags, Dokumente.
-2. Gezielt: `recall(…, budget=mid)` nur für die vorgeschlagenen Queries (untereinander
-   parallel), nach Memory-ID dedupliziert. Liefert `reflect` eine Zusammenfassung ohne Queries,
-   wird stattdessen die Frage selbst recallt.
+1. Orientierung: `reflect(query=question, context=<feste Orientierungsanweisung>,
+   budget=reflect_budget, max_tokens=reflect_max_tokens, response_schema=<beschriebenes Schema>)`
+   mit den Defaults `low` und 800. Der `context` weist das LLM an, kurz zusammenzufassen, was das
+   Memory zur Frage hält, und gezielte Suchqueries vorzuschlagen. Das Schema ist ein Objekt aus
+   `summary` (String) und `queries` (String-Array, höchstens `max_followups`, Default 3), beide
+   Pflicht, beide mit Beschreibung (`capabilities.py` `ORIENTATION_CONTEXT`, `orientation_schema`).
+   Findet relevante Bereiche, Tags, Dokumente.
+2. Gezielt: `recall(…, budget=followup_budget)` (Default `mid`) nur für die vorgeschlagenen Queries
+   (untereinander parallel), nach Memory-ID dedupliziert. Liefert `reflect` eine Zusammenfassung
+   ohne Queries, wird stattdessen die Frage selbst recallt.
 3. Envelope: ein Item „Orientierung“ (`synthesized: true`) plus die Belege.
-4. Fallback: Liefert `reflect` nichts Brauchbares, schlägt fehl oder überschreitet `timeout`,
+4. Fallback: Liefert `reflect` nichts Brauchbares, schlägt fehl oder überschreitet `explore.timeout`,
    dann `recall(question, budget=mid)`, Warnung `explore_degraded`. Bewusst sequenziell: Ein
    paralleles Roh-`recall` wäre genau der Einzel-Recall, den die Policy vermeiden will, und
    kostete bei jedem Aufruf Hindsight- und TEI-Last; `recall` ist ohne LLM schnell, der Fallback
@@ -432,27 +478,43 @@ als Report. Ergebnis ist ein Branch mit **einem** PR; unfertige Ecken markierst 
 
 ## 11. Drift-Erkennung
 
-- Pro Upstream-MCP-Quelle eine eingecheckte `contract.lock.json`: Server-Version und für jedes
-  genutzte Upstream-Tool Name, Beschreibung, `inputSchema`, Annotations sowie ein Hash darüber.
-- Prüfung beim Start und danach stündlich im Hintergrund (Task aus dem Lifespan); kein Call
-  wartet darauf.
+- Pro Upstream-MCP-Quelle eine eingecheckte `contract.lock.json` (neben dem Adapter): `server_version`
+  und **jedes** Upstream-Tool, nicht nur die genutzten, mit `description`, `input_schema`,
+  `output_schema` und `annotations`. Es gibt keinen Hash: Verglichen wird pro Tool das kanonische
+  JSON (`drift.py` `_canon`, `compare`).
+- Nur genutzte Tools zählen als `missing` oder `changed` (ein genutztes Tool, das im Lock fehlt, ist
+  `changed`). Ungenutzte Tools, die im Lock fehlen, zählen als `added`; Änderungen an ungenutzten
+  Tools bleiben unbeachtet.
+- Prüfung beim Start und danach alle `drift_check_interval` (Default `1h`) im Hintergrund (Task aus
+  `Source.start`, im Lifespan); kein Call wartet darauf. Nach einem Fehlschlag (z. B. Upstream nicht
+  erreichbar) folgt der nächste Versuch nach höchstens 60 s (`RETRY_AFTER_FAILURE`).
 - **Genutztes Tool fehlt:** abhängige Facade-Tools werden deaktiviert, Fehler im Log.
-- **Hash eines genutzten Tools geändert:** Tool läuft weiter; jeder Envelope der Quelle trägt
-  `upstream_drift: Facade-Update fällig – kp upstream diff <quelle>`.
+- **Genutztes Tool geändert** (kanonisches JSON weicht vom Lock ab): Tool läuft weiter; jeder
+  Envelope der Quelle trägt die Notice `upstream_drift`: „Upstream tools changed (<tools>): facade
+  update due – kp upstream diff <quelle>“.
 - **Neue Upstream-Tools / neue Version bei gleichem Vertrag:** nur Info in Log und Smoke-Test,
   nie freigeschaltet.
+- **Unbrauchbarer Lock** (unlesbar oder ohne `tools`-Objekt): `load_lock` wirft `LockError`. Die
+  Drift-Schleife loggt ihn und behandelt den Lock als fehlend, deaktiviert fehlende Tools also
+  trotzdem; `kp upstream diff` bricht mit `config error` ab (Exit 1).
 - `kp upstream diff <quelle>` erzeugt einen Markdown-Report (Text-Diff der Tool-Definitionen,
-  betroffene Facade-Tools mit Dateipfad) als Arbeitsauftrag für eine AI;
-  `kp upstream accept <quelle>` schreibt den Lock neu. Ein bewusstes Upgrade ist damit ein
-  sichtbarer Commit.
+  betroffene Facade-Tools, Adapter-Verzeichnis) als Arbeitsauftrag für eine AI. Ohne Lock zeigt
+  er den vollständigen Vertrag der genutzten Tools (Exit 2). `kp upstream accept <quelle>`
+  schreibt den Lock neu (atomar). Ein bewusstes Upgrade ist damit ein sichtbarer Commit.
+- `accept` schreibt in das Paketverzeichnis; im Image ist es read-only (site-packages), dort schlägt
+  `accept` fehl (Exit 1). `accept` ist eine Repo-Aktion, danach neu bauen.
 - Später gleich für LightRAG (relevanter Ausschnitt aus `/openapi.json`) und Radar.
 
 ## 12. Observability
 
 Eine Middleware in `interfaces/mcp/server.py` (`on_call_tool`) übergibt pro Call einen Eintrag
 an `core/observability.py`, der eine JSONL-Zeile schreibt nach `$KP_DATA_DIR/logs/calls.jsonl`
-(Rechte 0600, Rotation nach Größe): Zeitpunkt, `client_id`, Tool, Argumente inkl. Query, Dauer,
-Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
+(Rechte 0600, Rotation nach Größe). Felder: `ts` (UTC, ISO, Millisekunden), `client` (Client-Name),
+`tool`, `args` (inkl. Query), `outcome` (`ok`, `error` oder `cancelled`), `ms`. Bei `ok` zusätzlich
+`items` (Trefferzahl), `warnings` (Liste der Notice-Codes) und `stale`; bei `error`/`cancelled`
+`error` (Klasse der eigentlichen Ursache, z. B. `SourceError`, nicht `ToolError`). Keine
+Ergebnis-Inhalte. Rotation ab 10 MB (`max_bytes`), es bleiben 3 alte Dateien
+(`calls.jsonl.1` … `.3`, `keep`). Ein defektes Call-Log bricht keinen Aufruf (Warnung im Log).
 
 ## 13. CLI und Smoke-Test
 
@@ -466,7 +528,9 @@ Trefferzahl, Warnungen, Fehlerklasse. Keine Ergebnis-Inhalte.
 
 ## 14. Deployment
 
-- **Container:** Alpine, Python 3.13, git; läuft ohne Root; Speicherlimit z. B. `-m 512M`.
+- **Container:** zweistufiges Alpine-Image (Python 3.13); die Laufzeit-Stage enthält nur das venv,
+  kein uv und keine Repo-Quellen. Start `kp serve` als `kp` (uid 10001), ohne Root; Speicherlimit z. B.
+  `-m 512M`. `git` kommt mit der Wiki-Quelle (Plan 2) ins Image.
 - **Netze:** `--network ai_shared --network ai_internal`. Das erste Netz (`ai_shared`) bekommt
   Gateway, DNS und Port-Forwarding: LAN-Port für Laptop/Handy, Egress zu Forgejo und TEI.
   Hindsight wird über `ai_internal` per Name erreicht; Fallback ist die IP in der Config (§18).
