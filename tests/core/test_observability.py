@@ -13,6 +13,7 @@ def test_write_appends_json_lines(tmp_path):
     assert [e["client"] for e in entries] == ["hermes", "laptop"]
     assert "ts" in entries[0]
     assert entries[1]["query"] == "Grüße"
+    assert "Grüße" in path.read_text(encoding="utf-8")
 
 
 def test_file_is_private(tmp_path):
@@ -21,12 +22,34 @@ def test_file_is_private(tmp_path):
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
-def test_rotation_keeps_a_bounded_number_of_files(tmp_path):
+def test_rotation_keeps_order_and_privacy(tmp_path):
     path = tmp_path / "calls.jsonl"
-    log = CallLog(path, max_bytes=50, keep=2)
+    log = CallLog(path, max_bytes=10, keep=3)
     for i in range(10):
-        log.write({"i": i, "pad": "x" * 20})
-    assert path.exists()
-    assert path.with_name("calls.jsonl.1").exists()
-    assert path.with_name("calls.jsonl.2").exists()
-    assert not path.with_name("calls.jsonl.3").exists()
+        log.write({"i": i})
+
+    def last_i(p):
+        return json.loads(p.read_text(encoding="utf-8").splitlines()[-1])["i"]
+
+    assert last_i(path) == 9
+    assert [last_i(path.with_name(f"calls.jsonl.{n}")) for n in (1, 2, 3)] == [8, 7, 6]
+    assert not path.with_name("calls.jsonl.4").exists()
+    assert stat.S_IMODE(path.with_name("calls.jsonl.1").stat().st_mode) == 0o600
+
+
+def test_existing_file_is_tightened(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    path.write_text("")
+    path.chmod(0o644)
+    CallLog(path).write({"a": 1})
+    assert stat.S_IMODE(path.stat().st_mode) == 0o600
+
+
+def test_unicode_line_separators_do_not_split_records(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    log = CallLog(path)
+    log.write({"query": "a b\u0085c d"})
+    log.write({"query": "next"})
+    lines = path.read_text(encoding="utf-8").splitlines()
+    assert len(lines) == 2
+    assert json.loads(lines[0])["query"] == "a b\u0085c d"
