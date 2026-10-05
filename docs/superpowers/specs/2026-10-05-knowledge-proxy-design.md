@@ -1,8 +1,9 @@
 # knowledge-proxy — Design
 
 **Datum:** 2026-10-05
-**Status:** Freigegeben (Spec-Review 2026-10-05). Plan 1 (Core, Hindsight, Deployment) ist umgesetzt
-und mit dem Code abgeglichen; Wiki (§9, §10) folgt mit den Plänen 2 und 3.
+**Status:** Freigegeben (Spec-Review 2026-10-05). Plan 1 (Core, Hindsight, Deployment) ist bis auf
+die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen; Wiki (§9, §10) folgt mit den
+Plänen 2 und 3.
 
 ## 1. Kontext und Ziele
 
@@ -100,7 +101,7 @@ docs/extending.md           Quelle hinzufügen/entfernen
   testbar.
 - Quellen importieren keine anderen Quellen. Der Core importiert keine konkrete Quelle; nur
   `_builders()` in `registry.py` nennt sie beim Namen.
-- Quelle hinzufügen: neuer Ordner, eine Zeile in `_builders()`, eine Config-Sektion. Entfernen
+- Quelle hinzufügen: neuer Ordner, zwei Zeilen in `_builders()` (Import, Dict-Eintrag), eine Config-Sektion. Entfernen
   umgekehrt. Ersetzt etwas Hindsight, entsteht `sources/<neu>/` mit eigenen Tools.
 - `build_sources` lehnt ab: unbekannten Typ, einen Builder, der keine `Source` mit dem
   Instanznamen liefert, und doppelte Tool-Namen über Quellen hinweg (FastMCP würde sie still
@@ -125,7 +126,7 @@ statt langem Warten), `SourceError`-Texte erreichen den Client wörtlich und ent
 
 `interfaces/mcp/server.py` registriert jede Capability als Tool:
 `mcp.tool(_as_tool(cap), name=cap.name, description=<Purpose + cap.description>,
-auth=require_scopes(cap.scope), output_schema=None, timeout=cap.timeout)`. `_as_tool` wrappt den
+auth=require_scopes(cap.scope), output_schema=None, timeout=cap.timeout)`. `_as_tool` umhüllt den
 Handler (`functools.wraps`, das Input-Schema bleibt), macht `SourceError` zu `ToolError` und rendert
 den Envelope. Tool-Namen beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
 
@@ -307,7 +308,7 @@ Knowledge Base der Bank `knowledge` ist derzeit leer (Stand 2026-10-05).
    ohne Queries, wird stattdessen die Frage selbst recallt.
 3. Envelope: ein Item „Orientierung“ (`synthesized: true`) plus die Belege.
 4. Fallback: Liefert `reflect` nichts Brauchbares, schlägt fehl oder überschreitet `explore.timeout`,
-   dann `recall(question, budget=mid)`, Warnung `explore_degraded`. Bewusst sequenziell: Ein
+   dann `recall(question, budget=followup_budget)` (Default `mid`), Warnung `explore_degraded`. Bewusst sequenziell: Ein
    paralleles Roh-`recall` wäre genau der Einzel-Recall, den die Policy vermeiden will, und
    kostete bei jedem Aufruf Hindsight- und TEI-Last; `recall` ist ohne LLM schnell, der Fallback
    kostet also nur Sekunden. Gemessen: ein `reflect` mit Budget `low` brauchte im Test länger
@@ -490,8 +491,8 @@ als Report. Ergebnis ist ein Branch mit **einem** PR; unfertige Ecken markierst 
   erreichbar) folgt der nächste Versuch nach höchstens 60 s (`RETRY_AFTER_FAILURE`).
 - **Genutztes Tool fehlt:** abhängige Facade-Tools werden deaktiviert, Fehler im Log.
 - **Genutztes Tool geändert** (kanonisches JSON weicht vom Lock ab): Tool läuft weiter; jeder
-  Envelope der Quelle trägt die Notice `upstream_drift`: „Upstream tools changed (<tools>): facade
-  update due – kp upstream diff <quelle>“.
+  Envelope der Quelle trägt die Notice `upstream_drift`: `Upstream tools changed (<tools>): facade
+  update due – kp upstream diff <quelle>`.
 - **Neue Upstream-Tools / neue Version bei gleichem Vertrag:** nur Info in Log und Smoke-Test,
   nie freigeschaltet.
 - **Unbrauchbarer Lock** (unlesbar oder ohne `tools`-Objekt): `load_lock` wirft `LockError`. Die

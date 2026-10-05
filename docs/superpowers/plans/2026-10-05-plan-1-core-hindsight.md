@@ -29,7 +29,7 @@ Der Code im Branch ist maßgeblich; die Task-Texte unten zeigen den Stand vor de
 
 **Core**
 - `Trust` ist ein `StrEnum`; verglichen wird über `.rank`, nie mit `<` (`envelope.py:11-25`).
-- Config: Eingabewerte erscheinen nie in Fehlermeldungen (`hide_input_in_errors`), Sektionen müssen Tabellen sein, Port 1–65535, Dauern endlich und ≥ 0 (ganzer String, `fullmatch`), Nicht-UTF-8-Secret-Dateien werden gemeldet; `pydantic>=2.12` ist direkt deklariert, weil `config.py` es importiert (`config.py:21-39,53,59,76-86,134-135`, `pyproject.toml:9`).
+- Config: Pydantic gibt Eingabewerte nicht in Fehlermeldungen aus (`hide_input_in_errors`; nur die Dauer-Meldung nennt den Wert, `config.py:35`), Sektionen müssen Tabellen sein, Port 1–65535, Dauern endlich und ≥ 0 (ganzer String, `fullmatch`), Nicht-UTF-8-Secret-Dateien werden gemeldet; `pydantic>=2.12` ist direkt deklariert, weil `config.py` es importiert (`config.py:21-39,53,59,76-86,134-135`, `pyproject.toml:9`).
 - `ServerConfig.host` hat den Default `127.0.0.1` (Plan: `0.0.0.0`); die Container-Config setzt `0.0.0.0` ausdrücklich (`config.py:58`). Client- und Quellnamen prüft `valid_name` (`NAME_RULE`, `config.py:23-24,42-44`).
 - Auth: leere Tokens werden abgewiesen; bei geteiltem Token nennt der Fehler beide Clients (`auth.py:33-41`).
 - Registry: `build_sources` prüft den Typ (String), den Instanznamen der gebauten Quelle und doppelte Tool-Namen; das `Source`-Docstring hält die Quellenregeln fest (`registry.py:26-34`, `source.py:30-42`).
@@ -50,7 +50,7 @@ Der Code im Branch ist maßgeblich; die Task-Texte unten zeigen den Stand vor de
 
 **Hindsight**
 - Upstream-Client: `mode="legacy"` (Hindsight läuft auf FastMCP 3); das Limit eines Aufrufs ist Client-Timeout und per `asyncio.timeout` zugleich harte Deadline über den ganzen Aufruf; `contract()` hat dieselbe Deadline (`upstream.py:37-48,63-66`).
-- `SourceError`-Texte sind generisch (`hindsight <tool> call failed (<Klasse>)`); Details stehen im Log, Upstream-Fehlertexte sind auf 300 Zeichen gekürzt (`upstream.py:23-28,49-60`).
+- `SourceError`-Texte sind nur bei Ausnahmen generisch (`hindsight <tool> call failed (<Klasse>)`, Details im Log, `upstream.py:49-51`); von Hindsight gemeldete Fehler (`is_error` oder Feld `error`) tragen den Upstream-Text, auf 300 Zeichen gekürzt (`upstream.py:23-28,52-60`).
 - `_payload` entpackt `{"result": …}` und liest JSON-Text; alles andere ist ein `SourceError` (`upstream.py:90-104`).
 - `HindsightConfig`: `url` muss mit `http://` oder `https://` beginnen, alle Dauern sind `> 0` (`PositiveDuration`) (`sources/hindsight/config.py:12,20,26,31-33`).
 - Orientierung: `ORIENTATION_SCHEMA` (Konstante) ist jetzt `orientation_schema(max_followups)` mit Feldbeschreibungen; dazu kommt `context=ORIENTATION_CONTEXT`. Das Limit setzt `upstream.call(timeout=explore.timeout)`, nicht `asyncio.wait_for`. Die Antwort wird robust gelesen (kein dict, doppelte Queries) (`capabilities.py:21-43,90-115`).
