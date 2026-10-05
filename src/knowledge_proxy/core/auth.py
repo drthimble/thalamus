@@ -1,0 +1,52 @@
+"""Per-client bearer tokens (only SHA-256 hashes are stored) and scope checks. No FastMCP here."""
+
+from __future__ import annotations
+
+import hashlib
+import hmac
+import secrets
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from knowledge_proxy.core.config import ClientConfig, ConfigError
+
+
+def hash_token(token: str) -> str:
+    return hashlib.sha256(token.encode("utf-8")).hexdigest()
+
+
+def new_token() -> tuple[str, str]:
+    """A fresh random token and its hash. 32 random bytes; plain SHA-256 suffices at this entropy."""
+    token = secrets.token_urlsafe(32)
+    return token, hash_token(token)
+
+
+@dataclass(frozen=True)
+class Identity:
+    client_id: str
+    scopes: frozenset[str]
+
+
+class ClientRegistry:
+    def __init__(self, clients: Mapping[str, ClientConfig]):
+        self._clients = [(name, c.token_sha256, frozenset(c.scopes)) for name, c in clients.items()]
+        digests = [digest for _, digest, _ in self._clients]
+        if len(set(digests)) != len(digests):
+            raise ConfigError("two clients share the same token")
+
+    def verify(self, token: str) -> Identity | None:
+        digest = hash_token(token)
+        found = None
+        for name, expected, scopes in self._clients:  # no early exit: same work for every token
+            if hmac.compare_digest(digest, expected):
+                found = Identity(name, scopes)
+        return found
+
+    def check_scopes(self, offered: set[str]) -> None:
+        """Fail if a client holds a scope no source offers (typo, removed source, v1 ':write')."""
+        for name, _, scopes in self._clients:
+            unknown = scopes - offered
+            if unknown:
+                raise ConfigError(
+                    f"client {name!r}: unknown scopes {sorted(unknown)}; offered: {sorted(offered)}"
+                )
