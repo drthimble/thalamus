@@ -1,9 +1,13 @@
+import time
+from types import SimpleNamespace
+
 import pytest
+from pydantic import ValidationError
 
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
+from knowledge_proxy.sources.hindsight.upstream import MAX_ERROR, HindsightUpstream, _payload, _short
 
 
 def test_config_defaults_and_durations():
@@ -18,7 +22,7 @@ def test_config_defaults_and_durations():
 
 
 def test_config_rejects_unknown_keys():
-    with pytest.raises(Exception):
+    with pytest.raises(ValidationError):
         HindsightConfig(type="hindsight", purpose="p", url="u", tokn_env="X")
 
 
@@ -51,4 +55,65 @@ async def test_contract_lists_tools_and_version(hindsight_server):
     recall = contract["tools"]["recall"]
     assert recall["description"] == "Search memories."
     assert "query" in recall["input_schema"]["properties"]
-    assert recall["annotations"]["read_only_hint"] is True
+    assert recall["annotations"]["readOnlyHint"] is True
+
+
+@pytest.mark.parametrize(
+    "override", [{"timeout": "0s"}, {"drift_check_interval": 0}, {"url": "hindsight:8888"}, {"explore": {"timeout": "0s"}}]
+)
+def test_config_rejects_zero_durations_and_bad_urls(override):
+    section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", **override}
+    with pytest.raises(ValidationError):
+        HindsightConfig(**section)
+
+
+def fake_result(structured=None, text=""):
+    return SimpleNamespace(structured_content=structured, content=[SimpleNamespace(text=text)])
+
+
+@pytest.mark.parametrize(
+    "result,expected",
+    [
+        (fake_result({"results": []}), {"results": []}),
+        (fake_result({"result": {"results": []}}), {"results": []}),
+        (fake_result({"result": '{"error": "boom", "results": []}'}), {"error": "boom", "results": []}),
+        (fake_result(None, '{"text": "t"}'), {"text": "t"}),
+    ],
+)
+def test_payload_shapes(result, expected):
+    assert _payload(result) == expected
+
+
+@pytest.mark.parametrize(
+    "result", [fake_result(None, "not json"), fake_result({"result": "[1, 2]"}), fake_result(None, "[]")]
+)
+def test_payload_rejects_bad_shapes(result):
+    with pytest.raises(SourceError):
+        _payload(result)
+
+
+def test_short_flattens_and_caps():
+    assert _short("a\n  b") == "a b"
+    capped = _short("x" * 1000)
+    assert len(capped) == MAX_ERROR
+    assert capped.endswith("…")
+
+
+async def test_slow_call_within_its_own_limit_succeeds(hindsight_server):
+    url, _ = await hindsight_server(reflect_delay=1.0)
+    data = await HindsightUpstream(url, "t", 0.5).call("reflect", {"query": "q"}, timeout=5)
+    assert data["text"] == "Overview"
+
+
+async def test_call_deadline_is_enforced(hindsight_server):
+    url, _ = await hindsight_server(reflect_delay=3.0)
+    started = time.perf_counter()
+    with pytest.raises(SourceError):
+        await HindsightUpstream(url, "t", 10.0).call("reflect", {"query": "q"}, timeout=0.5)
+    assert time.perf_counter() - started < 2.0
+
+
+async def test_unknown_upstream_tool_is_a_source_error(hindsight_server):
+    url, _ = await hindsight_server()
+    with pytest.raises(SourceError):
+        await HindsightUpstream(url, "t", 5.0).call("retain", {"content": "x"})
