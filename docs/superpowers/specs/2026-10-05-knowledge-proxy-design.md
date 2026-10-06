@@ -130,7 +130,8 @@ statt langem Warten), `SourceError`-Texte erreichen den Client wörtlich und ent
 `mcp.tool(_as_tool(cap), name=cap.name, description=<Purpose + cap.description>,
 auth=require_scopes(cap.scope), output_schema=None, timeout=cap.timeout)`. `_as_tool` umhüllt den
 Handler (`functools.wraps`, das Input-Schema bleibt), macht `SourceError` zu `ToolError` und rendert
-den Envelope. Tool-Namen beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
+den Envelope; für Clients mit `wait` startet er den Handler als Task (Abholschein, §7). Tool-Namen
+beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
 
 **Abhängigkeiten:** Plan 1 deklariert nur `fastmcp>=4.0.11,<4.1` und `pydantic>=2.12`
 (`pyproject.toml`; pydantic kommt mit FastMCP, `core/config.py` importiert es direkt). Die übrigen

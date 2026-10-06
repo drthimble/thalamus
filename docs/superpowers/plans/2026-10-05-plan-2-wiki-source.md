@@ -3131,7 +3131,7 @@ host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs
 port = 8000
 # Slow tools: a client with `wait` gets a job ticket instead of a timeout (README: Clients and slow tools).
 job_ttl = "1h"          # a finished result stays fetchable this long
-max_running_jobs = 3    # running jobs per client; further calls fail until one has ended
+max_running_jobs = 3    # calls running at once per client with `wait`; more fail until one has ended
 max_jobs = 20           # stored jobs per client; above it the oldest finished job is dropped
 
 # Optional: semantic wiki search through TEI. Without this section the wiki search is lexical only.

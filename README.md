@@ -71,12 +71,11 @@ defaults). How each client copes:
   its own token and client with `wait = "40s"` (see `config.example.toml`): a call still running
   after 40 s returns a job ticket instead (`Job k7m2qx: hindsight_reflect is still running …`).
   The job keeps running in the proxy; the model fetches the result with `fetch_result(job=…)`, or
-  you ask later for "result k7m2qx". `fetch_result()` without a code lists your jobs. The tool
-  `fetch_result` exists as soon as one client has `wait`.
-- **Claude Code** (native HTTP) needs no `wait`, but a per-server `timeout` in milliseconds (see
-  Development): its first-byte timer is the largest of 60 s, the server's `timeout` and
-  `MCP_TIMEOUT`, so `MCP_TOOL_TIMEOUT` alone does not lift the 60 s. Calls over 2 min move to the
-  background in Claude Code itself.
+  you ask later for "result k7m2qx". `fetch_result()` without a code lists your jobs. Once one
+  client has `wait`, every client sees `fetch_result`; it only ever shows the caller's own jobs.
+- **Claude Code** (native HTTP) needs no `wait`, but a long per-server `timeout` in milliseconds
+  (600000 in the command under Development); otherwise its HTTP requests end after 60 s. Calls
+  over 2 min move to the background in Claude Code itself.
 - **Hermes** (`hermes-agent`) has its own per-server tool timeout and needs no `wait`:
 
   ```yaml
@@ -90,8 +89,9 @@ defaults). How each client copes:
   ```
 
 Job limits in `[server]` (defaults): `job_ttl = "1h"` (a finished result stays fetchable this
-long), `max_running_jobs = 3` (per client; further calls fail with "too many running jobs" until
-one has ended), `max_jobs = 20` (per client; the oldest finished job is dropped). Jobs live only in
+long), `max_running_jobs = 3` (calls running at once per client with `wait`, including those still
+inside `wait`; further calls fail with "too many running jobs" until one has ended), `max_jobs = 20`
+(per client; the oldest finished job is dropped). Jobs live only in
 memory: a restart cancels running jobs and forgets results. Design:
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`.
 
@@ -152,9 +152,9 @@ and wiki skill follow when those sources exist in the proxy.
 - [ ] Hermes uses `http://<proxy container IP in ai_shared or host LAN IP>:<port>/mcp`.
 
 **Clients**
-- [ ] Laptop (Claude Desktop) and phone: proxy URL with their own tokens; remove the old Hindsight
-      token from `claude_desktop_config.json`. Claude Desktop gets its own client with `wait = "40s"`,
-      separate from Claude Code (see "Clients and slow tools").
+- [ ] Claude Desktop and phone: proxy URL with their own tokens; remove the old Hindsight
+      token from `claude_desktop_config.json`. Claude Desktop gets its own client with `wait = "40s"`
+      (`desktop` in `config.example.toml`), separate from Claude Code (see "Clients and slow tools").
 
 **Rotation and leak check**
 - [ ] All affected tokens rotated; search Hindsight and the Hermes logs for the old token strings.
