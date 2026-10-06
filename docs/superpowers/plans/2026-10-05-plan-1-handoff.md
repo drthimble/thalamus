@@ -54,16 +54,18 @@ Schutzverlust (~10–12 Tests, ~100 Zeilen; Suite ~10 s → ~6–7 s):
 - optional: `FakeSource` aus `core/source.py` nach `tests/` verschieben, totes `threading.Lock` in
   `core/observability.py` entfernen.
 
-**Für Plan 2 beschlossen** (als Abweichungen umsetzen, mit Review):
-- git-Fixture der Tests: Remote einmal pro Modul bauen, pro Test kopieren (spart ~8–9 s);
-- keine Übernahme eines vorhandenen Clones (`_adopt`, `_fetched_at`): beim Start frisch klonen;
-- TEI-Aufrufe nacheinander: keine Semaphoren, kein `max_concurrent`;
-- Embeddings synchron beim Laden eines neuen Stands statt Hintergrund-Füllung (`kick`, `_attempt`,
-  `_fill_in_background`, `MIN_FILL_INTERVAL` entfallen).
+**Für Plan 2 beschlossen** (als Abweichung umsetzen, mit Review):
+- git-Fixture der Tests: Remote einmal pro Modul bauen, pro Test kopieren (spart ~8–9 s).
+- Geprüft und **verworfen** (Plan-Code bleibt): Clone-Übernahme streichen (ohne sie ist das Wiki nach
+  einem Neustart bei nicht erreichbarem Forgejo `unavailable` statt mit altem Stand, Spec §9.1);
+  TEI nacheinander statt `max_concurrent` (die Grenze schützt den mit Hindsight geteilten TEI auch
+  bei gleichzeitigen Suchen); Embeddings synchron (die erste Suche nach einer Änderung würde mit dem
+  CPU-TEI bis zu 120 s blockieren).
 
-**Für Plan 3 beschlossen:**
-- Migrationsskript als Wegwerf-Werkzeug: Trockenlauf bleibt, keine Tests, kein `check_ready`; nach
-  dem Merge der Migration Skript und `facts-wiki-schema.toml` löschen;
+**Für Plan 3 beschlossen** (als Abweichungen umsetzen, mit Review):
+- Migrationsskript als Wegwerf-Werkzeug: Trockenlauf und `check_ready` bleiben (schützt eine
+  Arbeitskopie mit ungesicherten Änderungen), die Testdatei des Skripts entfällt; nach dem Merge
+  der Migration Skript und `facts-wiki-schema.toml` löschen.
 - `review_overdue` nicht zur Laufzeit: ein Satz im `purpose` des Wikis statt Kopplung der Quelle an
   den Validator.
 - Bleibt: `--changed-since`, JSON-Ausgabe, Schema-Fragmente.
