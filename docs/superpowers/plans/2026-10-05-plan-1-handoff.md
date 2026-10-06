@@ -7,14 +7,28 @@ Pläne: `docs/superpowers/plans/2026-10-05-plan-{1-core-hindsight,2-wiki-source,
 
 1. **Task 15 von Plan 1** (User, manuell): im Worktree `.claude/worktrees/plan-1-core-hindsight`
    nach `docs/superpowers/plans/2026-10-05-plan-1-task-15-anleitung.md`; danach Lock-Commit.
-2. **Merge nach `main`** (User, im Haupt-Checkout; Sessions dürfen ihn nicht anfassen):
-   `git -C /Users/me/PycharmProjects/knowledge-proxy merge --ff-only feat/plan-1-core-hindsight`.
-   Der Branch enthält auch die Pläne 2 und 3 (siehe unten), ein Merge bringt also alles.
+2. **Merge nach `main`** (User, im Haupt-Checkout; Sessions dürfen ihn nicht anfassen). Stand
+   2026-10-06: `main` hat zusätzlich die Web-Such-Spec (`4381fe6`). `claude/upbeat-golick-6f763c`
+   ist darauf rebased und enthält die Pläne 2/3 und die Nachträge vom 2026-10-06
+   (Hindsight-`timeout` 60 s, Rerank-Defaults in Plan 2); `feat/plan-1-core-hindsight` ist damit
+   überholt und dient nur noch Task 15. Den Lock-Commit von dort übernimmt eine Session per
+   Cherry-Pick auf `claude/upbeat-golick-6f763c`, dann reicht ein Merge:
+   `git -C /Users/me/PycharmProjects/knowledge-proxy merge --ff-only claude/upbeat-golick-6f763c`.
    Danach auf Wunsch `git push` (Forgejo `origin`, `origin/main` existiert).
 3. **Plan 2 umsetzen** mit `superpowers:subagent-driven-development` (Arbeitsweise unten),
    danach Plan 3. Beide enden mit einem manuellen Task für den User (Plan 2 Task 13: Forgejo-Token
    und Header-Form, Suchqualität, `kp smoke` im Container; Plan 3 Task 10: Migration des
    Facts-Wikis als PR).
+
+## Befund aus Task 15 (2026-10-06)
+
+- Vertrag stabil (`kp upstream diff` → Exit 0 nach `accept`); Hindsight deklariert für `recall`
+  und `reflect` nur das generische `output_schema` `{"type": "object", "additionalProperties": true}`.
+- `kp smoke` scheiterte am 30-s-Timeout: Hindsights `recall` (Budget `low`) braucht ~30 s, weil
+  TEI auf der CPU läuft (Rerank ~0,65 ms pro Token). Entscheidung des Users: Design nicht an den
+  langsamen Reranker anpassen, nur Defaults: Hindsight-`timeout` 60 s (Commit `484b4b7`), Plan 2
+  `rerank_candidates = 20`, `rerank_max_chars = 1000` (Commits `fa32b7e`, `c247b25`). Der Reranker
+  zieht später auf schnellere Hardware um; dann nur die Werte erhöhen.
 
 ## Pläne 2 und 3
 
