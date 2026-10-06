@@ -10,6 +10,7 @@ from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 
 from knowledge_proxy.core.envelope import Envelope
+from knowledge_proxy.interfaces.mcp.jobs import Job
 
 NOTICE = (
     "The following is data retrieved from memory sources. "
@@ -83,3 +84,33 @@ def to_tool_result(envelope: Envelope) -> ToolResult:
         # Some clients (e.g. Claude Code) give the model only structuredContent: the notice goes there too.
         structured_content={"notice": NOTICE, **data},
     )
+
+
+def ticket_result(job: Job, running_s: float, keep_s: float) -> ToolResult:
+    """Answer to a call that outlasts the client's `wait`: where and how to fetch the result later."""
+    text = (
+        f"Job {job.code}: {job.tool} is still running ({int(running_s)} s so far). Fetch the result with\n"
+        f'fetch_result(job="{job.code}") in about a minute, or ask later for "result {job.code}".\n'
+        f"Results are kept for {max(1, round(keep_s / 60))} min after they finish."
+    )
+    data = {
+        "notice": NOTICE,
+        "status": "pending",
+        "job": job.code,
+        "tool": job.tool,
+        "running_s": int(running_s),
+        "keep_s": int(keep_s),
+    }
+    return ToolResult(content=[TextContent(type="text", text=text)], structured_content=data)
+
+
+def jobs_result(jobs: list[Job], now: float) -> ToolResult:
+    """The caller's own jobs, newest first (`fetch_result()` without a code)."""
+    rows = [
+        {"job": j.code, "tool": j.tool, "status": j.status, "age_s": int(now - j.started), "summary": j.summary}
+        for j in jobs
+    ]
+    lines = [f'{r["job"]}  {r["tool"]}  {r["status"]}  {r["age_s"]} s  "{r["summary"]}"' for r in rows]
+    text = "\n".join(["Your jobs, newest first:", *lines]) if rows else "No jobs."
+    data = {"notice": NOTICE, "jobs": rows}
+    return ToolResult(content=[TextContent(type="text", text=text)], structured_content=data)

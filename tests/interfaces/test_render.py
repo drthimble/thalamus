@@ -1,7 +1,8 @@
 from datetime import datetime, timezone
 
 from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
-from knowledge_proxy.interfaces.mcp.render import NOTICE, render_text, to_tool_result
+from knowledge_proxy.interfaces.mcp.jobs import Job
+from knowledge_proxy.interfaces.mcp.render import NOTICE, jobs_result, render_text, ticket_result, to_tool_result
 
 TS = datetime(2026, 10, 5, tzinfo=timezone.utc)
 
@@ -91,3 +92,68 @@ def test_tool_result_carries_structured_content():
 def test_structured_content_starts_with_the_notice():
     # Some clients (e.g. Claude Code) hand only structuredContent to the model, not the text channel.
     assert next(iter(to_tool_result(_env()).structured_content)) == "notice"
+
+
+class FakeTask:
+    def __init__(self, done=True, error=None):
+        self._done, self._error = done, error
+
+    def done(self):
+        return self._done
+
+    def cancelled(self):
+        return False
+
+    def exception(self):
+        return self._error
+
+
+def _job(code="k7m2qx", task=None, summary="", started=0.0):
+    return Job(code, "desktop", "hindsight_reflect", summary, task or FakeTask(done=False), started)
+
+
+def test_ticket_text_and_structured_content():
+    result = ticket_result(_job(), running_s=40.7, keep_s=3600.0)
+    assert result.content[0].text == (
+        "Job k7m2qx: hindsight_reflect is still running (40 s so far). Fetch the result with\n"
+        'fetch_result(job="k7m2qx") in about a minute, or ask later for "result k7m2qx".\n'
+        "Results are kept for 60 min after they finish."
+    )
+    assert result.structured_content == {
+        "notice": NOTICE,
+        "status": "pending",
+        "job": "k7m2qx",
+        "tool": "hindsight_reflect",
+        "running_s": 40,
+        "keep_s": 3600,
+    }
+    assert next(iter(result.structured_content)) == "notice"
+
+
+def test_job_list_shows_status_age_and_summary():
+    jobs = [
+        _job("aaaaaa", FakeTask(done=False), "why x", started=90.0),
+        _job("bbbbbb", FakeTask(), "what y", started=40.0),
+        _job("cccccc", FakeTask(error=RuntimeError()), "how z", started=10.0),
+    ]
+    result = jobs_result(jobs, now=100.0)
+    assert result.content[0].text == (
+        "Your jobs, newest first:\n"
+        'aaaaaa  hindsight_reflect  running  10 s  "why x"\n'
+        'bbbbbb  hindsight_reflect  done  60 s  "what y"\n'
+        'cccccc  hindsight_reflect  failed  90 s  "how z"'
+    )
+    assert list(result.structured_content) == ["notice", "jobs"]
+    assert result.structured_content["jobs"][1] == {
+        "job": "bbbbbb",
+        "tool": "hindsight_reflect",
+        "status": "done",
+        "age_s": 60,
+        "summary": "what y",
+    }
+
+
+def test_empty_job_list():
+    result = jobs_result([], now=0.0)
+    assert result.content[0].text == "No jobs."
+    assert result.structured_content == {"notice": NOTICE, "jobs": []}
