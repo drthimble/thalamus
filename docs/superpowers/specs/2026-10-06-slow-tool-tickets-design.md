@@ -18,9 +18,20 @@ Clients können langsame Tools heute gar nicht nutzen.
 - Clients ohne Einstellung verhalten sich wie heute (Hermes, Claude Code mit langem Timeout).
 - Die Quellen bleiben unverändert; alles liegt in der MCP-Schicht (`interfaces/mcp/`), weil das
   60-s-Limit ein Problem der Schnittstelle ist.
-- Nicht im Umfang: MCP-Tasks (SEP-1686; FastMCP 4 kann sie, aber ob Claude Desktop/Code sie
-  unterstützen, ist offen), Fortschrittsmeldungen (wirken nur, wenn der Client seinen Timer
-  zurücksetzt), Persistenz über Neustarts, Abkürzungen im Ablauf einzelner Tools.
+- Nicht im Umfang: Persistenz über Neustarts, Abkürzungen im Ablauf einzelner Tools.
+- **Warum kein Standard-Mechanismus** (Probe am 2026-10-06, ein Server, der jede eingehende
+  Nachricht protokolliert, angebunden über `mcp-remote` 0.14.3):
+  - MCP-Tasks (eingeführt 2025-11-25, seit 2026-07-28 die Erweiterung
+    `io.modelcontextprotocol/tasks`): Weder `claude-ai` (Claude Desktop) noch der Code-Tab
+    (`local-agent-mode-…`) melden `capabilities.tasks` oder die Erweiterung; beide sprechen
+    2025-11-25 und melden nur `io.modelcontextprotocol/ui` (und `roots`). FastMCPs eigene
+    Task-Umsetzung bräuchte zudem eine Queue mit Worker.
+  - Fortschrittsmeldungen: Der `tools/call` trägt keinen `progressToken`; ohne ihn darf der
+    Server keinen Fortschritt melden.
+  - Claude Code nativ per HTTP braucht den Abholschein nicht: `timeout` pro Server in der Config
+    (z. B. `600000`) und eigenes Verschieben in den Hintergrund nach 2 min.
+  - Der Job-Speicher bleibt so geschnitten (Job = Task, `fetch_result` ≈ `tasks/result`), dass ein
+    Tasks-Adapter ohne Worker darauf aufsetzen kann, sobald ein Client Tasks anbietet.
 
 ## 3. Config
 
