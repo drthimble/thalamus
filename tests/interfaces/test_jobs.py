@@ -85,11 +85,10 @@ async def test_finished_jobs_expire_after_the_ttl():
 
 async def test_the_oldest_finished_job_is_dropped_above_max_jobs():
     jobs = store(max_running=2, max_jobs=2)
-    old, newer = jobs.add("desktop", "a", "", pending(), 0.0), jobs.add("desktop", "b", "", pending(), 1.0)
-    await finish(old.task)
-    await finish(newer.task)
-    running = jobs.add("desktop", "c", "", pending(), 2.0)
-    assert jobs.jobs("desktop") == [running, newer]
+    running, finished = jobs.add("desktop", "a", "", pending(), 0.0), jobs.add("desktop", "b", "", pending(), 1.0)
+    await finish(finished.task)
+    newest = jobs.add("desktop", "c", "", pending(), 2.0)
+    assert jobs.jobs("desktop") == [newest, running]  # the running job is older but stays
     await jobs.close()
 
 
