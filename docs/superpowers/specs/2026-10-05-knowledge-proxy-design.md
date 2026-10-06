@@ -213,7 +213,7 @@ url         = "http://hindsight:8888/mcp/knowledge/"
 token_file  = "/run/secrets/hindsight_token"
 trust       = "conversational"
 smoke_query = "Which projects are currently active?"
-timeout     = "30s"                       # pro recall-Aufruf (Default 30s), Frist pro Aufruf, siehe §8
+timeout     = "60s"                       # pro recall-Aufruf (Default 60s; recall braucht mit dem heutigen CPU-Reranker ~30 s), siehe §8
 reflect_timeout = "120s"                  # pro reflect-Aufruf (Default 120s)
 drift_check_interval = "1h"               # Abstand der Drift-Prüfungen, siehe §11 (Default 1h)
 explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
@@ -278,11 +278,11 @@ Aufrufs; danach `SourceError` (`upstream.py` `call`). Das ist keine harte Deadli
 Abbau des Clients (HTTP DELETE) läuft nach Ablauf noch und kann bis zu ein Lese-Timeout (= das
 Limit) überschreiten; ein hängendes DELETE kann auch einen schnellen, erfolgreichen Aufruf zum
 `TimeoutError` machen. Die harte Grenze ist der FastMCP-Tool-Timeout (s. u.). Limits: `recall` und
-`contract()` nutzen `timeout` (Default `30s`), `reflect` nutzt `reflect_timeout` (`120s`), der
+`contract()` nutzen `timeout` (Default `60s`), `reflect` nutzt `reflect_timeout` (`120s`), der
 Orientierungsschritt von `explore` nutzt `explore.timeout` (`90s`). Dazu trägt jede Capability einen äußeren FastMCP-Tool-Timeout
 (`Capability.timeout`): `timeout + 5` für `recall`, `reflect_timeout + 5` für `reflect`,
 `explore.timeout + timeout + 10` für `explore`. Der schlimmste Fall von `explore` ist
-`explore.timeout + timeout` (Orientierung, dann die parallelen Recalls; mit den Defaults 120 s). Die
+`explore.timeout + timeout` (Orientierung, dann die parallelen Recalls; mit den Defaults 150 s). Die
 Tool-Description nennt diesen Wert; ein Client mit kürzerem Timeout (z. B. 60 s) braucht einen
 kleineren `explore.timeout`.
 

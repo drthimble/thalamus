@@ -118,7 +118,7 @@ ls -l data/logs/calls.jsonl
 
 Clients auf Basis des TypeScript-SDK (z. B. eine Bridge per `npx`) brechen Anfragen oft nach 60 s
 ab. Der schlimmste Fall von `hindsight_explore` ist `explore.timeout + timeout`, mit den
-Beispielwerten 90 s + 30 s = 120 s.
+Defaults 90 s + 60 s = 150 s (`recall` allein braucht mit dem heutigen CPU-Reranker ~30 s).
 
 1. In `claude_desktop_config.json` neben dem bisherigen Hindsight-Eintrag einen Eintrag für
    den Proxy anlegen: gleiche Art der Anbindung, URL `http://127.0.0.1:8000/mcp`, Header
@@ -134,7 +134,7 @@ tail -n 3 data/logs/calls.jsonl
 Auswertung der `hindsight_explore`-Zeile:
 - `"outcome": "ok"`, `ms` deutlich unter 60000, Claude Desktop zeigt das Ergebnis: passt.
 - Claude Desktop meldet einen Timeout, oder im Log stehen `"outcome": "cancelled"` bzw. `ms`
-  über 60000: in der lokalen Config `explore.timeout = "25s"` setzen (25 + 30 = 55 s),
+  über 60000: in der lokalen Config `explore.timeout = "20s"` und `timeout = "35s"` setzen (55 s),
   `kp serve` neu starten und erneut testen. Den Befund brauche ich, um den Default in
   `config.example.toml` festzulegen.
 

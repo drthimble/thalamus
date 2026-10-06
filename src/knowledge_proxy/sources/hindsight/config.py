@@ -28,7 +28,7 @@ class HindsightConfig(StrictModel):
     token_file: str | None = None
     trust: Trust = Trust.CONVERSATIONAL
     smoke_query: str = "Which projects are currently active?"
-    timeout: PositiveDuration = 30.0  # per recall call
+    timeout: PositiveDuration = 60.0  # per recall call; recall takes ~30 s on the current CPU reranker
     reflect_timeout: PositiveDuration = 120.0
     drift_check_interval: PositiveDuration = 3600.0
     explore: ExploreConfig = Field(default_factory=ExploreConfig)

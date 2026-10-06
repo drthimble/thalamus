@@ -29,7 +29,7 @@ url = "http://hindsight:8888/mcp/knowledge/"
 token_file = "/run/secrets/hindsight_token"
 trust = "conversational"
 smoke_query = "Which projects are currently active?"
-timeout = "30s"
+timeout = "60s"                # recall takes ~30 s on the current CPU reranker
 reflect_timeout = "120s"
 drift_check_interval = "1h"
 explore = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
