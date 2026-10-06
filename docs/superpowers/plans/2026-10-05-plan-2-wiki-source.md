@@ -10,7 +10,7 @@
 
 **Teil einer Serie:** Plan 1 (Core, Hindsight, Deployment) ist umgesetzt. Plan 2 (dieser) baut die Wiki-Quelle. Plan 3 (Wiki-Format v2, Validator, Migration) setzt Plan 2 voraus und importiert `page.py`, `repo.py` (`auth_header`, `git_env`, `GIT_BASE_ARGS`, `RENAME_LOG_ARGS`, `parse_renames`, `follow_rename`) und `pages.py` (`is_ignored`, `load_pages`): diese Namen und Signaturen nicht ändern (`GIT_BASE_ARGS` enthält auch `-c http.followRedirects=false`; Plan 3 liest es nur).
 
-Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausgeführt wurde, wie er hier steht (Endstand: `319 passed`).
+Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausgeführt wurde, wie er hier steht (Endstand: `321 passed`).
 
 **Verifizierte Fakten (in Probes und im Prototyp geprüft):**
 - git 2.54 (macOS) mit der Umgebung `HOME=<eigenes>`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C` plus `-c credential.helper=`: ein feindlicher globaler Credential-Helper läuft nie (ohne diese Isolation läuft er, gegengeprüft), git scheitert sofort („terminal prompts disabled“). Mit `-c http.followRedirects=false` bricht git bei einer Umleitung ab (`The requested URL returned error: 302`), das Umleitungsziel sieht keinen Request; ohne die Option folgt git der ersten Umleitung (dass curl den Header dabei entfernte, lag nur am Portwechsel). Ein `kill` nur auf `git` lässt dessen `git-remote-http` weiterlaufen (hält Verbindung und Pipes, `Process.wait()` hängt); mit `start_new_session=True` und `os.killpg` enden beide (Stress-Probe: 30 Timeouts, keine Warnung, kein Rest). Das Token per `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.extraHeader`, `GIT_CONFIG_VALUE_0="Authorization: Basic <b64(kp:TOKEN)>"` kommt schon beim ersten Request an (`/info/refs?service=git-upload-pack`). Die Umgebung wird neu gebaut (nur `PATH` wird übernommen), geerbte `GIT_DIR` o. ä. wirken nicht.
@@ -20,7 +20,9 @@ Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausge
 - Python 3.13: `PurePosixPath(p).full_match(glob)` mit `**` über null oder mehr Segmente (`**/_*.md` trifft `_template.md` und `kitchen/_recipe_template.md`; `_*.md` nur oben). `Path.rglob` steigt nicht in symlinkte Verzeichnisse ab. `math.sumprod` (C-Schleife) wirft `ValueError` bei ungleicher Länge.
 - FastMCP 4 bringt `httpx2` 2.13.1 mit (API wie httpx inkl. `AsyncClient`, `MockTransport` mit async Handler, `Timeout`); im Lock gibt es kein `httpx`. Ein `AsyncClient` darf außerhalb eines laufenden Loops entstehen (die CLI baut Quellen vor `asyncio.run`). Abgelehnte Verbindung → `httpx2.ConnectError`. `fastmcp.utilities.tests.asgi_client` liefert `Tool.input_schema` (`inputSchema` ist deprecated).
 - TEI 1.9.4 im LAN (`http://192.0.2.10:30008` embed, `:30009` rerank): `GET /info` → `{"model_id": "BAAI/bge-m3", "max_client_batch_size": 32, …}` (Reranker `BAAI/bge-reranker-v2-m3`, ebenfalls 32). `POST /embed {"inputs": [..]}` → Liste von 1024-dim. Vektoren, L2-normiert (Kosinus = Skalarprodukt). `POST /rerank {"query": q, "texts": [..]}` → `[{"index": i, "score": s}, …]` (0..1, sortiert). Mehr als 32 Texte → HTTP 422 `{"error": "batch size 33 > maximum allowed batch size 32", "error_type": "Validation"}`; 40 Rerank-Kandidaten brauchen also zwei Requests, die Scores sind pro Paar und damit über Requests vergleichbar. `POST /embed {"inputs": [..], "truncate": true}` und `POST /rerank {…, "truncate": true}` liefern HTTP 200 mit normalen Ergebnissen.
+- Gemessen am 2026-10-06 (TEI auf der CPU): Rerank kostet ~0,65 ms pro Token, linear in Kandidaten × Textlänge: 20 × ~150 Tokens 2,1 s, 40 × ~400 Tokens 10,4 s, 40 × ~1000 Tokens 26 s; Embedding ähnlich (32 × ~100 Tokens 2,5 s). Hindsights eigenes `recall` (Budget `low`) braucht damit ~30 s. Deshalb `rerank_candidates = 20` und `rerank_max_chars = 1000` (~3 s pro Suche) als Defaults; das Design bleibt, mit schnellerem Reranker werden nur die Werte erhöht. Die Hintergrund-Füllung der Vektoren (~300 Abschnitte) braucht etwa eine Minute und bleibt unter `index_timeout`.
 - Noch offen, bestätigt in Task 13: die Header-Form gegen Forgejo (Basic mit Token als Passwort).
+- Nachtrag 2026-10-06 (Defaults für den langsamen Reranker): `rerank_candidates` 40 → 20, neues Feld `rerank_max_chars` (Task 3, 9, 12). Diese Änderung ist nicht im Prototyp gelaufen; die erwarteten Testzahlen sind von Hand angepasst (+2 Tests).
 
 ## Abweichungen von der Spec
 
@@ -33,6 +35,7 @@ Task 12 zieht die Spec an diesen Stellen nach.
 - **Snippet:** eigene Funktion statt FTS5-`snippet()` (§9.3), gleich für FTS- und Vektor-Treffer.
 - **Vektorsuche:** `math.sumprod` über `array("f")` (stdlib, 4 Byte pro Dimension) statt einer Python-Schleife über Listen.
 - **TEI-Parallelität:** `max_concurrent` gilt pro Wiki-Quelle und Endpunkt (ein TEI-Client pro Wiki), nicht über alle Quellen.
+- **Rerank-Defaults** (§6, §9.3): 20 statt 40 Kandidaten, Texte auf `rerank_max_chars` (1000) gekürzt; bemessen für den heutigen CPU-Reranker, per Config erhöhbar.
 - **Modellwechsel in TEI** (§16.12): Die `model_id` wird einmal pro Prozess gelesen; der automatische Neuaufbau der Vektoren greift nach einem Neustart.
 - **TEI-Requests** senden `truncate: true` (gegen TEI 1.9.4 geprüft): Ein zu langer Abschnitt wird gekürzt statt abgelehnt (sonst scheiterte die ganze Füllung an einem Abschnitt).
 - **Git ohne Umleitungen** (Zusatz zu §9.2): `GIT_BASE_ARGS` enthält auch `-c http.followRedirects=false`, damit der Token-Header nie einer Umleitung auf einen anderen Host folgt.
@@ -588,7 +591,7 @@ def test_wiki_accepts_file_urls_for_tests():
 
 def test_tei_defaults():
     cfg = TeiConfig(embed_url="http://tei:30008", rerank_url="http://tei:30009")
-    assert (cfg.batch_size, cfg.max_concurrent, cfg.rerank_candidates) == (32, 2, 40)
+    assert (cfg.batch_size, cfg.max_concurrent, cfg.rerank_candidates, cfg.rerank_max_chars) == (32, 2, 20, 1000)
     assert (cfg.query_timeout, cfg.index_timeout) == (10.0, 120.0)
 
 
@@ -599,6 +602,7 @@ def test_tei_defaults():
         {"max_concurrent": 0},
         {"query_timeout": "0s"},
         {"rerank_candidates": 1},
+        {"rerank_max_chars": 10},
         {"embed_url": "tei:1"},
     ],
 )
@@ -637,7 +641,10 @@ class TeiConfig(StrictModel):
     max_concurrent: int = Field(2, ge=1, le=16)  # per endpoint and per wiki source
     query_timeout: PositiveDuration = 10.0
     index_timeout: PositiveDuration = 120.0
-    rerank_candidates: int = Field(40, ge=2, le=200)  # FTS top N/2 plus vector top N/2
+    # Defaults sized for the current CPU reranker (~0.65 ms per token): 20 x 1000 chars ≈ 3 s.
+    # Raise both with a faster reranker.
+    rerank_candidates: int = Field(20, ge=2, le=200)  # FTS top N/2 plus vector top N/2
+    rerank_max_chars: int = Field(1000, ge=20)  # each candidate text is cut to this length
 
 
 class WikiConfig(StrictModel):
@@ -657,7 +664,7 @@ class WikiConfig(StrictModel):
 - [ ] **Step 4: Test laufen lassen**
 
 Run: `uv run pytest tests/sources/wiki/test_config.py -q`
-Expected: `15 passed`
+Expected: `16 passed`
 
 - [ ] **Step 5: Commit**
 
@@ -2139,7 +2146,7 @@ Expected: `18 passed`
 - [ ] **Step 5: Alle Wiki-Tests laufen lassen**
 
 Run: `uv run pytest tests/sources/wiki -q`
-Expected: `72 passed`
+Expected: `73 passed`
 
 - [ ] **Step 6: Commit**
 
@@ -2211,6 +2218,14 @@ async def test_candidates_are_split_between_fts_and_vectors(make_semantic, index
     semantic = await filled(make_semantic, index, rerank_candidates=4)
     await hybrid_search("sonnig", 10, index, semantic)
     assert fake_tei.requests[-1] == ("rerank", 4)  # 2 FTS + 2 vector candidates, none shared
+
+
+async def test_rerank_texts_are_cut_to_rerank_max_chars(make_semantic, index, fake_tei):
+    semantic = await filled(make_semantic, index, rerank_max_chars=20)
+    lengths = []
+    fake_tei.score = lambda query, text: lengths.append(len(text)) or 0.0
+    await hybrid_search("sonnig", 10, index, semantic)
+    assert lengths and max(lengths) == 20  # longer section texts were cut
 
 
 async def test_tei_timeout_falls_back_to_fts(make_semantic, index, fake_tei):
@@ -2301,7 +2316,7 @@ async def hybrid_search(
     except SemanticError:
         return _by_page(index, lexical, limit), [Notice("semantic_unavailable", UNAVAILABLE)]
     candidates = list(dict.fromkeys(lexical[:half] + semantic.nearest(vector, half)))
-    texts = [embed_text(*index.sections[i]) for i in candidates]
+    texts = [embed_text(*index.sections[i])[: cfg.rerank_max_chars] for i in candidates]
     try:
         scores = await semantic.tei.rerank(query, texts, cfg.query_timeout)
     except SemanticError:
@@ -2335,7 +2350,7 @@ def snippet(text: str, query: str) -> str:
 - [ ] **Step 4: Test laufen lassen**
 
 Run: `uv run pytest tests/sources/wiki/test_search.py -q`
-Expected: `11 passed`
+Expected: `12 passed`
 
 - [ ] **Step 5: Commit**
 
@@ -3084,7 +3099,7 @@ Expected: `14 passed`
 - [ ] **Step 5: Alle Tests laufen lassen**
 
 Run: `uv run pytest -q`
-Expected: `319 passed` (knapp 30 s: die Wiki-Tests nutzen echtes git)
+Expected: `321 passed` (knapp 30 s: die Wiki-Tests nutzen echtes git)
 
 - [ ] **Step 6: Commit**
 
@@ -3155,7 +3170,8 @@ batch_size = 32                               # = max_client_batch_size of both 
 max_concurrent = 2                            # per endpoint and per wiki; TEI is shared with Hindsight
 query_timeout = "10s"                         # live search; afterwards lexical order
 index_timeout = "120s"                        # background embedding of the sections
-rerank_candidates = 40                        # FTS top 20 plus vector top 20
+rerank_candidates = 20                        # FTS top 10 plus vector top 10 (sized for the current CPU reranker)
+rerank_max_chars = 1000                       # each candidate text is cut to this; raise both with a faster reranker
 
 # One section per client. Create a token with `kp token new <client>` and paste the hash here.
 # Scopes: "<source>:read". v1 offers no write scopes; unknown scopes stop the server.
@@ -3236,7 +3252,9 @@ Pages with `status: draft` are served as `unverified` (`trust_reason: "draft"`).
   `$KP_DATA_DIR/wikis/<name>.embeddings.sqlite` (key = model + text, so only changed sections are
   embedded again). One background task fills them after a new HEAD; a search never waits for it.
 - A search takes the FTS top `rerank_candidates/2` plus the vector top `rerank_candidates/2`
-  sections, lets TEI `/rerank` order them and keeps the best section per page. If TEI fails or is
+  sections (texts cut to `rerank_max_chars`), lets TEI `/rerank` order them and keeps the best
+  section per page. Rerank cost grows with candidates × text length (the current CPU reranker needs
+  ~0.65 ms per token; the defaults 20 × 1000 chars take ~3 s). If TEI fails or is
   too slow (`query_timeout`), the order is lexical and the warning `semantic_unavailable` is added.
 - Each wiki has its own TEI client: `max_concurrent` applies per wiki and endpoint.
 - After a model change in TEI restart the proxy (the model id is read once per process).
@@ -3344,7 +3362,7 @@ RUN apk add --no-cache git \
 
 - [ ] **Step 4: Spec nachziehen**
 
-Die Spec folgt dem Code wie nach Plan 1 (lokale Ersetzungen, sonst nichts). In `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md` dreizehn Stellen ersetzen: Status, §4 (Dateibaum `sources/wiki/`, Abhängigkeiten), §6 (`[tei]`, `[sources.facts_wiki]`), §9.1, §9.2, §9.3, §14, §16.12, §17. `schema/` fällt aus dem Baum, Plan 3 trägt es wieder ein.
+Die Spec folgt dem Code wie nach Plan 1 (lokale Ersetzungen, sonst nichts). In `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md` vierzehn Stellen ersetzen: Status, §4 (Dateibaum `sources/wiki/`, Abhängigkeiten), §6 (`[tei]`, `[sources.facts_wiki]`), §9.1, §9.2, §9.3, §14, §16.12, §17. `schema/` fällt aus dem Baum, Plan 3 trägt es wieder ein.
 
 Alt:
 ```markdown
@@ -3409,6 +3427,16 @@ max_concurrent = 2                        # pro Endpunkt; TEI wird mit Hindsight
 Neu:
 ```markdown
 max_concurrent = 2                        # pro Endpunkt und Wiki-Quelle; TEI wird mit Hindsight geteilt
+```
+
+Alt:
+```markdown
+rerank_candidates = 40                    # FTS-Top-20 ∪ Vektor-Top-20
+```
+Neu:
+```markdown
+rerank_candidates = 20                    # FTS-Top-10 ∪ Vektor-Top-10 (für den heutigen CPU-Reranker)
+rerank_max_chars  = 1000                  # Kandidaten-Text gekürzt; mit schnellerem Reranker beide erhöhen
 ```
 
 Alt:
@@ -3518,8 +3546,9 @@ es gibt keine Gewichte zu tunen. Ist TEI nicht erreichbar: nur FTS, Warnung
 ```
 Neu:
 ```markdown
-**Ablauf einer Suche:** Top 20 aus FTS ∪ Top 20 aus der Vektorsuche (`rerank_candidates`) → TEI
-`/rerank` bestimmt die Reihenfolge → `limit` Treffer, pro Seite der beste Abschnitt. Der Reranker
+**Ablauf einer Suche:** FTS-Top `rerank_candidates/2` ∪ Vektor-Top `rerank_candidates/2` (Default
+10 + 10, Texte auf `rerank_max_chars` gekürzt) → TEI `/rerank` bestimmt die Reihenfolge → `limit`
+Treffer, pro Seite der beste Abschnitt. Der Reranker
 ist die Zusammenführung; es gibt keine Gewichte zu tunen. Scheitert TEI (Fehler oder
 `query_timeout`): FTS-Reihenfolge, nach einem Rerank-Fehler gefolgt von reinen Vektor-Treffern;
 ein gescheitertes Query-Embedding überspringt den Rerank. Dazu die Warnung `semantic_unavailable`.
@@ -3573,7 +3602,7 @@ Expected: `repo.py`, `semantic.py` und `README.md` unter `knowledge_proxy/source
 - [ ] **Step 7: Alle Tests laufen lassen**
 
 Run: `uv run pytest -q`
-Expected: `319 passed`
+Expected: `321 passed`
 
 - [ ] **Step 8: Commit**
 
