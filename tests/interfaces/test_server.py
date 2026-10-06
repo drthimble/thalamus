@@ -88,6 +88,7 @@ async def test_calls_are_logged(log_path):
     assert entry["args"] == {"text": "hello"}
     assert entry["outcome"] == "ok"
     assert entry["items"] == 1
+    assert set(entry) == {"ts", "client", "tool", "args", "outcome", "ms", "items", "warnings", "stale"}  # no results
     assert "tok-hermes" not in log_path.read_text()
 
 

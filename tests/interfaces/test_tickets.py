@@ -1,6 +1,7 @@
 import asyncio
 import json
 import re
+import time
 
 import pytest
 from fastmcp.utilities.tests import asgi_client, asgi_server
@@ -204,6 +205,16 @@ async def test_tool_limit_applies_in_the_background(log_path):
     assert fetched.content[0].text == "alpha_slow timed out after 0.2 s"
 
 
+async def test_tool_limit_stops_a_direct_call_of_a_client_without_wait(log_path):
+    async with asgi_client(server(log_path, SlowSource(timeout=0.2)), auth="tok-hermes") as client:
+        started = time.monotonic()
+        result = await client.call_tool("alpha_slow", {"text": "hi", "seconds": 5}, raise_on_error=False)
+        elapsed = time.monotonic() - started
+    assert result.is_error
+    assert "Error calling tool 'alpha_slow'" in result.content[0].text
+    assert elapsed < 1
+
+
 async def test_call_log_has_a_pending_line_and_one_when_the_job_ends(log_path):
     async with asgi_client(server(log_path), auth="tok-desktop") as client:
         code = await ticket(client)
@@ -215,7 +226,7 @@ async def test_call_log_has_a_pending_line_and_one_when_the_job_ends(log_path):
     [end] = [line for line in lines if line["tool"] == "alpha_slow" and line["outcome"] == "ok"]
     assert (end["client"], end["job"], end["items"]) == ("desktop", code, 1)
     assert end["ms"] >= 250
-    assert "args" not in end
+    assert set(end) == {"ts", "client", "tool", "job", "outcome", "ms", "items"}  # no args, no results
     assert (last["tool"], last["args"], last["outcome"], last["items"]) == ("fetch_result", {"job": code}, "ok", 1)
 
 

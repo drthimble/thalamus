@@ -50,7 +50,7 @@ async def test_upstream_errors_become_generic_source_errors(hindsight_server, op
 async def test_unreachable_upstream_raises_source_error():
     with pytest.raises(SourceError) as exc:
         await HindsightUpstream("http://127.0.0.1:9/mcp", "t", 2.0).call("recall", {"query": "q"})
-    assert "127.0.0.1" not in str(exc.value)
+    assert str(exc.value) == "hindsight recall call failed (RuntimeError)"  # the exception type, not its text
 
 
 async def test_contract_lists_tools_and_version(hindsight_server):

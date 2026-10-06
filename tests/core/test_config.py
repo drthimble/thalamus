@@ -109,6 +109,8 @@ wait = "40s"
     cfg = load_config(write(tmp_path, f'[clients.hermes]\ntoken_sha256 = "{HASH}"\n'), env={})
     assert (cfg.server.job_ttl, cfg.server.max_running_jobs, cfg.server.max_jobs) == (3600.0, 3, 20)
     assert cfg.clients["hermes"].wait is None
+    cfg = load_config(write(tmp_path, "[server]\nmax_running_jobs = 2\nmax_jobs = 2"), env={})  # equal is valid
+    assert (cfg.server.max_running_jobs, cfg.server.max_jobs) == (2, 2)
 
 
 @pytest.mark.parametrize(
