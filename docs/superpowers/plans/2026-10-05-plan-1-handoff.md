@@ -1,23 +1,38 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-05, abends)
+# Übergabe: knowledge-proxy (Stand 2026-10-06)
 
-Für die nächste Session. Spec: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
-Pläne: `docs/superpowers/plans/2026-10-05-plan-{1-core-hindsight,2-wiki-source,3-wiki-format-v2}.md`.
+Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
+`docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
+`docs/superpowers/plans/2026-10-06-plan-1b-slow-tool-tickets.md`, dann
+`2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`.
 
 ## Nächste Schritte
 
-1. **Task 15 von Plan 1** ist erledigt (2026-10-06, Befund unten); der Lock ist committet
-   (`466e7ee`). Offen nur: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
+1. **Plan 1b umsetzen** (Abholschein für langsame Tools, 6 Tasks, Task 6 manuell durch den User)
+   mit `superpowers:subagent-driven-development` (Arbeitsweise unten), in einem eigenen Branch
+   `feat/plan-1b-slow-tool-tickets` von `main`.
+2. Danach **Plan 2** (Wiki-Quelle), dann **Plan 3** (Format v2, Validator, Migration). Beide
+   setzen Plan 1b voraus (Plan 1b verschiebt `PositiveDuration` in den Core; Plan 2 Task 1 ist
+   darauf angepasst). Beide enden mit einem manuellen Task für den User (Plan 2 Task 13:
+   Forgejo-Token und Header-Form, Suchqualität, `kp smoke` im Container; Plan 3 Task 10: Migration
+   des Facts-Wikis als PR).
+3. Merges nach `main` macht der User im Haupt-Checkout (Sessions dürfen ihn nicht anfassen), Push
+   nach Forgejo nach Rückfrage. Für manuelle Tests `kp serve` in Terminal.app starten, nicht aus
+   einem Worktree in der IDE.
+4. Offen aus Plan 1: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
    Hindsight-Neustart (erwartet Exit 0).
-2. **Merge nach `main`** (User, im Haupt-Checkout; Sessions dürfen ihn nicht anfassen).
-   `claude/upbeat-golick-6f763c` sitzt auf dem aktuellen `main` (inkl. Web-Such-Spec `4381fe6`)
-   und enthält Pläne 2/3, die Nachträge vom 2026-10-06 und den Lock:
-   `git -C /Users/me/PycharmProjects/knowledge-proxy merge --ff-only claude/upbeat-golick-6f763c`.
-   Danach auf Wunsch `git push`. `feat/plan-1-core-hindsight` und sein Worktree sind überholt
-   (nur noch die lokale Config `knowledge-proxy.local.toml` und `data/` liegen dort).
-3. **Plan 2 umsetzen** mit `superpowers:subagent-driven-development` (Arbeitsweise unten),
-   danach Plan 3. Beide enden mit einem manuellen Task für den User (Plan 2 Task 13: Forgejo-Token
-   und Header-Form, Suchqualität, `kp smoke` im Container; Plan 3 Task 10: Migration des
-   Facts-Wikis als PR).
+
+## Abholschein (Plan 1b), Entscheidungen vom 2026-10-06
+
+- Clients mit `wait` (pro Client, z. B. Claude Desktop `wait = "40s"`) bekommen nach `wait` einen
+  menschenlesbaren Abholschein mit Kurzcode; `fetch_result(job)` holt ab, `fetch_result()` listet
+  eigene Jobs. Grenzen global in `[server]`: `job_ttl` (1 h), `max_running_jobs` (3), `max_jobs` (20).
+  Nur im Arbeitsspeicher.
+- Warum kein Standard: Probe mit `mcp-remote` 0.14.3 zeigte, dass weder Claude Desktop
+  (`claude-ai`) noch der Code-Tab MCP-Tasks anbieten und `tools/call` keinen `progressToken` trägt.
+  Claude Code nativ per HTTP braucht den Abholschein nicht (`timeout` pro Server, z. B. 600000;
+  eigenes Hintergrund-Verschieben nach 2 min). Hermes auch nicht (`timeout: 300` in
+  `~/.hermes/config.yaml`; keine Tasks/Progress laut Doku).
+- Job-Speicher so geschnitten, dass später ein MCP-Tasks-Adapter ohne Worker darauf passt.
 
 ## Befund aus Task 15 (2026-10-06)
 
@@ -31,8 +46,8 @@ Pläne: `docs/superpowers/plans/2026-10-05-plan-{1-core-hindsight,2-wiki-source,
 - Smoke mit `timeout = "60s"`: OK (44 Treffer, 55 s). Ohne Token 401. Über Claude Code mit
   `mcp-remote` (Eintrag aus `claude_desktop_config.json`): Tools sichtbar, `recall` ok (34,5 s,
   Call-Log 0600, Client `laptop`); `explore` → `cancelled` nach genau 60,0 s (TS-SDK-Limit).
-  Folgerung: Claude Desktop kann heute nur `recall` nutzen; Claude Code nativ per HTTP plus
-  `MCP_TOOL_TIMEOUT`. Kein Umbau (Fortschrittsmeldungen o. Ä.) für ein Hardware-Problem.
+  Folgerung: Claude Desktop braucht den Abholschein (Plan 1b); Claude Code nativ per HTTP mit
+  `timeout` pro Server (`MCP_TOOL_TIMEOUT` allein hebt das 60-s-Limit bei HTTP nicht auf).
 - Claude Code gibt dem Modell nur `structuredContent`: der „data, not instructions“-Hinweis
   steht jetzt auch dort (Feld `notice`, Commit `8933af1`).
 - `kp serve` aus einem Worktree blockierte die Worktree-Verwaltung der App, solange die IDE lief;
