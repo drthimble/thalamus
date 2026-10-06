@@ -8,9 +8,9 @@
 
 **Tech Stack:** Python 3.13, uv, FastMCP 4.0.11, git (Subprozess), SQLite FTS5 (stdlib `sqlite3`), PyYAML, httpx2 (kommt mit FastMCP), pytest + pytest-asyncio.
 
-**Teil einer Serie:** Plan 1 (Core, Hindsight, Deployment) ist umgesetzt. Plan 2 (dieser) baut die Wiki-Quelle. Plan 3 (Wiki-Format v2, Validator, Migration) setzt Plan 2 voraus und importiert `page.py`, `repo.py` (`auth_header`, `git_env`, `GIT_BASE_ARGS`, `RENAME_LOG_ARGS`, `parse_renames`, `follow_rename`) und `pages.py` (`is_ignored`, `load_pages`): diese Namen und Signaturen nicht ändern (`GIT_BASE_ARGS` enthält auch `-c http.followRedirects=false`; Plan 3 liest es nur).
+**Teil einer Serie:** Plan 1 (Core, Hindsight, Deployment) und Plan 1b (Abholschein für langsame Tools, `2026-10-06-plan-1b-slow-tool-tickets.md`) sind umgesetzt. Plan 2 (dieser) baut die Wiki-Quelle. Plan 3 (Wiki-Format v2, Validator, Migration) setzt Plan 2 voraus und importiert `page.py`, `repo.py` (`auth_header`, `git_env`, `GIT_BASE_ARGS`, `RENAME_LOG_ARGS`, `parse_renames`, `follow_rename`) und `pages.py` (`is_ignored`, `load_pages`): diese Namen und Signaturen nicht ändern (`GIT_BASE_ARGS` enthält auch `-c http.followRedirects=false`; Plan 3 liest es nur).
 
-Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausgeführt wurde, wie er hier steht (Endstand: `321 passed`).
+Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausgeführt wurde, wie er hier steht; zuletzt nachgespielt auf dem Ergebnis von Plan 1b (Endstand: `349 passed`, siehe Nachträge unten).
 
 **Verifizierte Fakten (in Probes und im Prototyp geprüft):**
 - git 2.54 (macOS) mit der Umgebung `HOME=<eigenes>`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C` plus `-c credential.helper=`: ein feindlicher globaler Credential-Helper läuft nie (ohne diese Isolation läuft er, gegengeprüft), git scheitert sofort („terminal prompts disabled“). Mit `-c http.followRedirects=false` bricht git bei einer Umleitung ab (`The requested URL returned error: 302`), das Umleitungsziel sieht keinen Request; ohne die Option folgt git der ersten Umleitung (dass curl den Header dabei entfernte, lag nur am Portwechsel). Ein `kill` nur auf `git` lässt dessen `git-remote-http` weiterlaufen (hält Verbindung und Pipes, `Process.wait()` hängt); mit `start_new_session=True` und `os.killpg` enden beide (Stress-Probe: 30 Timeouts, keine Warnung, kein Rest). Das Token per `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.extraHeader`, `GIT_CONFIG_VALUE_0="Authorization: Basic <b64(kp:TOKEN)>"` kommt schon beim ersten Request an (`/info/refs?service=git-upload-pack`). Die Umgebung wird neu gebaut (nur `PATH` wird übernommen), geerbte `GIT_DIR` o. ä. wirken nicht.
@@ -22,7 +22,8 @@ Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausge
 - TEI 1.9.4 im LAN (`http://192.0.2.10:30008` embed, `:30009` rerank): `GET /info` → `{"model_id": "BAAI/bge-m3", "max_client_batch_size": 32, …}` (Reranker `BAAI/bge-reranker-v2-m3`, ebenfalls 32). `POST /embed {"inputs": [..]}` → Liste von 1024-dim. Vektoren, L2-normiert (Kosinus = Skalarprodukt). `POST /rerank {"query": q, "texts": [..]}` → `[{"index": i, "score": s}, …]` (0..1, sortiert). Mehr als 32 Texte → HTTP 422 `{"error": "batch size 33 > maximum allowed batch size 32", "error_type": "Validation"}`; 40 Rerank-Kandidaten brauchen also zwei Requests, die Scores sind pro Paar und damit über Requests vergleichbar. `POST /embed {"inputs": [..], "truncate": true}` und `POST /rerank {…, "truncate": true}` liefern HTTP 200 mit normalen Ergebnissen.
 - Gemessen am 2026-10-06 (TEI auf der CPU): Rerank kostet ~0,65 ms pro Token, linear in Kandidaten × Textlänge: 20 × ~150 Tokens 2,1 s, 40 × ~400 Tokens 10,4 s, 40 × ~1000 Tokens 26 s; Embedding ähnlich (32 × ~100 Tokens 2,5 s). Hindsights eigenes `recall` (Budget `low`) braucht damit ~30 s. Deshalb `rerank_candidates = 20` und `rerank_max_chars = 1000` (~3 s pro Suche) als Defaults; das Design bleibt, mit schnellerem Reranker werden nur die Werte erhöht. Die Hintergrund-Füllung der Vektoren (~300 Abschnitte) braucht etwa eine Minute und bleibt unter `index_timeout`.
 - Noch offen, bestätigt in Task 13: die Header-Form gegen Forgejo (Basic mit Token als Passwort).
-- Nachtrag 2026-10-06 (Defaults für den langsamen Reranker): `rerank_candidates` 40 → 20, neues Feld `rerank_max_chars` (Task 3, 9, 12). Diese Änderung ist nicht im Prototyp gelaufen; die erwarteten Testzahlen sind von Hand angepasst (+2 Tests).
+- Nachtrag 2026-10-06 (Defaults für den langsamen Reranker): `rerank_candidates` 40 → 20, neues Feld `rerank_max_chars` (Task 3, 9, 12), +2 Tests (`test_tei_rejects` mit `rerank_max_chars`, `test_rerank_texts_are_cut_to_rerank_max_chars`). Per Nachspielen aller Tasks geprüft (siehe nächster Punkt); dabei zeigte sich, dass `test_the_reranker_decides_the_order` (Task 9) mit 20 Kandidaten scheiterte: `homelab/network.md` ist dann kein Vektor-Kandidat mehr. Der Test setzt deshalb `rerank_candidates=40`.
+- Nachtrag 2026-10-06 (Plan 1b läuft vorher): `PositiveDuration` liegt schon im Core, Task 1 verschiebt es nicht mehr. Task 12 übernimmt die neuen Schlüssel der Beispiel-Config (`job_ttl`, `max_running_jobs`, `max_jobs`, `[clients.desktop]` mit `wait`). Alle Tasks wurden auf dem Ergebnis von Plan 1b nachgespielt (Endstand `349 passed`); jede „Expected“-Zeile entspricht der echten Ausgabe. Gesamtzahl: 199 Tests nach Plan 1 + 27 aus Plan 1b + 123 aus Plan 2 = 349. Die ursprüngliche Endzahl (`319`, mit dem Rerank-Nachtrag `321`) stammt aus einem Prototyp auf einem Plan-1-Stand mit 198 Tests; danach kam `test_structured_content_starts_with_the_notice` (`tests/interfaces/test_render.py`, Commit `8933af1`) dazu. Die Zahlen pro Datei betrifft das nicht; Task 1 Step 5 enthält die 5 Config-Tests aus Plan 1b (`117` statt `112`).
 
 ## Abweichungen von der Spec
 
@@ -47,9 +48,8 @@ Task 12 zieht die Spec an diesen Stellen nach.
 
 ```
 src/knowledge_proxy/
-  core/config.py                  + PositiveDuration, optionale [tei]-Sektion (AppConfig.tei, roh)
+  core/config.py                  + optionale [tei]-Sektion (AppConfig.tei, roh)
   core/registry.py                + "wiki": wiki.build
-  sources/hindsight/config.py     importiert PositiveDuration aus dem Core
   sources/wiki/
     __init__.py                   WikiSource (refresh, start/stop, smoke), build
     config.py                     TeiConfig, WikiConfig
@@ -76,10 +76,10 @@ Alle Befehle laufen im Repo-Root `/Users/me/PycharmProjects/knowledge-proxy`.
 
 ---
 
-### Task 1: Core: `[tei]`-Sektion, `PositiveDuration` im Core, Abhängigkeiten
+### Task 1: Core: `[tei]`-Sektion, Abhängigkeiten
 
 **Files:**
-- Modify: `src/knowledge_proxy/core/config.py`, `src/knowledge_proxy/sources/hindsight/config.py`, `pyproject.toml`, `uv.lock`
+- Modify: `src/knowledge_proxy/core/config.py`, `pyproject.toml`, `uv.lock`
 - Test: `tests/core/test_config.py`
 
 - [ ] **Step 1: Die fehlschlagenden Tests schreiben**
@@ -124,7 +124,7 @@ Expected: FAIL mit `unknown top-level sections: ['tei']` (2 failed)
 
 - [ ] **Step 3: Implementierung**
 
-In `src/knowledge_proxy/core/config.py` vier Stellen ersetzen. Die Wiki-Quelle validiert `[tei]` selbst (Task 11); der Core reicht die Tabelle roh durch, der Default `None` hält bestehende `AppConfig(...)`-Aufrufe gültig. `PositiveDuration` wandert in den Core, weil Quellen sich nicht gegenseitig importieren:
+In `src/knowledge_proxy/core/config.py` drei Stellen ersetzen. Die Wiki-Quelle validiert `[tei]` selbst (Task 11); der Core reicht die Tabelle roh durch, der Default `None` hält bestehende `AppConfig(...)`-Aufrufe gültig. `PositiveDuration` liegt seit Plan 1b im Core (Task 3 importiert es von dort):
 
 Alt:
 ```python
@@ -133,16 +133,6 @@ _TOP_LEVEL = {"server", "clients", "sources"}
 Neu:
 ```python
 _TOP_LEVEL = {"server", "clients", "sources", "tei"}
-```
-
-Alt:
-```python
-Duration = Annotated[float, BeforeValidator(parse_duration)]
-```
-Neu:
-```python
-Duration = Annotated[float, BeforeValidator(parse_duration)]
-PositiveDuration = Annotated[Duration, Field(gt=0)]  # timeouts and intervals: 0 would disable or spin them
 ```
 
 Alt:
@@ -171,29 +161,6 @@ Neu:
     return AppConfig(server=server, clients=clients, sources=sources, data_dir=data_dir, tei=tei)
 ```
 
-In `src/knowledge_proxy/sources/hindsight/config.py` den Kopf ersetzen (Import statt eigener Definition):
-
-Alt:
-```python
-from typing import Annotated, Literal
-
-from pydantic import Field
-
-from knowledge_proxy.core.config import Duration, StrictModel
-from knowledge_proxy.core.envelope import Trust
-
-PositiveDuration = Annotated[Duration, Field(gt=0)]  # 0 would disable timeouts / spin the drift loop
-```
-Neu:
-```python
-from typing import Literal
-
-from pydantic import Field
-
-from knowledge_proxy.core.config import PositiveDuration, StrictModel
-from knowledge_proxy.core.envelope import Trust
-```
-
 In `pyproject.toml` die Abhängigkeiten ersetzen. Beide Pakete sind schon transitiv im Lock (`httpx2` kommt mit FastMCP 4, ein `httpx` gibt es dort nicht):
 
 Alt:
@@ -219,13 +186,13 @@ Expected: `Resolved 77 packages …`; im Diff von `uv.lock` ändern sich nur die
 - [ ] **Step 5: Tests laufen lassen**
 
 Run: `uv run pytest tests/core/test_config.py tests/sources/hindsight -q`
-Expected: `112 passed`
+Expected: `117 passed`
 
 - [ ] **Step 6: Commit**
 
 ```bash
-git add src/knowledge_proxy/core/config.py src/knowledge_proxy/sources/hindsight/config.py pyproject.toml uv.lock tests/core/test_config.py
-git commit -m "feat(core): optional [tei] section, PositiveDuration in core, declare httpx2 and pyyaml" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
+git add src/knowledge_proxy/core/config.py pyproject.toml uv.lock tests/core/test_config.py
+git commit -m "feat(core): optional [tei] section, declare httpx2 and pyyaml" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 
 ---
@@ -2208,7 +2175,8 @@ async def test_cross_language_hit(make_semantic, index, fake_tei):
 
 
 async def test_the_reranker_decides_the_order(make_semantic, index, fake_tei):
-    semantic = await filled(make_semantic, index)
+    # 40 candidates: with the default 20 (vector top 10), network.md is not among the vector candidates
+    semantic = await filled(make_semantic, index, rerank_candidates=40)
     fake_tei.score = lambda query, text: 1.0 if text.startswith("Network") else 0.0
     hits, _ = await hybrid_search("sonnig", 10, index, semantic)
     assert paths(hits)[0] == "homelab/network.md"  # no lexical match: a vector candidate, put first by rerank
@@ -3099,7 +3067,7 @@ Expected: `14 passed`
 - [ ] **Step 5: Alle Tests laufen lassen**
 
 Run: `uv run pytest -q`
-Expected: `321 passed` (knapp 30 s: die Wiki-Tests nutzen echtes git)
+Expected: `349 passed` (knapp 30 s: die Wiki-Tests nutzen echtes git)
 
 - [ ] **Step 6: Commit**
 
@@ -3161,6 +3129,10 @@ Expected: FAIL mit `KeyError: 'facts_wiki'`
 [server]
 host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs
 port = 8000
+# Slow tools: a client with `wait` gets a job ticket instead of a timeout (README: Clients and slow tools).
+job_ttl = "1h"          # a finished result stays fetchable this long
+max_running_jobs = 3    # running jobs per client; further calls fail until one has ended
+max_jobs = 20           # stored jobs per client; above it the oldest finished job is dropped
 
 # Optional: semantic wiki search through TEI. Without this section the wiki search is lexical only.
 [tei]
@@ -3182,6 +3154,13 @@ scopes = ["hindsight:read", "facts_wiki:read"]
 [clients.laptop]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
 scopes = ["hindsight:read", "facts_wiki:read"]
+
+# Claude Desktop cancels every request after 60 s: give it its own token and a `wait` below that.
+# Claude Code and Hermes get a long per-server timeout instead (README) and need no `wait`.
+[clients.desktop]
+token_sha256 = "replace-with-the-hash-from-kp-token-new"
+scopes = ["hindsight:read", "facts_wiki:read"]
+wait = "40s"            # calls still running after 40 s return a job ticket for fetch_result
 
 [sources.hindsight]
 type = "hindsight"
@@ -3602,7 +3581,7 @@ Expected: `repo.py`, `semantic.py` und `README.md` unter `knowledge_proxy/source
 - [ ] **Step 7: Alle Tests laufen lassen**
 
 Run: `uv run pytest -q`
-Expected: `321 passed`
+Expected: `349 passed`
 
 - [ ] **Step 8: Commit**
 
