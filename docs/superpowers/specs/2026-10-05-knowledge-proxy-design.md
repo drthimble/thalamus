@@ -88,7 +88,8 @@ src/knowledge_proxy/
     mcp/
       server.py             FastMCP-App: TokenVerifier-Adapter, Logging-Middleware,
                             Capabilities → Tools, Server-`instructions`
-      render.py             Envelope → Text mit Begrenzern + structured content
+      render.py             Envelope → Text mit Begrenzern + structured content; Abholschein, Jobliste
+      jobs.py               Jobs langsamer Aufrufe (Abholschein, `fetch_result`), nur im Speicher
   cli.py                    kp serve | smoke | token new | upstream diff/accept
                             (`validate` kommt mit Plan 3)
 scripts/migrate_wiki_v2.py  einmalig, nicht Teil des Dienstes
@@ -259,6 +260,10 @@ Hermes-Memory-Skill.
 - **Durchsetzung:** jede Capability deklariert ihren Scope, FastMCP-`auth=require_scopes(…)`.
   Ohne Recht ist ein Tool in `tools/list` unsichtbar und nicht aufrufbar.
 - **Rotation:** neues Token, Hash ersetzen, Neustart. **Widerruf:** Client-Eintrag löschen.
+- **Abholschein (`wait`):** Ein Client kann `wait` bekommen (Claude Desktop bricht nach 60 s ab:
+  `40s`). Läuft ein Aufruf länger, antwortet der Proxy mit einem Abholschein; das Ergebnis holt
+  der Client mit `fetch_result` ab (ohne Scope, nur eigene Jobs). Details:
+  `2026-10-06-slow-tool-tickets-design.md`.
 
 ## 8. Quelle Hindsight
 
@@ -285,8 +290,8 @@ Orientierungsschritt von `explore` nutzt `explore.timeout` (`90s`). Dazu trägt 
 (`Capability.timeout`): `timeout + 5` für `recall`, `reflect_timeout + 5` für `reflect`,
 `explore.timeout + timeout + 10` für `explore`. Der schlimmste Fall von `explore` ist
 `explore.timeout + timeout` (Orientierung, dann die parallelen Recalls; mit den Defaults 150 s). Die
-Tool-Description nennt diesen Wert; ein Client mit kürzerem Timeout (z. B. 60 s) braucht einen
-kleineren `explore.timeout`.
+Tool-Description nennt diesen Wert; ein Client mit kürzerem Timeout (z. B. Claude Desktop, 60 s)
+bekommt `wait` und damit für langsame Aufrufe einen Abholschein (§7).
 
 FastMCP-Telemetrie (Trace-Weitergabe) ist aus: `build_server` setzt den Telemetrie-Modus auf
 `off` (`interfaces/mcp/server.py`), damit Clients keinen Trace-Kontext an Upstreams durchreichen
@@ -522,6 +527,9 @@ an `core/observability.py`, der eine JSONL-Zeile schreibt nach `$KP_DATA_DIR/log
 `error` (Klasse der eigentlichen Ursache, z. B. `SourceError`, nicht `ToolError`). Keine
 Ergebnis-Inhalte. Rotation ab 10 MB (`max_bytes`), es bleiben 3 alte Dateien
 (`calls.jsonl.1` … `.3`, `keep`). Ein defektes Call-Log bricht keinen Aufruf (Warnung im Log).
+Ein Aufruf mit Abholschein hat `outcome: "pending"` und `job`; das Ende des Jobs schreibt eine
+eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
+`2026-10-06-slow-tool-tickets-design.md` §6).
 
 ## 13. CLI und Smoke-Test
 

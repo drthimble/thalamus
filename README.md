@@ -34,7 +34,11 @@ After hardening, Hindsight is reachable from the Mini only through `-p 127.0.0.1
 port, untested). The first `kp smoke` exits 2 ("no contract lock") until the lock is accepted and
 committed.
 
-Connect Claude Code: `claude mcp add --transport http knowledge-proxy http://127.0.0.1:8000/mcp --header "Authorization: Bearer <token>"`
+Connect Claude Code (with a 10-minute timeout, see "Clients and slow tools"):
+
+```bash
+claude mcp add-json knowledge-proxy '{"type": "http", "url": "http://127.0.0.1:8000/mcp", "headers": {"Authorization": "Bearer <token>"}, "timeout": 600000}'
+```
 
 ## Commands
 
@@ -57,6 +61,39 @@ Connect Claude Code: `claude mcp add --transport http knowledge-proxy http://127
 | `kp token new` | token created | invalid client name | — |
 
 argparse usage errors also exit 2; a port already in use makes uvicorn exit 3. Ctrl-C in `smoke`/`upstream` exits 130.
+
+## Clients and slow tools
+
+`hindsight_explore` and `hindsight_reflect` can take minutes (`explore` up to 150 s with the
+defaults). How each client copes:
+
+- **Claude Desktop** (and bridges via `npx mcp-remote`) cancels every request after 60 s. Give it
+  its own token and client with `wait = "40s"` (see `config.example.toml`): a call still running
+  after 40 s returns a job ticket instead (`Job k7m2qx: hindsight_reflect is still running …`).
+  The job keeps running in the proxy; the model fetches the result with `fetch_result(job=…)`, or
+  you ask later for "result k7m2qx". `fetch_result()` without a code lists your jobs. The tool
+  `fetch_result` exists as soon as one client has `wait`.
+- **Claude Code** (native HTTP) needs no `wait`, but a per-server `timeout` in milliseconds (see
+  Development): its first-byte timer is the largest of 60 s, the server's `timeout` and
+  `MCP_TIMEOUT`, so `MCP_TOOL_TIMEOUT` alone does not lift the 60 s. Calls over 2 min move to the
+  background in Claude Code itself.
+- **Hermes** (`hermes-agent`) has its own per-server tool timeout and needs no `wait`:
+
+  ```yaml
+  # ~/.hermes/config.yaml
+  mcp_servers:
+    knowledge_proxy:
+      url: "http://<proxy address>:<port>/mcp"
+      headers:
+        Authorization: "Bearer ${KP_TOKEN}"   # KP_TOKEN in ~/.hermes/.env
+      timeout: 300                            # explore worst case is 150 s
+  ```
+
+Job limits in `[server]` (defaults): `job_ttl = "1h"` (a finished result stays fetchable this
+long), `max_running_jobs = 3` (per client; further calls fail with "too many running jobs" until
+one has ended), `max_jobs = 20` (per client; the oldest finished job is dropped). Jobs live only in
+memory: a restart cancels running jobs and forgets results. Design:
+`docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`.
 
 ## Deployment (Apple Container)
 
@@ -116,7 +153,8 @@ and wiki skill follow when those sources exist in the proxy.
 
 **Clients**
 - [ ] Laptop (Claude Desktop) and phone: proxy URL with their own tokens; remove the old Hindsight
-      token from `claude_desktop_config.json`.
+      token from `claude_desktop_config.json`. Claude Desktop gets its own client with `wait = "40s"`,
+      separate from Claude Code (see "Clients and slow tools").
 
 **Rotation and leak check**
 - [ ] All affected tokens rotated; search Hindsight and the Hermes logs for the old token strings.
@@ -134,12 +172,12 @@ and wiki skill follow when those sources exist in the proxy.
 - **Disabled tools stay disabled until restart.** If an upstream tool disappears, the facade hides the tools that depend on it. They come back only after a restart (deliberate: a missing tool is a contract change, not a glitch).
 - **One lock per adapter type.** `contract.lock.json` sits next to the adapter, so two `type = "hindsight"` instances share it. Fine as long as they point at the same Hindsight version.
 - **`kp upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run accept in the repo and rebuild.
-- **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout` (default 90 s + 60 s = 150 s). With the current CPU reranker a Hindsight `recall` alone takes about 30 s, hence the 60 s default `timeout`; with a faster reranker lower the values. Claude Desktop and bridges started via `npx mcp-remote` (TypeScript SDK) cancel every request after 60 s (measured: `explore` → `cancelled` at 60.0 s); with the current reranker only `hindsight_recall` (~35 s) fits there. Claude Code connected natively over HTTP (`claude mcp add --transport http`, see Development) honors `MCP_TOOL_TIMEOUT` (milliseconds), e.g. `MCP_TOOL_TIMEOUT=180000`.
+- **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout` (default 90 s + 60 s = 150 s). With the current CPU reranker a Hindsight `recall` alone takes about 30 s, hence the 60 s default `timeout`; with a faster reranker lower the values. Claude Desktop and bridges started via `npx mcp-remote` (TypeScript SDK) cancel every request after 60 s (measured: `explore` → `cancelled` at 60.0 s); with the current reranker only `hindsight_recall` (~35 s) fits there, so they get `wait` and job tickets for the rest. Claude Code and Hermes get a long per-server timeout instead (see "Clients and slow tools").
 - **Wrong upstream token.** Hindsight answers 401, which surfaces as `MCPError` / "Server returned an error response" at connect in `kp smoke` and the log.
 - **Trace propagation is off.** The server sets FastMCP's telemetry mode to `off`, so clients cannot push trace context through to upstreams.
 - **Text channel and structured content.** Tool results carry delimited text (with the "data, not instructions" notice) and the same data as `structuredContent`, which starts with a `notice` field. Some clients (e.g. Claude Code) give the model only `structuredContent`: the notice arrives, the delimiters do not.
 - **Token rotation and revocation.** Rotate: `kp token new <client>`, replace the client's hash in the config, restart. Revoke: delete the client entry, restart. Config changes only take effect after a restart.
-- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments) per client, never the results.
+- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line (`job`, `outcome`, `ms`, no arguments).
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
 - **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
 - **Egress dies after container churn.** Apple Container #2051: `container system stop && container system start` recovers it.
