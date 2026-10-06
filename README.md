@@ -34,10 +34,15 @@ After hardening, Hindsight is reachable from the Mini only through `-p 127.0.0.1
 port, untested). The first `kp smoke` exits 2 ("no contract lock") until the lock is accepted and
 committed.
 
-Connect Claude Code (with a 10-minute timeout, see "Clients and slow tools"):
+Connect Claude Code (with a 10-minute timeout, see "Clients and slow tools"). Read the token into a
+variable first, so it stays out of the shell history:
 
 ```bash
-claude mcp add-json knowledge-proxy '{"type": "http", "url": "http://127.0.0.1:8000/mcp", "headers": {"Authorization": "Bearer <token>"}, "timeout": 600000}'
+read -rs "KP_TOKEN?Token: "
+```
+
+```bash
+claude mcp add-json knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.0.0.1:8000/mcp\", \"headers\": {\"Authorization\": \"Bearer $KP_TOKEN\"}, \"timeout\": 600000}"
 ```
 
 ## Commands

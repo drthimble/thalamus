@@ -75,11 +75,11 @@ Erwartet:
 
 ## 4. Claude Code: nativ per HTTP mit 10 Minuten Timeout
 
-Den bisherigen Eintrag ersetzen. `claude mcp get knowledge-proxy` zeigt, in welchem Scope er liegt.
-Gib bei `remove` und `add-json` denselben Scope an (z. B. `-s user`).
+Den bisherigen Eintrag ersetzen. `claude mcp get knowledge-proxy` zeigt, in welchem Scope er liegt
+(`local`, `project` oder `user`); `<scope>` unten durch diesen Wert ersetzen.
 
 ```bash
-claude mcp remove knowledge-proxy
+claude mcp remove --scope <scope> knowledge-proxy
 ```
 
 ```bash
@@ -87,7 +87,11 @@ read -rs "KP_LAPTOP_TOKEN?Laptop-Token: "
 ```
 
 ```bash
-claude mcp add-json knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.0.0.1:8000/mcp\", \"headers\": {\"Authorization\": \"Bearer $KP_LAPTOP_TOKEN\"}, \"timeout\": 600000}"
+claude mcp add-json --scope <scope> knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.0.0.1:8000/mcp\", \"headers\": {\"Authorization\": \"Bearer $KP_LAPTOP_TOKEN\"}, \"timeout\": 600000}"
+```
+
+```bash
+unset KP_LAPTOP_TOKEN
 ```
 
 Hast du das Laptop-Token nicht mehr: `uv run kp token new laptop`, den neuen Hash in
@@ -97,7 +101,9 @@ In einer neuen Claude-Code-Session `hindsight_explore` aufrufen lassen, z. B. �
 letzten Wochen gearbeitet? Nutze hindsight_explore.“
 
 Erwartet:
-- Das Ergebnis kommt direkt, auch nach mehr als 60 s: kein Abholschein, kein Abbruch.
+- Das Ergebnis kommt ohne Abholschein und ohne Abbruch bei 60 s. Dauert der Aufruf über 2 min,
+  legt Claude Code ihn selbst in den Hintergrund und liefert das Ergebnis als Task-Benachrichtigung
+  (kein Abholschein des Proxys).
 - `fetch_result` ist sichtbar, wird aber nicht gebraucht.
 - Im Call-Log steht `"client": "laptop"`, `"outcome": "ok"`, ohne `"job"`.
 
