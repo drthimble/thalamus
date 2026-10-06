@@ -5,16 +5,15 @@ Pläne: `docs/superpowers/plans/2026-10-05-plan-{1-core-hindsight,2-wiki-source,
 
 ## Nächste Schritte
 
-1. **Task 15 von Plan 1** (User, manuell): im Worktree `.claude/worktrees/plan-1-core-hindsight`
-   nach `docs/superpowers/plans/2026-10-05-plan-1-task-15-anleitung.md`; danach Lock-Commit.
-2. **Merge nach `main`** (User, im Haupt-Checkout; Sessions dürfen ihn nicht anfassen). Stand
-   2026-10-06: `main` hat zusätzlich die Web-Such-Spec (`4381fe6`). `claude/upbeat-golick-6f763c`
-   ist darauf rebased und enthält die Pläne 2/3 und die Nachträge vom 2026-10-06
-   (Hindsight-`timeout` 60 s, Rerank-Defaults in Plan 2); `feat/plan-1-core-hindsight` ist damit
-   überholt und dient nur noch Task 15. Den Lock-Commit von dort übernimmt eine Session per
-   Cherry-Pick auf `claude/upbeat-golick-6f763c`, dann reicht ein Merge:
+1. **Task 15 von Plan 1** ist erledigt (2026-10-06, Befund unten); der Lock ist committet
+   (`466e7ee`). Offen nur: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
+   Hindsight-Neustart (erwartet Exit 0).
+2. **Merge nach `main`** (User, im Haupt-Checkout; Sessions dürfen ihn nicht anfassen).
+   `claude/upbeat-golick-6f763c` sitzt auf dem aktuellen `main` (inkl. Web-Such-Spec `4381fe6`)
+   und enthält Pläne 2/3, die Nachträge vom 2026-10-06 und den Lock:
    `git -C /Users/me/PycharmProjects/knowledge-proxy merge --ff-only claude/upbeat-golick-6f763c`.
-   Danach auf Wunsch `git push` (Forgejo `origin`, `origin/main` existiert).
+   Danach auf Wunsch `git push`. `feat/plan-1-core-hindsight` und sein Worktree sind überholt
+   (nur noch die lokale Config `knowledge-proxy.local.toml` und `data/` liegen dort).
 3. **Plan 2 umsetzen** mit `superpowers:subagent-driven-development` (Arbeitsweise unten),
    danach Plan 3. Beide enden mit einem manuellen Task für den User (Plan 2 Task 13: Forgejo-Token
    und Header-Form, Suchqualität, `kp smoke` im Container; Plan 3 Task 10: Migration des
