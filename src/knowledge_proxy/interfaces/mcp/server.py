@@ -106,7 +106,8 @@ def _log_job(log: CallLog, job: Job) -> None:
     if task.cancelled():
         entry["outcome"] = "cancelled"
     elif (exc := task.exception()) is not None:
-        entry.update(outcome="error", error=type(exc.__cause__ or exc).__name__)
+        cause = exc.__cause__ if isinstance(exc, ToolError) and exc.__cause__ is not None else exc
+        entry.update(outcome="error", error=type(cause).__name__)
         if not isinstance(exc, ToolError):
             logger.error("job %s (%s) failed", job.code, job.tool, exc_info=exc)
     else:
