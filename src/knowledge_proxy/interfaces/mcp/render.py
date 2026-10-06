@@ -80,5 +80,6 @@ def to_tool_result(envelope: Envelope) -> ToolResult:
     data = envelope.to_dict()
     return ToolResult(
         content=[TextContent(type="text", text=render_text(data))],
-        structured_content=data,
+        # Some clients (e.g. Claude Code) give the model only structuredContent: the notice goes there too.
+        structured_content={"notice": NOTICE, **data},
     )

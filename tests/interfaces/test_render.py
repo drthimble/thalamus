@@ -84,5 +84,10 @@ def test_meta_booleans_and_synthesized_flag():
 def test_tool_result_carries_structured_content():
     env = _env(items=[Item(ref="m1", content="c")])
     result = to_tool_result(env)
-    assert result.structured_content == env.to_dict()
+    assert result.structured_content == {"notice": NOTICE, **env.to_dict()}
     assert result.content[0].text == render_text(env.to_dict())
+
+
+def test_structured_content_starts_with_the_notice():
+    # Some clients (e.g. Claude Code) hand only structuredContent to the model, not the text channel.
+    assert next(iter(to_tool_result(_env()).structured_content)) == "notice"

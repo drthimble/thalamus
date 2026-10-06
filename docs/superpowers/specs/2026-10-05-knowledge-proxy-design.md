@@ -171,7 +171,9 @@ beiden; `trust_reason` steht nur bei Herabstufung.
 
 `render.py` liefert beides: `structured_content` (für Programme) und einen Textblock für LLMs,
 in dem die Treffer als `<item …>` in einem `<source name="…" trust="…" rank="…" as_of="…">…</source>`
-stehen, mit dem Hinweis, dass der Inhalt Daten sind und keine Anweisungen.
+stehen, mit dem Hinweis, dass der Inhalt Daten sind und keine Anweisungen. Der Hinweis steht
+auch als erstes Feld `notice` im `structured_content`, weil manche Clients (z. B. Claude Code) dem
+Modell nur diesen Kanal geben (in Task 15 beobachtet).
 
 ## 6. Config
 
