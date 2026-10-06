@@ -172,6 +172,17 @@ async def test_too_many_running_jobs_fail_before_the_handler_starts(log_path):
     assert source.calls == ["a", "c"]
 
 
+async def test_calls_still_inside_wait_count_towards_the_limit(log_path):
+    source = SlowSource()
+    async with asgi_client(server(log_path, source, max_running_jobs=2), auth="tok-desktop") as client:
+        results = await asyncio.gather(
+            *(client.call_tool("alpha_slow", {"text": t, "seconds": 5}, raise_on_error=False) for t in "abc")
+        )
+    refused = [r.content[0].text for r in results if r.is_error]
+    assert refused == ["too many running jobs (2); fetch their results first: fetch_result()"]
+    assert len(source.calls) == 2
+
+
 async def test_background_errors_read_like_direct_errors(log_path, caplog):
     tools = ("alpha_fail", "alpha_bug")
     async with asgi_client(server(log_path), auth="tok-desktop") as client:

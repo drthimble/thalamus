@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import collections
 import functools
 import logging
 import time
@@ -147,22 +148,25 @@ async def _call(cap: Capability, args: tuple, kwargs: dict, timeout: float | Non
     return to_tool_result(envelope)
 
 
-def _as_tool(cap: Capability, registry: ClientRegistry, jobs: JobStore):
+def _as_tool(cap: Capability, registry: ClientRegistry, jobs: JobStore, waiting: collections.Counter[str]):
     @functools.wraps(cap.handler)
     async def tool(*args, **kwargs):
         client = _client_id()
         wait = registry.wait_for(client)
         if wait is None:  # wait until the end; FastMCP enforces cap.timeout
             return await _call(cap, args, kwargs, None)
-        if jobs.running(client) >= jobs.max_running:
+        if jobs.running(client) + waiting[client] >= jobs.max_running:  # calls still inside `wait` count too
             raise ToolError(f"too many running jobs ({jobs.max_running}); fetch their results first: fetch_result()")
         started = jobs.clock()
         task = asyncio.create_task(_call(cap, args, kwargs, cap.timeout))
+        waiting[client] += 1
         try:
             await asyncio.wait({task}, timeout=wait)
         except asyncio.CancelledError:
             task.cancel()  # the client gave up before it got a ticket
             raise
+        finally:
+            waiting[client] -= 1
         if task.done():
             return task.result()
         job = jobs.add(client, cap.name, _summary(args, kwargs), task, started)
@@ -206,6 +210,7 @@ def build_server(
     jobs = JobStore(
         config.job_ttl, config.max_running_jobs, config.max_jobs, on_done=functools.partial(_log_job, call_log)
     )
+    waiting: collections.Counter[str] = collections.Counter()  # per client: calls still inside their `wait`
     disabled: set[str] = set()
 
     def disable(names: set[str]) -> None:
@@ -243,7 +248,7 @@ def build_server(
     for source in sources:
         for cap in source.capabilities():
             mcp.tool(
-                _as_tool(cap, registry, jobs),
+                _as_tool(cap, registry, jobs, waiting),
                 name=cap.name,
                 description=f"{source.purpose}\n\n{cap.description}",
                 auth=require_scopes(cap.scope),
