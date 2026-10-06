@@ -130,6 +130,11 @@ def test_ticket_text_and_structured_content():
     assert next(iter(result.structured_content)) == "notice"
 
 
+def test_ticket_never_promises_more_than_the_ttl():
+    text = ticket_result(_job(), running_s=40.0, keep_s=90.0).content[0].text
+    assert text.endswith("Results are kept for 1 min after they finish.")
+
+
 def test_job_list_shows_status_age_and_summary():
     jobs = [
         _job("aaaaaa", FakeTask(done=False), "why x", started=90.0),

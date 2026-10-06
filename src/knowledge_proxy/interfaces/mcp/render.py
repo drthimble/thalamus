@@ -91,7 +91,7 @@ def ticket_result(job: Job, running_s: float, keep_s: float) -> ToolResult:
     text = (
         f"Job {job.code}: {job.tool} is still running ({int(running_s)} s so far). Fetch the result with\n"
         f'fetch_result(job="{job.code}") in about a minute, or ask later for "result {job.code}".\n'
-        f"Results are kept for {max(1, round(keep_s / 60))} min after they finish."
+        f"Results are kept for {max(1, int(keep_s) // 60)} min after they finish."
     )
     data = {
         "notice": NOTICE,
