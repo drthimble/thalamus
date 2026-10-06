@@ -13,9 +13,9 @@ from pydantic import ValidationError
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ConfigError, resolve_secret
-from knowledge_proxy.core.drift import Contract, DriftReport, LockError, compare, load_lock
+from knowledge_proxy.core.drift import Contract, DriftReport, compare, load_lock
 from knowledge_proxy.core.envelope import Notice
-from knowledge_proxy.core.source import DisableFn, SmokeResult
+from knowledge_proxy.core.source import SmokeResult
 from knowledge_proxy.sources.hindsight.capabilities import USED_BY, HindsightTools
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
@@ -51,46 +51,35 @@ class HindsightSource:
         return await self.upstream.contract()
 
     def warnings(self) -> list[Notice]:
-        if not self.drift.changed:
+        stale = self.drift.missing | self.drift.changed
+        if not stale:
             return []
-        changed = ", ".join(sorted(self.drift.changed))
+        names = ", ".join(sorted(stale))
         return [
             Notice(
                 "upstream_drift",
-                f"Upstream tools changed ({changed}): facade update due – kp upstream diff {self.name}",
+                f"Upstream tools changed ({names}): facade update due – kp upstream diff {self.name}",
             )
         ]
 
-    async def check_drift(self, disable: DisableFn) -> DriftReport:
-        current = await self.contract()
-        try:
-            lock = load_lock(self.lock_path)
-        except LockError as exc:
-            log.error("%s: %s", self.name, exc)
-            lock = None  # missing upstream tools are still disabled
-        report = compare(lock, current, set(self.used_by))
+    async def check_drift(self) -> DriftReport:
+        report = compare(load_lock(self.lock_path), await self.contract(), set(self.used_by))
         self.drift = report
         if report.missing:
-            names = {tool for up in report.missing for tool in self.used_by[up]}
-            disable(names)
-            log.error("%s: upstream tools missing %s, disabled %s", self.name, sorted(report.missing), sorted(names))
+            log.error("%s: upstream tools missing %s; run `kp upstream diff %s`", self.name, sorted(report.missing), self.name)
         if report.changed:
             log.warning("%s: upstream changed %s; run `kp upstream diff %s`", self.name, sorted(report.changed), self.name)
-        if report.added:
-            log.info("%s: new upstream tools (not exposed): %s", self.name, sorted(report.added))
-        if report.version_changed:
-            log.info("%s: upstream server version changed", self.name)
         if report.no_lock:
             log.warning("%s: no contract lock; run `kp upstream accept %s`", self.name, self.name)
         return report
 
-    async def start(self, disable: DisableFn) -> None:
-        self._task = asyncio.create_task(self._drift_loop(disable))
+    async def start(self) -> None:
+        self._task = asyncio.create_task(self._drift_loop())
 
-    async def _drift_loop(self, disable: DisableFn) -> None:
+    async def _drift_loop(self) -> None:
         while True:
             try:
-                await self.check_drift(disable)
+                await self.check_drift()
                 delay = self.config.drift_check_interval
             except Exception as exc:
                 log.warning("%s: drift check failed: %r", self.name, exc)
@@ -121,12 +110,7 @@ class HindsightSource:
             warnings.append(f"no contract lock – run `kp upstream accept {self.name}`")
         if report.changed:
             warnings.append(f"upstream changed {sorted(report.changed)} – run `kp upstream diff {self.name}`")
-        detail = f"recall ok ({len(items)} results)"
-        if report.added:
-            detail += f"; new upstream tools, not exposed: {sorted(report.added)}"
-        if report.version_changed:
-            detail += "; upstream server version changed"
-        return SmokeResult(self.name, True, detail, _ms(started), warnings)
+        return SmokeResult(self.name, True, f"recall ok ({len(items)} results)", _ms(started), warnings)
 
 
 def build(name: str, section: dict[str, Any], app: AppConfig) -> HindsightSource:

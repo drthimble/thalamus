@@ -73,6 +73,15 @@ async def test_upstream_accept_then_diff(tmp_path, capsys):
     assert "Adapter: `" in out
 
 
+async def test_upstream_accept_pins_only_the_used_tools(tmp_path):
+    current = copy.deepcopy(CONTRACT)
+    current["tools"]["retain"] = {"description": "writes", "input_schema": {"type": "object"}, "annotations": None}
+    source = ContractSource("hs", tmp_path / "lock.json", current)
+    assert await cmd_upstream("accept", "hs", [source]) == 0
+    assert json.loads((tmp_path / "lock.json").read_text()) == CONTRACT
+    assert await cmd_upstream("diff", "hs", [source]) == 0
+
+
 async def test_upstream_unknown_source(capsys):
     assert await cmd_upstream("diff", "nope", [FakeSource("a")]) == 1
     assert "no upstream contract" in capsys.readouterr().err
@@ -168,6 +177,17 @@ def test_main_dispatches_smoke_and_upstream(tmp_path, capsys, fake_builders):
     assert main(["--config", config, "smoke"]) == 0
     assert "OK   fake" in capsys.readouterr().out
     assert main(["--config", config, "upstream", "diff", "fake"]) == 1  # FakeSource has no upstream contract
+
+
+def test_upstream_diff_reports_an_unreadable_lock_as_config_error(tmp_path, monkeypatch, capsys):
+    lock = tmp_path / "lock.json"
+    lock.write_text("{broken")
+    builders = {"fake": lambda name, section, app: ContractSource(name, lock, copy.deepcopy(CONTRACT))}
+    monkeypatch.setattr(registry, "_builders", lambda: builders)
+    assert main(["--config", str(write_config(tmp_path)), "upstream", "diff", "fake"]) == 1
+    err = capsys.readouterr().err
+    assert "config error" in err
+    assert str(lock) in err
 
 
 async def test_smoke_without_sources_fails(capsys):

@@ -38,12 +38,6 @@ class FailingSource(FakeSource):
         return [Capability(f"{self.name}_boom", "Fails.", f"{self.name}:read", boom)]
 
 
-class DisablingSource(FakeSource):
-    async def start(self, disable):
-        await super().start(disable)
-        disable({f"{self.name}_echo"})
-
-
 async def test_client_sees_only_permitted_tools(log_path):
     mcp = server([FakeSource("alpha"), FakeSource("beta")], log_path)
     async with asgi_client(mcp, auth="tok-hermes") as client:
@@ -141,15 +135,6 @@ async def test_lifespan_starts_and_stops_sources(log_path):
     assert source.stopped
 
 
-async def test_disable_callback_hides_tools(log_path):
-    mcp = server([DisablingSource("alpha")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
-        assert await client.list_tools() == []
-        with pytest.raises(Exception) as exc:
-            await client.call_tool("alpha_echo", {"text": "x"})
-    assert "Unknown tool" in str(exc.value)
-
-
 class BuggySource(FakeSource):
     def capabilities(self):
         async def bug(text: str) -> Envelope:
@@ -158,16 +143,8 @@ class BuggySource(FakeSource):
         return [Capability(f"{self.name}_bug", "Has a bug.", f"{self.name}:read", bug)]
 
 
-class RepeatDisableSource(FakeSource):
-    async def start(self, disable):
-        names = {f"{self.name}_echo"}
-        disable(names)
-        disable(names)
-        names.clear()  # the server must have kept its own copy
-
-
 class BadStartSource(FakeSource):
-    async def start(self, disable):
+    async def start(self):
         raise RuntimeError("cannot start")
 
 
@@ -179,12 +156,6 @@ async def test_unexpected_errors_are_masked(log_path):
     assert "secret-detail" not in result.content[0].text
     entry = json.loads(log_path.read_text().splitlines()[-1])
     assert entry["error"] == "RuntimeError"
-
-
-async def test_disable_is_idempotent_and_copies_names(log_path):
-    mcp = server([RepeatDisableSource("alpha")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
-        assert await client.list_tools() == []
 
 
 async def test_failed_start_stops_already_started_sources(log_path):

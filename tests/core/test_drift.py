@@ -3,7 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_proxy.core.drift import LockError, compare, diff_markdown, load_lock, write_lock
+from knowledge_proxy.core.config import ConfigError
+from knowledge_proxy.core.drift import compare, diff_markdown, load_lock, pin, write_lock
 
 
 def tool(description="d", props=None):
@@ -32,8 +33,6 @@ def test_no_lock_with_missing_tool():
 def test_unchanged_contract():
     report = compare(LOCK, copy.deepcopy(LOCK), {"recall", "reflect"})
     assert not report.needs_update
-    assert not report.added
-    assert not report.version_changed
 
 
 def test_changed_description_or_schema():
@@ -58,20 +57,11 @@ def test_unused_changes_do_not_matter():
     assert not compare(LOCK, current, {"recall"}).needs_update
 
 
-def test_added_tools_are_reported_but_need_no_update():
+def test_new_upstream_tools_and_a_new_version_need_no_update():
     current = copy.deepcopy(LOCK)
     current["tools"]["retain"] = tool("writes")
-    report = compare(LOCK, current, {"recall"})
-    assert report.added == {"retain"}
-    assert not report.needs_update
-
-
-def test_version_change_only():
-    current = copy.deepcopy(LOCK)
     current["server_version"] = "0.11.0"
-    report = compare(LOCK, current, {"recall"})
-    assert report.version_changed
-    assert not report.needs_update
+    assert not compare(LOCK, current, {"recall"}).needs_update
 
 
 def test_used_tool_missing_from_lock_counts_as_changed():
@@ -113,15 +103,6 @@ def test_reordered_contract_is_not_a_change(tmp_path):
     }
     report = compare(load_lock(path), reordered, {"recall", "reflect"})
     assert not report.needs_update
-    assert not report.added
-    assert not report.version_changed
-
-
-def test_added_excludes_used_tools():
-    lock = {"server_version": "0.10.2", "tools": {"recall": tool()}}
-    report = compare(lock, LOCK, {"recall", "reflect"})
-    assert report.changed == {"reflect"}
-    assert report.added == set()
 
 
 def test_diff_markdown_without_lock_shows_the_contract():
@@ -141,22 +122,26 @@ def test_diff_markdown_clean_report():
     assert "## " not in md
 
 
-def test_rename_shows_the_new_definition():
+def test_diff_markdown_for_a_missing_tool():
     current = {"server_version": "0.11.0", "tools": {"recall_memory": tool("renamed"), "reflect": tool("r")}}
     report = compare(LOCK, current, {"recall", "reflect"})
     md = diff_markdown("hindsight", LOCK, current, report, {"recall": ["hindsight_recall"], "reflect": []})
     assert report.missing == {"recall"}
-    assert report.added == {"recall_memory"}
-    assert "Removed upstream" in md
-    assert "## recall_memory" in md
-    assert '"description": "renamed"' in md
+    assert "- missing: ['recall']" in md
+    assert "## recall\nRemoved upstream: calls of the facade tools below fail." in md
+    assert "recall_memory" not in md  # new upstream tools are not reported
+
+
+def test_pin_keeps_the_version_and_the_used_tools_present_upstream():
+    current = {"server_version": "0.11.0", "tools": {"recall": tool(), "reflect": tool("r"), "retain": tool("w")}}
+    assert pin(current, {"recall", "gone"}) == {"server_version": "0.11.0", "tools": {"recall": tool()}}
 
 
 @pytest.mark.parametrize("content", ["", "{trunc", "[]", '{"tools": []}', "null", '{"x": 1}'])
-def test_unusable_lock_raises_lock_error(tmp_path, content):
+def test_unusable_lock_raises_config_error(tmp_path, content):
     path = tmp_path / "lock.json"
     path.write_text(content)
-    with pytest.raises(LockError) as exc:
+    with pytest.raises(ConfigError) as exc:
         load_lock(path)
     assert str(path) in str(exc.value)
 

@@ -10,7 +10,7 @@ import sys
 
 from knowledge_proxy.core.auth import ClientRegistry, new_token
 from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
-from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, write_lock
+from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources, offered_scopes
 from knowledge_proxy.core.source import SmokeResult, Source
@@ -128,7 +128,7 @@ async def cmd_upstream(action: str, name: str, sources: list[Source]) -> int:
         return 1
     if action == "accept":
         try:
-            write_lock(source.lock_path, current)
+            write_lock(source.lock_path, pin(current, set(source.used_by)))
         except OSError as exc:
             print(
                 f"cannot write {source.lock_path}: {exc.strerror} (run accept in the repository, not in the image)",

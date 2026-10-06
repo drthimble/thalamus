@@ -2,14 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Trust
-
-DisableFn = Callable[[set[str]], None]
 
 
 class SourceError(Exception):
@@ -34,7 +31,6 @@ class Source(Protocol):
       (spawn background tasks instead of awaiting long work).
     - `capabilities()` is cheap, side-effect free and returns the same tools on every call.
       Every handler parameter needs a type annotation (it becomes the tool's input schema).
-    - `disable(names)` takes full tool names (`Capability.name`).
     - Expected failures raise `SourceError`; its message reaches the client verbatim, so it must
       not contain secrets. Any other exception is masked.
     - `smoke()` never raises and works without `start()` (the CLI calls it on unstarted sources);
@@ -47,8 +43,8 @@ class Source(Protocol):
 
     def capabilities(self) -> list[Capability]: ...
 
-    async def start(self, disable: DisableFn) -> None:
-        """Called once at server start; `disable(names)` hides tools at runtime."""
+    async def start(self) -> None:
+        """Called once at server start; may spawn background tasks."""
 
     async def stop(self) -> None: ...
 
@@ -71,7 +67,7 @@ class FakeSource:
 
         return [Capability(f"{self.name}_echo", "Echo the input.", f"{self.name}:read", echo)]
 
-    async def start(self, disable: DisableFn) -> None:
+    async def start(self) -> None:
         self.started = True
 
     async def stop(self) -> None:

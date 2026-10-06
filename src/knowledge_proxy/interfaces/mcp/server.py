@@ -212,21 +212,13 @@ def build_server(
         config.job_ttl, config.max_running_jobs, config.max_jobs, on_done=functools.partial(_log_job, call_log)
     )
     waiting: collections.Counter[str] = collections.Counter()  # per client: calls still inside their `wait`
-    disabled: set[str] = set()
-
-    def disable(names: set[str]) -> None:
-        # Idempotent, and keeps its own copy: repeated drift checks must not pile up rules.
-        new = set(names) - disabled
-        if new:
-            disabled.update(new)
-            mcp.disable(names=new)
 
     @lifespan
     async def run_sources(server):
         started: list[Source] = []
         try:
             for source in sources:
-                await source.start(disable)
+                await source.start()
                 started.append(source)
             yield {}
         finally:

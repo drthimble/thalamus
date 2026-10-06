@@ -14,7 +14,7 @@ from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 
-# Upstream tool -> facade tool suffixes that depend on it (a missing upstream tool disables them).
+# Upstream tool -> facade tool suffixes that depend on it (drift check and `kp upstream accept` pin these).
 USED_BY: dict[str, tuple[str, ...]] = {
     "recall": ("recall", "explore"),
     "reflect": ("reflect", "explore"),

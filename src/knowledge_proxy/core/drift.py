@@ -15,16 +15,10 @@ from knowledge_proxy.core.config import ConfigError
 Contract = dict[str, Any]
 
 
-class LockError(ConfigError):
-    """The contract lock file exists but cannot be used."""
-
-
 @dataclass
 class DriftReport:
     missing: set[str] = field(default_factory=set)  # used upstream tools that disappeared
     changed: set[str] = field(default_factory=set)  # used upstream tools whose definition changed
-    added: set[str] = field(default_factory=set)  # new upstream tools (never exposed)
-    version_changed: bool = False
     no_lock: bool = False
 
     @property
@@ -53,9 +47,15 @@ def compare(lock: Contract | None, current: Contract, used: set[str]) -> DriftRe
     return DriftReport(
         missing={t for t in used if t not in now},
         changed={t for t in used if t in now and (t not in locked or _canon(now[t]) != _canon(locked[t]))},
-        added=set(now) - set(locked) - used,
-        version_changed=lock.get("server_version") != current.get("server_version"),
     )
+
+
+def pin(current: Contract, used: set[str]) -> Contract:
+    """The lock to write: the server version and the used tools that exist upstream."""
+    return {
+        "server_version": current.get("server_version"),
+        "tools": {name: tool for name, tool in current["tools"].items() if name in used},
+    }
 
 
 def load_lock(path: Path) -> Contract | None:
@@ -64,9 +64,9 @@ def load_lock(path: Path) -> Contract | None:
     except FileNotFoundError:
         return None
     except (OSError, ValueError) as exc:
-        raise LockError(f"contract lock {path} is unreadable ({exc}); fix it or run `kp upstream accept`") from None
+        raise ConfigError(f"contract lock {path} is unreadable ({exc}); fix it or run `kp upstream accept`") from None
     if not isinstance(data, dict) or not isinstance(data.get("tools"), dict):
-        raise LockError(f"contract lock {path} has no 'tools' table; fix it or run `kp upstream accept`")
+        raise ConfigError(f"contract lock {path} has no 'tools' table; fix it or run `kp upstream accept`")
     return data
 
 
@@ -103,9 +103,8 @@ def diff_markdown(
         out += [f"No lock file yet. Review the contract below, then run `kp upstream accept {source}`.", ""]
     out += [
         f"- server version: {(lock or {}).get('server_version')} -> {current.get('server_version')}",
-        f"- missing (facade tools disabled): {sorted(report.missing) or '-'}",
+        f"- missing: {sorted(report.missing) or '-'}",
         f"- changed: {sorted(report.changed) or '-'}",
-        f"- new upstream tools (not exposed): {sorted(report.added) or '-'}",
         "",
     ]
     shown = report.missing | report.changed
@@ -113,15 +112,13 @@ def diff_markdown(
         shown |= set(used_by) & set(now)
     for name in sorted(shown):
         if name in report.missing:
-            note = "Removed upstream: the facade tools below are disabled."
+            note = "Removed upstream: calls of the facade tools below fail."
         elif name not in old_tools:
             note = "Not in the lock yet: full current definition."
         else:
             note = "Changed upstream."
         out += _section(name, note, used_by.get(name, []), old_tools.get(name, {}), now.get(name, {}))
     if report.needs_update:
-        for name in sorted(report.added):
-            out += _section(name, "New upstream tool (not exposed); possibly a rename of a missing tool.", [], {}, now[name])
         out.append(
             f"Next: update the adapter(s), run the tests, then `kp upstream accept {source}` "
             "and commit the lock file."
