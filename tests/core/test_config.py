@@ -92,6 +92,40 @@ def test_secrets_are_not_echoed_in_errors(tmp_path):
     assert secret not in str(exc.value)
 
 
+def test_job_settings_and_client_wait(tmp_path):
+    text = f"""
+[server]
+job_ttl = "30m"
+max_running_jobs = 2
+max_jobs = 5
+
+[clients.desktop]
+token_sha256 = "{HASH}"
+wait = "40s"
+"""
+    cfg = load_config(write(tmp_path, text), env={})
+    assert (cfg.server.job_ttl, cfg.server.max_running_jobs, cfg.server.max_jobs) == (1800.0, 2, 5)
+    assert cfg.clients["desktop"].wait == 40.0
+    cfg = load_config(write(tmp_path, f'[clients.hermes]\ntoken_sha256 = "{HASH}"\n'), env={})
+    assert (cfg.server.job_ttl, cfg.server.max_running_jobs, cfg.server.max_jobs) == (3600.0, 3, 20)
+    assert cfg.clients["hermes"].wait is None
+
+
+@pytest.mark.parametrize(
+    "text,needle",
+    [
+        ("[server]\nmax_running_jobs = 3\nmax_jobs = 2", "max_jobs must be >= max_running_jobs"),
+        ("[server]\nmax_running_jobs = 0", "greater than or equal to 1"),
+        ('[server]\njob_ttl = "0s"', "greater than 0"),
+        (f'[clients.desktop]\ntoken_sha256 = "{HASH}"\nwait = "0s"', "greater than 0"),
+    ],
+)
+def test_invalid_job_settings(tmp_path, text, needle):
+    with pytest.raises(ConfigError) as exc:
+        load_config(write(tmp_path, text), env={})
+    assert needle in str(exc.value)
+
+
 def test_resolve_secret_from_env():
     assert resolve_secret({"token_env": "T"}, "token", env={"T": " s3cret \n"}) == "s3cret"
 

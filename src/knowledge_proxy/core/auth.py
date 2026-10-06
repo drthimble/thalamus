@@ -30,6 +30,7 @@ class Identity:
 class ClientRegistry:
     def __init__(self, clients: Mapping[str, ClientConfig]):
         self._clients = [(name, c.token_sha256, frozenset(c.scopes)) for name, c in clients.items()]
+        self._waits = {name: c.wait for name, c in clients.items() if c.wait is not None}
         seen: dict[str, str] = {}
         for name, digest, _ in self._clients:
             if digest in seen:
@@ -45,6 +46,15 @@ class ClientRegistry:
             if hmac.compare_digest(digest, expected):
                 found = Identity(name, scopes)
         return found
+
+    def wait_for(self, client_id: str | None) -> float | None:
+        """How long a call of this client may run before it returns a job ticket; None = until the end."""
+        return self._waits.get(client_id)
+
+    @property
+    def has_wait(self) -> bool:
+        """True if any client gets job tickets (then the server offers `fetch_result`)."""
+        return bool(self._waits)
 
     def check_scopes(self, offered: set[str]) -> None:
         """Fail if a client holds a scope no source offers (typo, removed source, v1 ':write')."""

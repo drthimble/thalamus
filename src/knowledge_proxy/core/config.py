@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
 
 class ConfigError(ValueError):
@@ -46,6 +46,7 @@ def valid_name(name: str) -> bool:
 
 
 Duration = Annotated[float, BeforeValidator(parse_duration)]
+PositiveDuration = Annotated[Duration, Field(gt=0)]  # timeouts and intervals: 0 would disable or spin them
 
 
 class StrictModel(BaseModel):
@@ -58,11 +59,21 @@ class ServerConfig(StrictModel):
     name: str = "knowledge-proxy"
     host: str = "127.0.0.1"  # the container config sets 0.0.0.0 explicitly
     port: int = Field(8000, ge=1, le=65535)
+    job_ttl: PositiveDuration = 3600.0  # a finished job result stays fetchable this long
+    max_running_jobs: int = Field(3, ge=1)  # per client
+    max_jobs: int = Field(20, ge=1)  # per client; above it the oldest finished job is dropped
+
+    @model_validator(mode="after")
+    def _jobs_fit(self) -> ServerConfig:
+        if self.max_jobs < self.max_running_jobs:
+            raise ValueError("max_jobs must be >= max_running_jobs")
+        return self
 
 
 class ClientConfig(StrictModel):
     token_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")  # the hash printed by `kp token new`
     scopes: list[str] = Field(default_factory=list)
+    wait: PositiveDuration | None = None  # slower calls return a job ticket; None = wait until the end
 
 
 @dataclass(frozen=True)

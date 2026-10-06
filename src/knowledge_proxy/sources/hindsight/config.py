@@ -2,14 +2,12 @@
 
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Literal
 
 from pydantic import Field
 
-from knowledge_proxy.core.config import Duration, StrictModel
+from knowledge_proxy.core.config import PositiveDuration, StrictModel
 from knowledge_proxy.core.envelope import Trust
-
-PositiveDuration = Annotated[Duration, Field(gt=0)]  # 0 would disable timeouts / spin the drift loop
 
 
 class ExploreConfig(StrictModel):

@@ -56,3 +56,17 @@ def test_empty_token_never_matches():
     r = registry(empty=("", []))
     assert r.verify("") is None
     assert ClientRegistry({}).verify("anything") is None
+
+
+def test_wait_for_returns_the_client_wait():
+    r = ClientRegistry(
+        {
+            "desktop": ClientConfig(token_sha256=hash_token("tok-d"), wait=40.0),
+            "hermes": ClientConfig(token_sha256=hash_token("tok-h")),
+        }
+    )
+    assert r.wait_for("desktop") == 40.0
+    assert r.wait_for("hermes") is None
+    assert r.wait_for(None) is None
+    assert r.has_wait
+    assert not registry(hermes=("tok-h", [])).has_wait
