@@ -114,7 +114,7 @@ wait = "40s"
 @pytest.mark.parametrize(
     "text,needle",
     [
-        ("[server]\nmax_running_jobs = 3\nmax_jobs = 2", "max_jobs must be >= max_running_jobs"),
+        ("[server]\nmax_running_jobs = 3\nmax_jobs = 2", "max_jobs (2) must be >= max_running_jobs (3)"),
         ("[server]\nmax_running_jobs = 0", "greater than or equal to 1"),
         ('[server]\njob_ttl = "0s"', "greater than 0"),
         (f'[clients.desktop]\ntoken_sha256 = "{HASH}"\nwait = "0s"', "greater than 0"),

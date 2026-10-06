@@ -66,7 +66,7 @@ class ServerConfig(StrictModel):
     @model_validator(mode="after")
     def _jobs_fit(self) -> ServerConfig:
         if self.max_jobs < self.max_running_jobs:
-            raise ValueError("max_jobs must be >= max_running_jobs")
+            raise ValueError(f"max_jobs ({self.max_jobs}) must be >= max_running_jobs ({self.max_running_jobs})")
         return self
 
 
