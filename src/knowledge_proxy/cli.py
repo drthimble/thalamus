@@ -80,7 +80,7 @@ def cmd_serve(config: AppConfig, sources: list[Source]) -> int:
     except OSError as exc:
         print(f"cannot create the call log directory {log_path.parent}: {exc.strerror}", file=sys.stderr)
         return 1
-    mcp = build_server(sources, registry, call_log, name=config.server.name)
+    mcp = build_server(sources, registry, call_log, config=config.server)
     # uvicorn re-raises SIGTERM after its graceful shutdown; as KeyboardInterrupt it unwinds through
     # FastMCP's lifespan, so every Source.stop() runs.
     previous = signal.signal(signal.SIGTERM, signal.default_int_handler)

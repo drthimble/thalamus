@@ -14,16 +14,25 @@ from fastmcp.server.auth import AccessToken, TokenVerifier, require_scopes
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.lifespan import lifespan
 from fastmcp.server.middleware import Middleware, MiddlewareContext
+from fastmcp.tools import ToolResult
 
 from knowledge_proxy import __version__
 from knowledge_proxy.core.auth import ClientRegistry
 from knowledge_proxy.core.capability import Capability
+from knowledge_proxy.core.config import ServerConfig
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.source import Source, SourceError
-from knowledge_proxy.interfaces.mcp.render import to_tool_result
+from knowledge_proxy.interfaces.mcp.jobs import Job, JobStore
+from knowledge_proxy.interfaces.mcp.render import jobs_result, ticket_result, to_tool_result
 
 logger = logging.getLogger(__name__)
+
+FETCH_DESCRIPTION = (
+    'Fetch the result of a slow tool call that answered with a job ticket: fetch_result(job="<code>"). '
+    "Waits a while if the job is still running, then returns the result or a new ticket. "
+    "Without a code it lists your jobs, newest first."
+)
 
 
 class RegistryTokenVerifier(TokenVerifier):
@@ -38,26 +47,31 @@ class RegistryTokenVerifier(TokenVerifier):
         return AccessToken(token=token, client_id=identity.client_id, scopes=sorted(identity.scopes))
 
 
+def _client_id() -> str | None:
+    token = get_access_token()
+    return token.client_id if token else None
+
+
 def _ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
+
+
+def _write(log: CallLog, entry: dict) -> None:
+    # A broken call log must never break or mask a tool call.
+    try:
+        log.write(entry)
+    except Exception:
+        logger.warning("call log write failed", exc_info=True)
 
 
 class CallLogMiddleware(Middleware):
     def __init__(self, log: CallLog):
         self._log = log
 
-    def _write(self, entry: dict) -> None:
-        # A broken call log must never break or mask a tool call.
-        try:
-            self._log.write(entry)
-        except Exception:
-            logger.warning("call log write failed", exc_info=True)
-
     async def on_call_tool(self, context: MiddlewareContext, call_next):
-        token = get_access_token()
         started = time.perf_counter()
         entry = {
-            "client": token.client_id if token else None,
+            "client": _client_id(),
             "tool": context.message.name,
             "args": dict(context.message.arguments or {}),
         }
@@ -67,18 +81,37 @@ class CallLogMiddleware(Middleware):
             cause = exc.__cause__ or exc  # ToolError wraps the real failure (e.g. SourceError)
             outcome = "cancelled" if isinstance(exc, asyncio.CancelledError) else "error"
             entry.update(outcome=outcome, error=type(cause).__name__, ms=_ms(started))
-            self._write(entry)
+            _write(self._log, entry)
             raise
         data = result.structured_content if isinstance(result.structured_content, dict) else {}
-        entry.update(
-            outcome="ok",
-            ms=_ms(started),
-            items=len(data.get("items", [])),
-            warnings=[w["code"] for w in data.get("warnings", [])],
-            stale=data.get("freshness", {}).get("stale"),
-        )
-        self._write(entry)
+        if data.get("status") == "pending":  # a job ticket; the job writes its own line when it ends
+            entry.update(outcome="pending", job=data.get("job"), ms=_ms(started))
+        else:
+            entry.update(
+                outcome="ok",
+                ms=_ms(started),
+                items=len(data.get("items", [])),
+                warnings=[w["code"] for w in data.get("warnings", [])],
+                stale=data.get("freshness", {}).get("stale"),
+            )
+        _write(self._log, entry)
         return result
+
+
+def _log_job(log: CallLog, job: Job) -> None:
+    """Call-log line for the end of a job; details of unexpected failures go to the log."""
+    entry = {"client": job.client, "tool": job.tool, "job": job.code}
+    task = job.task
+    if task.cancelled():
+        entry["outcome"] = "cancelled"
+    elif (exc := task.exception()) is not None:
+        entry.update(outcome="error", error=type(exc.__cause__ or exc).__name__)
+        if not isinstance(exc, ToolError):
+            logger.error("job %s (%s) failed", job.code, job.tool, exc_info=exc)
+    else:
+        entry.update(outcome="ok", items=len((task.result().structured_content or {}).get("items", [])))
+    entry["ms"] = int((job.finished - job.started) * 1000)
+    _write(log, entry)
 
 
 def build_instructions(sources: list[Source]) -> str:
@@ -93,16 +126,70 @@ def build_instructions(sources: list[Source]) -> str:
     return "\n".join(lines)
 
 
-def _as_tool(cap: Capability):
+def _summary(args: tuple, kwargs: dict) -> str:
+    """The first argument (normally the question) on one line, at most 80 characters."""
+    first = next(iter((*args, *kwargs.values())), "")
+    return " ".join(str(first).split())[:80]
+
+
+async def _call(cap: Capability, args: tuple, kwargs: dict, timeout: float | None) -> ToolResult:
+    """Run a handler. SourceError and our own time limit become messages for the client."""
+    limit = asyncio.timeout(timeout)
+    try:
+        async with limit:
+            envelope = await cap.handler(*args, **kwargs)
+    except SourceError as exc:
+        raise ToolError(str(exc)) from exc
+    except TimeoutError as exc:
+        if not limit.expired():
+            raise
+        raise ToolError(f"{cap.name} timed out after {timeout:g} s") from exc
+    return to_tool_result(envelope)
+
+
+def _as_tool(cap: Capability, registry: ClientRegistry, jobs: JobStore):
     @functools.wraps(cap.handler)
     async def tool(*args, **kwargs):
+        client = _client_id()
+        wait = registry.wait_for(client)
+        if wait is None:  # wait until the end; FastMCP enforces cap.timeout
+            return await _call(cap, args, kwargs, None)
+        if jobs.running(client) >= jobs.max_running:
+            raise ToolError(f"too many running jobs ({jobs.max_running}); fetch their results first: fetch_result()")
+        started = jobs.clock()
+        task = asyncio.create_task(_call(cap, args, kwargs, cap.timeout))
         try:
-            envelope = await cap.handler(*args, **kwargs)
-        except SourceError as exc:
-            raise ToolError(str(exc)) from exc
-        return to_tool_result(envelope)
+            await asyncio.wait({task}, timeout=wait)
+        except asyncio.CancelledError:
+            task.cancel()  # the client gave up before it got a ticket
+            raise
+        if task.done():
+            return task.result()
+        job = jobs.add(client, cap.name, _summary(args, kwargs), task, started)
+        return ticket_result(job, jobs.clock() - started, jobs.ttl)
 
     return tool
+
+
+def _fetch_tool(registry: ClientRegistry, jobs: JobStore):
+    async def fetch_result(job: str = "") -> ToolResult:
+        client = _client_id()
+        if not job.strip():
+            return jobs_result(jobs.jobs(client), jobs.clock())
+        found = jobs.get(client, job)
+        if found is None:
+            raise ToolError(f'unknown or expired job "{job.strip()}"; fetch_result() lists your jobs')
+        await asyncio.wait({found.task}, timeout=registry.wait_for(client))
+        if not found.task.done():
+            return ticket_result(found, jobs.clock() - found.started, jobs.ttl)
+        try:
+            return found.task.result()
+        except ToolError:
+            raise
+        except (Exception, asyncio.CancelledError) as exc:  # masked like a direct call; details logged at job end
+            raise ToolError(f"Error calling tool {found.tool!r}") from exc
+
+    return fetch_result
 
 
 def build_server(
@@ -110,11 +197,15 @@ def build_server(
     registry: ClientRegistry,
     call_log: CallLog,
     *,
-    name: str = "knowledge-proxy",
+    config: ServerConfig | None = None,
 ) -> FastMCP:
     """Build the MCP server. Serve it over HTTP only: FastMCP skips per-tool auth checks on stdio."""
+    config = config or ServerConfig()
     # Clients must not be able to inject trace context that our upstream clients would propagate.
     fastmcp.settings.telemetry_mode = "off"
+    jobs = JobStore(
+        config.job_ttl, config.max_running_jobs, config.max_jobs, on_done=functools.partial(_log_job, call_log)
+    )
     disabled: set[str] = set()
 
     def disable(names: set[str]) -> None:
@@ -133,6 +224,7 @@ def build_server(
                 started.append(source)
             yield {}
         finally:
+            await jobs.close()  # running jobs end before their sources stop
             for source in started:
                 try:
                     await source.stop()
@@ -140,7 +232,7 @@ def build_server(
                     logger.warning("stopping source %s failed", source.name, exc_info=True)
 
     mcp = FastMCP(
-        name,
+        config.name,
         instructions=build_instructions(sources),
         version=__version__,
         auth=RegistryTokenVerifier(registry),
@@ -151,11 +243,13 @@ def build_server(
     for source in sources:
         for cap in source.capabilities():
             mcp.tool(
-                _as_tool(cap),
+                _as_tool(cap, registry, jobs),
                 name=cap.name,
                 description=f"{source.purpose}\n\n{cap.description}",
                 auth=require_scopes(cap.scope),
                 output_schema=None,
                 timeout=cap.timeout,
             )
+    if registry.has_wait:  # no scope: every client sees only its own jobs
+        mcp.tool(_fetch_tool(registry, jobs), name="fetch_result", description=FETCH_DESCRIPTION, output_schema=None)
     return mcp
