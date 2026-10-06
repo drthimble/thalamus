@@ -48,7 +48,8 @@ Containerfile, README mit Härtungs-Checkliste.
 **Später (Design berücksichtigt es, Bau erst mit Auslöser):** LightRAG (inkl. Explore),
 News-Radar, Write-Tools (`pr_only`, `direct_write`, Radar-Submit), Maintenance-Jobs,
 `memory_search_all` (ab drei Quellen), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
-Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`).
+Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`),
+Websuche als Quelle `web` (eigene Spec: `2026-10-06-web-search-design.md`).
 
 **Bewusst nicht geplant:** Aliases für umbenannte Wiki-Seiten (stören das Browsen in Forgejo;
 Ersatz siehe §9.5), automatisch generierte README-Indizes, REST-Schnittstelle, OAuth/JWT,
