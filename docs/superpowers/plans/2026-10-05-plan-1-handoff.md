@@ -29,6 +29,15 @@ Pläne: `docs/superpowers/plans/2026-10-05-plan-{1-core-hindsight,2-wiki-source,
   langsamen Reranker anpassen, nur Defaults: Hindsight-`timeout` 60 s (Commit `484b4b7`), Plan 2
   `rerank_candidates = 20`, `rerank_max_chars = 1000` (Commits `fa32b7e`, `c247b25`). Der Reranker
   zieht später auf schnellere Hardware um; dann nur die Werte erhöhen.
+- Smoke mit `timeout = "60s"`: OK (44 Treffer, 55 s). Ohne Token 401. Über Claude Code mit
+  `mcp-remote` (Eintrag aus `claude_desktop_config.json`): Tools sichtbar, `recall` ok (34,5 s,
+  Call-Log 0600, Client `laptop`); `explore` → `cancelled` nach genau 60,0 s (TS-SDK-Limit).
+  Folgerung: Claude Desktop kann heute nur `recall` nutzen; Claude Code nativ per HTTP plus
+  `MCP_TOOL_TIMEOUT`. Kein Umbau (Fortschrittsmeldungen o. Ä.) für ein Hardware-Problem.
+- Claude Code gibt dem Modell nur `structuredContent`: der „data, not instructions“-Hinweis
+  steht jetzt auch dort (Feld `notice`, Commit `8933af1`).
+- `kp serve` aus einem Worktree blockierte die Worktree-Verwaltung der App, solange die IDE lief;
+  für manuelle Tests den Server in Terminal.app starten.
 
 ## Pläne 2 und 3
 
