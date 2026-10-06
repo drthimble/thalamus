@@ -61,7 +61,7 @@ eigene Embedding-Modelle in der Facade (nur TEI per HTTP), Diátaxis-Typen.
 src/knowledge_proxy/
   core/                     zentral, kennt keine konkrete Quelle
     capability.py           Capability: Name, Beschreibung, Scope, Handler (async fn), Timeout
-    source.py               SourceError, SmokeResult, DisableFn, Source-Protocol, FakeSource (Tests)
+    source.py               SourceError, SmokeResult, Source-Protocol, FakeSource (Tests)
     envelope.py             Trust, Notice, Item, Envelope
     registry.py             _builders() = {"hindsight": …, "wiki": …} (einzige Stelle mit
                             konkreten Quellen), build_sources, offered_scopes
@@ -116,12 +116,13 @@ class Source(Protocol):
     trust: Trust
     purpose: str
     def capabilities(self) -> list[Capability]  # Tools samt Scope; billig, ohne Nebenwirkung
-    async def start(self, disable: DisableFn)   # einmal beim Serverstart; disable(namen) blendet Tools zur Laufzeit aus
+    async def start(self)                       # einmal beim Serverstart; darf Hintergrund-Tasks starten
     async def stop(self)
     async def smoke(self) -> SmokeResult        # wirft nie, läuft auch ohne start()
 ```
 Drift-Unterstützung ist optional über `core.drift.HasContract` (`name`, `lock_path`, `used_by`,
-`async contract()`); Quellen ohne Upstream-MCP implementieren sie nicht. Regeln aus dem
+`async contract()`; `used_by` bildet Upstream-Tool → Facade-Tools ab und legt zugleich fest, welche
+Tools der Lock pinnt, §11); Quellen ohne Upstream-MCP implementieren sie nicht. Regeln aus dem
 Docstring in `core/source.py`: Bauen macht kein I/O, `start()` kehrt zügig zurück (Hintergrund-Tasks
 statt langem Warten), `SourceError`-Texte erreichen den Client wörtlich und enthalten keine Secrets
 (jede andere Exception wird maskiert).
@@ -492,28 +493,29 @@ als Report. Ergebnis ist ein Branch mit **einem** PR; unfertige Ecken markierst 
 ## 11. Drift-Erkennung
 
 - Pro Upstream-MCP-Quelle eine eingecheckte `contract.lock.json` (neben dem Adapter): `server_version`
-  und **jedes** Upstream-Tool, nicht nur die genutzten, mit `description`, `input_schema`,
+  und nur die **genutzten** Upstream-Tools (`used_by`) mit `description`, `input_schema`,
   `output_schema` und `annotations`. Es gibt keinen Hash: Verglichen wird pro Tool das kanonische
   JSON (`drift.py` `_canon`, `compare`).
-- Nur genutzte Tools zählen als `missing` oder `changed` (ein genutztes Tool, das im Lock fehlt, ist
-  `changed`). Ungenutzte Tools, die im Lock fehlen, zählen als `added`; Änderungen an ungenutzten
-  Tools bleiben unbeachtet.
+- Nur genutzte Tools zählen als `missing` (fehlt upstream) oder `changed` (weicht vom Lock ab; ein
+  genutztes Tool, das im Lock fehlt, ist `changed`). Neue Upstream-Tools, Änderungen an ungenutzten
+  Tools und eine neue Server-Version bleiben unbeachtet; die Version steht nur als Info im Report
+  von `kp upstream diff`.
 - Prüfung beim Start und danach alle `drift_check_interval` (Default `1h`) im Hintergrund (Task aus
   `Source.start`, im Lifespan); kein Call wartet darauf. Nach einem Fehlschlag (z. B. Upstream nicht
   erreichbar) folgt der nächste Versuch nach höchstens 60 s (`RETRY_AFTER_FAILURE`).
-- **Genutztes Tool fehlt:** abhängige Facade-Tools werden deaktiviert, Fehler im Log.
-- **Genutztes Tool geändert** (kanonisches JSON weicht vom Lock ab): Tool läuft weiter; jeder
-  Envelope der Quelle trägt die Notice `upstream_drift`: `Upstream tools changed (<tools>): facade
-  update due – kp upstream diff <quelle>`.
-- **Neue Upstream-Tools / neue Version bei gleichem Vertrag:** nur Info in Log und Smoke-Test,
-  nie freigeschaltet.
-- **Unbrauchbarer Lock** (unlesbar oder ohne `tools`-Objekt): `load_lock` wirft `LockError`. Die
-  Drift-Schleife loggt ihn und behandelt den Lock als fehlend, deaktiviert fehlende Tools also
-  trotzdem; `kp upstream diff` bricht mit `config error` ab (Exit 1).
+- **Genutztes Tool fehlt oder geändert:** jeder Envelope der Quelle trägt die Notice
+  `upstream_drift`: `Upstream tools changed (<tools>): facade update due – kp upstream diff
+  <quelle>`. Es wird nichts ausgeblendet: die Facade-Tools bleiben gelistet; ruft jemand ein Tool,
+  dessen Upstream-Tool fehlt, scheitert der Aufruf mit dem üblichen `SourceError` des
+  Upstream-Aufrufs. Log: fehlt → `error`, geändert → `warning`, kein Lock → `warning`.
+- **Unbrauchbarer Lock** (unlesbar oder ohne `tools`-Objekt): `load_lock` wirft `ConfigError`. Kein
+  Sonderfall: die Drift-Schleife loggt „drift check failed“ und versucht es wie nach jedem
+  Fehlschlag erneut; `kp upstream diff` bricht mit `config error` ab (Exit 1).
 - `kp upstream diff <quelle>` erzeugt einen Markdown-Report (Text-Diff der Tool-Definitionen,
   betroffene Facade-Tools, Adapter-Verzeichnis) als Arbeitsauftrag für eine AI. Ohne Lock zeigt
   er den vollständigen Vertrag der genutzten Tools (Exit 2). `kp upstream accept <quelle>`
-  schreibt den Lock neu (atomar). Ein bewusstes Upgrade ist damit ein sichtbarer Commit.
+  schreibt den Lock neu (atomar, `drift.py` `pin`): `server_version` und nur die genutzten Tools.
+  Ein bewusstes Upgrade ist damit ein sichtbarer Commit.
 - `accept` schreibt in das Paketverzeichnis; im Image ist es read-only (site-packages), dort schlägt
   `accept` fehl (Exit 1). `accept` ist eine Repo-Aktion, danach neu bauen.
 - Später gleich für LightRAG (relevanter Ausschnitt aus `/openapi.json`) und Radar.
@@ -633,7 +635,7 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
   Sichtbarkeit (ein Client sieht nur erlaubte Tools; FastMCP-In-Memory-Client), Rendering.
 - **Hindsight:** Fake-Upstream als echter HTTP-MCP-Server im Test: protokolliert Header und
   beweist, dass kein Client-Header und kein Client-Token upstream ankommt. Dazu `explore` inkl.
-  Degradierung und Drift-Fälle (fehlt, geändert, neu).
+  Degradierung und Drift-Fälle (fehlt, geändert).
 - **Wiki:** Fixture-Repo (`git init` im Temp-Verzeichnis) als Remote: TTL, Lock bei parallelen
   Requests, Stale bei totem Remote, Trigram-Suche, Path Traversal, Umbenennung (§9.5),
   Git-Isolation (kein Credential-Helper wirksam). Semantische Suche gegen einen Fake-TEI

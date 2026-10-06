@@ -2829,7 +2829,7 @@ async def test_tools_fail_cleanly_without_a_clone(tmp_path, remote):
 
 async def test_start_returns_at_once_and_warms_up(remote, tmp_path):
     source = make_source(remote, tmp_path)
-    await source.start(lambda names: None)
+    await source.start()
     assert source.mirror.head is None  # the clone runs in the background
     await source._task
     assert source.mirror.head is not None and source._index is not None
@@ -2839,7 +2839,7 @@ async def test_start_returns_at_once_and_warms_up(remote, tmp_path):
 
 async def test_start_kicks_the_embedding_fill(remote, tmp_path, make_semantic):
     source = with_fake_tei(remote, tmp_path, make_semantic)
-    await source.start(lambda names: None)
+    await source.start()
     await source._task
     await source.semantic._task
     assert len(source.semantic.vectors) == len(source._index.sections)
@@ -2923,7 +2923,7 @@ from pydantic import ValidationError
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ConfigError, resolve_secret
-from knowledge_proxy.core.source import DisableFn, SmokeResult, SourceError
+from knowledge_proxy.core.source import SmokeResult, SourceError
 from knowledge_proxy.sources.wiki.capabilities import WikiTools
 from knowledge_proxy.sources.wiki.config import TeiConfig, WikiConfig
 from knowledge_proxy.sources.wiki.index import SectionIndex
@@ -2978,7 +2978,7 @@ class WikiSource:
             self.semantic.kick(max(self.config.pull_ttl, MIN_FILL_INTERVAL))
         return self._index
 
-    async def start(self, disable: DisableFn) -> None:
+    async def start(self) -> None:
         self._started = True
         self._task = asyncio.create_task(self._warm_up())
 
@@ -3643,7 +3643,7 @@ from knowledge_proxy.core.registry import build_sources
 
 async def main(old_path: str) -> None:
     source = next(s for s in build_sources(load_config()) if s.name == "facts_wiki")
-    await source.start(lambda names: None)
+    await source.start()
     await source._task  # warm-up: fetch or clone, index, start the embedding fill
     if source.semantic is not None and source.semantic._task is not None:
         await source.semantic._task  # the first fill embeds every section once; later runs use the cache

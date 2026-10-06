@@ -17,5 +17,6 @@ forwarded. Hindsight reports errors as `{"error": ...}` results; the adapter rai
 2. Adapt `capabilities.py` (and `USED_BY` if dependencies change), run `uv run pytest`.
 3. `kp upstream accept <name>`, then commit the lock file together with the adapter change.
 
-A changed upstream tool keeps working but adds an `upstream_drift` warning to every result of the
-source; a missing upstream tool disables the facade tools that depend on it.
+The lock pins only the upstream tools the facade uses (`USED_BY`) and the server version. A changed
+or missing upstream tool adds an `upstream_drift` warning to every result of the source; no facade
+tool is hidden, calls that depend on a missing upstream tool fail.

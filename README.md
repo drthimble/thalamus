@@ -53,7 +53,7 @@ claude mcp add-json knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.
 | `kp smoke` | one test query per source; exit 0 ok, 1 failure, 2 warnings |
 | `kp token new <client>` | create a client token (shown once) and its hash |
 | `kp upstream diff <source>` | drift report against the contract lock (exit 2 if an update is due) |
-| `kp upstream accept <source>` | write the current upstream contract as lock (dev only) |
+| `kp upstream accept <source>` | write the lock: server version and the upstream tools the facade uses (dev only) |
 
 ### Exit codes
 
@@ -174,7 +174,7 @@ and wiki skill follow when those sources exist in the proxy.
 
 ## Operations notes
 
-- **Disabled tools stay disabled until restart.** If an upstream tool disappears, the facade hides the tools that depend on it. They come back only after a restart (deliberate: a missing tool is a contract change, not a glitch).
+- **Drift is a notice, nothing is hidden.** Every `drift_check_interval` (default 1 h) the proxy compares the upstream tools it uses with the lock. If one changed or disappeared, every result of that source carries an `upstream_drift` notice until the adapter and the lock are updated. Facade tools stay listed; calls of a tool whose upstream tool is gone fail with an upstream error.
 - **One lock per adapter type.** `contract.lock.json` sits next to the adapter, so two `type = "hindsight"` instances share it. Fine as long as they point at the same Hindsight version.
 - **`kp upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run accept in the repo and rebuild.
 - **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout` (default 90 s + 60 s = 150 s). With the current CPU reranker a Hindsight `recall` alone takes about 30 s, hence the 60 s default `timeout`; with a faster reranker lower the values. Claude Desktop and bridges started via `npx mcp-remote` (TypeScript SDK) cancel every request after 60 s (measured: `explore` → `cancelled` at 60.0 s); with the current reranker only `hindsight_recall` (~35 s) fits there, so they get `wait` and job tickets for the rest. Claude Code and Hermes get a long per-server timeout instead (see "Clients and slow tools").
