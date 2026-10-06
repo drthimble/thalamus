@@ -7,10 +7,10 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 ## Nächste Schritte
 
-1. **Plan 1b ist umgesetzt** (Branch `feat/plan-1b-slow-tool-tickets`, Tasks 1–5, **228 passed**,
-   Abschluss-Review „ready to merge“). Offen: Merge durch den User, dann Task 6 (manuell, Anleitung
-   `docs/superpowers/plans/2026-10-06-plan-1b-task-6-anleitung.md`). Details unten unter
-   „Stand Plan 1b“.
+1. **Plan 1b ist umgesetzt, gemergt und gepusht**; danach ein unabhängiges Review mit Aufräum-Branch
+   `chore/lean-drift-and-tests` (**227 passed**). Vor Plan 2 den Abschnitt „Unabhängiges Review und
+   beschlossene Kürzungen“ unten lesen: Er ändert Plan 2 und 3 und listet das offene Test-Aufräumen
+   (erst das, dann Plan 2).
 2. Danach **Plan 2** (Wiki-Quelle), dann **Plan 3** (Format v2, Validator, Migration). Beide
    setzen Plan 1b voraus (Plan 1b verschiebt `PositiveDuration` in den Core; Plan 2 Task 1 ist
    darauf angepasst). Beide enden mit einem manuellen Task für den User (Plan 2 Task 13:
@@ -21,6 +21,56 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
    einem Worktree in der IDE.
 4. Offen aus Plan 1: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
    Hindsight-Neustart (erwartet Exit 0).
+
+## Unabhängiges Review und beschlossene Kürzungen (2026-10-06)
+
+Zwei unabhängige Reviews (Tests per Mutationstest, Komplexität gegen Problem und Pläne 2/3). Urteil:
+Tests überwiegend gut (25 von 29 Mutationen gefangen), Architektur trägt Plan 2 ohne Umbau, größter
+Überhang war die Drift-Erkennung. Umgesetzt im Branch `chore/lean-drift-and-tests`:
+- **Drift schlank:** stündliche Prüfung und Hinweis `upstream_drift` bleiben (jetzt auch für
+  fehlende Tools); kein Ausblenden von Tools mehr, `Source.start()` ohne `disable`, kein `LockError`,
+  keine Info zu neuen Tools/Versionen; der Lock pinnt nur die genutzten Tools (16 → 2). Ertrag
+  bescheiden (Python −31 Zeilen, Lock −470); Plan 2 ist angepasst (`start(self)`).
+- **Vier Testlücken geschlossen** (Call-Log ohne Ergebnisse, harter Tool-Timeout ohne `wait`,
+  generischer Upstream-Fehlertext, `max_jobs == max_running_jobs`).
+
+**Offen, später (vom User als wichtig markiert): Test-Aufräumen** aus dem Test-Review, ohne
+Schutzverlust (~10–12 Tests, ~100 Zeilen; Suite ~10 s → ~6–7 s):
+- streichen: `tests/test_package.py` (Versionsliteral); `test_auth.py::test_hash_token_is_sha256_hex`;
+  `test_registry.py::test_fake_source_echo` (testet den Testhelfer); `test_server.py::test_unknown_token_is_rejected`
+  (⊂ `test_requests_without_a_valid_token_get_401`); `test_source.py::test_build_fails_without_token`
+  (⊂ `test_build_token_error_names_the_source`); `test_upstream.py::test_short_flattens_and_caps`
+  (privater Helfer);
+- zusammenlegen: `test_capabilities.py::test_degraded_notice_is_plain` in den Fall `reflect-error`;
+  `test_drift.py::test_lock_roundtrip` mit `…write_lock_is_atomic…`; die Smoke-Tests in
+  `test_source.py` (ein Fake-Server, mehrere Aufrufe); `test_cli.py::test_smoke_without_sources_fails`
+  in `test_smoke_exit_codes`;
+- `test_tickets.py`: Teilstrings statt exakter Texte (`"unknown or expired job"`, `"too many running jobs"`,
+  `"timed out"`); den exakten Abholschein-Text nur in `test_render.py` prüfen;
+- Sleeps kürzen (Marge ≥ 2–3×): `test_upstream.py` (`test_slow_call_within_its_own_limit_succeeds`,
+  `test_call_deadline_is_enforced`: 1,0 → 0,3 s, Timeouts 0,5 → 0,1 s), `test_capabilities.py`
+  (`test_reflect_may_take_longer_than_the_base_timeout`, `test_explore_waits_for_a_reflect_slower_than_the_base_timeout`,
+  Fallback-Fall `timeout` 2,0/0,5 → 0,6/0,2 s);
+- optional: `FakeSource` aus `core/source.py` nach `tests/` verschieben, totes `threading.Lock` in
+  `core/observability.py` entfernen.
+
+**Für Plan 2 beschlossen** (als Abweichungen umsetzen, mit Review):
+- git-Fixture der Tests: Remote einmal pro Modul bauen, pro Test kopieren (spart ~8–9 s);
+- keine Übernahme eines vorhandenen Clones (`_adopt`, `_fetched_at`): beim Start frisch klonen;
+- TEI-Aufrufe nacheinander: keine Semaphoren, kein `max_concurrent`;
+- Embeddings synchron beim Laden eines neuen Stands statt Hintergrund-Füllung (`kick`, `_attempt`,
+  `_fill_in_background`, `MIN_FILL_INTERVAL` entfallen).
+
+**Für Plan 3 beschlossen:**
+- Migrationsskript als Wegwerf-Werkzeug: Trockenlauf bleibt, keine Tests, kein `check_ready`; nach
+  dem Merge der Migration Skript und `facts-wiki-schema.toml` löschen;
+- `review_overdue` nicht zur Laufzeit: ein Satz im `purpose` des Wikis statt Kopplung der Quelle an
+  den Validator.
+- Bleibt: `--changed-since`, JSON-Ausgabe, Schema-Fragmente.
+
+**Testzahlen:** Basis jetzt 227. Die Gesamtzahlen in Plan 2/3 (351, 408) und die Zählung von
+`tests/core/test_config.py tests/sources/hindsight` in Plan 2 Task 1 Step 5 (`117`) stimmen dadurch
+nicht mehr exakt; Abweichungen in den Zählungen sind erwartet, rot/grün pro Test zählt.
 
 ## Stand Plan 1b (2026-10-06)
 
@@ -36,6 +86,12 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 - Task 6 (User): Claude Desktop bekommt ein eigenes Token (`[clients.desktop]`, `wait = "40s"`),
   Claude Code wird nativ per HTTP mit `"timeout": 600000` angebunden. Nach dem Merge im
   Haupt-Checkout, `kp serve` in Terminal.app.
+- Task 6 (2026-10-06): Claude Desktop mit Client `desktop` bestätigt (Abholschein nach 40 s,
+  erneuter Schein beim Abholen, Abschlusszeile, Fehlertext durchgereicht, Jobliste). Den
+  Claude-Code-Teil hat der User ausgelassen und so akzeptiert. Befund: `hindsight_reflect` braucht
+  mit dem CPU-Reranker über 120 s (Default `reflect_timeout`); Hermes geht direkt mit 300 s.
+  Vorschlag für die lokale Config: `reflect_timeout = "280s"` (unter Hermes' 300 s), nicht umgesetzt;
+  der Reranker zieht später um.
 - Bewusst offen: Ablauf nach `job_ttl` wird erst beim nächsten Zugriff desselben Clients geprüft
   (ein untätiger Client hält Ergebnisse bis dahin im Speicher, höchstens bis zum Neustart).
 
@@ -150,7 +206,6 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 - Drift-Report: leerer Diff-Block bei „removed“ ohne Lock, `.tmp`-Rest bei fehlgeschlagenem
   `write_lock`, „Affected facade tools: -“ bei neuen Tools.
 - Isolationstest prüft nur Header, nicht `_meta`.
-- Deaktivierte Tools kommen erst nach einem Neustart zurück (dokumentiert, gewollt).
 
 ## Arbeitsweise (bewährt)
 

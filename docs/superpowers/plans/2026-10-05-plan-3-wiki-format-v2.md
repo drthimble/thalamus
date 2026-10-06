@@ -1,5 +1,7 @@
 # knowledge-proxy Plan 3: Wiki-Format v2, Validator, Migration
 
+> **Stand 2026-10-06:** Vor der Umsetzung den Abschnitt „Unabhängiges Review und beschlossene Kürzungen“ in `2026-10-05-plan-1-handoff.md` lesen: Er streicht Teile dieses Plans (als Abweichungen mit Review umsetzen); die Testzahlen stimmen deshalb nicht mehr exakt.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Ein Validator für das Wiki-Format v2 (`kp validate`, Front Matter per JSON Schema, Regeln base 1), `review_overdue` in der Wiki-Quelle und ein einmaliges, separates Migrationsskript, das den Facts-Wiki-Klon auf einen Branch mit einem Commit umstellt.

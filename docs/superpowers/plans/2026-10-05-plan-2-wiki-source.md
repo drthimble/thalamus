@@ -1,5 +1,7 @@
 # knowledge-proxy Plan 2: Wiki-Quelle mit hybrider Suche (TEI)
 
+> **Stand 2026-10-06:** Vor der Umsetzung den Abschnitt „Unabhängiges Review und beschlossene Kürzungen“ in `2026-10-05-plan-1-handoff.md` lesen: Er streicht Teile dieses Plans (als Abweichungen mit Review umsetzen); die Testzahlen stimmen deshalb nicht mehr exakt.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Git-Wikis als read-only Quelle: isolierter Lese-Spiegel mit TTL-Pull, Tools `<wiki>_search`, `<wiki>_read`, `<wiki>_list`, lexikalische Suche (SQLite FTS5 Trigram) und optional semantische Suche mit Rerank über TEI.
