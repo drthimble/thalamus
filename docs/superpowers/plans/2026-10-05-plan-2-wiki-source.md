@@ -10,7 +10,7 @@
 
 **Teil einer Serie:** Plan 1 (Core, Hindsight, Deployment) und Plan 1b (Abholschein für langsame Tools, `2026-10-06-plan-1b-slow-tool-tickets.md`) sind umgesetzt. Plan 2 (dieser) baut die Wiki-Quelle. Plan 3 (Wiki-Format v2, Validator, Migration) setzt Plan 2 voraus und importiert `page.py`, `repo.py` (`auth_header`, `git_env`, `GIT_BASE_ARGS`, `RENAME_LOG_ARGS`, `parse_renames`, `follow_rename`) und `pages.py` (`is_ignored`, `load_pages`): diese Namen und Signaturen nicht ändern (`GIT_BASE_ARGS` enthält auch `-c http.followRedirects=false`; Plan 3 liest es nur).
 
-Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausgeführt wurde, wie er hier steht; zuletzt nachgespielt auf dem Ergebnis von Plan 1b (Endstand: `349 passed`, siehe Nachträge unten).
+Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausgeführt wurde, wie er hier steht; zuletzt nachgespielt auf dem Ergebnis von Plan 1b (Endstand: `349 passed`, mit den Review-Fixes von Plan 1b `351`, siehe Nachträge unten).
 
 **Verifizierte Fakten (in Probes und im Prototyp geprüft):**
 - git 2.54 (macOS) mit der Umgebung `HOME=<eigenes>`, `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, `GIT_TERMINAL_PROMPT=0`, `LC_ALL=C` plus `-c credential.helper=`: ein feindlicher globaler Credential-Helper läuft nie (ohne diese Isolation läuft er, gegengeprüft), git scheitert sofort („terminal prompts disabled“). Mit `-c http.followRedirects=false` bricht git bei einer Umleitung ab (`The requested URL returned error: 302`), das Umleitungsziel sieht keinen Request; ohne die Option folgt git der ersten Umleitung (dass curl den Header dabei entfernte, lag nur am Portwechsel). Ein `kill` nur auf `git` lässt dessen `git-remote-http` weiterlaufen (hält Verbindung und Pipes, `Process.wait()` hängt); mit `start_new_session=True` und `os.killpg` enden beide (Stress-Probe: 30 Timeouts, keine Warnung, kein Rest). Das Token per `GIT_CONFIG_COUNT=1`, `GIT_CONFIG_KEY_0=http.extraHeader`, `GIT_CONFIG_VALUE_0="Authorization: Basic <b64(kp:TOKEN)>"` kommt schon beim ersten Request an (`/info/refs?service=git-upload-pack`). Die Umgebung wird neu gebaut (nur `PATH` wird übernommen), geerbte `GIT_DIR` o. ä. wirken nicht.
@@ -23,7 +23,7 @@ Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausge
 - Gemessen am 2026-10-06 (TEI auf der CPU): Rerank kostet ~0,65 ms pro Token, linear in Kandidaten × Textlänge: 20 × ~150 Tokens 2,1 s, 40 × ~400 Tokens 10,4 s, 40 × ~1000 Tokens 26 s; Embedding ähnlich (32 × ~100 Tokens 2,5 s). Hindsights eigenes `recall` (Budget `low`) braucht damit ~30 s. Deshalb `rerank_candidates = 20` und `rerank_max_chars = 1000` (~3 s pro Suche) als Defaults; das Design bleibt, mit schnellerem Reranker werden nur die Werte erhöht. Die Hintergrund-Füllung der Vektoren (~300 Abschnitte) braucht etwa eine Minute und bleibt unter `index_timeout`.
 - Noch offen, bestätigt in Task 13: die Header-Form gegen Forgejo (Basic mit Token als Passwort).
 - Nachtrag 2026-10-06 (Defaults für den langsamen Reranker): `rerank_candidates` 40 → 20, neues Feld `rerank_max_chars` (Task 3, 9, 12), +2 Tests (`test_tei_rejects` mit `rerank_max_chars`, `test_rerank_texts_are_cut_to_rerank_max_chars`). Per Nachspielen aller Tasks geprüft (siehe nächster Punkt); dabei zeigte sich, dass `test_the_reranker_decides_the_order` (Task 9) mit 20 Kandidaten scheiterte: `homelab/network.md` ist dann kein Vektor-Kandidat mehr. Der Test setzt deshalb `rerank_candidates=40`.
-- Nachtrag 2026-10-06 (Plan 1b läuft vorher): `PositiveDuration` liegt schon im Core, Task 1 verschiebt es nicht mehr. Task 12 übernimmt die neuen Schlüssel der Beispiel-Config (`job_ttl`, `max_running_jobs`, `max_jobs`, `[clients.desktop]` mit `wait`). Alle Tasks wurden auf dem Ergebnis von Plan 1b nachgespielt (Endstand `349 passed`); jede „Expected“-Zeile entspricht der echten Ausgabe. Gesamtzahl: 199 Tests nach Plan 1 + 27 aus Plan 1b + 123 aus Plan 2 = 349. Die ursprüngliche Endzahl (`319`, mit dem Rerank-Nachtrag `321`) stammt aus einem Prototyp auf einem Plan-1-Stand mit 198 Tests; danach kam `test_structured_content_starts_with_the_notice` (`tests/interfaces/test_render.py`, Commit `8933af1`) dazu. Die Zahlen pro Datei betrifft das nicht; Task 1 Step 5 enthält die 5 Config-Tests aus Plan 1b (`117` statt `112`).
+- Nachtrag 2026-10-06 (Plan 1b läuft vorher): `PositiveDuration` liegt schon im Core, Task 1 verschiebt es nicht mehr. Task 12 übernimmt die neuen Schlüssel der Beispiel-Config (`job_ttl`, `max_running_jobs`, `max_jobs`, `[clients.desktop]` mit `wait`). Alle Tasks wurden auf dem Ergebnis von Plan 1b nachgespielt (Endstand `349 passed`); jede „Expected“-Zeile entspricht der echten Ausgabe. Gesamtzahl: 199 Tests nach Plan 1 + 27 aus Plan 1b + 123 aus Plan 2 = 349. Plan 1b brachte nach Review 29 Tests (2 aus Review-Fixes, in `tests/interfaces/test_render.py` und `test_tickets.py`), also gerechnet **351**; die Zahlen pro Datei in diesem Plan ändert das nicht. Die ursprüngliche Endzahl (`319`, mit dem Rerank-Nachtrag `321`) stammt aus einem Prototyp auf einem Plan-1-Stand mit 198 Tests; danach kam `test_structured_content_starts_with_the_notice` (`tests/interfaces/test_render.py`, Commit `8933af1`) dazu. Die Zahlen pro Datei betrifft das nicht; Task 1 Step 5 enthält die 5 Config-Tests aus Plan 1b (`117` statt `112`).
 
 ## Abweichungen von der Spec
 
@@ -3067,7 +3067,7 @@ Expected: `14 passed`
 - [ ] **Step 5: Alle Tests laufen lassen**
 
 Run: `uv run pytest -q`
-Expected: `349 passed` (knapp 30 s: die Wiki-Tests nutzen echtes git)
+Expected: `351 passed` (knapp 30 s: die Wiki-Tests nutzen echtes git; nachgespielt 349 vor den Review-Fixes von Plan 1b)
 
 - [ ] **Step 6: Commit**
 
@@ -3581,7 +3581,7 @@ Expected: `repo.py`, `semantic.py` und `README.md` unter `knowledge_proxy/source
 - [ ] **Step 7: Alle Tests laufen lassen**
 
 Run: `uv run pytest -q`
-Expected: `349 passed`
+Expected: `351 passed`
 
 - [ ] **Step 8: Commit**
 

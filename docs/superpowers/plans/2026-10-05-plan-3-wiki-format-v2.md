@@ -22,7 +22,7 @@
 - Migration auf einer Kopie des echten Klons (Branch `main`, 77 `.md`): 65 Seiten bekommen Front Matter (63 Seiten + 2 Templates), 20 Dateien werden umbenannt, in 6 Dateien werden Links angepasst, 3 Seiten werden `draft` (`homelab/host.md`, `network.md`, `services.md`: Platzhalterdatum, `updated` = letzter Commit 2026-06-25), `wiki-schema.toml` kommt dazu. Ein Commit; git erkennt alle 20 Umbenennungen in diesem Commit (Ähnlichkeit 85–98 %), damit finden `facts_wiki_read` (§9.5) und die `LINK`-Hinweise alte Pfade. Byte-Vergleich aller 71 geänderten Dateien: nur Front Matter hinzu, die `Last updated`-Zeile samt folgender Leerzeile weg, Linkziele umgeschrieben; kein abschließender Zeilenumbruch kam hinzu oder fiel weg (viele Rezepte haben keinen).
 - `kp validate` auf diesem Stand: Exit 1 mit 4 Fehlern, 30 Warnungen, 0 Hinweisen (Liste unten). `kp validate --changed-since HEAD` → `0 errors`, Exit 0.
 - `scripts/` landet weder im Wheel (`packages = ["src/knowledge_proxy"]`) noch im Image (`.dockerignore` ist eine Allowlist).
-- Plan 3 bringt 57 Tests dazu, alle grün (319 → 376; mit dem Rerank-Nachtrag in Plan 2 321 → 378; mit Plan 1b (27 Tests, läuft vor Plan 2) und nachgezählt 349 → 406, siehe Plan 2, Nachtrag 2026-10-06). Die Zwischenstände sind ebenfalls geprüft: nach Task 2 laufen `test_model.py` und `test_rules.py` mit 20 Tests, vor dem Code von Task 6 ist `test_review_overdue.py` rot (2 failed, 1 passed), nach Task 7 laufen 4 Skript-Tests.
+- Plan 3 bringt 57 Tests dazu, alle grün (319 → 376; mit dem Rerank-Nachtrag in Plan 2 321 → 378; mit Plan 1b (27 Tests, läuft vor Plan 2) und nachgezählt 349 → 406, siehe Plan 2, Nachtrag 2026-10-06; mit den Review-Fixes von Plan 1b 351 → 408). Die Zwischenstände sind ebenfalls geprüft: nach Task 2 laufen `test_model.py` und `test_rules.py` mit 20 Tests, vor dem Code von Task 6 ist `test_review_overdue.py` rot (2 failed, 1 passed), nach Task 7 laufen 4 Skript-Tests.
 
 ## Abweichungen von der Spec
 
@@ -2001,7 +2001,7 @@ Expected: `10 passed`
 - [ ] **Step 6: Gesamte Suite und Paketinhalt prüfen**
 
 Run: `uv run pytest -q`
-Expected: alle grün; Plan 3 bringt 57 Tests dazu (11 + 16 + 15 + 2 + 3 + 10), im Prototyp 319 → 376; mit Plan 1b davor und nachgezählt (Plan 2, Nachtrag 2026-10-06) `406 passed`.
+Expected: alle grün; Plan 3 bringt 57 Tests dazu (11 + 16 + 15 + 2 + 3 + 10), im Prototyp 319 → 376; mit Plan 1b davor und nachgezählt (Plan 2, Nachtrag 2026-10-06) `408 passed` (406 vor den Review-Fixes von Plan 1b).
 
 Run: `uv build --wheel -o /tmp/kp-wheel && unzip -l /tmp/kp-wheel/knowledge_proxy-0.1.0-py3-none-any.whl | grep -E "schema/|migrate"`
 Expected: nur die vier Dateien unter `knowledge_proxy/sources/wiki/schema/`, kein `migrate_wiki_v2.py`.

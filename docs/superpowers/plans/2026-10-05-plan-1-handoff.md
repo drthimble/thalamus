@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-06)
+# Übergabe: knowledge-proxy (Stand 2026-10-06, nach Plan 1b)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -7,9 +7,10 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 ## Nächste Schritte
 
-1. **Plan 1b umsetzen** (Abholschein für langsame Tools, 6 Tasks, Task 6 manuell durch den User)
-   mit `superpowers:subagent-driven-development` (Arbeitsweise unten), in einem eigenen Branch
-   `feat/plan-1b-slow-tool-tickets` von `main`.
+1. **Plan 1b ist umgesetzt** (Branch `feat/plan-1b-slow-tool-tickets`, Tasks 1–5, **228 passed**,
+   Abschluss-Review „ready to merge“). Offen: Merge durch den User, dann Task 6 (manuell, Anleitung
+   `docs/superpowers/plans/2026-10-06-plan-1b-task-6-anleitung.md`). Details unten unter
+   „Stand Plan 1b“.
 2. Danach **Plan 2** (Wiki-Quelle), dann **Plan 3** (Format v2, Validator, Migration). Beide
    setzen Plan 1b voraus (Plan 1b verschiebt `PositiveDuration` in den Core; Plan 2 Task 1 ist
    darauf angepasst). Beide enden mit einem manuellen Task für den User (Plan 2 Task 13:
@@ -20,6 +21,23 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
    einem Worktree in der IDE.
 4. Offen aus Plan 1: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
    Hindsight-Neustart (erwartet Exit 0).
+
+## Stand Plan 1b (2026-10-06)
+
+- Umgesetzt mit `superpowers:subagent-driven-development` wie unter „Arbeitsweise“; jeder Task mit
+  Spec-Review (haiku) und Code-Review (sonnet, Opus für `jobs.py` und `server.py`), dazu ein
+  Abschluss-Review des ganzen Branches. Review-Fixes sind Folge-Commits; der Plan hat den Abschnitt
+  „Abweichungen nach Review“, die Slow-Tool-Spec folgt dem Code.
+- Wichtigste Abweichung: Aufrufe, die noch innerhalb von `wait` laufen, zählen gegen
+  `max_running_jobs` (sonst kamen parallele Aufrufe alle durch). Auch schnelle Aufrufe eines
+  Clients mit `wait` zählen, solange sie laufen.
+- Testzahlen: Plan 1b endet bei 228 statt 226 (2 Tests aus Review-Fixes). Die Gesamtzahlen in
+  Plan 2 (`351`) und Plan 3 (`408`) sind nachgezogen; die Zahlen pro Datei ändern sich nicht.
+- Task 6 (User): Claude Desktop bekommt ein eigenes Token (`[clients.desktop]`, `wait = "40s"`),
+  Claude Code wird nativ per HTTP mit `"timeout": 600000` angebunden. Nach dem Merge im
+  Haupt-Checkout, `kp serve` in Terminal.app.
+- Bewusst offen: Ablauf nach `job_ttl` wird erst beim nächsten Zugriff desselben Clients geprüft
+  (ein untätiger Client hält Ergebnisse bis dahin im Speicher, höchstens bis zum Neustart).
 
 ## Abholschein (Plan 1b), Entscheidungen vom 2026-10-06
 

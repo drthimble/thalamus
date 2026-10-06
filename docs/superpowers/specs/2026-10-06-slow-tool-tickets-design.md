@@ -38,7 +38,7 @@ Clients können langsame Tools heute gar nicht nutzen.
 ```toml
 [server]
 job_ttl = "1h"          # so lange bleibt ein fertiges Ergebnis abholbar
-max_running_jobs = 3    # pro Client gleichzeitig laufende Jobs
+max_running_jobs = 3    # pro Client mit `wait` gleichzeitig laufende Aufrufe
 max_jobs = 20           # pro Client gespeicherte Jobs; die ältesten fertigen fallen raus
 
 [clients.desktop]
@@ -92,12 +92,14 @@ Results are kept for 60 min after they finish.
   authentifizierte Client sieht nur eigene Jobs).
 
 **Grenzen:**
-- Hat ein Client mit `wait` schon `max_running_jobs` laufende Jobs, scheitert jeder weitere
-  Aufruf sofort, vor dem Start des Handlers (Zweck: Last auf dem Upstream begrenzen), mit
+- Hat ein Client mit `wait` schon `max_running_jobs` laufende Aufrufe (Jobs und Aufrufe, die
+  noch innerhalb von `wait` laufen, auch schnelle), scheitert jeder weitere Aufruf sofort, vor
+  dem Start des Handlers (Zweck: Last auf dem Upstream begrenzen, auch bei parallelen Aufrufen), mit
   `too many running jobs (3); fetch their results first: fetch_result()`. `fetch_result` selbst
   ist davon ausgenommen.
 - Mehr als `max_jobs` Jobs eines Clients: der älteste fertige fällt raus.
-- Fertige Jobs werden `job_ttl` nach ihrem Ende entfernt (geprüft bei jedem Zugriff).
+- Fertige Jobs werden `job_ttl` nach ihrem Ende entfernt (geprüft beim nächsten Zugriff desselben
+  Clients).
 - Beim Herunterfahren werden laufende Jobs abgebrochen (vor dem Stoppen der Quellen).
 
 ## 5. Aufbau
@@ -127,7 +129,9 @@ Middleware schon heute. Die Quellen und `core/source.py` ändern sich nicht.
   an den Client, alles andere maskiert, Details im Log. Das Tool-Limit im Hintergrund meldet
   `<tool> timed out after <n> s`.
 - Jobs gehören dem Client des Tokens; ein fremder Code ist „unknown“, auch wenn er existiert.
-- Ergebnisse (Memory-Inhalte) liegen nur im Arbeitsspeicher und höchstens `job_ttl` nach Ende.
+- Ergebnisse (Memory-Inhalte) liegen nur im Arbeitsspeicher. Der Ablauf nach `job_ttl` wird beim
+  nächsten Zugriff desselben Clients geprüft; ein untätiger Client hält sie also länger im Speicher,
+  höchstens bis zum Neustart.
 - Die Liste zeigt nur eigene Jobs; der Anfang der Frage stammt vom Client selbst.
 - Grenzen gegen Überlast des Upstreams: `max_running_jobs` pro Client.
 
@@ -149,7 +153,8 @@ einem absichtlich langsamen Tool (Dauer pro Test einstellbar):
 ## 9. Umfang und Reihenfolge
 
 - Etwa 150 Zeilen Code, 180 Zeilen Tests; ein kleiner Plan mit etwa 4 Tasks, umgesetzt **vor
-  Plan 2** in einer neuen Session.
+  Plan 2** in einer neuen Session. Umgesetzt (2026-10-06): etwa 250 Zeilen Code (netto) und 470
+  Zeilen Tests, 29 neue Tests; das Mehr bei den Tests steckt im echten HTTP-Stack pro Fall.
 - Plan 2 verschiebt in Task 1 `PositiveDuration` in den Core; das erledigt dieser Plan. Plan 2
   Task 1 muss danach angepasst werden (nur noch `[tei]`, Abhängigkeiten).
 - Doku: README (Config, Verhalten für Claude Desktop), Haupt-Spec §7/§12 kurz mit Verweis auf

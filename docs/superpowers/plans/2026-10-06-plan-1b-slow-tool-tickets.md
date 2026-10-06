@@ -8,12 +8,12 @@
 
 **Tech Stack:** Python 3.13, uv, FastMCP 4.0.11, asyncio, pytest + pytest-asyncio.
 
-**Teil einer Serie:** Plan 1 (Core, Hindsight, Deployment) ist umgesetzt. Plan 1b (dieser) läuft **vor** Plan 2 (Wiki-Quelle) und Plan 3 (Wiki-Format v2). Plan 2 Task 1 verschiebt `PositiveDuration` deshalb nicht mehr, die erwarteten Gesamtzahlen der Tests in Plan 2 und 3 enthalten die 27 Tests dieses Plans, und die Beispiel-Config in Plan 2 Task 12 enthält die neuen Schlüssel (beides ist in den Plänen schon angepasst; nachgespielt: `349 passed` nach Plan 2, gerechnet `406` nach Plan 3; zu einem älteren Testfehler in Plan 2 Task 9 siehe dort, Nachtrag 2026-10-06).
+**Teil einer Serie:** Plan 1 (Core, Hindsight, Deployment) ist umgesetzt. Plan 1b (dieser) läuft **vor** Plan 2 (Wiki-Quelle) und Plan 3 (Wiki-Format v2). Plan 2 Task 1 verschiebt `PositiveDuration` deshalb nicht mehr, die erwarteten Gesamtzahlen der Tests in Plan 2 und 3 enthalten die 29 Tests dieses Plans (27 aus dem Plan-Code, 2 aus Review-Fixes), und die Beispiel-Config in Plan 2 Task 12 enthält die neuen Schlüssel (beides ist in den Plänen schon angepasst; nachgespielt mit 27: `349 passed` nach Plan 2, gerechnet `406` nach Plan 3; mit 29 also `351` und `408`; zu einem älteren Testfehler in Plan 2 Task 9 siehe dort, Nachtrag 2026-10-06).
 
 Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausgeführt wurde, wie er hier steht (Endstand: `226 passed`, vorher 199).
 
 **Verifizierte Fakten (FastMCP 4.0.11, im Prototyp geprüft):**
-- `mcp.tool(..., timeout=t)` legt `anyio.fail_after(t)` um den Aufruf und macht den Ablauf zu `MCPError("Tool '<name>' execution timed out after <t>s")`. Dieser Weg bleibt für Clients ohne `wait` unverändert; im Hintergrund setzt der Task das Limit (`Capability.timeout`) selbst mit `asyncio.timeout` durch. `asyncio.timeout(None)` läuft nie ab; `Timeout.expired()` unterscheidet das eigene Limit von einem `TimeoutError` aus dem Handler.
+- `mcp.tool(..., timeout=t)` legt `anyio.fail_after(t)` um den Aufruf und macht den Ablauf zu `MCPError("Tool '<name>' execution timed out after <t>s")`; mit `mask_error_details=True` sieht der Client davon nur `Error calling tool '<name>'` (Call-Log: `MCPError`, Nachtrag nach Review). Dieser Weg bleibt für Clients ohne `wait` unverändert; im Hintergrund setzt der Task das Limit (`Capability.timeout`) selbst mit `asyncio.timeout` durch. `asyncio.timeout(None)` läuft nie ab; `Timeout.expired()` unterscheidet das eigene Limit von einem `TimeoutError` aus dem Handler.
 - Mit `mask_error_details=True` wird jede Ausnahme, die kein `FastMCPError` ist, zu `ToolError("Error calling tool '<name>'")` (Details per `logger.exception`); `ToolError`-Texte kommen unverändert beim Client an. `fetch_result` nutzt für maskierte Hintergrundfehler denselben Text.
 - Ein mit `asyncio.create_task` im Tool gestarteter Task überlebt das Ende des HTTP-Requests (er hängt in keinem anyio-Cancel-Scope).
 - Gibt der Client einen Aufruf auf (`client.call_tool(..., timeout=0.05)` wirft `MCPError("Request 'tools/call' timed out")`), bricht der Server den Request ab: `asyncio.wait` im Wrapper wirft `CancelledError`.
@@ -31,6 +31,20 @@ Alle Code-Blöcke stammen aus einem Prototyp, in dem jeder Task-Schritt so ausge
 - **`fetch_result` für einen Client ohne `wait`** wartet ohne Grenze (wie jeder Aufruf dieses Clients); praktisch kommt das nicht vor, weil ein solcher Client nie Jobs hat.
 - **Tests:** `job_ttl` und `max_jobs` werden am `JobStore` mit austauschbarer Uhr geprüft (dort sind sie umgesetzt), alle übrigen Punkte aus §8 über den HTTP-Stack.
 - **Doku:** Außer §7 und §12 bekommt die Haupt-Spec eine Zeile im Dateibaum (§4) und einen Satz in §8 (dort stand, ein Client mit 60 s brauche einen kleineren `explore.timeout`).
+
+## Abweichungen nach Review
+
+Umgesetzt am 2026-10-06 im Branch `feat/plan-1b-slow-tool-tickets`, jeder Task mit Spec-Review und Code-Review (Opus für `jobs.py` und `server.py`), dazu ein Abschluss-Review des Branches („ready to merge“). Der Code im Branch ist maßgeblich; die Plan-Code-Blöcke oben bleiben, wie sie im Prototyp liefen. Endstand **228 passed** statt 226.
+
+- **Task 1** (`c5d3df9`): Die Meldung des Validators nennt die Werte: `max_jobs (20) must be >= max_running_jobs (25)` (Test-Needle angepasst).
+- **Task 2** (`1ea154e`): Der Eviction-Test hält den ältesten Job laufend und fängt so einen Store, der laufende Jobs verwirft (vorher bestand ein solcher Mutant den Test).
+- **Task 3** (`2d7dfb6`): Der Abholschein rundet die Minuten ab (`max(1, int(keep_s) // 60)`), damit er nie länger verspricht als `job_ttl` (90 s → „1 min“ statt „2 min“); +1 Test.
+- **Task 4** (`313c7db`): Aufrufe, die noch innerhalb von `wait` laufen, zählen gegen `max_running_jobs` (Zähler `waiting` pro Client in `build_server`, `_as_tool(cap, registry, jobs, waiting)`). Vorher kamen parallele Aufrufe alle durch (Probe: 6 parallel bei Limit 3 → 6 Jobs). Folge: Auch schnelle Aufrufe eines Clients mit `wait` zählen, solange sie laufen; +1 Test.
+- **Task 4** (`64e3565`): `_log_job` nimmt `__cause__` nur bei unserem `ToolError`; ein Handler-Fehler `RuntimeError(...) from KeyError` steht in der Abschlusszeile als `RuntimeError`, wie in den übrigen Zeilen.
+- **Task 5** (`0f75c4c`): README ohne Behauptung über die Timer-Mechanik von Claude Code (nur: `timeout` pro Server, sonst enden HTTP-Anfragen nach 60 s); `max_running_jobs` in README und Beispiel-Config als „gleichzeitig laufende Aufrufe pro Client mit `wait`“ (dieselbe Zeile auch in Plan 2 Task 12); Checkliste nennt den Client `desktop`; Haupt-Spec: `_as_tool` startet für Clients mit `wait` einen Task. Nach dem Abschluss-Review liest die README das Token für `claude mcp add-json` per `read -rs` ein (nicht in die Shell-History).
+- **Spec** `2026-10-06-slow-tool-tickets-design.md` folgt dem Code: §3/§4 (Limit zählt auch Aufrufe innerhalb von `wait`), §4/§7 (Ablauf wird beim nächsten Zugriff desselben Clients geprüft; ein untätiger Client hält Ergebnisse bis dahin, höchstens bis zum Neustart), §9 (Umfang wie gebaut).
+- **Task 6:** Anleitung `docs/superpowers/plans/2026-10-06-plan-1b-task-6-anleitung.md` (nach dem Merge im Haupt-Checkout, `kp serve` in Terminal.app).
+- Bewusst nicht übernommen: `summary` in der Jobliste escapen (`_summary` macht schon eine Zeile daraus, die Liste zeigt nur eigene Texte); Grenzfall `max_jobs == max_running_jobs` als eigener Test.
 
 ---
 
