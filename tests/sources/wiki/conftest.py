@@ -3,6 +3,7 @@
 import asyncio
 import json
 import math
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -81,17 +82,30 @@ class Remote:
         return self.git("rev-parse", "HEAD").strip()
 
 
-@pytest.fixture
-def remote(tmp_path) -> Remote:
-    """Two commits: all PAGES plus a symlink leaving the repo, then old-name.md -> kitchen/new-name.md."""
-    r = Remote(tmp_path)
-    r.git("init", "--quiet", "--bare", "-b", "main", str(r.bare), cwd=tmp_path)
-    r.git("init", "--quiet", "-b", "main", str(r.work), cwd=tmp_path)
+@pytest.fixture(scope="module")
+def _remote_template(tmp_path_factory) -> Path:
+    """Built once per module, two commits: all PAGES plus a symlink leaving the repo,
+    then old-name.md -> kitchen/new-name.md."""
+    root = tmp_path_factory.mktemp("remote-template")
+    r = Remote(root)
+    r.git("init", "--quiet", "--bare", "-b", "main", str(r.bare), cwd=root)
+    r.git("init", "--quiet", "-b", "main", str(r.work), cwd=root)
     r.git("remote", "add", "origin", r.url)
     r.outside.write_text("# Secret\n\n## Data\noutside the repo\n", encoding="utf-8")
     (r.work / "escape.md").symlink_to(r.outside)
     r.commit("initial pages", PAGES)
     r.rename("old-name.md", "kitchen/new-name.md")
+    return root
+
+
+@pytest.fixture
+def remote(tmp_path, _remote_template) -> Remote:
+    """A private copy of the template, so a test may commit, rename or break it freely."""
+    shutil.copytree(_remote_template / "remote.git", tmp_path / "remote.git", symlinks=True)
+    shutil.copytree(_remote_template / "work", tmp_path / "work", symlinks=True)
+    shutil.copy2(_remote_template / "outside-secret.md", tmp_path / "outside-secret.md")
+    r = Remote(tmp_path)
+    r.git("remote", "set-url", "origin", r.url)  # the clone still points at the template's bare repo
     return r
 
 
