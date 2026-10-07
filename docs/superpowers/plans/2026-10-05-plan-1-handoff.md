@@ -7,6 +7,10 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 ## Nächste Schritte
 
+**Reihenfolge (User, 2026-10-07):** 1. Wiki-Write-Tools (Punkt 3) → 2. LightRAG als Quelle → 3. Websuche als
+Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem Container.
+Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
+
 0. **Plan 3 ist umgesetzt, gemergt und gepusht** (`8ca236f`, **442 passed**, ~22 s), **die Migration des
    Facts-Wikis ist gemergt** (Facts-PR #2, Merge-Commit `f016da4`, 2026-10-07): Claude lief die Anleitung
    `2026-10-07-plan-3-task-10-anleitung.md` bis Schritt 5 ab (alle Zahlen wie erwartet: 65/20/6/1, 0 `check`,
@@ -17,6 +21,10 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
    Homelab-Drafts (`host.md`, `network.md`, `services.md`) gelöscht: Das Facts-Wiki (`d75caf3`) validiert mit
    **0 Fehlern**, 16 Warnungen (nur `KEYS`: Pflanzen ohne `Lateinisch`/`Lage`, optional). Nächster Schritt: die
    **Write-Tools** (Punkt 3), mit den Merkpunkten aus „Stand Plan 3“.
+   **`skill/` im Facts-Wiki bleibt vorerst** (Hermes' alter Skill `wiki-lookup` liest direkt aus einem Klon,
+   dazu Routing-Texte in `AGENTS.md`/`hermes_MEMORY.md`): Hermes nutzt den Proxy noch nicht. Sobald Hermes über
+   die Proxy-Tools läuft, kann der Ordner weg, dann auch `skill/**` im `ignore` der Wiki-Quelle (Config,
+   `config.example.toml`) und in der `wiki-schema.toml` des Wikis.
 1. **Plan 2 ist umgesetzt, gemergt und gepusht** (dazu der Rename `[tei]` → `[semantic]`; `main` =
    `origin/main`, **396 passed**, ~21 s). **Task 13** (manuell, User, Anleitung
    `docs/superpowers/plans/2026-10-07-plan-2-task-13-anleitung.md`) ist bis auf den Container erledigt
@@ -25,7 +33,7 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
    (laut `homelab/ports.md`); Suche mit Rerank ~0,35 s; sprachübergreifende Suche, Fragezeichen-Query,
    Rename-Folgen (`moved`), Pfad-Ablehnung und Call-Log über Claude Code geprüft. **Offen:** der Container
    (Schritt 7: `kp smoke` im Image, SQLite-Version, FTS5-Trigram im Alpine-SQLite) — der User baut ihn erst
-   zum Abschluss, er läuft dann auf einem anderen System. Ebenfalls zum Schluss: Config-Feintuning
+   nach LightRAG und Websuche, er läuft dann auf einem anderen System. Erst danach: Config-Feintuning
    (`rerank_candidates`/`rerank_max_chars` sind für den alten CPU-TEI bemessen; mit llama.cpp ist Luft,
    größere Texte brauchen aber größeres `-ub`/`-b` am llama-server — vorher kurz messen).
 2. ~~Plan 3~~ erledigt, siehe Punkt 0 und „Stand Plan 3“.
