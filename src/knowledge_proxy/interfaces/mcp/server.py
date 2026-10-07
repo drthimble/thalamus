@@ -134,9 +134,11 @@ def _summary(args: tuple, kwargs: dict) -> str:
     return " ".join(str(first).split())[:80]
 
 
-async def _call(cap: Capability, args: tuple, kwargs: dict, timeout: float | None) -> ToolResult:
-    """Run a handler. SourceError and our own time limit become messages for the client."""
-    limit = asyncio.timeout(timeout)
+async def _call(cap: Capability, args: tuple, kwargs: dict) -> ToolResult:
+    """Run a handler. SourceError and the capability's time limit become messages for the client.
+
+    The limit is ours, not FastMCP's `timeout=`: FastMCP's would cancel us from outside and mask the text."""
+    limit = asyncio.timeout(cap.timeout)
     try:
         async with limit:
             envelope = await cap.handler(*args, **kwargs)
@@ -145,7 +147,7 @@ async def _call(cap: Capability, args: tuple, kwargs: dict, timeout: float | Non
     except TimeoutError as exc:
         if not limit.expired():
             raise
-        raise ToolError(f"{cap.name} timed out after {timeout:g} s") from exc
+        raise ToolError(f"{cap.name} timed out after {cap.timeout:g} s") from exc
     return to_tool_result(envelope)
 
 
@@ -154,12 +156,12 @@ def _as_tool(cap: Capability, registry: ClientRegistry, jobs: JobStore, waiting:
     async def tool(*args, **kwargs):
         client = _client_id()
         wait = registry.wait_for(client)
-        if wait is None:  # wait until the end; FastMCP enforces cap.timeout
-            return await _call(cap, args, kwargs, None)
+        if wait is None:  # wait until the end (or until cap.timeout)
+            return await _call(cap, args, kwargs)
         if jobs.running(client) + waiting[client] >= jobs.max_running:  # calls still inside `wait` count too
             raise ToolError(f"too many running jobs ({jobs.max_running}); fetch their results first: fetch_result()")
         started = jobs.clock()
-        task = asyncio.create_task(_call(cap, args, kwargs, cap.timeout))
+        task = asyncio.create_task(_call(cap, args, kwargs))
         waiting[client] += 1
         try:
             await asyncio.wait({task}, timeout=wait)
@@ -246,7 +248,6 @@ def build_server(
                 description=f"{source.purpose}\n\n{cap.description}",
                 auth=require_scopes(cap.scope),
                 output_schema=None,
-                timeout=cap.timeout,
             )
     if registry.has_wait:  # no scope: every client sees only its own jobs
         mcp.tool(_fetch_tool(registry, jobs), name="fetch_result", description=FETCH_DESCRIPTION, output_schema=None)

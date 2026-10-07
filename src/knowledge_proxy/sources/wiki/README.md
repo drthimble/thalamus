@@ -20,9 +20,10 @@ matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed b
   sync of a process adopts an existing clone only if `HEAD` and `origin/<branch>` resolve and
   `remote.origin.url` equals `repo_url`; otherwise it is deleted and cloned again. `last_sync` of an
   adopted clone is the time of our marker `.git/kp-synced` (last successful sync).
-- Before a tool call: if the last attempt is older than `pull_ttl`, `git fetch` (15 s) and
-  `git reset --hard origin/<branch>` under a lock; concurrent calls wait for that one pull. A sync
-  runs to its end even if the tool call that started it is cancelled; only git's own timeouts stop it.
+- Before a tool call: if the last attempt is older than `pull_ttl`, `git fetch` (15 s; a clone gets
+  120 s) and `git reset --hard refs/remotes/origin/<branch>` under a lock; concurrent calls wait for
+  that one pull. A sync runs to its end even if the tool call that started it is cancelled; only
+  git's own timeouts stop it.
 - A failed pull serves the last good state with `stale: true` and the warning `sync_failed`; the
   next attempt follows after `pull_ttl`. Without any successful clone the tools fail with
   "<name> is unavailable".
@@ -35,6 +36,9 @@ matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed b
   (git has no prompt to fall back to), not as 401.
 - Run `kp smoke` only after the server logged `<name>: indexed N pages …`: two processes working on
   one mirror disturb each other (e.g. a smoke run during the server's first clone).
+- Stopping the server during a sync kills git at shutdown, which can (rarely) leave a git lock file
+  (e.g. `index.lock`); every later sync then fails with `sync_failed` until you remove the lock under
+  `$KP_DATA_DIR/wikis/<name>/.git/` by hand. A killed clone is harmless (see above).
 
 ## Search
 

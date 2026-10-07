@@ -215,8 +215,10 @@ async def test_tool_limit_stops_a_direct_call_of_a_client_without_wait(log_path)
         result = await client.call_tool("alpha_slow", {"text": "hi", "seconds": 5}, raise_on_error=False)
         elapsed = time.monotonic() - started
     assert result.is_error
-    assert "Error calling tool 'alpha_slow'" in result.content[0].text
+    assert "alpha_slow timed out after 0.2 s" in result.content[0].text  # same text as in the background
     assert elapsed < 1
+    entry = log_lines(log_path)[-1]
+    assert (entry["tool"], entry["outcome"], entry["error"]) == ("alpha_slow", "error", "TimeoutError")
 
 
 async def test_call_log_has_a_pending_line_and_one_when_the_job_ends(log_path):

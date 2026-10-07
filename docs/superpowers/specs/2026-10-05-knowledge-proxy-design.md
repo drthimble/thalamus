@@ -132,8 +132,9 @@ statt langem Warten), `SourceError`-Texte erreichen den Client wörtlich und ent
 
 `interfaces/mcp/server.py` registriert jede Capability als Tool:
 `mcp.tool(_as_tool(cap), name=cap.name, description=<Purpose + cap.description>,
-auth=require_scopes(cap.scope), output_schema=None, timeout=cap.timeout)`. `_as_tool` umhüllt den
-Handler (`functools.wraps`, das Input-Schema bleibt), macht `SourceError` zu `ToolError` und rendert
+auth=require_scopes(cap.scope), output_schema=None)`. `_as_tool` umhüllt den
+Handler (`functools.wraps`, das Input-Schema bleibt), macht `SourceError` zu `ToolError`, setzt
+`cap.timeout` selbst durch (`asyncio.timeout`; FastMCPs `timeout=` würde den Text maskieren) und rendert
 den Envelope; für Clients mit `wait` startet er den Handler als Task (Abholschein, §7). Tool-Namen
 beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
 
@@ -343,8 +344,8 @@ Parameter stehen in der Config, der Ablauf liegt komplett in `capabilities.py`.
 - Pro Wiki ein **voller** Clone (Historie nötig für §9.5) unter `$KP_DATA_DIR/wikis/<instanz>`,
   ein reiner Lese-Spiegel.
 - Vor jeder Query: Ist der letzte Versuch älter als `pull_ttl`, Wiki-Lock holen, im Lock erneut
-  prüfen, dann `git fetch` (Timeout 15 s) und `git reset --hard origin/<branch>`. Gleichzeitige
-  Requests warten auf diesen einen Pull. Hat sich HEAD geändert, wird der Index neu gebaut.
+  prüfen, dann `git fetch` (Timeout 15 s, beim Clone 120 s) und `git reset --hard origin/<branch>`.
+  Gleichzeitige Requests warten auf diesen einen Pull. Hat sich HEAD geändert, wird der Index neu gebaut.
 - Fehlschlag: lokalen Stand ausliefern, `freshness.stale = true` plus Warnung `sync_failed`;
   nächster Versuch erst nach der nächsten TTL.
 - Defekter oder fremder Clone: Das erste `ensure()` jedes Prozesses übernimmt einen vorhandenen
