@@ -192,8 +192,8 @@ in the proxy.
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
 - **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
 - **Wikis.** Pulled at most every `pull_ttl`; a failed pull serves the last good state (`stale`,
-  warning `sync_failed`). Without `[tei]` or when TEI or the reranker fails, the search is lexical
-  only (warning `semantic_unavailable` when `[tei]` is configured). After a TEI model change restart
+  warning `sync_failed`). Without `[tei]` or when TEI or the reranker fails, the search falls back
+  to lexical order (warning `semantic_unavailable` when `[tei]` is configured). After a TEI model change restart
   the proxy. Details: `src/knowledge_proxy/sources/wiki/README.md`.
 - **Egress dies after container churn.** Apple Container #2051: `container system stop && container system start` recovers it.
 

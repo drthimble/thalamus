@@ -359,8 +359,8 @@ Parameter stehen in der Config, der Ablauf liegt komplett in `capabilities.py`.
 ### 9.2 Git-Isolation
 Jeder git-Aufruf läuft mit einer neu gebauten Umgebung (nur `PATH` wird übernommen):
 `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, eigenes `HOME` unter `$KP_DATA_DIR`,
-`GIT_TERMINAL_PROMPT=0` und `GIT_CEILING_DIRECTORIES` (Elternordner des Spiegels; git sucht nie
-oberhalb), dazu `-c credential.helper=` und `-c http.followRedirects=false` (der Token-Header
+`GIT_TERMINAL_PROMPT=0` und, bei Aufrufen im Spiegel, `GIT_CEILING_DIRECTORIES` (dessen
+Elternordner; git sucht nie oberhalb), dazu `-c credential.helper=` und `-c http.followRedirects=false` (der Token-Header
 folgt keiner Umleitung). Das Token wird nur über `GIT_CONFIG_COUNT/KEY/VALUE` als
 `http.extraHeader` gesetzt (`Authorization: Basic base64("kp:" + token)`), steht also nie in
 URL, `.git/config` oder `ps`. Grund: Ohne diese Isolation griffe git bei fehlendem oder

@@ -9,7 +9,8 @@ section with `type = "wiki"` per wiki.
 | `<name>_read(path)` | the page without front matter, scalar front matter fields, `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`) |
 | `<name>_list(prefix="")` | path, title and `type` of every page (sorted) |
 
-Pages with `status: draft` are served as `unverified` (`trust_reason: "draft"`), in `list` too. Pages
+Pages with `status: draft` are downgraded to `unverified` (`trust_reason: "draft"`; never upgraded), in
+`list` too. Pages
 matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed but can be read by path.
 
 ## Sync
@@ -52,7 +53,7 @@ matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed b
   `rerank_token_env`/`rerank_token_file`, sent to `rerank_url` only.
 - llama-server needs `--rerank --embedding --pooling rank` and a physical batch that holds one
   query + document pair: `-ub 1024 -b 1024` (llama.cpp does not truncate; both texts are cut to
-  `rerank_max_chars` = 1000 characters, about 600-700 tokens).
+  `rerank_max_chars`, default 1000 characters, about 600-700 tokens; raise `-ub`/`-b` with it).
 - Rerank cost grows with candidates × text length; the defaults 20 × 1000 characters were sized for a
   CPU reranker. If embedding or rerank fails or is too slow (`query_timeout`), the order is lexical
   and the warning `semantic_unavailable` is added.
