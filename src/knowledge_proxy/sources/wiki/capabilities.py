@@ -27,12 +27,17 @@ def page_path(path: str) -> str:
     """Client path -> repo-relative POSIX path of a .md file; SourceError for anything else."""
     rel = PurePosixPath(path.strip().lstrip("/"))
     if "\0" in path or ".." in rel.parts or ".git" in rel.parts or rel.suffix != ".md":
-        raise SourceError(f"invalid page path: {path!r} (expected a .md path inside the wiki)")
+        raise SourceError(f"invalid page path: {path[:200]!r} (expected a .md path inside the wiki)")
     return rel.as_posix()
 
 
 def _scalars(frontmatter: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in frontmatter.items() if isinstance(v, (str, int, float, bool))}
+
+
+def _trust(page: Page) -> dict[str, Any]:
+    """Item trust fields: a draft page is downgraded to unverified, any other keeps the source trust."""
+    return {"trust": Trust.UNVERIFIED, "trust_reason": "draft"} if page.status == "draft" else {}
 
 
 class WikiTools:
@@ -62,23 +67,24 @@ class WikiTools:
         )
 
     def _item(self, page: Page, content: str, meta: dict[str, Any]) -> Item:
-        draft = page.status == "draft"
         meta = {**meta, "commit": (self.mirror.head or "")[:10]}
         return Item(
             ref=page.path,
             title=page.title,
             content=content,
             url=self._url(page.path),
-            trust=Trust.UNVERIFIED if draft else None,
-            trust_reason="draft" if draft else None,
             meta={k: v for k, v in meta.items() if v not in (None, "", {})},
+            **_trust(page),
         )
 
     def _file(self, rel: str) -> Path | None:
-        """The page file inside the clone; None if missing or if a symlink leads outside or into .git."""
-        root = self.mirror.directory.resolve()
-        file = (root / rel).resolve()
-        if not file.is_relative_to(root) or not file.is_file():
+        """The page file inside the clone; None if missing, unresolvable, or if a symlink leads outside or into .git."""
+        try:
+            root = self.mirror.directory.resolve()
+            file = (root / rel).resolve()
+            if not file.is_relative_to(root) or not file.is_file():
+                return None
+        except (OSError, ValueError):  # name or path too long, lone surrogate: the page does not exist
             return None
         inner = PurePosixPath(file.relative_to(root).as_posix())
         return None if ".git" in inner.parts or inner.suffix != ".md" else file
@@ -109,7 +115,7 @@ class WikiTools:
         if file is None:
             target = follow_rename(rel, await self.mirror.renames(), lambda p: self._file(p) is not None)
             if target is None:
-                raise SourceError(f"page not found: {rel}")
+                raise SourceError(f"page not found: {rel[:200]}")
             notices.append(Notice("moved", f"{rel} → {target}"))
             rel, file = target, self._file(target)
         try:
@@ -123,7 +129,9 @@ class WikiTools:
         index = await self.refresh()
         start = prefix.strip().lstrip("/")
         items = [
-            Item(ref=path, title=page.title, content="", meta={"type": page.type} if page.type else {})
+            Item(
+                ref=path, title=page.title, content="", meta={"type": page.type} if page.type else {}, **_trust(page)
+            )
             for path, page in sorted(index.pages.items())
             if path.startswith(start)
         ]

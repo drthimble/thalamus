@@ -33,8 +33,8 @@ def tools(remote, tmp_path):
 
 async def test_search_returns_one_item_per_page(tools):
     env = await tools.search("parmane", 10)
+    assert [i.ref for i in env.items] == ["garden/apfelbaum-goldparmäne.md"]
     item = env.items[0]
-    assert item.ref == "garden/apfelbaum-goldparmäne.md"
     assert item.title == "Apfelbaum Goldparmäne"
     assert item.url == WEB + "garden/apfelbaum-goldparm%C3%A4ne.md"
     assert (item.meta["updated"], item.meta["commit"]) == ("2026-06-03", tools.mirror.head[:10])
@@ -52,11 +52,16 @@ async def test_search_snippet_and_section(tools):
 
 
 async def test_drafts_are_downgraded(tools):
-    for env in (await tools.search("Half-finished", 10), await tools.read("drafts/idea.md")):
+    searched = await tools.search("Half-finished", 10)
+    read = await tools.read("drafts/idea.md")
+    listed = await tools.list_pages("drafts/")
+    for env in (searched, read, listed):
         item = env.to_dict()["items"][0]
         assert item["trust"] == {"level": "unverified", "rank": 4}
         assert item["trust_reason"] == "draft"
-        assert item["meta"]["status"] == "draft"
+    for env in (searched, read):
+        assert env.items[0].meta["status"] == "draft"
+    assert [i.trust for i in (await tools.list_pages("garden/")).items] == [None, None]
 
 
 async def test_read_v2_page(tools):
@@ -115,6 +120,39 @@ async def test_symlinks_out_of_the_repo_or_into_git_are_not_served(remote, tmp_p
         assert str(exc.value) == f"page not found: {path}"
 
 
+async def test_a_md_file_inside_git_is_not_served_through_a_link(remote, tmp_path):
+    (remote.work / "gitmd.md").symlink_to(".git/notes.md")  # ends in .md, so only the .git part check stops it
+    remote.commit("add a link to a .md file in .git")
+    tools = make_tools(remote, tmp_path)
+    await tools.refresh()
+    (tools.mirror.directory / ".git" / "notes.md").write_text("# Inside git\n", encoding="utf-8")
+    with pytest.raises(SourceError) as exc:
+        await tools.read("gitmd.md")
+    assert str(exc.value) == "page not found: gitmd.md"
+
+
+@pytest.mark.parametrize(
+    "path",
+    ["a" * 300 + ".md", "x/" * 3000 + "y.md", "\ud800.md"],
+    ids=["name-too-long", "path-too-long", "lone-surrogate"],
+)
+async def test_read_unresolvable_paths_are_not_found(tools, path):
+    with pytest.raises(SourceError) as exc:  # not an OSError or UnicodeEncodeError out of the filesystem
+        await tools.read(path)
+    assert str(exc.value).startswith("page not found")
+
+
+async def test_invalid_path_errors_do_not_echo_the_whole_input(tools):
+    with pytest.raises(SourceError) as exc:
+        await tools.read("a" * 10_000 + ".txt")
+    assert str(exc.value).startswith("invalid page path")
+    assert len(str(exc.value)) < 300
+    with pytest.raises(SourceError) as exc:
+        await tools.read("a" * 10_000 + ".md")
+    assert str(exc.value).startswith("page not found")
+    assert len(str(exc.value)) < 300
+
+
 async def test_read_follows_renames(tools):
     env = await tools.read("old-name.md")
     assert env.items[0].ref == "kitchen/new-name.md"
@@ -161,6 +199,7 @@ async def test_semantic_notice_only_with_tei(remote, tmp_path, make_semantic, fa
     assert (await make_tools(remote, tmp_path).search("sonnig", 10)).warnings == []
     semantic = make_semantic(query_timeout="200ms")
     tools = make_tools(remote, tmp_path / "t", semantic)
+    await tools.refresh()  # fill the vectors first, so only the query embedding meets the delay
     fake_tei.delay = 1.0
     env = await tools.search("sonnig", 10)
     assert [w.code for w in env.warnings] == ["semantic_unavailable"]

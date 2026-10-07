@@ -218,6 +218,21 @@ async def test_parallel_callers_wait_for_one_fetch(remote, tmp_path):
     assert m.git.calls.count("clone") == 0
 
 
+async def test_a_cancelled_caller_does_not_kill_the_sync(remote, tmp_path):
+    # A tool timeout or client abort cancels the caller; a git killed midway leaves ref/index locks behind.
+    m = mirror(tmp_path, remote.url)
+    caller = asyncio.create_task(m.ensure())
+    await asyncio.sleep(0)  # the clone is under way
+    caller.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await caller
+    async with asyncio.timeout(30):
+        await m.ensure()  # waits for the sync that goes on
+    assert m.head == remote.git("rev-parse", "HEAD").strip()
+    assert (m.error, m.git.calls) == (None, ["clone", "rev-parse"])  # one clone: the first was not interrupted
+    assert not list((m.directory / ".git").rglob("*.lock"))
+
+
 async def test_new_commits_arrive(remote, tmp_path):
     m = mirror(tmp_path, remote.url, ttl=0)
     await m.ensure()

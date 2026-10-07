@@ -168,6 +168,12 @@ class WikiMirror:
     async def ensure(self) -> None:
         if not self._due():
             return
+        # The sync is not the caller's to cancel: a tool timeout or client abort would SIGKILL git midway, leave
+        # ref/index lock files that fail every later sync, and a clone slower than the tool timeout would never finish.
+        # Only git's own timeouts kill git.
+        await asyncio.shield(self._ensure())
+
+    async def _ensure(self) -> None:
         async with self._lock:  # concurrent callers wait for this one pull
             if not self._due():
                 return
