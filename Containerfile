@@ -11,9 +11,10 @@ COPY pyproject.toml uv.lock README.md ./
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
-# Runtime stage: only the virtualenv, no uv, no sources. Runs as uid 10001.
+# Runtime stage: the virtualenv plus git (wiki mirrors), no uv, no sources. Runs as uid 10001.
 FROM python:3.13-alpine
-RUN adduser -D -u 10001 kp \
+RUN apk add --no-cache git \
+ && adduser -D -u 10001 kp \
  && mkdir -p /data /config /run/secrets \
  && chown kp /data
 COPY --from=build /app/.venv /app/.venv

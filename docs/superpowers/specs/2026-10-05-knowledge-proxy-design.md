@@ -2,8 +2,8 @@
 
 **Datum:** 2026-10-05
 **Status:** Freigegeben (Spec-Review 2026-10-05). Plan 1 (Core, Hindsight, Deployment) ist bis auf
-die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen; Wiki (§9, §10) folgt mit den
-Plänen 2 und 3.
+die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen, ebenso Plan 2 (Wiki-Quelle,
+§9) bis auf die manuelle Prüfung (Task 13). Wiki-Format v2 und Validator (§10) folgen mit Plan 3.
 
 ## 1. Kontext und Ziele
 
@@ -78,12 +78,15 @@ src/knowledge_proxy/
       contract.lock.json    eingefrorener Upstream-Vertrag
       README.md             Fähigkeiten, Upgrade-Ablauf
     wiki/
-      __init__.py, config.py, capabilities.py
-      sync.py               Clone/Pull, Lock, TTL, Git-Isolation
+      __init__.py           build(name, section, app) -> Source; Seiten und Index pro HEAD, Warm-up, Smoke
+      config.py             Modelle der Quell-Sektion und von [tei]
+      repo.py               Git-Isolation, Lese-Spiegel (Clone/Fetch, Lock, TTL), Renames
       page.py               Seitenmodell (Parse einmal, nutzen für Index + Validator)
-      index.py              SQLite FTS5
-      semantic.py           TEI-Client (embed, rerank), Embedding-Cache, Vektorsuche
-      schema/               Validator + `wiki-schema.toml`-Modell
+      pages.py              alle Seiten eines Checkouts laden (ignore-Globs)
+      index.py              SQLite FTS5 (Trigram) über die H2-Abschnitte
+      semantic.py           TEI-Client (embed), Rerank-Client (llama.cpp), Embedding-Cache, Vektorsuche
+      search.py             hybride Suche (FTS + Vektoren, Rerank), Snippet
+      capabilities.py       Tools search/read/list, Pfadsicherheit
   interfaces/               Ausgänge
     mcp/
       server.py             FastMCP-App: TokenVerifier-Adapter, Logging-Middleware,
@@ -134,12 +137,13 @@ Handler (`functools.wraps`, das Input-Schema bleibt), macht `SourceError` zu `To
 den Envelope; für Clients mit `wait` startet er den Handler als Task (Abholschein, §7). Tool-Namen
 beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
 
-**Abhängigkeiten:** Plan 1 deklariert nur `fastmcp>=4.0.11,<4.1` und `pydantic>=2.12`
-(`pyproject.toml`; pydantic kommt mit FastMCP, `core/config.py` importiert es direkt). Die übrigen
-Pakete kommen mit den Plänen 2 und 3: `markdown-it-py`, `jsonschema`, `pyyaml`, `httpx`.
-`markdown-it-py` (über `rich`) und `jsonschema` (über das MCP-SDK) kommen ohnehin mit FastMCP und
-werden nur explizit deklariert; `httpx` ist für TEI und später LightRAG. Rest stdlib
-(`tomllib`, `sqlite3`, `asyncio`-Subprozess für git). Python 3.13, `uv`.
+**Abhängigkeiten:** Plan 1 deklariert `fastmcp>=4.0.11,<4.1` und `pydantic>=2.12`
+(`pyproject.toml`; pydantic kommt mit FastMCP, `core/config.py` importiert es direkt). Plan 2
+deklariert `httpx2>=2.13` (TEI, llama.cpp-Reranker, später LightRAG; FastMCP 4 bringt httpx2 mit,
+`httpx` ist nicht im Lock) und `pyyaml>=6.0` (Front Matter), Plan 3 `jsonschema` (über das
+MCP-SDK). Alle drei kommen ohnehin mit FastMCP und werden nur explizit deklariert. Kein
+`markdown-it-py`: der Seitenparser ist zeilenbasiert. Rest stdlib (`tomllib`, `sqlite3`,
+`asyncio`-Subprozess für git). Python 3.13, `uv`.
 
 ## 5. Trust und Envelope
 
@@ -192,12 +196,14 @@ port = 8000                               # Default 8000, erlaubt 1–65535
 
 [tei]                                     # optional; ohne diese Sektion nur FTS-Suche
 embed_url      = "http://192.0.2.10:30008"   # BAAI/bge-m3, 1024 Dim., mehrsprachig
-rerank_url     = "http://192.0.2.10:30009"   # BAAI/bge-reranker-v2-m3, mehrsprachig
-batch_size     = 32                       # = max_client_batch_size beider TEI-Instanzen
-max_concurrent = 2                        # pro Endpunkt; TEI wird mit Hindsight geteilt
+rerank_url     = "http://192.0.2.10:30009"   # llama-server --rerank (bge-reranker-v2-m3), POST /v1/rerank (Cohere/Jina-API)
+rerank_token_file = "/run/secrets/reranker_token"     # llama-server --api-key; Bearer nur an rerank_url
+batch_size     = 32                       # = max_client_batch_size von TEI (embed); der Reranker bekommt dieselben Stücke
+max_concurrent = 2                        # pro Endpunkt und Wiki-Quelle; TEI wird mit Hindsight geteilt
 query_timeout  = "10s"                    # Live-Suche; danach FTS-Reihenfolge
 index_timeout  = "120s"                   # Bulk-Embed beim Indexaufbau
-rerank_candidates = 40                    # FTS-Top-20 ∪ Vektor-Top-20
+rerank_candidates = 20                    # FTS-Top-10 (bester Abschnitt je Seite) ∪ Vektor-Top-10 (für einen CPU-Reranker)
+rerank_max_chars  = 1000                  # Kandidaten-Text gekürzt; mit schnellerem Reranker beide erhöhen
 
 [clients.hermes]
 token_sha256 = "…"
@@ -231,12 +237,13 @@ Hindsight the wiki wins for current facts. Pages marked draft or review_overdue 
 old: say so and never fill gaps by inventing."""
 repo_url    = "https://git.example.com/tcgoellnitz/facts.git"
 web_url     = "https://git.example.com/tcgoellnitz/facts/src/branch/main/"
-branch      = "main"
-token_file  = "/run/secrets/facts_wiki_token"
-mode        = "pr_only"            # read | pr_only | direct_write; v1 baut keine Write-Tools
-trust       = "curated"
-pull_ttl    = "5m"
-smoke_query = "ports"
+branch      = "main"                            # Default
+token_file  = "/run/secrets/facts_wiki_token"   # optional (öffentliches Repo: kein Token); read:repository
+trust       = "curated"                         # Default
+pull_ttl    = "5m"                              # Default; "0s" = vor jedem Aufruf
+smoke_query = "ports"                           # Default
+ignore      = ["skill/**", "_*.md", "**/_*.md"] # nicht indexiert/gelistet, per Pfad lesbar; Default ["_*.md", "**/_*.md"]
+# mode (read | pr_only | direct_write) kommt erst mit den Write-Tools (§9.6); v1 lehnt das Feld ab
 ```
 
 **`purpose` ist die zentrale Routing-Logik.** Er fließt
@@ -338,40 +345,58 @@ Parameter stehen in der Config, der Ablauf liegt komplett in `capabilities.py`.
 - Vor jeder Query: Ist der letzte Versuch älter als `pull_ttl`, Wiki-Lock holen, im Lock erneut
   prüfen, dann `git fetch` (Timeout 15 s) und `git reset --hard origin/<branch>`. Gleichzeitige
   Requests warten auf diesen einen Pull. Hat sich HEAD geändert, wird der Index neu gebaut.
-- Fehlschlag: lokalen Stand ausliefern, `freshness.stale = true` plus kurze Fehlermeldung;
+- Fehlschlag: lokalen Stand ausliefern, `freshness.stale = true` plus Warnung `sync_failed`;
   nächster Versuch erst nach der nächsten TTL.
-- Defekter Clone (git-Fehler beim Start): löschen und neu klonen, der Spiegel ist wegwerfbar.
-  Scheitert auch das, ist nur dieses Wiki `unavailable`; der Server startet trotzdem.
-- Jeder Treffer trägt Wiki-Name, Trust, `last_sync` (letzter erfolgreicher Fetch) und den
-  Commit-SHA.
+- Defekter oder fremder Clone: Das erste `ensure()` jedes Prozesses übernimmt einen vorhandenen
+  Clone nur, wenn `HEAD` und `origin/<branch>` auflösbar sind und `remote.origin.url` gleich
+  `repo_url` ist; sonst löschen und neu klonen (erst nach `<instanz>.clone`, dann an seinen Platz;
+  ein abgebrochener Clone wird nie übernommen), der Spiegel ist wegwerfbar. Scheitert auch das, ist
+  nur dieses Wiki `unavailable`; der Server startet trotzdem (`start()` klont im Hintergrund). Ein
+  abgebrochener Tool-Aufruf beendet einen laufenden Sync nicht; nur die git-eigenen Timeouts tun das.
+- Jeder Treffer (`search`, `read`) trägt Wiki-Name, Trust, `last_sync` (letzter erfolgreicher
+  Sync; nach einem Neustart die Zeit der Marke `.git/kp-synced`) und den Commit-SHA.
 
 ### 9.2 Git-Isolation
-Jeder git-Aufruf läuft mit `GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, eigenem
-`HOME` unter `$KP_DATA_DIR`, `GIT_TERMINAL_PROMPT=0` und `-c credential.helper=`. Das Token
-wird nur über `GIT_CONFIG_COUNT/KEY/VALUE` als `http.extraHeader` gesetzt, steht also nie in
+Jeder git-Aufruf läuft mit einer neu gebauten Umgebung (nur `PATH` wird übernommen):
+`GIT_CONFIG_NOSYSTEM=1`, `GIT_CONFIG_GLOBAL=/dev/null`, eigenes `HOME` unter `$KP_DATA_DIR`,
+`GIT_TERMINAL_PROMPT=0` und `GIT_CEILING_DIRECTORIES` (Elternordner des Spiegels; git sucht nie
+oberhalb), dazu `-c credential.helper=` und `-c http.followRedirects=false` (der Token-Header
+folgt keiner Umleitung). Das Token wird nur über `GIT_CONFIG_COUNT/KEY/VALUE` als
+`http.extraHeader` gesetzt (`Authorization: Basic base64("kp:" + token)`), steht also nie in
 URL, `.git/config` oder `ps`. Grund: Ohne diese Isolation griffe git bei fehlendem oder
 abgelaufenem Token still auf andere Credentials zurück (beobachtet: macOS-Keychain-Helper).
 Die genaue Header-Form gegen Forgejo wird im ersten Integrationstest bestätigt.
 
 ### 9.3 Suche (hybrid)
-**Lexikalisch:** SQLite FTS5 im Speicher mit **Trigram-Tokenizer** (Teilwörter: „teig“ findet
-„Sauerteig“). Indexiert: Pfad, Titel, Überschriften, Tags, Text; BM25 mit höherem Gewicht für
-Titel und Überschriften; Ausschnitte per `snippet()`. Die Query wird bereinigt (Wörter gequotet,
-mit OR verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt. Bei einem neuen HEAD
-wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
+**Lexikalisch:** SQLite FTS5 im Speicher mit **Trigram-Tokenizer** und `remove_diacritics`
+(Teilwörter: „teig“ findet „Sauerteig“, „parmane“ findet „Goldparmäne“). Einheit ist der
+H2-Abschnitt; indexiert: Pfad, Titel, Überschrift, Tags, Text; BM25-Gewichte 1, 5, 3, 2, 1.
+Ausschnitte per eigener Funktion (Fenster um das erste Query-Wort, gleich für Vektor-Treffer). Die
+Query wird bereinigt (Wörter ab 3 Zeichen, Satzzeichen am Rand entfernt, höchstens 32 verschiedene,
+gequotet, mit OR verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt. Bei einem neuen
+HEAD wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
 
 **Semantisch (nur mit `[tei]`):** Gewinn sind Treffer über Sprachgrenzen („apple tree pruning“ →
 „Apfelbaum“) und über Synonyme („reverse proxy“ → nginx-Seite).
-- Einheit ist der H2-Abschnitt (liefert der Parser). Vektoren über TEI `/embed`.
-- Embedding-Cache in SQLite unter `$KP_DATA_DIR`, Schlüssel = Hash aus Abschnittstext und
-  Modellname; nach einem Pull werden nur geänderte Abschnitte neu eingebettet.
-- Vektorsuche als Kosinus-Ähnlichkeit in reinem Python (bei 300–2.000 Abschnitten 30–200 ms;
+- Einheit ist der H2-Abschnitt (liefert der Parser). Vektoren über TEI `/embed`, in Batches von
+  `batch_size` mit `truncate: true`, höchstens `max_concurrent` Requests gleichzeitig pro Endpunkt
+  und Wiki-Quelle (ein TEI-Client pro Wiki).
+- Embedding-Cache in SQLite (`$KP_DATA_DIR/wikis/<instanz>.embeddings.sqlite`), Schlüssel = Hash
+  aus Modellname und Abschnittstext; nach einem Pull werden nur geänderte Abschnitte neu
+  eingebettet. Das übernimmt ein Hintergrund-Task pro neuem HEAD in Stücken von
+  `batch_size × max_concurrent`, jedes Stück sofort im Cache (Frist `index_timeout` pro Stück); eine
+  Suche wartet nie darauf und nutzt die Vektoren, die schon da sind.
+- Vektorsuche als Skalarprodukt der normierten Vektoren (`math.sumprod` über `array("f")`, stdlib;
   numpy erst bei deutlich mehr Inhalt).
 
-**Ablauf einer Suche:** Top 20 aus FTS ∪ Top 20 aus der Vektorsuche → TEI `/rerank` bestimmt die
-Reihenfolge → `limit` Treffer, pro Seite zusammengefasst. Der Reranker ist die Zusammenführung;
-es gibt keine Gewichte zu tunen. Ist TEI nicht erreichbar: nur FTS, Warnung
-`semantic_unavailable`. Ohne `[tei]`: nur FTS, ohne Warnung.
+**Ablauf einer Suche:** FTS-Top `rerank_candidates/2` (je Seite der beste Abschnitt) ∪ Vektor-Top
+`rerank_candidates/2` (Default 10 + 10; Query und Texte auf `rerank_max_chars` gekürzt) → Reranker
+(llama-server `POST /v1/rerank`, Cohere/Jina-API, optionaler Bearer-Key aus
+`rerank_token_env`/`rerank_token_file`) bestimmt die Reihenfolge → `limit` Treffer, pro Seite der
+beste Abschnitt. Der Reranker ist die Zusammenführung; es gibt keine Gewichte zu tunen. Scheitern
+Embedding oder Rerank (Fehler oder `query_timeout`): FTS-Reihenfolge, nach einem Rerank-Fehler
+gefolgt von reinen Vektor-Treffern; ein gescheitertes Query-Embedding überspringt den Rerank. Dazu
+die Warnung `semantic_unavailable`. Ohne `[tei]`: nur FTS, ohne Warnung.
 
 ### 9.4 Tools pro Wiki
 | Tool | Liefert |
@@ -546,9 +571,9 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 
 ## 14. Deployment
 
-- **Container:** zweistufiges Alpine-Image (Python 3.13); die Laufzeit-Stage enthält nur das venv,
-  kein uv und keine Repo-Quellen. Start `kp serve` als `kp` (uid 10001), ohne Root; Speicherlimit z. B.
-  `-m 512M`. `git` kommt mit der Wiki-Quelle (Plan 2) ins Image.
+- **Container:** zweistufiges Alpine-Image (Python 3.13); die Laufzeit-Stage enthält nur das venv
+  und `git` (Wiki-Spiegel), kein uv und keine Repo-Quellen. Start `kp serve` als `kp` (uid 10001),
+  ohne Root, mit `container run --init` (räumt git-Kindprozesse ab); Speicherlimit z. B. `-m 512M`.
 - **Netze:** `--network ai_shared --network ai_internal`. Das erste Netz (`ai_shared`) bekommt
   Gateway, DNS und Port-Forwarding: LAN-Port für Laptop/Handy, Egress zu Forgejo und TEI.
   Hindsight wird über `ai_internal` per Name erreicht; Fallback ist die IP in der Config (§18).
@@ -619,9 +644,10 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
     Versionen, Smoke-Test, Drift-Check.
 11. `explore` ist langsam (~5 LLM-Calls, im Test > 60 s): Timeout-Deckel, danach direkt
     `recall` mit Warnung.
-12. Forgejo nicht erreichbar oder Clone defekt: §9.1. TEI nicht erreichbar: Suche fällt auf FTS
+12. Forgejo nicht erreichbar oder Clone defekt: §9.1. TEI oder Reranker nicht erreichbar: Suche fällt auf FTS
     zurück (§9.3); ein Modellwechsel in TEI macht den Embedding-Cache ungültig (Modellname im
-    Schlüssel), der Neuaufbau läuft automatisch.
+    Schlüssel), der Neuaufbau läuft nach einem Neustart automatisch (die `model_id` wird einmal
+    pro Prozess gelesen).
 13. Nur ein Prozess, kein Multi-Worker (Pull-Lock ist prozesslokal).
 14. Apple Container gibt VM-Speicher nicht an macOS zurück: Speicherlimit, gelegentlicher
     Neustart.
@@ -639,7 +665,7 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 - **Wiki:** Fixture-Repo (`git init` im Temp-Verzeichnis) als Remote: TTL, Lock bei parallelen
   Requests, Stale bei totem Remote, Trigram-Suche, Path Traversal, Umbenennung (§9.5),
   Git-Isolation (kein Credential-Helper wirksam). Semantische Suche gegen einen Fake-TEI
-  (`httpx.MockTransport`): Rerank-Reihenfolge, Cache-Treffer, Fallback auf FTS.
+  (`httpx2.MockTransport`): Rerank-Reihenfolge, Cache-Treffer, Fallback auf FTS.
 - **Validator:** je Regel eine Fixture-Seite mit erwarteten Issues; JSON-Schema-Fälle inkl.
   mehrerer Verstöße pro Seite und Datum ohne Auto-Umwandlung.
 - **Gegen echte Dienste:** `kp smoke`, manuell bzw. nach Deployment.
@@ -659,9 +685,9 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 - Der `explore`-Ablauf entspricht der Reflect-First-Policy aus dem Hermes-Skill.
 - Hermes verliert die Statistik-Endpunkte von Hindsight (stats, audit-logs; nur REST). Bei
   Bedarf später als eigene Read-Tools.
-- TEI: `BAAI/bge-m3` unter `:30008`, `BAAI/bge-reranker-v2-m3` unter `:30009`, beide
-  mehrsprachig (geprüft: „Apfelbaum schneiden“ ↔ „apple tree pruning“ Kosinus 0,73). Die Facade
-  erreicht TEI über die LAN-IP.
+- Embeddings: TEI mit `BAAI/bge-m3` unter `:30008`; Reranker: llama-server mit `bge-reranker-v2-m3`
+  (GGUF) unter `:30009`, Cohere/Jina-API mit API-Key; beide mehrsprachig (geprüft: „Apfelbaum
+  schneiden“ ↔ „apple tree pruning“ Kosinus 0,73). Die Facade erreicht TEI über die LAN-IP.
 
 ## 19. Komplexitätsbudget (grob)
 

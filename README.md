@@ -4,7 +4,8 @@ One MCP endpoint for all memory sources of my agents. Only the proxy holds upstr
 clients get their own tokens and scopes. Every result is labeled with its source and a trust level.
 Design: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
 
-v1 sources: Hindsight (`explore`, `recall`, `reflect`). Wikis follow.
+v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, `read`, `list`; hybrid
+search with optional TEI, see `src/knowledge_proxy/sources/wiki/README.md`).
 
 ## Development
 
@@ -20,10 +21,10 @@ cp config.example.toml knowledge-proxy.local.toml
 uv run kp token new laptop
 ```
 
-Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`.
+Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a read-only Forgejo token); in `[tei]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`.
 
 ```bash
-export KP_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token>
+export KP_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token> KP_FACTS_WIKI_TOKEN=<forgejo token> KP_RERANK_TOKEN=<llama-server api key>
 uv run kp smoke
 uv run kp serve
 ```
@@ -104,7 +105,7 @@ memory: a restart cancels running jobs and forgets results. Design:
 
 ```bash
 container build -t knowledge-proxy:0.1.0 .
-container run -d --name knowledge-proxy \
+container run -d --init --name knowledge-proxy \
   --network ai_shared --network ai_internal \
   -p 0.0.0.0:<port>:8000 -m 512M \
   -v kp-data:/data \
@@ -113,15 +114,20 @@ container run -d --name knowledge-proxy \
   knowledge-proxy:0.1.0
 ```
 
+- **`--init`.** `kp serve` runs git subprocesses; an init process reaps them (PID 1 would not).
 - **Mounted files.** `/path/to/config/knowledge-proxy.toml` (a copy of `config.example.toml` with
-  real hashes and `url`) and `/path/to/secrets/hindsight_token` (the Hindsight API key). Both must
-  be readable by uid 10001 (`kp`, the user the image runs as). Alternative to the secrets mount:
-  pass the token with `-e KP_HINDSIGHT_TOKEN=…` and use `token_env = "KP_HINDSIGHT_TOKEN"` instead
-  of `token_file`.
+  real hashes and `url`), `/path/to/secrets/hindsight_token` (the Hindsight API key),
+  `/path/to/secrets/facts_wiki_token` (read-only Forgejo token) and
+  `/path/to/secrets/reranker_token` (llama-server API key). All must be readable by uid 10001
+  (`kp`, the user the image runs as); secrets must be printable ASCII (no BOM, no line break
+  inside). Alternative to the secrets mount: pass a token with
+  `-e KP_HINDSIGHT_TOKEN=…` and use `token_env = "KP_HINDSIGHT_TOKEN"` instead of `token_file`
+  (likewise for the wiki and the reranker).
 - **Data volume.** A fresh named volume may be root-owned. If `kp serve` reports "cannot create the
   call log directory", fix it once (untested):
   `container run --rm -u 0 --entrypoint chown -v kp-data:/data knowledge-proxy:0.1.0 10001 /data`
-- **After start:** `container logs knowledge-proxy`, then `container exec knowledge-proxy kp smoke`.
+- **After start:** `container logs knowledge-proxy`; once the log shows `facts_wiki: indexed …`,
+  `container exec knowledge-proxy kp smoke` (a smoke run during the server's first clone disturbs it).
 - **Networks.** The first network (`ai_shared`) carries the published port and egress; Hindsight is
   reached via `ai_internal`.
 
@@ -131,9 +137,9 @@ container run -d --name knowledge-proxy \
 
 ## Hardening and migration checklist
 
-v1 has only the Hindsight source: do the Hindsight, Hermes (Hindsight key only), Clients, Rotation
-and Verify items now; the LightRAG/Forgejo items and removing Hermes' LightRAG key, Forgejo token
-and wiki skill follow when those sources exist in the proxy.
+v1 has the Hindsight and wiki sources: do the Hindsight, Forgejo, Hermes, Clients, Rotation and
+Verify items now; the LightRAG items and removing Hermes' LightRAG key follow when that source exists
+in the proxy.
 
 **Hindsight**
 - [ ] Container only in `ai_internal`; no LAN port. If a host process (e.g. the pipeline) needs
@@ -185,6 +191,10 @@ and wiki skill follow when those sources exist in the proxy.
 - **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line (`job`, `outcome`, `ms`, no arguments).
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
 - **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
+- **Wikis.** Pulled at most every `pull_ttl`; a failed pull serves the last good state (`stale`,
+  warning `sync_failed`). Without `[tei]` or when TEI or the reranker fails, the search is lexical
+  only (warning `semantic_unavailable` when `[tei]` is configured). After a TEI model change restart
+  the proxy. Details: `src/knowledge_proxy/sources/wiki/README.md`.
 - **Egress dies after container churn.** Apple Container #2051: `container system stop && container system start` recovers it.
 
 ## Upgrading an upstream deliberately

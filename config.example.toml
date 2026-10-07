@@ -1,7 +1,7 @@
 # knowledge-proxy configuration.
 # Secrets never go into this file: reference them with *_env (environment variable) or *_file.
 # Durations are strings with a unit: "250ms", "30s", "5m", "1h".
-# The data directory (call log, later wiki clones) comes from $KP_DATA_DIR (default ./data).
+# The data directory (call log, wiki clones, embedding caches) comes from $KP_DATA_DIR (default ./data).
 
 [server]
 host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs
@@ -11,26 +11,38 @@ job_ttl = "1h"          # a finished result stays fetchable this long
 max_running_jobs = 3    # calls running at once per client with `wait`; more fail until one has ended
 max_jobs = 20           # stored jobs per client; above it the oldest finished job is dropped
 
+# Optional: semantic wiki search. Embeddings from TEI, reranking by llama-server (llama.cpp).
+# Without this section the wiki search is lexical only.
+[tei]
+embed_url = "http://192.0.2.10:30008"          # TEI, BAAI/bge-m3 (/embed, /info)
+rerank_url = "http://192.0.2.10:30009"         # llama-server --rerank, bge-reranker-v2-m3 (POST /v1/rerank)
+rerank_token_file = "/run/secrets/reranker_token"   # llama-server --api-key; sent as Bearer to rerank_url only
+batch_size = 32                                     # = max_client_batch_size of TEI; the reranker gets the same chunks
+max_concurrent = 2                                  # per endpoint and per wiki; TEI is shared with Hindsight
+query_timeout = "10s"                               # live search; afterwards lexical order
+index_timeout = "120s"                              # background embedding, per chunk of batch_size × max_concurrent
+rerank_candidates = 20                              # FTS top 10 (best section per page) plus vector top 10
+rerank_max_chars = 1000                             # query and candidate texts are cut to this; raise both with a faster reranker
+
 # One section per client. Create a token with `kp token new <client>` and paste the hash here.
 # Scopes: "<source>:read". v1 offers no write scopes; unknown scopes stop the server.
 [clients.hermes]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
-scopes = ["hindsight:read"]
+scopes = ["hindsight:read", "facts_wiki:read"]
 
 [clients.laptop]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
-scopes = ["hindsight:read"]
+scopes = ["hindsight:read", "facts_wiki:read"]
 
 # Claude Desktop cancels every request after 60 s: give it its own token and a `wait` below that.
 # Claude Code and Hermes get a long per-server timeout instead (README) and need no `wait`.
 [clients.desktop]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
-scopes = ["hindsight:read"]
+scopes = ["hindsight:read", "facts_wiki:read"]
 wait = "40s"            # calls still running after 40 s return a job ticket for fetch_result
 
 [sources.hindsight]
 type = "hindsight"
-# drop the facts_wiki sentences until the wiki source exists
 purpose = """Long-term memory distilled from all AI chats (user and agents): past decisions, \
 design discussions, experience, preferences. Experience, not current truth: older design-phase \
 discussions may be outdated, so cross-check the current state in facts_wiki. For past context and \
@@ -44,3 +56,18 @@ timeout = "60s"                # recall takes ~30 s on the current CPU reranker
 reflect_timeout = "120s"
 drift_check_interval = "1h"
 explore = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
+
+[sources.facts_wiki]
+type = "wiki"
+purpose = """Authoritative, human-curated current facts: ports, configs, paths, host setups, \
+recipes, plant care. Check here first before stating any hard current fact; on conflict with \
+Hindsight the wiki wins for current facts. Pages marked draft or review_overdue are incomplete or \
+old: say so and never fill gaps by inventing."""
+repo_url = "https://git.example.com/tcgoellnitz/facts.git"
+web_url = "https://git.example.com/tcgoellnitz/facts/src/branch/main/"
+branch = "main"
+token_file = "/run/secrets/facts_wiki_token"   # read-only token (read:repository); omit for a public repo
+trust = "curated"
+pull_ttl = "5m"
+smoke_query = "ports"
+ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed (still readable by path)
