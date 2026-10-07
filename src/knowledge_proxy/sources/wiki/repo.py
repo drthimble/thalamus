@@ -13,8 +13,11 @@ import base64
 import contextlib
 import logging
 import os
+import shutil
 import signal
+import time
 from collections.abc import Callable
+from datetime import datetime, timezone
 from pathlib import Path
 
 log = logging.getLogger(__name__)
@@ -128,3 +131,100 @@ class Git:
             log.warning("git %s failed (exit %s): %s", command, proc.returncode, detail)
             raise GitError(f"git {command} failed (exit {proc.returncode})")
         return out
+
+
+CLONE_TIMEOUT = 120.0
+
+
+def _fetched_at(directory: Path) -> datetime | None:
+    try:
+        return datetime.fromtimestamp((directory / ".git" / "FETCH_HEAD").stat().st_mtime, timezone.utc)
+    except OSError:
+        return None
+
+
+class WikiMirror:
+    """Read-only mirror of one wiki repo. `ensure()` pulls at most once per `ttl` and never raises."""
+
+    def __init__(self, name: str, repo_url: str, branch: str, directory: Path, git: Git, ttl: float):
+        self.name = name
+        self.repo_url = repo_url
+        self.branch = branch
+        self.directory = directory
+        self.git = git
+        self.ttl = ttl
+        self.head: str | None = None  # commit served now; None until the first successful sync
+        self.last_sync: datetime | None = None  # last successful fetch (UTC)
+        self.error: str | None = None  # generic text of the last failed sync, None after a success
+        self._lock = asyncio.Lock()
+        self._attempt: float | None = None  # monotonic time of the last finished attempt
+        self._renames: tuple[str, dict[str, str]] | None = None
+
+    def _due(self) -> bool:
+        return self._attempt is None or time.monotonic() - self._attempt >= self.ttl
+
+    async def ensure(self) -> None:
+        if not self._due():
+            return
+        async with self._lock:  # concurrent callers wait for this one pull
+            if not self._due():
+                return
+            try:
+                await self._sync()
+            except GitError as exc:
+                self.error = str(exc)
+                log.warning("%s: wiki sync failed: %s", self.name, exc)
+            else:
+                self.error = None
+                self.last_sync = datetime.now(timezone.utc)
+            self._attempt = time.monotonic()
+
+    async def _sync(self) -> None:
+        if self.head is None and not await self._adopt():
+            await self._clone()
+        else:
+            await self.git.run("fetch", "--quiet", "origin", cwd=self.directory)
+            await self.git.run("reset", "--quiet", "--hard", f"origin/{self.branch}", cwd=self.directory)
+        self.head = (await self.git.run("rev-parse", "HEAD", cwd=self.directory)).decode().strip()
+
+    async def _adopt(self) -> bool:
+        """Reuse a clone left by an earlier run if it is intact and points at `repo_url`."""
+        if not (self.directory / ".git").is_dir():
+            return False
+        try:
+            url = await self.git.run("config", "--get", "remote.origin.url", cwd=self.directory)
+            head = await self.git.run("rev-parse", "--verify", "HEAD", cwd=self.directory)
+            await self.git.run("rev-parse", "--verify", f"origin/{self.branch}", cwd=self.directory)
+        except GitError:
+            return False
+        if url.decode().strip() != self.repo_url:
+            log.info("%s: repo_url changed, cloning again", self.name)
+            return False
+        self.head = head.decode().strip()
+        self.last_sync = _fetched_at(self.directory)
+        return True
+
+    async def _clone(self) -> None:
+        log.info("%s: cloning %s", self.name, self.repo_url)
+        shutil.rmtree(self.directory, ignore_errors=True)  # a broken or foreign mirror is disposable
+        try:
+            self.directory.parent.mkdir(parents=True, exist_ok=True)
+        except OSError as exc:
+            raise GitError(f"cannot create {self.directory.parent}") from exc
+        await self.git.run(
+            "clone", "--quiet", "--branch", self.branch, "--single-branch", "--", self.repo_url, str(self.directory),
+            timeout=CLONE_TIMEOUT,
+        )
+
+    async def renames(self) -> dict[str, str]:
+        """{old path: new path} from the history of HEAD; computed once per HEAD, {} on failure."""
+        head = self.head
+        if head is None:
+            return {}
+        if self._renames is None or self._renames[0] != head:
+            try:
+                raw = await self.git.run(*RENAME_LOG_ARGS, cwd=self.directory)
+            except GitError:
+                return {}
+            self._renames = (head, parse_renames(raw))
+        return self._renames[1]

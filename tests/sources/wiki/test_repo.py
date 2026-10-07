@@ -7,7 +7,15 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
-from knowledge_proxy.sources.wiki.repo import Git, GitError, auth_header, follow_rename, git_env, parse_renames
+from knowledge_proxy.sources.wiki.repo import (
+    Git,
+    GitError,
+    WikiMirror,
+    auth_header,
+    follow_rename,
+    git_env,
+    parse_renames,
+)
 
 TOKEN = "SECRET-TOKEN-123"
 BASIC = "Basic " + base64.b64encode(f"kp:{TOKEN}".encode()).decode()
@@ -126,3 +134,132 @@ def test_follow_rename_needs_an_existing_target():
     assert follow_rename("x.md", renames, lambda p: False) is None
     assert follow_rename("p.md", renames, lambda p: False) is None  # cycle
     assert follow_rename("unknown.md", renames, lambda p: True) is None
+
+
+# --- mirror ---------------------------------------------------------------------------------
+
+
+class RecordingGit(Git):
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.calls: list[str] = []
+
+    async def run(self, *args, **kwargs):
+        self.calls.append(args[0])
+        return await super().run(*args, **kwargs)
+
+
+def mirror(tmp_path, url, ttl=60.0, token=None, directory="mirror"):
+    git = RecordingGit(tmp_path / "git-home", token)
+    return WikiMirror("facts_wiki", url, "main", tmp_path / directory, git, ttl)
+
+
+async def test_token_is_neither_in_argv_nor_in_git_config(remote, tmp_path, monkeypatch):
+    calls = []
+    original = asyncio.create_subprocess_exec
+
+    async def spy(*args, **kwargs):
+        calls.append((args, kwargs["env"]))
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(asyncio, "create_subprocess_exec", spy)
+    m = mirror(tmp_path, remote.url, token=TOKEN)
+    await m.ensure()
+    assert m.head is not None
+    encoded = BASIC.split()[1]
+    for args, env in calls:
+        assert not any(TOKEN in a or encoded in a for a in args)
+        assert "http.followRedirects=false" in args  # the header never follows a redirect to another host
+        assert env["GIT_CONFIG_VALUE_0"] == f"Authorization: {BASIC}"
+    config = (m.directory / ".git" / "config").read_text()
+    assert TOKEN not in config and encoded not in config
+
+
+async def test_first_ensure_clones(remote, tmp_path):
+    m = mirror(tmp_path, remote.url)
+    await m.ensure()
+    assert m.head == remote.git("rev-parse", "HEAD").strip()
+    assert (m.error, m.git.calls) == (None, ["clone", "rev-parse"])
+    assert m.last_sync is not None
+    assert (m.directory / "garden" / "apfelbaum-goldparmäne.md").is_file()
+
+
+async def test_ttl_gates_fetches(remote, tmp_path):
+    m = mirror(tmp_path, remote.url, ttl=60)
+    await m.ensure()
+    await m.ensure()
+    assert m.git.calls.count("fetch") == 0
+    m.ttl = 0
+    await m.ensure()
+    assert m.git.calls.count("fetch") == 1
+
+
+async def test_parallel_callers_wait_for_one_fetch(remote, tmp_path):
+    await mirror(tmp_path, remote.url).ensure()
+    m = mirror(tmp_path, remote.url)  # a restarted process: reuses the clone, then fetches
+    await asyncio.gather(*(m.ensure() for _ in range(5)))
+    assert m.git.calls.count("fetch") == 1
+    assert m.git.calls.count("clone") == 0
+
+
+async def test_new_commits_arrive(remote, tmp_path):
+    m = mirror(tmp_path, remote.url, ttl=0)
+    await m.ensure()
+    head = remote.commit("add a page", {"homelab/new.md": "# New\n"})
+    await m.ensure()
+    assert m.head == head
+    assert (m.directory / "homelab" / "new.md").is_file()
+
+
+async def test_dead_remote_keeps_the_last_good_state(remote, tmp_path):
+    m = mirror(tmp_path, remote.url, ttl=0)
+    await m.ensure()
+    await m.ensure()  # a successful fetch writes FETCH_HEAD
+    head, synced = m.head, m.last_sync
+    remote.bare.rename(remote.bare.with_name("gone.git"))
+    await m.ensure()
+    assert (m.head, m.last_sync, m.error) == (head, synced, "git fetch failed (exit 128)")
+    restarted = mirror(tmp_path, remote.url)
+    await restarted.ensure()
+    assert restarted.head == head
+    assert restarted.error == "git fetch failed (exit 128)"
+    assert restarted.last_sync is not None  # time of the last fetch, from FETCH_HEAD
+
+
+async def test_defective_clone_is_replaced(remote, tmp_path):
+    await mirror(tmp_path, remote.url).ensure()
+    (tmp_path / "mirror" / ".git" / "HEAD").write_text("garbage\n")
+    m = mirror(tmp_path, remote.url)
+    await m.ensure()
+    assert "clone" in m.git.calls
+    assert (m.head, m.error) == (remote.git("rev-parse", "HEAD").strip(), None)
+
+
+async def test_changed_repo_url_clones_again(remote, tmp_path):
+    await mirror(tmp_path, remote.url).ensure()
+    other = tmp_path / "other.git"
+    remote.git("clone", "--quiet", "--bare", str(remote.bare), str(other), cwd=tmp_path)
+    m = mirror(tmp_path, other.as_uri())
+    await m.ensure()
+    assert "clone" in m.git.calls
+    assert remote.git("config", "--get", "remote.origin.url", cwd=m.directory).strip() == other.as_uri()
+
+
+async def test_failed_clone_is_retried_after_the_ttl(tmp_path):
+    m = mirror(tmp_path, (tmp_path / "missing.git").as_uri(), ttl=60)
+    await m.ensure()
+    assert (m.head, m.error) == (None, "git clone failed (exit 128)")
+    await m.ensure()
+    assert m.git.calls == ["clone"]
+    m.ttl = 0
+    await m.ensure()
+    assert m.git.calls == ["clone", "clone"]
+
+
+async def test_renames_come_from_history_once_per_head(remote, tmp_path):
+    m = mirror(tmp_path, remote.url)
+    assert await m.renames() == {}  # no clone yet
+    await m.ensure()
+    assert await m.renames() == {"old-name.md": "kitchen/new-name.md"}
+    await m.renames()
+    assert m.git.calls.count("log") == 1
