@@ -31,8 +31,9 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
   Index, Suchen hinter der Embedding-Füllung, abgebrochene Tool-Aufrufe töteten git mitten im Update).
   Alles steht im Plan unter „Abweichungen nach Review“; Spec, README und Wiki-README folgen dem Code.
 - **Reranker über llama.cpp** (Entscheidung des Users 2026-10-07): `POST {rerank_url}/v1/rerank`,
-  Cohere/Jina-API, optionaler Bearer-Key `[tei]` `rerank_token_env`/`rerank_token_file`; Embeddings bleiben
-  TEI. llama-server: `--rerank --embedding --pooling rank -ub 1024 -b 1024 --api-key …`. In der
+  Cohere/Jina-API, optionaler Bearer-Key `rerank_token_env`/`rerank_token_file`; Embeddings bleiben
+  TEI. Die Sektion heißt seitdem **`[semantic]`** statt `[tei]` (Branch `chore/rename-tei-section`, kein
+  Alias: ein altes `[tei]` stoppt den Start); Plan 2 nennt historisch noch `[tei]`/`TeiConfig`. llama-server: `--rerank --embedding --pooling rank -ub 1024 -b 1024 --api-key …`. In der
   Beispiel-Config steht `:30009` als Adresse; ob das stimmt und ob ein `model`-Feld nötig ist, klärt Task 13.
 - **Core-Änderungen auf dem Branch:** Secrets (`*_env`/`*_file`) müssen druckbares ASCII sein (sonst
   landete ein `Bearer`-Header über httpx2/h11-Fehlertexte im Log); `_call` setzt `Capability.timeout` selbst
