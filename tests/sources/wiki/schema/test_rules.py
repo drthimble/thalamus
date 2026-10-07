@@ -94,7 +94,8 @@ def test_fm_type_must_match_the_path(tmp_path):
 
 def test_fm_type_fragment_is_combined(tmp_path):
     issues = check_fm(page("kitchen/x.md", "---\ntype: recipe\nupdated: 2026-06-03\n---\n# X\n"), repo(tmp_path))
-    assert [i.message for i in issues] == ["$: 'tags' is a required property"]
+    assert codes(issues) == [("FM", "error")]
+    assert "'tags'" in issues[0].message
 
 
 def test_title(tmp_path):

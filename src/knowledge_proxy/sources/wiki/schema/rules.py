@@ -59,16 +59,21 @@ def check_fm(page: Page, repo: Repo) -> list[Issue]:
     type_name = repo.schema.type_for(page.path)
     schema = repo.schema.frontmatter_schema(type_name)
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
+    try:
+        errors = sorted(validator.iter_errors(page.frontmatter), key=lambda e: (e.json_path, e.message))
+    except RecursionError:  # e.g. format "regex" compiles page values, deep nesting overflows the stack
+        return [issue("a front matter value is too complex to check", "simplify the values")]
     issues = []
-    for error in sorted(validator.iter_errors(page.frontmatter), key=lambda e: (e.json_path, e.message)):
+    for error in errors:
+        message = f"{error.json_path}: {error.message}"
         if error.validator == "additionalProperties":  # typo or unknown field
-            issues.append(issue(error.message, "check the spelling or remove the field", "FM_UNKNOWN", "warning"))
+            issues.append(issue(message, "check the spelling or remove the field", "FM_UNKNOWN", "warning"))
         else:
-            issues.append(issue(f"{error.json_path}: {error.message}"))
+            issues.append(issue(message))
     if type_name and page.type and page.type != type_name:
         message = f"type {page.type!r} does not match the path (expected {type_name!r})"
         issues.append(issue(message, f"set type: {type_name}"))
-    return issues
+    return list(dict.fromkeys(issues))  # a type fragment may repeat a base constraint
 
 
 def check_title(page: Page, repo: Repo) -> list[Issue]:
