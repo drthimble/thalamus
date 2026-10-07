@@ -1,0 +1,37 @@
+"""Config models: a `[sources.<name>]` section with `type = "wiki"` and the optional top-level `[tei]`."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field
+
+from knowledge_proxy.core.config import Duration, PositiveDuration, StrictModel
+from knowledge_proxy.core.envelope import Trust
+
+
+class TeiConfig(StrictModel):
+    embed_url: str = Field(pattern=r"^https?://")
+    rerank_url: str = Field(pattern=r"^https?://")
+    batch_size: int = Field(32, ge=1, le=256)  # = max_client_batch_size of both TEI instances
+    max_concurrent: int = Field(2, ge=1, le=16)  # per endpoint and per wiki source
+    query_timeout: PositiveDuration = 10.0
+    index_timeout: PositiveDuration = 120.0
+    # Defaults sized for the current CPU reranker (~0.65 ms per token): 20 x 1000 chars ≈ 3 s.
+    # Raise both with a faster reranker.
+    rerank_candidates: int = Field(20, ge=2, le=200)  # FTS top N/2 plus vector top N/2
+    rerank_max_chars: int = Field(1000, ge=20)  # each candidate text is cut to this length
+
+
+class WikiConfig(StrictModel):
+    type: Literal["wiki"]
+    purpose: str
+    repo_url: str = Field(pattern=r"^(https?|file)://")  # file:// for tests
+    web_url: str = Field(pattern=r"^https?://")  # page URL = web_url + quoted path
+    branch: str = Field("main", pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$")
+    token_env: str | None = None  # optional: a public repo needs no token
+    token_file: str | None = None
+    trust: Trust = Trust.CURATED
+    pull_ttl: Duration = 300.0  # 0 = fetch before every call
+    smoke_query: str = "ports"
+    ignore: list[str] = ["_*.md", "**/_*.md"]  # globs (PurePosixPath.full_match): not indexed, not listed
