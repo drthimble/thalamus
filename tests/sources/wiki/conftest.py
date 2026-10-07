@@ -135,6 +135,7 @@ class FakeTei:
 
     def __init__(self):
         self.requests: list[tuple[str, int]] = []  # (endpoint, number of texts)
+        self.bodies: list[dict] = []  # the JSON body of every embed/rerank request
         self.active = self.max_active = 0
         self.delay = 0.0
         self.down: set[str] = set()  # endpoints answering 503
@@ -147,6 +148,7 @@ class FakeTei:
             self.requests.append(("info", 0))
             return httpx2.Response(200, json={"model_id": "fake/bge-m3", "max_client_batch_size": 32})
         body = json.loads(request.content)
+        self.bodies.append(body)
         texts = body["inputs"] if endpoint == "embed" else body["texts"]
         self.requests.append((endpoint, len(texts)))
         self.active += 1

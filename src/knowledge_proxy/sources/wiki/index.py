@@ -11,15 +11,22 @@ _EDGE_PUNCTUATION = "\"'.,;:!?()[]{}<>“”‘’„«»"  # stripped around a 
 _MAX_WORDS = 32  # every word is an OR term; thousands of them would block the event loop for seconds
 
 
-def fts_query(text: str) -> str:
-    """User text -> FTS5 expression: the first 32 distinct words (>= 3 chars, the trigram minimum), quoted, OR-joined.
+def query_words(text: str) -> list[str]:
+    """The first 32 distinct words of user text (>= 3 chars, the trigram minimum), edge punctuation stripped.
 
-    Quoting turns FTS syntax (AND, OR, NOT, parentheses, quotes, column filters) into plain text.
+    One list for the FTS query and the snippet, so both look at the same words.
     """
     text = text.replace("\x00", " ").encode("utf-8", "ignore").decode()  # NUL and lone surrogates break SQLite
     words = (w.strip(_EDGE_PUNCTUATION) for w in text.split())
-    distinct = list(dict.fromkeys(w for w in words if len(w) >= 3))[:_MAX_WORDS]
-    return " OR ".join('"' + w.replace('"', '""') + '"' for w in distinct)
+    return list(dict.fromkeys(w for w in words if len(w) >= 3))[:_MAX_WORDS]
+
+
+def fts_query(text: str) -> str:
+    """User text -> FTS5 expression: its `query_words`, quoted, OR-joined.
+
+    Quoting turns FTS syntax (AND, OR, NOT, parentheses, quotes, column filters) into plain text.
+    """
+    return " OR ".join('"' + w.replace('"', '""') + '"' for w in query_words(text))
 
 
 class SectionIndex:
