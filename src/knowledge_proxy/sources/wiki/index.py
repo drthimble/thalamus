@@ -7,13 +7,19 @@ import sqlite3
 from knowledge_proxy.sources.wiki.page import Page, Section
 
 
+_EDGE_PUNCTUATION = "\"'.,;:!?()[]{}<>“”‘’„«»"  # stripped around a word, kept inside ("192.0.2.10")
+_MAX_WORDS = 32  # every word is an OR term; thousands of them would block the event loop for seconds
+
+
 def fts_query(text: str) -> str:
-    """User text -> FTS5 expression: every word (>= 3 chars, the trigram minimum) quoted, joined by OR.
+    """User text -> FTS5 expression: the first 32 distinct words (>= 3 chars, the trigram minimum), quoted, OR-joined.
 
     Quoting turns FTS syntax (AND, OR, NOT, parentheses, quotes, column filters) into plain text.
     """
-    words = [w.replace('"', '""') for w in text.split() if len(w) >= 3]
-    return " OR ".join(f'"{w}"' for w in words)
+    text = text.replace("\x00", " ").encode("utf-8", "ignore").decode()  # NUL and lone surrogates break SQLite
+    words = (w.strip(_EDGE_PUNCTUATION) for w in text.split())
+    distinct = list(dict.fromkeys(w for w in words if len(w) >= 3))[:_MAX_WORDS]
+    return " OR ".join('"' + w.replace('"', '""') + '"' for w in distinct)
 
 
 class SectionIndex:
@@ -34,6 +40,10 @@ class SectionIndex:
                 for i, (page, s) in enumerate(self.sections)
             ],
         )
+
+    def __del__(self):
+        if db := getattr(self, "_db", None):  # __init__ may have failed before the connection existed
+            db.close()  # a dropped in-memory connection is not freed otherwise
 
     def search(self, query: str, limit: int) -> list[int]:
         """Section ids, best first (BM25 with weights path 1, title 5, heading 3, tags 2, body 1)."""

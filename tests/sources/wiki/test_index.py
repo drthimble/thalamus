@@ -1,3 +1,6 @@
+import gc
+import warnings
+
 import pytest
 
 from knowledge_proxy.sources.wiki.index import SectionIndex, fts_query
@@ -11,9 +14,13 @@ PAGES = {
 }
 
 
+def build(pages):
+    return SectionIndex({path: parse_page(path, text) for path, text in pages.items()})
+
+
 @pytest.fixture
 def index():
-    return SectionIndex({path: parse_page(path, text) for path, text in PAGES.items()})
+    return build(PAGES)
 
 
 def paths(index, ids):
@@ -39,7 +46,8 @@ def test_diacritics_are_folded(index):
     assert paths(index, index.search("parmane", 10)) == ["garden/apfelbaum-goldparmäne.md"]
 
 
-def test_title_outranks_body(index):
+def test_title_outranks_body():
+    index = build({**PAGES, "homelab/other.md": "# Other\n\n## Notes\nports ports ports ports\n"})
     assert paths(index, index.search("ports", 10))[0] == "homelab/ports.md"
     assert paths(index, index.search("staude", 10)) == ["garden/lavendel.md"]  # tags are indexed
 
@@ -52,6 +60,37 @@ def test_fts_syntax_is_neutralized(index, query):
 def test_fts_query_quotes_words():
     assert fts_query('Sauer"teig NOT ab') == '"Sauer""teig" OR "NOT"'
     assert fts_query("a b") == ""
+
+
+def test_fts_query_caps_and_dedupes_words():
+    words = [f"word{i:02d}" for i in range(40)]
+    assert fts_query(" ".join(words)).split(" OR ") == [f'"{w}"' for w in words[:32]]
+    assert fts_query("ports ports teig ports") == '"ports" OR "teig"'
+
+
+@pytest.mark.parametrize("query", ["por\x00ts ports", "ab\ud800cd ports"])
+def test_unencodable_input_does_not_raise(index, query):
+    assert {*paths(index, index.search(query, 5))} == {"homelab/ports.md"}
+
+
+@pytest.mark.parametrize("query", ["ports?", "(ports)", "ports,", '"ports"'])
+def test_punctuation_around_words_is_ignored(index, query):
+    assert {*paths(index, index.search(query, 10))} == {"homelab/ports.md"}
+
+
+def test_dotted_tokens_stay_whole():
+    index = build({"homelab/hosts.md": "# Hosts\n\n## TEI\nreachable at 192.0.2.10\n"})
+    assert fts_query("(192.0.2.10)?") == '"192.0.2.10"'
+    assert paths(index, index.search("192.0.2.10.", 5)) == ["homelab/hosts.md"]
+
+
+def test_a_dropped_index_closes_its_database():
+    gc.collect()  # warnings for connections dropped by earlier tests must not count here
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        build(PAGES)  # dropped at once; a dropped in-memory connection is not freed otherwise
+        gc.collect()
+    assert not [w for w in caught if "unclosed database" in str(w.message)]
 
 
 def test_limit(index):
