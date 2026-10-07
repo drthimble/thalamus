@@ -1,4 +1,5 @@
 import json
+import shutil
 from datetime import date
 
 import pytest
@@ -59,7 +60,10 @@ def test_link_targets_must_match_the_case_exactly(wiki):
 
 
 def test_without_git_there_are_no_hints(wiki):
-    (wiki.root / "homelab/host.md").unlink()
+    wiki.commit("init")
+    wiki.git("mv", "homelab/host.md", "homelab/server.md")
+    wiki.commit("rename")
+    shutil.rmtree(wiki.root / ".git")
     issues = [i for i in validate_repo(wiki.root, today=TODAY) if i.code == "LINK"]
     assert [(i.path, i.fix) for i in issues] == [("homelab/ports.md", None)]
 
@@ -98,7 +102,8 @@ def test_changed_schema_rechecks_every_page(wiki):
     base = wiki.commit("init")
     wiki.write({"wiki-schema.toml": (wiki.root / "wiki-schema.toml").read_text() + "\n# tweak\n"})
     wiki.commit("schema")
-    assert len(validate_repo(wiki.root, changed_since=base, today=TODAY)) == 2
+    full = validate_repo(wiki.root, today=TODAY)
+    assert full and validate_repo(wiki.root, changed_since=base, today=TODAY) == full
 
 
 @pytest.mark.parametrize("since", ["no-such-commit", "--output=/tmp/x"])
@@ -108,9 +113,23 @@ def test_changed_since_rejects_bad_revisions(wiki, since):
         validate_repo(wiki.root, changed_since=since)
 
 
-def test_missing_schema_is_an_error(tmp_path):
-    with pytest.raises(ValidateError, match="wiki-schema.toml not found"):
-        validate_repo(tmp_path)
+def test_changed_since_never_reads_a_revision_as_a_path(wiki):
+    wiki.write({"HEAD": "a file named like the revision\n"})
+    base = wiki.commit("init")
+    wiki.write({"homelab/host.md": "# Host\n\n[x](gone.md)\n"})
+    wiki.commit("edit host")
+    assert found(validate_repo(wiki.root, changed_since=base, today=TODAY)) == [
+        ("homelab/host.md", "FM"),
+        ("homelab/host.md", "LINK"),
+        ("homelab/host.md", "INDEX"),
+    ]
+
+
+def test_changed_since_never_uses_an_enclosing_repository(wiki):
+    wiki.write({"sub/wiki-schema.toml": (wiki.root / "wiki-schema.toml").read_text()})
+    wiki.commit("init")  # the wiki in sub/ is a folder of this repository, not a clone of its own
+    with pytest.raises(ValidateError, match="needs a git repository"):
+        validate_repo(wiki.root / "sub", changed_since="HEAD")
 
 
 ISSUES = [

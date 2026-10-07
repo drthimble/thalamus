@@ -29,7 +29,9 @@ SEVERITIES = {"error": 0, "warning": 1, "info": 2}
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     with tempfile.TemporaryDirectory() as home:
         cmd = ["git", *GIT_BASE_ARGS, "-C", str(root), *args]
-        return subprocess.run(cmd, env=git_env(Path(home)), capture_output=True, timeout=60)
+        # git must not walk up to an enclosing repository
+        env = {**git_env(Path(home)), "GIT_CEILING_DIRECTORIES": str(Path(root).absolute().parent)}
+        return subprocess.run(cmd, env=env, capture_output=True, timeout=60)
 
 
 def _renames(root: Path) -> dict[str, str]:
@@ -56,12 +58,14 @@ def _files(root: Path) -> set[str]:
 def _changed(root: Path, since: str) -> set[str]:
     if since.startswith("-"):
         raise ValidateError(f"invalid revision {since!r}")
+    if not (root / ".git").exists():
+        raise ValidateError(f"--changed-since needs a git repository: {root}")
     try:
-        result = _git(root, "diff", "--name-only", "--no-renames", "-z", since, "HEAD")
+        result = _git(root, "diff", "--name-only", "--no-renames", "-z", since, "HEAD", "--")
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise ValidateError(f"git diff failed: {exc!r}") from None
     if result.returncode != 0:
-        detail = result.stderr.decode("utf-8", errors="replace").strip().splitlines()[-1:]
+        detail = result.stderr.decode("utf-8", errors="replace").strip().splitlines()[:1]
         raise ValidateError(f"git diff {since} HEAD failed: {' '.join(detail) or result.returncode}")
     return {path for path in result.stdout.decode("utf-8", errors="replace").split("\0") if path}
 
