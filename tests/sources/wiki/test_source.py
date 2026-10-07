@@ -198,7 +198,7 @@ async def test_smoke_warns_when_tei_is_unreachable(remote, tmp_path):
     tei = {"embed_url": "http://127.0.0.1:9", "rerank_url": "http://127.0.0.1:9", "query_timeout": "2s"}
     result = await make_source(remote, tmp_path, tei=tei).smoke()
     assert result.ok
-    assert result.warnings == ["semantic unavailable: TEI unreachable or failing, search is lexical only"]
+    assert result.warnings == ["semantic unavailable: TEI or reranker unreachable or failing, search is lexical only"]
 
 
 async def test_end_to_end_through_the_mcp_server(remote, tmp_path):

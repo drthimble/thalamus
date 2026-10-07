@@ -101,7 +101,7 @@ class WikiSource:
         if self.mirror.error:
             warnings.append(f"sync failed ({self.mirror.error}); serving the last good state")
         if notices:
-            warnings.append("semantic unavailable: TEI unreachable or failing, search is lexical only")
+            warnings.append("semantic unavailable: TEI or reranker unreachable or failing, search is lexical only")
         detail = f"search ok ({len(hits)} hits) at {self.mirror.head[:10]}"
         return SmokeResult(self.name, True, detail, _ms(started), warnings)
 

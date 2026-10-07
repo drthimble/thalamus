@@ -201,7 +201,7 @@ rerank_token_file = "/run/secrets/reranker_token"     # llama-server --api-key; 
 batch_size     = 32                       # = max_client_batch_size von TEI (embed); der Reranker bekommt dieselben Stücke
 max_concurrent = 2                        # pro Endpunkt und Wiki-Quelle; TEI wird mit Hindsight geteilt
 query_timeout  = "10s"                    # Live-Suche; danach FTS-Reihenfolge
-index_timeout  = "120s"                   # Bulk-Embed beim Indexaufbau
+index_timeout  = "120s"                   # Hintergrund-Embedding, pro Stück aus batch_size × max_concurrent
 rerank_candidates = 20                    # FTS-Top-10 (bester Abschnitt je Seite) ∪ Vektor-Top-10 (für einen CPU-Reranker)
 rerank_max_chars  = 1000                  # Kandidaten-Text gekürzt; mit schnellerem Reranker beide erhöhen
 

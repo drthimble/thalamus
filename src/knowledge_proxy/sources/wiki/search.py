@@ -10,7 +10,7 @@ from knowledge_proxy.sources.wiki.page import Page, Section
 from knowledge_proxy.sources.wiki.semantic import Semantic, SemanticError, embed_text
 
 SNIPPET_RADIUS = 100
-UNAVAILABLE = "semantic search unavailable (TEI); lexical results only"
+UNAVAILABLE = "semantic search unavailable (TEI or reranker); lexical results only"
 
 
 @dataclass(frozen=True)
