@@ -22,6 +22,11 @@ def test_is_ignored(path, patterns, ignored):
 def test_load_pages_skips_git_symlinks_ignored_and_undecodable(remote):
     (remote.work / "broken.md").write_bytes(b"# Broken \xff\n")
     (remote.work / "notes.txt").write_text("not markdown")
+    (remote.work / ".git" / "note.md").write_text("# in git\n")
+    elsewhere = remote.work.parent / "elsewhere"
+    elsewhere.mkdir()
+    (elsewhere / "x.md").write_text("# x\n")
+    (remote.work / "linked").symlink_to(elsewhere, target_is_directory=True)
     pages = load_pages(remote.work, DEFAULT_IGNORE)
     assert sorted(pages) == [
         "README.md",
