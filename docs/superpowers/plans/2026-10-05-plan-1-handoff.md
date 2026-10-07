@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-07, nach Plan 2 und Task 13 ohne Container)
+# Übergabe: knowledge-proxy (Stand 2026-10-07, nach Plan 3; Migration des Facts-Wikis offen)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -7,6 +7,16 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 ## Nächste Schritte
 
+0. **Plan 3 ist umgesetzt** (Branch `feat/plan-3-wiki-format-v2`, **442 passed**, ~22 s; Abschluss-Review „ready to
+   merge“). Danach, in dieser Reihenfolge:
+   - Merge durch den User im Haupt-Checkout (`git merge --ff-only feat/plan-3-wiki-format-v2`), Push nach Rückfrage.
+   - **Task 10 (User):** Migration des Facts-Wikis nach
+     `docs/superpowers/plans/2026-10-07-plan-3-task-10-anleitung.md`; dabei den `purpose` von `facts_wiki` in der
+     lokalen/deployten Config auf den neuen Satz umstellen (die laufenden Server-`instructions` nennen noch
+     `review_overdue`, das es nicht gibt).
+   - **Nach der Migration** (nächste Session): `scripts/migrate_wiki_v2.py`, `scripts/facts-wiki-schema.toml` und
+     den Migrationsabsatz in der README löschen; Spec §4/§10.5 entsprechend kürzen.
+   - Dann die **Write-Tools** (Punkt 3), mit den Merkpunkten aus „Stand Plan 3“.
 1. **Plan 2 ist umgesetzt, gemergt und gepusht** (dazu der Rename `[tei]` → `[semantic]`; `main` =
    `origin/main`, **396 passed**, ~21 s). **Task 13** (manuell, User, Anleitung
    `docs/superpowers/plans/2026-10-07-plan-2-task-13-anleitung.md`) ist bis auf den Container erledigt
@@ -18,9 +28,7 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
    zum Abschluss, er läuft dann auf einem anderen System. Ebenfalls zum Schluss: Config-Feintuning
    (`rerank_candidates`/`rerank_max_chars` sind für den alten CPU-TEI bemessen; mit llama.cpp ist Luft,
    größere Texte brauchen aber größeres `-ub`/`-b` am llama-server — vorher kurz messen).
-2. Nächste Session: **Plan 3** (Format v2, Validator, Migration) mit den Kürzungen unten. Plan 3 importiert
-   `page.py`, `repo.py` und `pages.py` unverändert (vom Abschluss-Review geprüft); seine Testzahlen stimmen
-   nicht mehr, und er nennt die Sektion noch `[tei]`.
+2. ~~Plan 3~~ erledigt, siehe Punkt 0 und „Stand Plan 3“.
 3. Danach (vom User gewünscht): **Write-Tools** als eigener Plan, braucht den Validator aus Plan 3. Stand der
    Entscheidungen: Spec §9.6 (`pr_only`: neuer Branch `kp/<client>/<datum>-<slug>` von `origin/main`, nie
    bestehende Branches/`main`, kein Force/Löschen, PR per Forgejo-API, Ref-Prüfung vor dem Push, Validator vor
@@ -37,6 +45,24 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
    einem Worktree in der IDE.
 5. Offen aus Plan 1: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
    Hindsight-Neustart (erwartet Exit 0).
+
+## Stand Plan 3 (2026-10-07)
+
+- Umgesetzt wie unter „Arbeitsweise“ (Implementer Sonnet, Spec-Review Haiku, Code-Review Opus bzw. Sonnet für CLI
+  und Doku, Abschluss-Review Opus). Alles Abweichende steht in Plan 3 unter „Abweichungen nach Review“; Spec,
+  README und Wiki-README folgen dem Code.
+- **Kürzungen umgesetzt:** kein `review_overdue` zur Laufzeit (Satz im `purpose`); Migrationsskript ohne
+  Testdatei (Tasks 7+8 zusammen, einmal mit den Plan-Tests als Wegwerf-Datei geprüft).
+- Fast jeder Code-Review fand echte Fehler im Plan-Code, u. a.: `$ref` im Schema holte URLs ohne Timeout und las
+  lokale Dateien; riesige YAML-Integer ließen `parse_page` werfen (Plan-2-Code, betraf auch den Indexaufbau);
+  Anker nach GitHub- statt Forgejo-Art; `--changed-since` konnte still nichts auswählen (Exit 0); Links, die der
+  Parser nicht sieht (Referenz-Links), wären bei der Migration still gebrochen (jetzt `check`-Zeilen).
+- **Merkpunkte für die Write-Tools:** `wiki-schema.toml` darf nur ein Mensch ändern (ein PR wird gegen seine
+  eigene Schema-Datei geprüft; Globs/`pattern` könnten den Validator im Server verlangsamen); für eine
+  Forgejo-Action Markdown-Escaping im Bericht und ein harter Fehler für nicht lesbare Seiten (heute nur
+  stderr-Warnung); `--changed-since` für PRs mit der Merge-Base aufrufen.
+- **Auto-Modus:** in dieser Session keine Ablehnung; `uv lock` lief vorsorglich beim User.
+- Ruff ist im Projekt nicht installiert (keine Dev-Abhängigkeit); Imports wurden von Hand geprüft.
 
 ## Stand Plan 2 (2026-10-07)
 
@@ -103,7 +129,7 @@ einzeilige, gekürzte Upstream-Fehler im Log).
   bei gleichzeitigen Suchen); Embeddings synchron (die erste Suche nach einer Änderung würde mit dem
   CPU-TEI bis zu 120 s blockieren).
 
-**Für Plan 3 beschlossen** (als Abweichungen umsetzen, mit Review):
+**Für Plan 3 beschlossen** (umgesetzt 2026-10-07, siehe „Stand Plan 3“):
 - Migrationsskript als Wegwerf-Werkzeug: Trockenlauf und `check_ready` bleiben (schützt eine
   Arbeitskopie mit ungesicherten Änderungen), die Testdatei des Skripts entfällt; nach dem Merge
   der Migration Skript und `facts-wiki-schema.toml` löschen.

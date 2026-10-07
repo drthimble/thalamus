@@ -3,7 +3,8 @@
 **Datum:** 2026-10-05
 **Status:** Freigegeben (Spec-Review 2026-10-05). Plan 1 (Core, Hindsight, Deployment) ist bis auf
 die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen, ebenso Plan 2 (Wiki-Quelle,
-§9) bis auf die manuelle Prüfung (Task 13). Wiki-Format v2 und Validator (§10) folgen mit Plan 3.
+§9) bis auf den Container-Schritt der manuellen Prüfung (Task 13) und Plan 3 (Wiki-Format v2,
+Validator, Migration, §10) bis auf die Migration des Facts-Wikis (Task 10).
 
 ## 1. Kontext und Ziele
 
@@ -87,15 +88,16 @@ src/knowledge_proxy/
       semantic.py           TEI-Client (embed), Rerank-Client (llama.cpp), Embedding-Cache, Vektorsuche
       search.py             hybride Suche (FTS + Vektoren, Rerank), Snippet
       capabilities.py       Tools search/read/list, Pfadsicherheit
+      schema/               Validator: model.py (wiki-schema.toml), rules.py (Regeln base 1), validate.py
   interfaces/               Ausgänge
     mcp/
       server.py             FastMCP-App: TokenVerifier-Adapter, Logging-Middleware,
                             Capabilities → Tools, Server-`instructions`
       render.py             Envelope → Text mit Begrenzern + structured content; Abholschein, Jobliste
       jobs.py               Jobs langsamer Aufrufe (Abholschein, `fetch_result`), nur im Speicher
-  cli.py                    kp serve | smoke | token new | upstream diff/accept
-                            (`validate` kommt mit Plan 3)
+  cli.py                    kp serve | smoke | token new | upstream diff/accept | validate
 scripts/migrate_wiki_v2.py  einmalig, nicht Teil des Dienstes
+scripts/facts-wiki-schema.toml  wiki-schema.toml des Facts-Wikis (legt das Migrationsskript an)
 docs/extending.md           Quelle hinzufügen/entfernen
 ```
 
@@ -105,7 +107,8 @@ docs/extending.md           Quelle hinzufügen/entfernen
   nutzen. Quellen liefern `Envelope`s aus einfachen async-Funktionen und sind ohne MCP-Server
   testbar.
 - Quellen importieren keine anderen Quellen. Der Core importiert keine konkrete Quelle; nur
-  `_builders()` in `registry.py` nennt sie beim Namen.
+  `_builders()` in `registry.py` nennt sie beim Namen. Ausnahme: `kp validate` in `cli.py` importiert
+  den Validator (`sources.wiki.schema`) in der Funktion, weil er ohne Config und ohne Quelle läuft.
 - Quelle hinzufügen: neuer Ordner, zwei Zeilen in `_builders()` (Import, Dict-Eintrag), eine Config-Sektion. Entfernen
   umgekehrt. Ersetzt etwas Hindsight, entsteht `sources/<neu>/` mit eigenen Tools.
 - `build_sources` lehnt ab: unbekannten Typ, einen Builder, der keine `Source` mit dem
@@ -171,12 +174,14 @@ nie besser: Eine Seite mit `status: draft` wird mindestens als `unverified` ausg
   "items": [{
     "ref": "homelab/ports.md", "title": "Ports", "content": "…", "url": "https://…",
     "trust": {"level": "curated", "rank": 1}, "trust_reason": null, "synthesized": false,
-    "meta": {"updated": "2026-09-03", "review_overdue": false}
+    "meta": {"updated": "2026-09-03"}
   }]
 }
 ```
 Der Item-`trust` ist immer gesetzt: der Quell-Trust oder, bei Herabstufung, der schlechtere der
-beiden; `trust_reason` steht nur bei Herabstufung.
+beiden; `trust_reason` steht nur bei Herabstufung. Ein Feld `review_overdue` gibt es nicht (Kürzung
+in Plan 3): Die Quelle liest `wiki-schema.toml` nicht; Items tragen `updated`, und der `purpose` der
+Quelle sagt, wie alt eine Seite sein darf. `max_age_days` (§10.2) nutzt nur der Validator (`FRESH`).
 
 `render.py` liefert beides: `structured_content` (für Programme) und einen Textblock für LLMs,
 in dem die Treffer als `<item …>` in einem `<source name="…" trust="…" rank="…" as_of="…">…</source>`
@@ -235,8 +240,9 @@ explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups 
 type        = "wiki"
 purpose     = """Authoritative, human-curated current facts: ports, configs, paths, host setups, \
 recipes, plant care. Check here first before stating any hard current fact; on conflict with \
-Hindsight the wiki wins for current facts. Pages marked draft or review_overdue are incomplete or \
-old: say so and never fill gaps by inventing."""
+Hindsight the wiki wins for current facts. Pages marked draft are incomplete: say so and never fill \
+gaps by inventing. `updated` is the date of a page's last review: facts older than a year (plants: \
+two years; recipes do not age) may be outdated, say so."""
 repo_url    = "https://git.example.com/tcgoellnitz/facts.git"
 web_url     = "https://git.example.com/tcgoellnitz/facts/src/branch/main/"
 branch      = "main"                            # Default
@@ -451,7 +457,7 @@ Relative Markdown-Links, `README.md` als Index pro Ordner, Dateinamen kebab-case
 ### 10.2 `wiki-schema.toml` (Repo-Root)
 ```toml
 base   = 1                                  # Basis-Regeln, versioniert im Validator
-ignore = ["skill/**", "_*.md", "SCHEMA.md"]
+ignore = ["skill/**", "**/_*.md", "SCHEMA.md"]  # **/_*.md trifft auch _template.md
 max_age_days = 365
 
 [frontmatter]                               # JSON Schema (Draft 2020-12), in TOML geschrieben
@@ -464,26 +470,33 @@ updated = { type = "string", format = "date" }
 status  = { enum = ["draft", "stable"] }
 tags    = { type = "array", items = { type = "string" } }
 
-[types.fact]                                # Default-Typ
+[types.fact]                                # Default-Typ; Homelab-Seiten sind Tabellen
 paths    = ["**"]
-sections = ["Facts"]
 
 [types.recipe]
 paths    = ["kitchen/**"]
 sections = ["Zutaten", "Zubereitung"]
+max_age_days = 3650                         # Rezepte veralten nicht
 
 [types.plant]
 paths    = ["garden/**"]
 sections = ["Facts"]
-keys     = ["Lateinisch", "Lage", "Boden"]
+keys     = ["Lateinisch", "Lage"]
 max_age_days = 730
 ```
-Der Typ folgt dem spezifischsten passenden Glob. Abschnittsnamen werden tolerant verglichen
-(Groß-/Kleinschreibung, abschließender Doppelpunkt). Steht im Front Matter ein `type`, muss er
-zum Glob-Typ passen.
+Der Typ folgt dem spezifischsten passenden Glob (meiste feste Zeichen, dann der längere Glob, dann
+der Typname). Abschnittsnamen werden tolerant verglichen (Groß-/Kleinschreibung, abschließender
+Doppelpunkt, abschließende Klammer wie in `Zutaten (3 Personen):`). Steht im Front Matter ein
+`type`, muss er zum Glob-Typ passen. Jede `README.md` ist eine Indexseite: Für sie gelten nur
+`TITLE`, `LINK` und `PLACEHOLDER`, und nur sie zählen als Linkquelle für `INDEX`.
 
 **Front Matter per JSON Schema:** `[frontmatter]` ist Standard-JSON-Schema; ein Typ kann ein
-eigenes Fragment `[types.<typ>.frontmatter]` mitbringen, das per `allOf` dazukommt. Geprüft wird
+eigenes Fragment `[types.<typ>.frontmatter]` mitbringen, das per `allOf` dazukommt und die Basis
+nur verschärfen kann (mit `additionalProperties = false` gehört ein neues Feld in die Basis).
+Abgelehnt werden `$ref`, `$dynamicRef` und `$recursiveRef` in `[frontmatter]` und den Typ-Fragmenten
+sowie eine
+`wiki-schema.toml`, die ein Symlink ist: Der Validator liest nichts außerhalb des Klons und
+nichts aus dem Netz. Geprüft wird
 mit `jsonschema` und `iter_errors`, also alle Fehler auf einmal (wichtig für Write-Tools: ein
 Agent korrigiert alles in einer Runde). Das Schema lässt sich Agents vor dem Schreiben als JSON
 mitgeben. Der YAML-Loader wandelt Datumsangaben nicht automatisch um, sonst wäre
@@ -497,25 +510,47 @@ mitgeben. Der YAML-Loader wandelt Datumsangaben nicht automatisch um, sonst wär
 | `TITLE` | nicht genau ein H1 am Anfang | Fehler |
 | `SECTION` | Pflichtabschnitt fehlt / ist leer | Fehler / Warnung |
 | `KEYS` | erwarteter Fakten-Key fehlt | Warnung |
-| `LINK` | relatives Linkziel oder Anker fehlt (Hinweis auf neuen Pfad per §9.5) | Fehler |
+| `LINK` | relatives Linkziel (exakte Schreibweise) oder Anker fehlt (Hinweis auf neuen Pfad per §9.5) | Fehler |
 | `INDEX` | Seite ist von keinem `README.md` verlinkt | Warnung |
 | `FRESH` | `updated` älter als `max_age_days` | Hinweis |
 | `NAME` | Dateiname nicht kebab-case ASCII | Warnung |
-| `PLACEHOLDER` | Template-Reste wie `<…>`, `YYYY-MM-DD` | Warnung |
+| `PLACEHOLDER` | Template-Reste wie `<…>`, `YYYY-MM-DD`, `TODO` (außerhalb von Code) | Warnung |
 
-Ein Issue enthält Code, Schwere, Pfad, Zeile, Meldung, Fix-Hinweis.
+Ein Issue enthält Code, Schwere, Pfad, Zeile, Meldung, Fix-Hinweis. `LINK`: Ziele werden
+URL-dekodiert und relativ zur Seite aufgelöst (`/x.md` vom Repo-Root); ein Ziel außerhalb des Repos ist
+ein Fehler; Schemata (`https:`, `mailto:` …) und `//host/…` werden übersprungen; Links in ignorierte
+Dateien werden geprüft. Anker werden nur in `.md`-Zielen geprüft und aus dem Rohtext der Überschrift
+so gebildet wie bei Forgejo (Buchstaben, Ziffern und `_` in Kleinschreibung, jede andere Folge wird ein
+`-`; Wiederholungen `-1`, `-2`; eine Überschrift mit Link weicht ab, weil Forgejo nur den Linktext nimmt). `PLACEHOLDER` übergeht Autolinks, Kommentare,
+schließende und gängige Inline-HTML-Tags (`<br>`, `<details>` …), Vergleiche, Pfeile und Linkziele in
+spitzen Klammern.
 
 ### 10.4 Aufruf
 `kp validate <repo> [--changed-since <sha>] [--format md|json]`
-Mit `--changed-since` prüft er geänderte Seiten plus alle Seiten, die auf sie verlinken.
-Exit-Code 1 bei Fehlern, sonst 0. Dieselbe Funktion nutzen später Write-Tools (JSON an den
+Mit `--changed-since` prüft er geänderte Seiten plus alle Seiten, die auf sie verlinken
+(die Auswahl vergleicht `<sha>` mit HEAD, Änderungen im Arbeitsbaum zählen dafür nicht; geprüft
+wird der Arbeitsbaum; Umbenennungen zählen als alter und neuer
+Pfad; eine geänderte `wiki-schema.toml` prüft alle Seiten). Das braucht `.git` im angegebenen Ordner;
+Revisionen mit führendem `-` werden abgelehnt, git läuft isoliert und sucht nicht oberhalb des Ordners.
+Bekannte Lücke: Wer einen Eintrag aus einer `README.md` entfernt, bekommt die `INDEX`-Warnung der
+betroffenen Seite nur im vollen Lauf; ebenso einen Link auf einen ganz gelöschten Ordner.
+Exit-Code 1 bei Fehlern, bei fehlender oder ungültiger `wiki-schema.toml` und wenn `--changed-since`
+nicht nutzbar ist, sonst 0 (Aufruffehler: 2). Dieselbe Funktion nutzen später Write-Tools (JSON an den
 Agent), die Forgejo Action und die Maintenance (Markdown-Report).
 
 ### 10.5 Migration
-`scripts/migrate_wiki_v2.py` läuft einmal lokal: `Last updated`-Zeile → Front Matter, Typ aus
-dem Pfad, Dateinamen normalisieren (ä → ae, `_` → `-`) inkl. Link-Anpassung, danach Validator
-als Report. Ergebnis ist ein Branch mit **einem** PR; unfertige Ecken markierst du im Review als
-`draft`. Danach versteht der Validator nur v2.
+`scripts/migrate_wiki_v2.py` läuft einmal lokal (Trockenlauf, dann `--apply`): `Last updated`-Zeile
+→ Front Matter, Typ aus dem Pfad, Dateinamen normalisieren (ä → ae, `_` → `-`) inkl.
+Link-Anpassung, danach Validator als Report. Seiten ohne gültiges Datum bekommen das letzte
+Commit-Datum und `status: draft`. Vorhandenes Front Matter bleibt unverändert (Umbenennung und
+Link-Anpassung gelten auch für diese Seiten), die Templates bekommen
+`updated: YYYY-MM-DD`, `skill/**` bleibt unberührt. Vor jeder Änderung bricht das Skript ab bei
+schmutzigem Arbeitsbaum, vorhandenem Branch oder Namenskollision; alte Dateinamen, die es nicht
+umschreiben kann (Referenz-Links, HTML), meldet es als `check`. Ergebnis ist ein Branch
+`migrate-wiki-v2` mit **einem** Commit für **einen** PR (das Skript pusht nie, Exit 0 auch bei
+Validator-Fehlern: sie sind die Review-Liste); weitere unfertige Ecken markierst du im Review als
+`draft`. Danach versteht der Validator nur v2; Skript und `facts-wiki-schema.toml` werden nach der
+Migration gelöscht.
 
 ## 11. Drift-Erkennung
 
@@ -700,7 +735,7 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Hindsight (Client, 3 Tools inkl. `explore`) | 120 | v1 |
 | Wiki (Sync, Git-Isolation, Index, Tools, Umbenennung) | 320 | v1 |
 | Semantische Suche (TEI-Client, Cache, Vektorsuche, Rerank) | 120 | v1, optional per Config |
-| Validator (inkl. JSON Schema für Front Matter) | 240 | v1 |
-| Migrationsskript (außerhalb des Pakets) | 120 | v1, einmalig |
+| Validator (inkl. JSON Schema für Front Matter) | 240 (umgesetzt ~395) | v1 |
+| Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig |
 | **Summe Dienst** | **~1.300** | plus Tests |
 | `memory_search_all`, LightRAG, Radar, Write-Tools, Maintenance | – | später, mit Auslöser |

@@ -1,5 +1,7 @@
 # knowledge-proxy Plan 3: Wiki-Format v2, Validator, Migration
 
+> **Umgesetzt 2026-10-07:** Was der Code anders macht als der Plan-Text, steht am Ende unter „Abweichungen nach Review“.
+
 > **Stand 2026-10-06:** Vor der Umsetzung den Abschnitt „Unabhängiges Review und beschlossene Kürzungen“ in `2026-10-05-plan-1-handoff.md` lesen: Er streicht Teile dieses Plans (als Abweichungen mit Review umsetzen); die Testzahlen stimmen deshalb nicht mehr exakt.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
@@ -2314,3 +2316,65 @@ uv run kp validate /tmp/facts-v2
 Expected: Exit 0.
 
 Nach dem nächsten Pull des Proxys (spätestens nach `pull_ttl`), z. B. in Claude Code: `facts_wiki_search` mit „ports“ liefert Items mit `meta.type` (`fact`) und `meta.updated`; eine Suche, die eine der drei Homelab-Seiten trifft (z. B. „CrowdSec“), liefert sie mit `trust` `unverified` und `trust_reason` `draft`; `facts_wiki_read("kitchen/bread/franzoesisches_baguette.md")` liefert die neue Seite mit der Warnung `moved` (`… → kitchen/bread/franzoesisches-baguette.md`).
+
+---
+
+## Abweichungen nach Review (Umsetzung 2026-10-07)
+
+Umgesetzt auf `feat/plan-3-wiki-format-v2` wie unter „Arbeitsweise“ in der Übergabe: pro Task Implementer,
+Spec-Review (mechanischer Diff gegen den Plan-Text) und Code-Review (Opus für Schema-Laden, Regeln über Seiten,
+`validate_repo` mit git und das Migrationsskript; Sonnet für CLI und Doku), Review-Funde als Folge-Commits, am Ende
+ein Abschluss-Review des ganzen Branches („ready to merge“). Der Code im Branch ist maßgeblich, nicht der Plan-Text
+oben; Spec, README und Wiki-README folgen dem Code. Testzahlen: Basis 396, Ende **442 passed** (~22 s); die
+„Expected“-Zahlen oben stimmen deshalb nicht.
+
+**Beschlossene Kürzungen (Übergabe 2026-10-06):**
+- **Task 6 entfällt:** kein `review_overdue` zur Laufzeit; die Wiki-Quelle liest `wiki-schema.toml` nicht. Mit ihr
+  entfallen `overdue_pages` und die Exporte `overdue`/`overdue_pages`. Stattdessen ein Satz im `purpose` des
+  Facts-Wikis (`config.example.toml`): `updated` ist das Datum der letzten Prüfung; Fakten älter als ein Jahr
+  (Pflanzen zwei Jahre, Rezepte altern nicht) können veraltet sein.
+- **Migrationsskript als Wegwerf-Werkzeug:** Tasks 7 und 8 als ein Task, ohne `tests/scripts/`; geprüft einmal mit
+  den Plan-Tests als Wegwerf-Datei im Scratchpad. Nach der Migration werden Skript, `facts-wiki-schema.toml` und
+  der Migrationsabsatz der README gelöscht.
+- Task 1, Schritt 3: `uv lock` lief beim User (der Auto-Modus blockt es).
+
+**Aus den Reviews (Details in den Commits):**
+- `wiki-schema.toml`: ein Symlink wird abgelehnt (vorher: Datei außerhalb des Klons gelesen, FIFO hing);
+  `$ref`/`$dynamicRef`/`$recursiveRef` in Front-Matter-Fragmenten abgelehnt (jsonschema holte `http:` ohne Timeout
+  und las `file:`-Pfade, deren Inhalt in Fehlermeldungen landete); `RecursionError` → `ValidateError`;
+  Schemafehler nennen Fragment und JSON-Pfad.
+- Seitenparser (Plan-2-Code): YAML-Integer über 100 Zeichen werden abgelehnt. Hex/Binär/Basis 60 luden über
+  Pythons 4300-Stellen-Grenze hinaus, danach warfen `str()`/`repr()`: `parse_page` warf bei einem riesigen Schlüssel,
+  `Page.tags` brach den Indexaufbau, jsonschema brach `check_fm`.
+- `check_fm`: `RecursionError`-Schutz (`format: regex` kompiliert Werte), gleiche Issues nur einmal, `FM_UNKNOWN`
+  mit JSON-Pfad.
+- Anker wie **Forgejo** (`CleanValue`: Buchstaben, Ziffern, `_`; jede andere Folge ein `-`), nicht wie GitHub: echte
+  H1 mit `—` ergaben sonst falsche `LINK`-Fehler (der Plan-Kopf oben, „Forgejo/GitHub“, ist hier überholt). Anker
+  pro Zielseite einmal berechnet (vorher quadratisch).
+- `PLACEHOLDER` übergeht schließende und gängige Inline-HTML-Tags, Vergleiche, Pfeile und Linkziele in spitzen
+  Klammern; `//host/…` ist kein Repo-Pfad; der Umbenennungshinweis behält den Anker.
+- `--changed-since`: `--` hinter `HEAD` (eine unbekannte Revision plus Dateien namens `HEAD`/`<rev>` wurden sonst zu
+  Pfadangaben: nichts ausgewählt, Exit 0); `.git` im Ordner nötig und `GIT_CEILING_DIRECTORIES` (sonst diffte git ein
+  umgebendes Repo oder fiel auf `--no-index` zurück); Fehlermeldung mit der ersten stderr-Zeile.
+- Migrationsskript: meldet als `check` Dateien, die nach dem Umbenennen noch einen alten Namen enthalten
+  (Referenz-Links, HTML-Links; Skript und Validator sehen sie nicht); Selbstanker bleiben; `git mv --`; bei einem
+  Abbruch mitten im `--apply` der Rat, frisch zu klonen.
+- Tests: kein festgenagelter jsonschema-Wortlaut, doppelte Tests gestrichen bzw. zusammengelegt, „ohne Config“ und
+  „ohne git“ wirklich geprüft, `--changed-since` in der CLI durchgereicht.
+
+**Bewusst nicht umgesetzt** (geprüft, Ertrag zu klein): Grenzen für Globs und `pattern` (Backtracking bei einer
+feindlichen `wiki-schema.toml`; die Datei pflegt ein Mensch, nur CLI und Skript laden sie); Fence-Zeichen-Paarung
+(wie in `page.py`); `--changed-since` übersieht eine Seite, deren README-Eintrag entfernt wurde (`INDEX` nur im
+vollen Lauf), und Links auf gelöschte Ordner; nicht als UTF-8 lesbare Seiten werden übersprungen (Warnung auf
+stderr, kein Issue); kein Markdown-Escaping im Bericht; `Last updated` in Codeblöcken im Skript (stattdessen
+Vorabprüfung in der Anleitung); gemeinsame Regexe mit `page.py`; Skill-Dateien nach alten Namen durchsuchen.
+
+**Für die Write-Tools vormerken:** `wiki-schema.toml` darf nur ein Mensch ändern (ein PR wird gegen seine eigene
+Schema-Datei geprüft, `ignore = ["**"]` ergäbe 0 Issues; Globs/`pattern` können den Validator verlangsamen); eine
+Forgejo-Action bräuchte Markdown-Escaping im Bericht und einen harten Fehler für unlesbare Seiten.
+
+**Umfang:** Validator 394 nicht-leere Zeilen (`model.py` 82, `rules.py` 196, `validate.py` 100, `__init__.py` 16)
+plus 15 in `cli.py`; Migrationsskript 176. Die Review-Fixes trugen etwa +30 Zeilen bei (Plan-Code ~365/~170).
+
+**Task 10 (User):** Schritt für Schritt in `2026-10-07-plan-3-task-10-anleitung.md`; sie ersetzt die Schritte oben
+(mit Vorabprüfung, Zählhilfen und Diff-Prüfungen).
