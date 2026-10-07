@@ -34,7 +34,7 @@ class WikiConfig(StrictModel):
     token_file: str | None = Field(None, min_length=1)
     trust: Trust = Trust.CURATED
     pull_ttl: Duration = 300.0  # 0 = fetch before every call
-    smoke_query: str = "ports"
+    smoke_query: str = Field("ports", min_length=1)  # an empty query would make the smoke test vacuous
     ignore: list[str] = ["_*.md", "**/_*.md"]  # globs (PurePosixPath.full_match): not indexed, not listed
 
     @field_validator("repo_url", "web_url")

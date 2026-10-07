@@ -34,6 +34,7 @@ def test_wiki_defaults():
         {"branch": "-x"},
         {"branch": "main branch"},
         {"pull_ttl": "-1s"},
+        {"smoke_query": ""},
         {"mode": "pr_only"},
     ],
 )

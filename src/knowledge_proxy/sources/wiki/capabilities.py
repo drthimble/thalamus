@@ -66,8 +66,8 @@ class WikiTools:
             source=self.name, trust=self.config.trust, items=items, warnings=warnings, stale=stale, as_of=as_of
         )
 
-    def _item(self, page: Page, content: str, meta: dict[str, Any]) -> Item:
-        meta = {**meta, "commit": (self.mirror.head or "")[:10]}
+    def _item(self, page: Page, content: str, meta: dict[str, Any], head: str | None = None) -> Item:
+        meta = {**meta, "commit": (head or self.mirror.head or "")[:10]}
         return Item(
             ref=page.path,
             title=page.title,
@@ -91,7 +91,8 @@ class WikiTools:
 
     async def search(self, query: str, limit: int) -> Envelope:
         index = await self.refresh()
-        hits, notices = await hybrid_search(query, limit, index, self.semantic)
+        head = self.mirror.head  # the HEAD of `index`: refresh() returns it without another await in between
+        hits, notices = await hybrid_search(query, limit, index, self.semantic)  # TEI awaits: a refresh may run
         items = [
             self._item(
                 hit.page,
@@ -102,6 +103,7 @@ class WikiTools:
                     "updated": hit.page.updated,
                     "section": hit.section.heading,
                 },
+                head,
             )
             for hit in hits
         ]

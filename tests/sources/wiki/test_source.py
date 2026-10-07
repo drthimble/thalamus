@@ -1,3 +1,5 @@
+import asyncio
+
 import pytest
 from fastmcp.utilities.tests import asgi_client
 
@@ -84,6 +86,30 @@ async def test_refresh_rebuilds_only_on_a_new_head(remote, tmp_path):
     assert (await source.capabilities()[0].handler(query="unbound")).items[0].ref == "homelab/dns.md"
 
 
+async def test_search_items_carry_the_commit_of_their_index(remote, tmp_path, make_semantic):
+    source = with_fake_tei(remote, tmp_path, make_semantic, pull_ttl="0s")
+    await source.refresh()
+    old_head = source.mirror.head
+    tei = source.semantic.tei
+    embed, inside, release = tei.embed, asyncio.Event(), asyncio.Event()
+
+    async def held(*args):  # the search waits here, like on a slow TEI
+        inside.set()
+        await release.wait()
+        return await embed(*args)
+
+    tei.embed = held
+    search = asyncio.create_task(source.capabilities()[0].handler(query="Sauerteig"))
+    await inside.wait()
+    new_head = remote.commit("rewrite", {"kitchen/weizensauerteig.md": "# Weizensauerteig\n\n## Neu\nNur Roggen.\n"})
+    await source.refresh()  # a concurrent tool call pulls the new HEAD
+    assert source.mirror.head == new_head
+    release.set()
+    item = (await search).items[0]
+    assert item.ref == "kitchen/weizensauerteig.md" and "Sauerteig ansetzen" in item.content  # the old index
+    assert item.meta["commit"] == old_head[:10]
+
+
 async def test_tools_fail_cleanly_without_a_clone(tmp_path, remote):
     source = make_source(remote, tmp_path, url=(tmp_path / "missing.git").as_uri())
     with pytest.raises(SourceError) as exc:
@@ -108,6 +134,24 @@ async def test_start_kicks_the_embedding_fill(remote, tmp_path, make_semantic):
     await source.semantic._task
     assert len(source.semantic.vectors) == len(source._index.sections)
     await source.stop()
+
+
+async def test_stop_cancels_the_warm_up_and_closes_tei(remote, tmp_path, make_semantic):
+    source = with_fake_tei(remote, tmp_path, make_semantic)
+    await source.start()
+    task = source._task
+    await source.stop()
+    assert task.cancelled() and source.semantic.tei._http.is_closed
+    await source.refresh()
+    assert source.semantic._task is None  # stopped: a later refresh starts no fill
+
+
+async def test_a_failed_warm_up_is_logged_not_raised(remote, tmp_path, caplog):
+    source = make_source(remote, tmp_path, url=(tmp_path / "missing.git").as_uri())
+    await source.start()
+    await source._task  # does not raise
+    await source.stop()
+    assert "facts_wiki: warm-up failed: SourceError('facts_wiki is unavailable" in caplog.text
 
 
 async def test_smoke_ok_without_start(remote, tmp_path, make_semantic):

@@ -75,7 +75,7 @@ class WikiSource:
         try:
             await self.refresh()
         except Exception as exc:  # tools retry on their own after pull_ttl
-            log.warning("%s: warm-up failed: %s", self.name, exc)
+            log.warning("%s: warm-up failed: %r", self.name, exc)
 
     async def stop(self) -> None:
         self._started = False
