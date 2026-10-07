@@ -55,6 +55,7 @@ claude mcp add-json knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.
 | `kp token new <client>` | create a client token (shown once) and its hash |
 | `kp upstream diff <source>` | drift report against the contract lock (exit 2 if an update is due) |
 | `kp upstream accept <source>` | write the lock: server version and the upstream tools the facade uses (dev only) |
+| `kp validate <repo> [--changed-since SHA] [--format md\|json]` | check a wiki clone against its `wiki-schema.toml` (no config needed) |
 
 ### Exit codes
 
@@ -64,6 +65,7 @@ claude mcp add-json knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.
 | `kp smoke` | all sources OK | a source failed, or no sources configured | warnings only (e.g. drift, no lock) |
 | `kp upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |
 | `kp upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
+| `kp validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing or invalid, `git diff` failed | — |
 | `kp token new` | token created | invalid client name | — |
 
 argparse usage errors also exit 2; a port already in use makes uvicorn exit 3. Ctrl-C in `smoke`/`upstream` exits 130.
@@ -196,6 +198,20 @@ in the proxy.
   to lexical order (warning `semantic_unavailable` when `[semantic]` is configured). After a TEI model change restart
   the proxy. Details: `src/knowledge_proxy/sources/wiki/README.md`.
 - **Egress dies after container churn.** Apple Container #2051: `container system stop && container system start` recovers it.
+
+## Wiki format v2
+
+Wiki pages start with YAML front matter (`type`, `updated`, optional `status: draft` and `tags`).
+The wiki's own `wiki-schema.toml` defines page types per folder, required sections, expected fact
+keys and the review age (spec §10). `kp validate <clone>` checks a clone against it: Markdown report
+by default, `--format json` for programs, `--changed-since <sha>` for the pages changed since that
+commit plus the pages linking to them. The proxy itself does not read `wiki-schema.toml`: results
+carry `updated`, drafts come back as `unverified`, and the wiki's `purpose` tells agents how old is
+too old.
+
+`scripts/migrate_wiki_v2.py` converts the v1 facts wiki once: dry run by default, `--apply`
+creates branch `migrate-wiki-v2` with one commit and prints the validator report; it never pushes.
+It is not part of the package or the image and is deleted after the migration.
 
 ## Upgrading an upstream deliberately
 

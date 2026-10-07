@@ -63,3 +63,11 @@ matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed b
   and the warning `semantic_unavailable` is added.
 - Each wiki has its own TEI client: `max_concurrent` applies per wiki and endpoint.
 - After a model change in TEI restart the proxy (the model id is read once per process).
+
+## Format v2
+
+The source reads front matter (meta fields, `status: draft` → `unverified`) but not `wiki-schema.toml`:
+there is no `review_overdue` field, the source's `purpose` tells agents how to judge `updated`.
+`kp validate <clone>` checks the format; the rules are in `schema/rules.py` (base 1). It refuses a
+symlinked `wiki-schema.toml` and `$ref` in its front matter schemas, so validation never reads
+outside the clone or the network. Heading anchors are checked the way Forgejo builds them.
