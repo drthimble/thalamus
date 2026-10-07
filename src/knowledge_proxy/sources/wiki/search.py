@@ -1,0 +1,70 @@
+"""Hybrid search: FTS and vector candidates, reranked by TEI, one hit per page."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from knowledge_proxy.core.envelope import Notice
+from knowledge_proxy.sources.wiki.index import SectionIndex
+from knowledge_proxy.sources.wiki.page import Page, Section
+from knowledge_proxy.sources.wiki.semantic import Semantic, SemanticError, embed_text
+
+SNIPPET_RADIUS = 100
+UNAVAILABLE = "semantic search unavailable (TEI); lexical results only"
+
+
+@dataclass(frozen=True)
+class PageHit:
+    page: Page
+    section: Section  # the best-matching section of the page
+
+
+async def hybrid_search(
+    query: str, limit: int, index: SectionIndex, semantic: Semantic | None
+) -> tuple[list[PageHit], list[Notice]]:
+    """Without TEI: FTS order. With TEI: FTS top N/2 plus vector top N/2, reranked by TEI.
+
+    If TEI fails, the order is FTS (plus vector-only hits if the query vector exists) and the
+    notice `semantic_unavailable` is added.
+    """
+    if not query.strip():
+        return [], []
+    lexical = index.search(query, len(index.sections))
+    if semantic is None:
+        return _by_page(index, lexical, limit), []
+    cfg = semantic.config
+    half = cfg.rerank_candidates // 2
+    try:
+        vector = (await semantic.tei.embed([query], cfg.query_timeout))[0]
+    except SemanticError:
+        return _by_page(index, lexical, limit), [Notice("semantic_unavailable", UNAVAILABLE)]
+    candidates = list(dict.fromkeys(lexical[:half] + semantic.nearest(index, vector, half)))
+    texts = [embed_text(*index.sections[i])[: cfg.rerank_max_chars] for i in candidates]
+    try:
+        scores = await semantic.tei.rerank(query, texts, cfg.query_timeout)
+    except SemanticError:
+        fallback = list(dict.fromkeys(lexical + candidates))
+        return _by_page(index, fallback, limit), [Notice("semantic_unavailable", UNAVAILABLE)]
+    ranked = [i for _, i in sorted(zip(scores, candidates), key=lambda pair: -pair[0])]
+    return _by_page(index, ranked, limit), []
+
+
+def _by_page(index: SectionIndex, ids: list[int], limit: int) -> list[PageHit]:
+    hits: dict[str, PageHit] = {}
+    for i in ids:
+        page, section = index.sections[i]
+        if page.path not in hits:
+            hits[page.path] = PageHit(page, section)
+            if len(hits) == limit:
+                break
+    return list(hits.values())
+
+
+def snippet(text: str, query: str) -> str:
+    """About 2 * SNIPPET_RADIUS characters around the first query word in `text`, else its start."""
+    flat = " ".join(text.split())
+    lower = flat.lower()
+    found = [pos for word in query.lower().split() if len(word) >= 3 and (pos := lower.find(word)) >= 0]
+    start = max(0, min(found) - SNIPPET_RADIUS) if found else 0
+    end = start + 2 * SNIPPET_RADIUS
+    return ("…" if start else "") + flat[start:end] + ("…" if end < len(flat) else "")
