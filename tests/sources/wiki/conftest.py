@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from knowledge_proxy.sources.wiki.config import TeiConfig
+from knowledge_proxy.sources.wiki.config import SemanticConfig
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import parse_page
 from knowledge_proxy.sources.wiki.repo import GIT_BASE_ARGS, git_env
@@ -192,11 +192,11 @@ def fake_tei() -> FakeTei:
 
 @pytest.fixture
 def make_semantic(tmp_path, fake_tei):
-    """Factory: `make_semantic(rerank_token=None, **tei_overrides)` -> Semantic on `fake_tei`, cache in tmp_path."""
+    """Factory: `make_semantic(rerank_token=None, **overrides)` -> Semantic on `fake_tei`, cache in tmp_path."""
     made = []
 
     def make(cache=None, rerank_token=None, **overrides):
-        cfg = TeiConfig(**{"embed_url": "http://tei:30008", "rerank_url": "http://tei:30009", **overrides})
+        cfg = SemanticConfig(**{"embed_url": "http://tei:30008", "rerank_url": "http://tei:30009", **overrides})
         client = TeiClient(cfg, transport=httpx2.MockTransport(fake_tei.handler), rerank_token=rerank_token)
         semantic = Semantic(cfg, client, EmbeddingCache(cache or tmp_path / "embeddings.sqlite"))
         made.append(semantic)

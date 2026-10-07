@@ -79,7 +79,7 @@ src/knowledge_proxy/
       README.md             Fähigkeiten, Upgrade-Ablauf
     wiki/
       __init__.py           build(name, section, app) -> Source; Seiten und Index pro HEAD, Warm-up, Smoke
-      config.py             Modelle der Quell-Sektion und von [tei]
+      config.py             Modelle der Quell-Sektion und von [semantic]
       repo.py               Git-Isolation, Lese-Spiegel (Clone/Fetch, Lock, TTL), Renames
       page.py               Seitenmodell (Parse einmal, nutzen für Index + Validator)
       pages.py              alle Seiten eines Checkouts laden (ignore-Globs)
@@ -196,7 +196,7 @@ name = "knowledge-proxy"                  # MCP-Servername (Default)
 host = "0.0.0.0"                          # Default 127.0.0.1; die Container-Config setzt 0.0.0.0 ausdrücklich
 port = 8000                               # Default 8000, erlaubt 1–65535
 
-[tei]                                     # optional; ohne diese Sektion nur FTS-Suche
+[semantic]                                # optional; ohne diese Sektion nur FTS-Suche
 embed_url      = "http://192.0.2.10:30008"   # BAAI/bge-m3, 1024 Dim., mehrsprachig
 rerank_url     = "http://192.0.2.10:30009"   # llama-server --rerank (bge-reranker-v2-m3), POST /v1/rerank (Cohere/Jina-API)
 rerank_token_file = "/run/secrets/reranker_token"     # llama-server --api-key; Bearer nur an rerank_url
@@ -378,7 +378,7 @@ Query wird bereinigt (Wörter ab 3 Zeichen, Satzzeichen am Rand entfernt, höchs
 gequotet, mit OR verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt. Bei einem neuen
 HEAD wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
 
-**Semantisch (nur mit `[tei]`):** Gewinn sind Treffer über Sprachgrenzen („apple tree pruning“ →
+**Semantisch (nur mit `[semantic]`):** Gewinn sind Treffer über Sprachgrenzen („apple tree pruning“ →
 „Apfelbaum“) und über Synonyme („reverse proxy“ → nginx-Seite).
 - Einheit ist der H2-Abschnitt (liefert der Parser). Vektoren über TEI `/embed`, in Batches von
   `batch_size` mit `truncate: true`, höchstens `max_concurrent` Requests gleichzeitig pro Endpunkt
@@ -398,7 +398,7 @@ HEAD wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
 beste Abschnitt. Der Reranker ist die Zusammenführung; es gibt keine Gewichte zu tunen. Scheitern
 Embedding oder Rerank (Fehler oder `query_timeout`): FTS-Reihenfolge, nach einem Rerank-Fehler
 gefolgt von reinen Vektor-Treffern; ein gescheitertes Query-Embedding überspringt den Rerank. Dazu
-die Warnung `semantic_unavailable`. Ohne `[tei]`: nur FTS, ohne Warnung.
+die Warnung `semantic_unavailable`. Ohne `[semantic]`: nur FTS, ohne Warnung.
 
 ### 9.4 Tools pro Wiki
 | Tool | Liefert |

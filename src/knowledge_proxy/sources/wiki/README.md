@@ -45,7 +45,7 @@ matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed b
 - Lexical: SQLite FTS5 (trigram, diacritics folded) over the H2 sections; BM25 weights path 1,
   title 5, heading 3, tags 2, body 1. Rebuilt in memory on every new HEAD. The query becomes up to
   32 distinct words of at least 3 characters, edge punctuation stripped, each quoted, joined with `OR`.
-- Semantic (only with `[tei]`): section vectors from TEI `/embed`, cached in
+- Semantic (only with `[semantic]`): section vectors from TEI `/embed`, cached in
   `$KP_DATA_DIR/wikis/<name>.embeddings.sqlite` (key = model + text, so only changed sections are
   embedded again). One background task fills them after a new HEAD, in chunks of
   `batch_size × max_concurrent`, each chunk cached at once (`index_timeout` per chunk); a search

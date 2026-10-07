@@ -148,7 +148,7 @@ In dieser Reihenfolge; jede Schicht fängt etwas anderes.
    Seite verworfen (Warnung `page_dropped`). Abschnitte statt ganzer Seiten, damit z. B.
    Security-Blogs über Prompt Injection nutzbar bleiben.
 10. **Code:** markieren statt schwärzen (§7).
-11. **`focus` (optional, nur mit `[tei]`):** Abschnitte per TEI `/rerank` gegen `focus` ranken, Top-k
+11. **`focus` (optional, nur mit `[semantic]`):** Abschnitte per TEI `/rerank` gegen `focus` ranken, Top-k
     (z. B. 8) in Originalreihenfolge zurückgeben. Weniger Fremdtext und Tokens in ein paar hundert
     Millisekunden. Ohne TEI wird `focus` ignoriert, Warnung `focus_unavailable`.
 12. **Länge:** über `max_chars` abschneiden, Warnung `truncated`. Wenig Inhalt (JS-Seite,

@@ -13,7 +13,7 @@ max_jobs = 20           # stored jobs per client; above it the oldest finished j
 
 # Optional: semantic wiki search. Embeddings from TEI, reranking by llama-server (llama.cpp).
 # Without this section the wiki search is lexical only.
-[tei]
+[semantic]
 embed_url = "http://192.0.2.10:30008"          # TEI, BAAI/bge-m3 (/embed, /info)
 rerank_url = "http://192.0.2.10:30009"         # llama-server --rerank, bge-reranker-v2-m3 (POST /v1/rerank)
 rerank_token_file = "/run/secrets/reranker_token"   # llama-server --api-key; sent as Bearer to rerank_url only

@@ -40,10 +40,10 @@ Fehlermeldung ein fehlendes `model` bemängelt: sag es mir (eine Zeile im Client
 
 ## 3. Lokale Config erweitern
 
-In `knowledge-proxy.local.toml` `[tei]` und `[sources.facts_wiki]` aus `config.example.toml`
+In `knowledge-proxy.local.toml` `[semantic]` und `[sources.facts_wiki]` aus `config.example.toml`
 übernehmen und anpassen:
 
-- in `[tei]`: `rerank_url` auf deinen llama-server, statt `rerank_token_file`:
+- in `[semantic]`: `rerank_url` auf deinen llama-server, statt `rerank_token_file`:
   ```toml
   rerank_token_env = "KP_RERANK_TOKEN"
   ```
@@ -145,7 +145,7 @@ Erwartet (ohne `semantic_unavailable`):
 
 Danach existiert `data/wikis/facts_wiki.embeddings.sqlite`; ein zweiter Lauf ist deutlich schneller
 (Vektoren aus dem Cache). Wie lange eine Suche mit Rerank braucht, siehst du am Unterschied zu einem
-Lauf ohne `[tei]` — grob genügt.
+Lauf ohne `[semantic]` — grob genügt.
 
 ## 6. Server mit Claude Code
 

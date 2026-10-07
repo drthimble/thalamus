@@ -3,18 +3,18 @@ from pathlib import Path
 
 from knowledge_proxy.core.config import ClientConfig, ServerConfig
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.wiki.config import TeiConfig, WikiConfig
+from knowledge_proxy.sources.wiki.config import SemanticConfig, WikiConfig
 
 EXAMPLE = Path(__file__).parents[1] / "config.example.toml"
 
 
 def test_example_config_sections_are_valid():
     raw = tomllib.loads(EXAMPLE.read_text(encoding="utf-8"))
-    assert set(raw) <= {"server", "clients", "sources", "tei"}
+    assert set(raw) <= {"server", "clients", "sources", "semantic"}
     ServerConfig(**raw["server"])
     HindsightConfig(**raw["sources"]["hindsight"])
     WikiConfig(**raw["sources"]["facts_wiki"])
-    TeiConfig(**raw["tei"])
+    SemanticConfig(**raw["semantic"])
     assert all(c["scopes"] for c in raw["clients"].values())
     for c in raw["clients"].values():
         # the placeholder hash is rejected on purpose; check the rest of the section

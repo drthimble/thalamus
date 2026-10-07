@@ -20,13 +20,13 @@ def section(url, **extra):
     return {"type": "wiki", "purpose": "Curated facts.", "repo_url": url, "web_url": WEB, **extra}
 
 
-def app(tmp_path, sources, tei=None):
-    return AppConfig(server=ServerConfig(), clients={}, sources=sources, data_dir=tmp_path / "data", tei=tei)
+def app(tmp_path, sources, semantic=None):
+    return AppConfig(server=ServerConfig(), clients={}, sources=sources, data_dir=tmp_path / "data", semantic=semantic)
 
 
-def make_source(remote, tmp_path, url=None, tei=None, **extra) -> WikiSource:
+def make_source(remote, tmp_path, url=None, semantic=None, **extra) -> WikiSource:
     raw = section(url or remote.url, **extra)
-    return build("facts_wiki", raw, app(tmp_path, {"facts_wiki": raw}, tei))
+    return build("facts_wiki", raw, app(tmp_path, {"facts_wiki": raw}, semantic))
 
 
 def with_fake_tei(remote, tmp_path, make_semantic, **extra) -> WikiSource:
@@ -42,7 +42,7 @@ def test_protocols(remote, tmp_path):
 
 
 def test_build_places_data_under_kp_data_dir(remote, tmp_path):
-    source = make_source(remote, tmp_path, tei={"embed_url": "http://tei:1", "rerank_url": "http://tei:2"})
+    source = make_source(remote, tmp_path, semantic={"embed_url": "http://tei:1", "rerank_url": "http://tei:2"})
     data = (tmp_path / "data").absolute()
     assert source.mirror.directory == data / "wikis" / "facts_wiki"
     assert source.mirror.git.home == data / "git-home"
@@ -62,19 +62,19 @@ def test_build_token_is_optional(remote, tmp_path, monkeypatch):
 
 
 def test_build_resolves_the_rerank_key(remote, tmp_path, monkeypatch):
-    tei = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
-    assert make_source(remote, tmp_path, tei=tei).semantic.tei._rerank_token is None
+    base = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
+    assert make_source(remote, tmp_path, semantic=base).semantic.tei._rerank_token is None
     monkeypatch.setenv("KP_TEST_RERANK_KEY", "rr-key")
-    source = make_source(remote, tmp_path, tei={**tei, "rerank_token_env": "KP_TEST_RERANK_KEY"})
+    source = make_source(remote, tmp_path, semantic={**base, "rerank_token_env": "KP_TEST_RERANK_KEY"})
     assert source.semantic.tei._rerank_token == "rr-key"
     key_file = tmp_path / "rerank.key"
     key_file.write_text("file-key\n", encoding="utf-8")
-    source = make_source(remote, tmp_path, tei={**tei, "rerank_token_file": str(key_file)})
+    source = make_source(remote, tmp_path, semantic={**base, "rerank_token_file": str(key_file)})
     assert source.semantic.tei._rerank_token == "file-key"
     monkeypatch.delenv("KP_TEST_RERANK_KEY")
     with pytest.raises(ConfigError) as exc:
-        make_source(remote, tmp_path, tei={**tei, "rerank_token_env": "KP_TEST_RERANK_KEY"})
-    assert "[tei]" in str(exc.value) and "rerank_token_env" in str(exc.value)
+        make_source(remote, tmp_path, semantic={**base, "rerank_token_env": "KP_TEST_RERANK_KEY"})
+    assert "[semantic]" in str(exc.value) and "rerank_token_env" in str(exc.value)
 
 
 def test_build_rejects_invalid_sections(remote, tmp_path):
@@ -82,8 +82,8 @@ def test_build_rejects_invalid_sections(remote, tmp_path):
         make_source(remote, tmp_path, web_url="nope")
     assert "source 'facts_wiki'" in str(exc.value) and "web_url" in str(exc.value)
     with pytest.raises(ConfigError) as exc:
-        make_source(remote, tmp_path, tei={"embed_url": "http://tei:1"})
-    assert "[tei]" in str(exc.value) and "rerank_url" in str(exc.value)
+        make_source(remote, tmp_path, semantic={"embed_url": "http://tei:1"})
+    assert "[semantic]" in str(exc.value) and "rerank_url" in str(exc.value)
 
 
 def test_registry_knows_wiki(remote, tmp_path):
@@ -195,8 +195,8 @@ async def test_smoke_warns_about_a_failed_sync(remote, tmp_path):
 
 
 async def test_smoke_warns_when_tei_is_unreachable(remote, tmp_path):
-    tei = {"embed_url": "http://127.0.0.1:9", "rerank_url": "http://127.0.0.1:9", "query_timeout": "2s"}
-    result = await make_source(remote, tmp_path, tei=tei).smoke()
+    unreachable = {"embed_url": "http://127.0.0.1:9", "rerank_url": "http://127.0.0.1:9", "query_timeout": "2s"}
+    result = await make_source(remote, tmp_path, semantic=unreachable).smoke()
     assert result.ok
     assert result.warnings == ["semantic unavailable: TEI or reranker unreachable or failing, search is lexical only"]
 

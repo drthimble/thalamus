@@ -21,7 +21,7 @@ cp config.example.toml knowledge-proxy.local.toml
 uv run kp token new laptop
 ```
 
-Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a read-only Forgejo token); in `[tei]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`.
+Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a read-only Forgejo token); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`.
 
 ```bash
 export KP_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token> KP_FACTS_WIKI_TOKEN=<forgejo token> KP_RERANK_TOKEN=<llama-server api key>
@@ -192,8 +192,8 @@ in the proxy.
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
 - **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
 - **Wikis.** Pulled at most every `pull_ttl`; a failed pull serves the last good state (`stale`,
-  warning `sync_failed`). Without `[tei]` or when TEI or the reranker fails, the search falls back
-  to lexical order (warning `semantic_unavailable` when `[tei]` is configured). After a TEI model change restart
+  warning `sync_failed`). Without `[semantic]` or when TEI or the reranker fails, the search falls back
+  to lexical order (warning `semantic_unavailable` when `[semantic]` is configured). After a TEI model change restart
   the proxy. Details: `src/knowledge_proxy/sources/wiki/README.md`.
 - **Egress dies after container churn.** Apple Container #2051: `container system stop && container system start` recovers it.
 

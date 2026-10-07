@@ -1,4 +1,4 @@
-"""Config models: a `[sources.<name>]` section with `type = "wiki"` and the optional top-level `[tei]`."""
+"""Config models: a `[sources.<name>]` section with `type = "wiki"` and the optional top-level `[semantic]`."""
 
 from __future__ import annotations
 
@@ -11,7 +11,9 @@ from knowledge_proxy.core.config import Duration, PositiveDuration, StrictModel
 from knowledge_proxy.core.envelope import Trust
 
 
-class TeiConfig(StrictModel):
+class SemanticConfig(StrictModel):
+    """The `[semantic]` section: TEI embeddings plus the llama.cpp reranker."""
+
     embed_url: str = Field(pattern=r"^https?://\S+$")  # TEI: /embed and /info
     rerank_url: str = Field(pattern=r"^https?://\S+$")  # llama-server (llama.cpp): POST /v1/rerank, Cohere/Jina API
     # API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to embed_url.

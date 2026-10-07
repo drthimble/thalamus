@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from knowledge_proxy.core.envelope import Trust
-from knowledge_proxy.sources.wiki.config import TeiConfig, WikiConfig
+from knowledge_proxy.sources.wiki.config import SemanticConfig, WikiConfig
 
 BASE = {
     "type": "wiki",
@@ -47,8 +47,8 @@ def test_wiki_accepts_file_urls_for_tests():
     assert WikiConfig(**{**BASE, "repo_url": "file:///tmp/remote.git"}).repo_url.startswith("file://")
 
 
-def test_tei_defaults():
-    cfg = TeiConfig(embed_url="http://tei:30008", rerank_url="http://tei:30009")
+def test_semantic_defaults():
+    cfg = SemanticConfig(embed_url="http://tei:30008", rerank_url="http://tei:30009")
     assert (cfg.batch_size, cfg.max_concurrent, cfg.rerank_candidates, cfg.rerank_max_chars) == (32, 2, 20, 1000)
     assert (cfg.query_timeout, cfg.index_timeout) == (10.0, 120.0)
     assert cfg.rerank_token_env is None and cfg.rerank_token_file is None
@@ -68,6 +68,6 @@ def test_tei_defaults():
         {"embed_url": "http://"},
     ],
 )
-def test_tei_rejects(override):
+def test_semantic_rejects(override):
     with pytest.raises(ValidationError):
-        TeiConfig(**{"embed_url": "http://e", "rerank_url": "http://r", **override})
+        SemanticConfig(**{"embed_url": "http://e", "rerank_url": "http://r", **override})

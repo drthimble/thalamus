@@ -14,7 +14,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ConfigError, resolve_secret
 from knowledge_proxy.core.source import SmokeResult, SourceError
 from knowledge_proxy.sources.wiki.capabilities import WikiTools
-from knowledge_proxy.sources.wiki.config import TeiConfig, WikiConfig
+from knowledge_proxy.sources.wiki.config import SemanticConfig, WikiConfig
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page
 from knowledge_proxy.sources.wiki.pages import load_pages
@@ -112,15 +112,15 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     except ValidationError as exc:
         raise ConfigError(f"source {name!r}: {exc}") from None
     try:
-        tei = TeiConfig(**app.tei) if app.tei is not None else None
+        semantic_config = SemanticConfig(**app.semantic) if app.semantic is not None else None
     except ValidationError as exc:
-        raise ConfigError(f"[tei]: {exc}") from None
+        raise ConfigError(f"[semantic]: {exc}") from None
     rerank_token = None
-    if tei is not None and (tei.rerank_token_env or tei.rerank_token_file):
+    if semantic_config is not None and (semantic_config.rerank_token_env or semantic_config.rerank_token_file):
         try:
-            rerank_token = resolve_secret(app.tei, "rerank_token")
+            rerank_token = resolve_secret(app.semantic, "rerank_token")
         except ConfigError as exc:
-            raise ConfigError(f"[tei]: {exc}") from None
+            raise ConfigError(f"[semantic]: {exc}") from None
     token = None
     if config.token_env or config.token_file:
         try:
@@ -131,7 +131,7 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     git = Git(data / "git-home", token)
     mirror = WikiMirror(name, config.repo_url, config.branch, data / "wikis" / name, git, config.pull_ttl)
     semantic = None
-    if tei is not None:
+    if semantic_config is not None:
         cache = EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite")
-        semantic = Semantic(tei, TeiClient(tei, rerank_token=rerank_token), cache)
+        semantic = Semantic(semantic_config, TeiClient(semantic_config, rerank_token=rerank_token), cache)
     return WikiSource(name, config, mirror, semantic)

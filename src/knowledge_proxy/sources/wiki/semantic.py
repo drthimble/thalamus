@@ -1,6 +1,6 @@
 """Semantic part of the wiki search: TEI/llama.cpp client, on-disk embedding cache, section vectors.
 
-Only active with a `[tei]` section. Embedding never blocks a query: vectors are filled in one
+Only active with a `[semantic]` section. Embedding never blocks a query: vectors are filled in one
 background task per index; a search uses the vectors that exist right now.
 """
 
@@ -21,7 +21,7 @@ from typing import Any
 
 import httpx2
 
-from knowledge_proxy.sources.wiki.config import TeiConfig
+from knowledge_proxy.sources.wiki.config import SemanticConfig
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, Section
 
@@ -58,7 +58,11 @@ class TeiClient:
     """TEI embeddings and llama.cpp rerank scores: batches of `batch_size`, `max_concurrent` requests per endpoint."""
 
     def __init__(
-        self, config: TeiConfig, transport: httpx2.AsyncBaseTransport | None = None, *, rerank_token: str | None = None
+        self,
+        config: SemanticConfig,
+        transport: httpx2.AsyncBaseTransport | None = None,
+        *,
+        rerank_token: str | None = None,
     ):
         self.config = config
         self._rerank_token = rerank_token  # sent as Bearer to the rerank endpoint only; never logged or echoed
@@ -169,7 +173,7 @@ class EmbeddingCache:
 class Semantic:
     """Vectors of the current index, the background fill and the nearest-neighbour search."""
 
-    def __init__(self, config: TeiConfig, tei: TeiClient, cache: EmbeddingCache):
+    def __init__(self, config: SemanticConfig, tei: TeiClient, cache: EmbeddingCache):
         self.config = config
         self.tei = tei
         self.cache = cache

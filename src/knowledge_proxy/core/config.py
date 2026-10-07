@@ -23,7 +23,7 @@ _UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
 _ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 NAME_RULE = "start with a lowercase letter, then lowercase letters, digits or '_'"
-_TOP_LEVEL = {"server", "clients", "sources", "tei"}
+_TOP_LEVEL = {"server", "clients", "sources", "semantic"}
 
 
 def parse_duration(value: Any) -> float:
@@ -82,7 +82,7 @@ class AppConfig:
     clients: dict[str, ClientConfig]
     sources: dict[str, dict[str, Any]]  # raw sections; each source validates its own
     data_dir: Path
-    tei: dict[str, Any] | None = None  # raw [tei] section; the wiki source validates it
+    semantic: dict[str, Any] | None = None  # raw [semantic] section; the wiki source validates it
 
 
 def _table(value: Any, where: str) -> dict[str, Any]:
@@ -124,11 +124,11 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
             raise ConfigError(f"invalid source name {name!r}: {NAME_RULE}")
         if "type" not in _table(section, f"source {name!r}"):
             raise ConfigError(f"source {name!r}: missing 'type'")
-    tei = raw.get("tei")
-    if tei is not None:
-        _table(tei, "[tei]")
+    semantic = raw.get("semantic")
+    if semantic is not None:
+        _table(semantic, "[semantic]")
     data_dir = Path(env.get("KP_DATA_DIR") or "data")
-    return AppConfig(server=server, clients=clients, sources=sources, data_dir=data_dir, tei=tei)
+    return AppConfig(server=server, clients=clients, sources=sources, data_dir=data_dir, semantic=semantic)
 
 
 def _printable(value: str, source: str) -> str:
