@@ -1,0 +1,29 @@
+# wiki-schema.toml of the facts wiki (spec §10.2); `kp validate <clone>` checks the wiki against it.
+# scripts/migrate_wiki_v2.py adds this file to the clone if it has none.
+base = 1
+ignore = ["skill/**", "**/_*.md", "SCHEMA.md"]  # Hermes skill files, templates (also _template.md), conventions
+max_age_days = 365
+
+[frontmatter]
+type = "object"
+required = ["type", "updated"]
+additionalProperties = false
+[frontmatter.properties]
+type = { enum = ["fact", "recipe", "plant"] }
+updated = { type = "string", format = "date" }
+status = { enum = ["draft", "stable"] }
+tags = { type = "array", items = { type = "string" } }
+
+[types.fact]  # default type; homelab pages are tables, so no required section
+paths = ["**"]
+
+[types.recipe]
+paths = ["kitchen/**"]
+sections = ["Zutaten", "Zubereitung"]
+max_age_days = 3650  # recipes do not go stale
+
+[types.plant]
+paths = ["garden/**"]
+sections = ["Facts"]
+keys = ["Lateinisch", "Lage"]
+max_age_days = 730
