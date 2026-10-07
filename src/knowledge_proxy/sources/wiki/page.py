@@ -1,0 +1,178 @@
+"""One parsed wiki page. Parsed once; used by the index, the tools and the validator.
+
+Line-based on purpose: the wiki is hand-written Markdown (headings, lists, tables, links), so a
+small parser that skips fenced code is enough and stays readable.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from typing import Any
+
+import yaml
+
+
+class _Loader(yaml.SafeLoader):
+    """SafeLoader without implicit timestamps: `updated: 2026-06-03` stays a string."""
+
+
+_Loader.yaml_implicit_resolvers = {
+    key: [r for r in resolvers if r[0] != "tag:yaml.org,2002:timestamp"]
+    for key, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
+}
+
+_HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*\s*$")
+_FENCE = re.compile(r"\s{0,3}(```|~~~)")
+_INLINE_CODE = re.compile(r"`[^`]*`")
+_LINK = re.compile(r"\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+_FACT = re.compile(r"\s*[-*]\s+\*\*(.+?)\*\*\s*:?\s*(.*)$")
+_LEGACY_UPDATED = re.compile(r">\s*Last updated:\s*(\S+)", re.IGNORECASE)
+DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+
+@dataclass(frozen=True)
+class Heading:
+    level: int
+    text: str
+    line: int  # 1-based line in the file
+
+
+@dataclass(frozen=True)
+class Section:
+    heading: str  # H2 text; "" for the part before the first H2
+    text: str  # body below the heading, without the heading line
+    line: int
+
+
+@dataclass(frozen=True)
+class Link:
+    label: str
+    target: str  # raw href as written, e.g. "../SCHEMA.md#links"
+    line: int
+
+
+@dataclass(frozen=True)
+class Page:
+    path: str  # repo-relative POSIX path
+    text: str  # the whole file
+    body: str  # the file without front matter
+    body_line: int  # 1-based file line where `body` starts
+    frontmatter: dict[str, Any] = field(default_factory=dict)
+    frontmatter_error: str | None = None  # set when a front matter block exists but is unusable
+    has_frontmatter: bool = False
+    title: str | None = None  # text of the first H1
+    headings: list[Heading] = field(default_factory=list)
+    sections: list[Section] = field(default_factory=list)
+    facts: dict[str, str] = field(default_factory=dict)  # "- **Key**: Value", first wins
+    links: list[Link] = field(default_factory=list)
+    legacy_updated: str | None = None  # value of a v1 "> Last updated: ..." line, as written
+
+    @property
+    def updated(self) -> str | None:
+        """ISO date from front matter, else from the v1 line; None if missing or a placeholder."""
+        value = self.frontmatter.get("updated", self.legacy_updated)
+        return value if isinstance(value, str) and DATE.fullmatch(value) else None
+
+    @property
+    def type(self) -> str | None:
+        value = self.frontmatter.get("type")
+        return value if isinstance(value, str) else None
+
+    @property
+    def status(self) -> str:
+        value = self.frontmatter.get("status")
+        return value if isinstance(value, str) else "stable"
+
+    @property
+    def tags(self) -> list[str]:
+        value = self.frontmatter.get("tags")
+        return [str(t) for t in value if t is not None] if isinstance(value, list) else []
+
+
+def _split_frontmatter(text: str) -> tuple[str | None, str, int]:
+    """(front matter source or None, body, 1-based body start line)."""
+    lines = text.split("\n")
+    if not lines or lines[0].rstrip() != "---":
+        return None, text, 1
+    for i in range(1, len(lines)):
+        if lines[i].rstrip() in ("---", "..."):
+            return "\n".join(lines[1:i]), "\n".join(lines[i + 1 :]), i + 2
+    return None, text, 1  # no closing marker: treat the file as having no front matter
+
+
+def parse_page(path: str, text: str) -> Page:
+    text = text.replace("\r\n", "\n")
+    source, body, body_line = _split_frontmatter(text)
+    frontmatter: dict[str, Any] = {}
+    error = None
+    if source is not None:
+        try:
+            loaded = yaml.load(source, Loader=_Loader)  # noqa: S506 - SafeLoader subclass
+        except yaml.YAMLError as exc:
+            error = f"front matter is not valid YAML ({type(exc).__name__})"
+        else:
+            if loaded is None:
+                loaded = {}
+            if isinstance(loaded, dict):
+                frontmatter = {str(k): v for k, v in loaded.items()}
+            else:
+                error = "front matter is not a mapping"
+
+    headings: list[Heading] = []
+    sections: list[Section] = []
+    facts: dict[str, str] = {}
+    links: list[Link] = []
+    legacy = None
+    current_heading, current_line, current_lines = "", body_line, []
+    in_code = False
+
+    def close_section() -> None:
+        content = "\n".join(current_lines).strip()
+        if current_heading or content:
+            sections.append(Section(current_heading, content, current_line))
+
+    for offset, line in enumerate(body.split("\n")):
+        number = body_line + offset
+        if _FENCE.match(line):
+            in_code = not in_code
+            current_lines.append(line)
+            continue
+        if in_code:
+            current_lines.append(line)
+            continue
+        heading = _HEADING.fullmatch(line)
+        if heading:
+            level, title = len(heading.group(1)), heading.group(2).strip()
+            headings.append(Heading(level, title, number))
+            if level == 2:
+                close_section()
+                current_heading, current_line, current_lines = title, number, []
+                continue
+            if level == 1:
+                continue  # the title is not section text
+        if legacy is None and (match := _LEGACY_UPDATED.match(line)):
+            legacy = match.group(1)
+        if (fact := _FACT.match(line)) and fact.group(1).strip().rstrip(":"):
+            facts.setdefault(fact.group(1).strip().rstrip(":").strip(), fact.group(2).strip())
+        for match in _LINK.finditer(_INLINE_CODE.sub("", line)):
+            links.append(Link(match.group(1), match.group(2), number))
+        current_lines.append(line)
+    close_section()
+
+    title = next((h.text for h in headings if h.level == 1), None)
+    return Page(
+        path=path,
+        text=text,
+        body=body,
+        body_line=body_line,
+        frontmatter=frontmatter,
+        frontmatter_error=error,
+        has_frontmatter=source is not None,
+        title=title,
+        headings=headings,
+        sections=sections,
+        facts=facts,
+        links=links,
+        legacy_updated=legacy,
+    )

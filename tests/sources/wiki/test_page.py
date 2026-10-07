@@ -1,0 +1,84 @@
+from knowledge_proxy.sources.wiki.page import Heading, Link, Section, parse_page
+
+V1 = """# Lavendel
+
+> Last updated: 2026-06-03
+
+**Purpose:** Care facts.
+
+## Facts
+- **Lateinisch**: Lavandula angustifolia
+- **Lage:** sonnig
+
+## Links
+See [ports](../homelab/ports.md) and `[not](a-link.md)`.
+"""
+
+V2 = """---
+type: plant
+updated: 2026-06-03
+status: draft
+tags: [garten, staude]
+---
+# Lavendel
+
+**Purpose:** x
+
+## Facts
+- **Lage**: sonnig
+
+```
+## not a heading
+[x](y.md)
+```
+"""
+
+
+def test_v1_page():
+    page = parse_page("garden/lavendel.md", V1)
+    assert page.title == "Lavendel"
+    assert page.legacy_updated == "2026-06-03"
+    assert page.updated == "2026-06-03"
+    assert not page.has_frontmatter
+    assert page.frontmatter == {}
+    assert (page.type, page.status, page.tags) == (None, "stable", [])
+    assert page.facts == {"Lateinisch": "Lavandula angustifolia", "Lage": "sonnig"}
+    assert [(s.heading, s.line) for s in page.sections] == [("", 1), ("Facts", 7), ("Links", 11)]
+    assert page.sections[0].text.startswith("> Last updated: 2026-06-03")
+    assert page.links == [Link("ports", "../homelab/ports.md", 12)]
+
+
+def test_v2_front_matter_keeps_dates_as_strings():
+    page = parse_page("garden/lavendel.md", V2)
+    tags = ["garten", "staude"]
+    assert page.frontmatter == {"type": "plant", "updated": "2026-06-03", "status": "draft", "tags": tags}
+    assert (page.updated, page.type, page.status, page.tags) == ("2026-06-03", "plant", "draft", tags)
+    assert page.body_line == 7
+    assert page.body.startswith("# Lavendel")
+    assert page.headings == [Heading(1, "Lavendel", 7), Heading(2, "Facts", 11)]
+    assert page.sections[-1] == Section("Facts", page.sections[-1].text, 11)
+    assert "## not a heading" in page.sections[-1].text
+    assert page.links == []  # links inside fenced code do not count
+    assert page.facts == {"Lage": "sonnig"}
+
+
+def test_placeholder_date_is_not_an_update():
+    page = parse_page("homelab/host.md", "# Host\n\n> Last updated: YYYY-MM-DD\n")
+    assert page.legacy_updated == "YYYY-MM-DD"
+    assert page.updated is None
+
+
+def test_unusable_front_matter_is_reported_not_raised():
+    bad = parse_page("x.md", "---\n: [\n---\n# T\n")
+    assert bad.has_frontmatter and bad.frontmatter == {}
+    assert bad.frontmatter_error == "front matter is not valid YAML (ParserError)"
+    assert parse_page("x.md", "---\n- a\n---\n# T\n").frontmatter_error == "front matter is not a mapping"
+    unclosed = parse_page("x.md", "---\nno closing\n# T")
+    assert not unclosed.has_frontmatter
+    assert unclosed.title == "T"
+
+
+def test_crlf_and_missing_title():
+    page = parse_page("skill/SKILL.md", "Intro line\r\n\r\n## Usage\r\nRun it.\r\n")
+    assert page.title is None
+    assert [(s.heading, s.text) for s in page.sections] == [("", "Intro line"), ("Usage", "Run it.")]
