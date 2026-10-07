@@ -1,3 +1,4 @@
+import asyncio
 import base64
 import logging
 import socket
@@ -51,22 +52,33 @@ def http_401():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{server.server_port}/tc/facts.git", Recorder.seen
     server.shutdown()
+    server.server_close()
 
 
-async def test_token_arrives_as_basic_header_and_no_credential_helper_runs(http_401, tmp_path, monkeypatch):
+async def test_token_arrives_as_basic_header_and_no_credential_helper_runs(http_401, tmp_path):
     url, seen = http_401
     marker = tmp_path / "helper-ran"
-    hostile = tmp_path / "hostile.gitconfig"
-    hostile.write_text(f"[credential]\n\thelper = !touch {marker}\n")
-    monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(hostile))  # what the process environment might carry
-    home = tmp_path / "git-home"
-    home.mkdir()
-    (home / ".gitconfig").write_text(hostile.read_text())
+    git = Git(tmp_path / "git-home", TOKEN)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    await git.run("init", "--quiet", cwd=repo)
+    with (repo / ".git" / "config").open("a") as config:  # repo-local: only `credential.helper=` can neutralize it
+        config.write(f"[credential]\n\thelper = !touch {marker}\n")
     with pytest.raises(GitError) as exc:
-        await Git(home, TOKEN).run("ls-remote", url)
+        await git.run("ls-remote", url, cwd=repo)
     assert str(exc.value) == "git ls-remote failed (exit 128)"
     assert seen[0] == ("/tc/facts.git/info/refs?service=git-upload-pack", BASIC)
     assert not marker.exists()
+
+
+async def test_git_never_searches_above_the_mirror(tmp_path):
+    git = Git(tmp_path / "git-home")
+    outer = tmp_path / "outer"
+    mirror = outer / "data" / "mirror"  # a mirror whose `.git` is gone, inside another repository
+    mirror.mkdir(parents=True)
+    await git.run("init", "--quiet", cwd=outer)
+    with pytest.raises(GitError):
+        await git.run("rev-parse", "--git-dir", cwd=mirror)
 
 
 async def test_git_errors_are_generic_and_stderr_goes_to_the_log(remote, tmp_path, caplog):
@@ -82,10 +94,12 @@ async def test_timeout_kills_git_and_its_http_helper(tmp_path):
     listener = socket.socket()
     listener.bind(("127.0.0.1", 0))
     listener.listen()  # accepts connections, never answers
+    listener.settimeout(5)
     try:
         url = f"http://127.0.0.1:{listener.getsockname()[1]}/repo.git"
         with pytest.raises(GitError) as exc:
-            await Git(tmp_path / "home").run("ls-remote", url, timeout=0.5)
+            async with asyncio.timeout(10):  # a regression fails instead of hanging
+                await Git(tmp_path / "home").run("ls-remote", url, timeout=0.5)
         assert str(exc.value) == "git ls-remote timed out"
         conn, _ = listener.accept()  # the connection of git-remote-http
         conn.settimeout(5)
