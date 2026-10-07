@@ -8,9 +8,9 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 ## Nächste Schritte
 
 1. **Plan 1b ist umgesetzt, gemergt und gepusht**; danach ein unabhängiges Review mit Aufräum-Branch
-   `chore/lean-drift-and-tests` (**227 passed**). Vor Plan 2 den Abschnitt „Unabhängiges Review und
-   beschlossene Kürzungen“ unten lesen: Er ändert Plan 2 und 3 und listet das offene Test-Aufräumen
-   (erst das, dann Plan 2).
+   `chore/lean-drift-and-tests` (227 passed) und das Test-Aufräumen `chore/test-cleanup`
+   (**218 passed**). Vor Plan 2 den Abschnitt „Unabhängiges Review und beschlossene Kürzungen“ unten
+   lesen: Er ändert Plan 2 und 3.
 2. Danach **Plan 2** (Wiki-Quelle), dann **Plan 3** (Format v2, Validator, Migration). Beide
    setzen Plan 1b voraus (Plan 1b verschiebt `PositiveDuration` in den Core; Plan 2 Task 1 ist
    darauf angepasst). Beide enden mit einem manuellen Task für den User (Plan 2 Task 13:
@@ -34,25 +34,20 @@ Tests überwiegend gut (25 von 29 Mutationen gefangen), Architektur trägt Plan 
 - **Vier Testlücken geschlossen** (Call-Log ohne Ergebnisse, harter Tool-Timeout ohne `wait`,
   generischer Upstream-Fehlertext, `max_jobs == max_running_jobs`).
 
-**Offen, später (vom User als wichtig markiert): Test-Aufräumen** aus dem Test-Review, ohne
-Schutzverlust (~10–12 Tests, ~100 Zeilen; Suite ~10 s → ~6–7 s):
-- streichen: `tests/test_package.py` (Versionsliteral); `test_auth.py::test_hash_token_is_sha256_hex`;
-  `test_registry.py::test_fake_source_echo` (testet den Testhelfer); `test_server.py::test_unknown_token_is_rejected`
-  (⊂ `test_requests_without_a_valid_token_get_401`); `test_source.py::test_build_fails_without_token`
-  (⊂ `test_build_token_error_names_the_source`); `test_upstream.py::test_short_flattens_and_caps`
-  (privater Helfer);
-- zusammenlegen: `test_capabilities.py::test_degraded_notice_is_plain` in den Fall `reflect-error`;
-  `test_drift.py::test_lock_roundtrip` mit `…write_lock_is_atomic…`; die Smoke-Tests in
-  `test_source.py` (ein Fake-Server, mehrere Aufrufe); `test_cli.py::test_smoke_without_sources_fails`
-  in `test_smoke_exit_codes`;
-- `test_tickets.py`: Teilstrings statt exakter Texte (`"unknown or expired job"`, `"too many running jobs"`,
-  `"timed out"`); den exakten Abholschein-Text nur in `test_render.py` prüfen;
-- Sleeps kürzen (Marge ≥ 2–3×): `test_upstream.py` (`test_slow_call_within_its_own_limit_succeeds`,
-  `test_call_deadline_is_enforced`: 1,0 → 0,3 s, Timeouts 0,5 → 0,1 s), `test_capabilities.py`
-  (`test_reflect_may_take_longer_than_the_base_timeout`, `test_explore_waits_for_a_reflect_slower_than_the_base_timeout`,
-  Fallback-Fall `timeout` 2,0/0,5 → 0,6/0,2 s);
-- optional: `FakeSource` aus `core/source.py` nach `tests/` verschieben, totes `threading.Lock` in
-  `core/observability.py` entfernen.
+**Test-Aufräumen erledigt (2026-10-07, Branch `chore/test-cleanup`):** 227 → **218 Tests**, Suite
+~10,1 s → ~7,3 s, ohne Schutzverlust (jeder gestrichene Test hat einen benannten Ersatz). Gestrichen:
+`test_package.py`, `test_fake_source_echo`, `test_unknown_token_is_rejected`, `test_build_fails_without_token`,
+`test_hash_token_is_sha256_hex` (der SHA-256-Testvektor lebt als Zeile in
+`test_new_token_is_random_and_matches_hash` weiter: einzige Bindung bestehender `token_sha256` an den
+Algorithmus). Zusammengelegt: Degraded-Hinweis in den Fall `reflect-error`, Lock-Roundtrip mit dem
+Atomar-Test, zwei Smoke-Tests auf einen Fake-Server, Smoke ohne Quellen in `test_smoke_exit_codes`.
+`test_tickets.py` prüft Fehlertexte per Teilstring; dass ein fremder Code dieselbe Antwort bekommt wie
+ein nie vergebener, prüft ein Vergleich beider Antworten. Sleeps gekürzt (Marge ≥ 3×; der Explore-Test
+mit Folge-Recall 0,5/0,2 s, weil der Basis-Timeout auch den Recall begrenzt). `FakeSource` liegt in
+`tests/fakes.py` (`pythonpath = ["tests"]` in `pyproject.toml`; in PyCharm `tests/` als Sources Root
+markieren), totes `threading.Lock` in `core/observability.py` entfernt.
+Abweichend von der Liste **behalten**: `test_upstream.py::test_short_flattens_and_caps` (einziger Schutz für
+einzeilige, gekürzte Upstream-Fehler im Log).
 
 **Für Plan 2 beschlossen** (als Abweichung umsetzen, mit Review):
 - git-Fixture der Tests: Remote einmal pro Modul bauen, pro Test kopieren (spart ~8–9 s).
@@ -70,7 +65,7 @@ Schutzverlust (~10–12 Tests, ~100 Zeilen; Suite ~10 s → ~6–7 s):
   den Validator.
 - Bleibt: `--changed-since`, JSON-Ausgabe, Schema-Fragmente.
 
-**Testzahlen:** Basis jetzt 227. Die Gesamtzahlen in Plan 2/3 (351, 408) und die Zählung von
+**Testzahlen:** Basis jetzt 218 (nach dem Test-Aufräumen). Die Gesamtzahlen in Plan 2/3 (351, 408) und die Zählung von
 `tests/core/test_config.py tests/sources/hindsight` in Plan 2 Task 1 Step 5 (`117`) stimmen dadurch
 nicht mehr exakt; Abweichungen in den Zählungen sind erwartet, rot/grün pro Test zählt.
 
@@ -202,7 +197,6 @@ nicht mehr exakt; Abweichungen in den Zählungen sind erwartet, rot/grün pro Te
 
 ## Bewusst zurückgestellt (aus Reviews, niedrige Priorität)
 
-- `tests/test_package.py` prüft das Versions-Literal statt der Paket-Metadaten.
 - `Capability` mit `kw_only=True` (betrifft mehrere Call-Sites).
 - `render._body` maskiert nur `<`, nicht `&` (kosmetisch, nicht ausnutzbar).
 - Drift-Report: leerer Diff-Block bei „removed“ ohne Lock, `.tmp`-Rest bei fehlgeschlagenem
