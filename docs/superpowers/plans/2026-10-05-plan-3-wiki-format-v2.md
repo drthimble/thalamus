@@ -2377,4 +2377,8 @@ Forgejo-Action bräuchte Markdown-Escaping im Bericht und einen harten Fehler f�
 plus 15 in `cli.py`; Migrationsskript 176. Die Review-Fixes trugen etwa +30 Zeilen bei (Plan-Code ~365/~170).
 
 **Task 10 (User):** Schritt für Schritt in `2026-10-07-plan-3-task-10-anleitung.md`; sie ersetzt die Schritte oben
-(mit Vorabprüfung, Zählhilfen und Diff-Prüfungen).
+(mit Vorabprüfung, Zählhilfen und Diff-Prüfungen). **Erledigt 2026-10-07:** Claude lief die Schritte 1–5 ab, alle
+Zahlen trafen die Erwartung (65 Front Matter, 20 Umbenennungen, 6 Link-Dateien, 0 `check`; 4 Fehler, 30 Warnungen;
+20× `R`, kein `D`); die mechanischen Fixes kamen als zweiter Commit, `weizensauerteig.md` und `veganer-kuchen.md`
+bleiben beim User. Facts-PR #2 per Merge-Commit `f016da4` gemergt; Nachkontrolle über den Proxy bestanden. Danach
+Skript und `facts-wiki-schema.toml` gelöscht.

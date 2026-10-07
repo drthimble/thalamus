@@ -4,7 +4,7 @@
 **Status:** Freigegeben (Spec-Review 2026-10-05). Plan 1 (Core, Hindsight, Deployment) ist bis auf
 die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen, ebenso Plan 2 (Wiki-Quelle,
 §9) bis auf den Container-Schritt der manuellen Prüfung (Task 13) und Plan 3 (Wiki-Format v2,
-Validator, Migration, §10) bis auf die Migration des Facts-Wikis (Task 10).
+Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-10-07).
 
 ## 1. Kontext und Ziele
 
@@ -96,8 +96,6 @@ src/knowledge_proxy/
       render.py             Envelope → Text mit Begrenzern + structured content; Abholschein, Jobliste
       jobs.py               Jobs langsamer Aufrufe (Abholschein, `fetch_result`), nur im Speicher
   cli.py                    kp serve | smoke | token new | upstream diff/accept | validate
-scripts/migrate_wiki_v2.py  einmalig, nicht Teil des Dienstes
-scripts/facts-wiki-schema.toml  wiki-schema.toml des Facts-Wikis (legt das Migrationsskript an)
 docs/extending.md           Quelle hinzufügen/entfernen
 ```
 
@@ -549,8 +547,9 @@ schmutzigem Arbeitsbaum, vorhandenem Branch oder Namenskollision; alte Dateiname
 umschreiben kann (Referenz-Links, HTML), meldet es als `check`. Ergebnis ist ein Branch
 `migrate-wiki-v2` mit **einem** Commit für **einen** PR (das Skript pusht nie, Exit 0 auch bei
 Validator-Fehlern: sie sind die Review-Liste); weitere unfertige Ecken markierst du im Review als
-`draft`. Danach versteht der Validator nur v2; Skript und `facts-wiki-schema.toml` werden nach der
-Migration gelöscht.
+`draft`. Danach versteht der Validator nur v2. **Erledigt am 2026-10-07** (Facts-Wiki-PR #2,
+Merge-Commit `f016da4`); Skript und `facts-wiki-schema.toml` sind danach gelöscht und liegen nur
+noch in der git-Historie (zuletzt in `8ca236f`).
 
 ## 11. Drift-Erkennung
 
@@ -736,6 +735,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Wiki (Sync, Git-Isolation, Index, Tools, Umbenennung) | 320 | v1 |
 | Semantische Suche (TEI-Client, Cache, Vektorsuche, Rerank) | 120 | v1, optional per Config |
 | Validator (inkl. JSON Schema für Front Matter) | 240 (umgesetzt ~395) | v1 |
-| Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig |
+| Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig; nach der Migration gelöscht |
 | **Summe Dienst** | **~1.300** | plus Tests |
 | `memory_search_all`, LightRAG, Radar, Write-Tools, Maintenance | – | später, mit Auslöser |

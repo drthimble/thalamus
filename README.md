@@ -210,12 +210,6 @@ pages that differ between `<sha>` and `HEAD` plus the pages linking to them (all
 the merge base. The proxy itself does not read `wiki-schema.toml`: search and read results carry
 `updated`, drafts come back as `unverified`, and the wiki's `purpose` tells agents how old is too old.
 
-`scripts/migrate_wiki_v2.py` converts the v1 facts wiki once (front matter, kebab-case file names and
-links; adds `wiki-schema.toml` if missing). Run it from this repository:
-`uv run python scripts/migrate_wiki_v2.py <clone> [--apply]`. It is a dry run by default; `--apply` needs a
-clean clone, creates and checks out branch `migrate-wiki-v2` with one commit and prints the validator
-report; it never pushes. It is not part of the package or the image; it is deleted after the migration.
-
 ## Upgrading an upstream deliberately
 
 `kp upstream diff <source>` → adapt the adapter → tests → `kp upstream accept <source>` → commit.

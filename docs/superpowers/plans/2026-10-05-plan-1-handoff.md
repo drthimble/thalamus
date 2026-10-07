@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-07, nach Plan 3; Migration des Facts-Wikis offen)
+# Übergabe: knowledge-proxy (Stand 2026-10-07, nach Plan 3 und der Migration des Facts-Wikis)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -7,16 +7,16 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 ## Nächste Schritte
 
-0. **Plan 3 ist umgesetzt** (Branch `feat/plan-3-wiki-format-v2`, **442 passed**, ~22 s; Abschluss-Review „ready to
-   merge“). Danach, in dieser Reihenfolge:
-   - Merge durch den User im Haupt-Checkout (`git merge --ff-only feat/plan-3-wiki-format-v2`), Push nach Rückfrage.
-   - **Task 10 (User):** Migration des Facts-Wikis nach
-     `docs/superpowers/plans/2026-10-07-plan-3-task-10-anleitung.md`; dabei den `purpose` von `facts_wiki` in der
-     lokalen/deployten Config auf den neuen Satz umstellen (die laufenden Server-`instructions` nennen noch
-     `review_overdue`, das es nicht gibt).
-   - **Nach der Migration** (nächste Session): `scripts/migrate_wiki_v2.py`, `scripts/facts-wiki-schema.toml` und
-     den Migrationsabsatz in der README löschen; Spec §4/§10.5 entsprechend kürzen.
-   - Dann die **Write-Tools** (Punkt 3), mit den Merkpunkten aus „Stand Plan 3“.
+0. **Plan 3 ist umgesetzt, gemergt und gepusht** (`8ca236f`, **442 passed**, ~22 s), **die Migration des
+   Facts-Wikis ist gemergt** (Facts-PR #2, Merge-Commit `f016da4`, 2026-10-07): Claude lief die Anleitung
+   `2026-10-07-plan-3-task-10-anleitung.md` bis Schritt 5 ab (alle Zahlen wie erwartet: 65/20/6/1, 0 `check`,
+   4 Fehler/30 Warnungen), legte die mechanischen Fixes als zweiten Commit an, der User reviewte und mergte.
+   Nachkontrolle über den Proxy bestanden (`moved`, Draft → `unverified`, `meta.type`). Skript,
+   `facts-wiki-schema.toml` und der README-Absatz sind danach gelöscht (Branch `chore/remove-migration-script`).
+   **Offen beim User:** `purpose` von `facts_wiki` in der lokalen/deployten Config auf den neuen Satz umstellen
+   (die Tool-Beschreibungen nennen noch `review_overdue`, das es nicht gibt) und `kp serve` neu starten;
+   `kitchen/weizensauerteig.md` (fehlende `## Zubereitung`) selbst lösen; `veganer-kuchen.md` bleibt vorerst mit
+   dem `SECTION`-Fehler (bewusst). Danach die **Write-Tools** (Punkt 3), mit den Merkpunkten aus „Stand Plan 3“.
 1. **Plan 2 ist umgesetzt, gemergt und gepusht** (dazu der Rename `[tei]` → `[semantic]`; `main` =
    `origin/main`, **396 passed**, ~21 s). **Task 13** (manuell, User, Anleitung
    `docs/superpowers/plans/2026-10-07-plan-2-task-13-anleitung.md`) ist bis auf den Container erledigt

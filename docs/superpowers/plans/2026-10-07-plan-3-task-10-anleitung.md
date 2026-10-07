@@ -1,5 +1,8 @@
 # Plan 3, Task 10: Facts-Wiki auf Format v2 migrieren (manuell)
 
+> **Erledigt 2026-10-07** (Facts-PR #2, Merge-Commit `f016da4`). Das Skript ist seitdem gelöscht; die Befehle
+> unten laufen nur noch mit einem Checkout von `8ca236f`.
+
 Braucht deinen Schreibzugang zum Facts-Repo in Forgejo und dein Urteil im Review, läuft also bei dir.
 Dauer: etwa 30–45 Minuten, das meiste ist Diff lesen. Das Skript ändert nur den frischen Klon und pusht
 nie; Push, PR und Merge machst du. Es braucht keinen Proxy-Token: der Klon läuft über deinen normalen
