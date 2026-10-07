@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-06, nach Plan 1b)
+# Übergabe: knowledge-proxy (Stand 2026-10-07, nach Plan 2)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -7,20 +7,48 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 ## Nächste Schritte
 
-1. **Plan 1b ist umgesetzt, gemergt und gepusht**; danach ein unabhängiges Review mit Aufräum-Branch
-   `chore/lean-drift-and-tests` (227 passed) und das Test-Aufräumen `chore/test-cleanup`
-   (**218 passed**). Vor Plan 2 den Abschnitt „Unabhängiges Review und beschlossene Kürzungen“ unten
-   lesen: Er ändert Plan 2 und 3.
-2. Danach **Plan 2** (Wiki-Quelle), dann **Plan 3** (Format v2, Validator, Migration). Beide
-   setzen Plan 1b voraus (Plan 1b verschiebt `PositiveDuration` in den Core; Plan 2 Task 1 ist
-   darauf angepasst). Beide enden mit einem manuellen Task für den User (Plan 2 Task 13:
-   Forgejo-Token und Header-Form, Suchqualität, `kp smoke` im Container; Plan 3 Task 10: Migration
-   des Facts-Wikis als PR).
+1. **Plan 2 ist umgesetzt** (Branch `feat/plan-2-wiki-source`, **395 passed**, ~21 s; Abschluss-Review
+   „ready to merge“). Merge durch den User, dann **Plan 2 Task 13** (manuell, User):
+   `docs/superpowers/plans/2026-10-07-plan-2-task-13-anleitung.md` (Forgejo-Token und Header-Form,
+   llama-server-Reranker, Suchqualität, Claude Code, `kp smoke` im Container). Ergebnisse (Header-Form,
+   SQLite-Version im Image, ob llama-server ein `model`-Feld braucht) hier nachtragen. Details: Abschnitt
+   „Stand Plan 2“ unten.
+2. Danach **Plan 3** (Format v2, Validator, Migration) mit den Kürzungen unten; vor dem Start den User
+   fragen. Plan 3 importiert `page.py`, `repo.py` und `pages.py` unverändert (vom Abschluss-Review
+   geprüft); seine Testzahlen stimmen nicht mehr.
 3. Merges nach `main` macht der User im Haupt-Checkout (Sessions dürfen ihn nicht anfassen), Push
    nach Forgejo nach Rückfrage. Für manuelle Tests `kp serve` in Terminal.app starten, nicht aus
    einem Worktree in der IDE.
 4. Offen aus Plan 1: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
    Hindsight-Neustart (erwartet Exit 0).
+
+## Stand Plan 2 (2026-10-07)
+
+- Umgesetzt wie unter „Arbeitsweise“: pro Task Implementer (sonnet), Spec-Review (haiku), Code-Review
+  (sonnet; Opus für git, Spiegel, TEI, Pfade, Quelle, Reranker), Fixes als Folge-Commits; Abschluss-Review
+  des Branches mit dem stärksten Modell. Fast jeder Code-Review fand echte Fehler im Plan-Code (u. a.
+  YAML-Alias-Bombe, git im umgebenden Repo bei beschädigtem Spiegel, nicht-atomarer Clone, SQLite-Leck pro
+  Index, Suchen hinter der Embedding-Füllung, abgebrochene Tool-Aufrufe töteten git mitten im Update).
+  Alles steht im Plan unter „Abweichungen nach Review“; Spec, README und Wiki-README folgen dem Code.
+- **Reranker über llama.cpp** (Entscheidung des Users 2026-10-07): `POST {rerank_url}/v1/rerank`,
+  Cohere/Jina-API, optionaler Bearer-Key `[tei]` `rerank_token_env`/`rerank_token_file`; Embeddings bleiben
+  TEI. llama-server: `--rerank --embedding --pooling rank -ub 1024 -b 1024 --api-key …`. In der
+  Beispiel-Config steht `:30009` als Adresse; ob das stimmt und ob ein `model`-Feld nötig ist, klärt Task 13.
+- **Core-Änderungen auf dem Branch:** Secrets (`*_env`/`*_file`) müssen druckbares ASCII sein (sonst
+  landete ein `Bearer`-Header über httpx2/h11-Fehlertexte im Log); `_call` setzt `Capability.timeout` selbst
+  durch (lesbarer Timeout-Text auch für direkte Clients), FastMCPs `timeout=` bleibt 2 s dahinter die harte
+  Grenze.
+- **Bekannt, bewusst offen:** ein SIGKILL von git (git-Timeout oder Server-Stopp mitten im Sync) kann
+  selten einen Lock hinterlassen → `sync_failed`, bis man ihn löscht (README, Anleitung); zwei Prozesse auf
+  einem Spiegel (`kp smoke` erst nach `indexed`); `resolve_secret` wiederholt ein versehentlich in
+  `token_env` eingefügtes Token, wenn es wie ein Variablenname aussieht — bei Forgejo-Hex-Tokens mit a–f am
+  Anfang wahrscheinlicher (Plan-1-Entscheidung, unverändert).
+- **Suite:** 395 Tests, ~21 s, ohne Ausreißer (langsamster Test 0,54 s); die Zeit steckt in vielen echten
+  git-Aufrufen. Größte Stellschraube wäre `pytest-xdist` (parallel, neue Dev-Abhängigkeit), nicht umgesetzt.
+- **Auto-Modus von Claude Code** blockierte: `uv lock` (neue Abhängigkeiten; der User lief es selbst),
+  das Stagen gelöschter Auth-Tests (der User gab den Commit frei), eine Mutationsprobe, die einen Test-Key
+  geloggt hätte, und ein `git checkout` einer eigenen Datei. Subagents nie Proben schreiben lassen, die einen
+  Key (auch einen falschen) ausgeben.
 
 ## Unabhängiges Review und beschlossene Kürzungen (2026-10-06)
 
@@ -49,8 +77,9 @@ markieren), totes `threading.Lock` in `core/observability.py` entfernt.
 Abweichend von der Liste **behalten**: `test_upstream.py::test_short_flattens_and_caps` (einziger Schutz für
 einzeilige, gekürzte Upstream-Fehler im Log).
 
-**Für Plan 2 beschlossen** (als Abweichung umsetzen, mit Review):
-- git-Fixture der Tests: Remote einmal pro Modul bauen, pro Test kopieren (spart ~8–9 s).
+**Für Plan 2 beschlossen** (umgesetzt 2026-10-07):
+- git-Fixture der Tests: Remote einmal pro Modul bauen, pro Test kopieren (gemessen nach Task 8:
+  Wiki-Tests 8,7 → 6,1 s).
 - Geprüft und **verworfen** (Plan-Code bleibt): Clone-Übernahme streichen (ohne sie ist das Wiki nach
   einem Neustart bei nicht erreichbarem Forgejo `unavailable` statt mit altem Stand, Spec §9.1);
   TEI nacheinander statt `max_concurrent` (die Grenze schützt den mit Hindsight geteilten TEI auch
@@ -65,9 +94,8 @@ einzeilige, gekürzte Upstream-Fehler im Log).
   den Validator.
 - Bleibt: `--changed-since`, JSON-Ausgabe, Schema-Fragmente.
 
-**Testzahlen:** Basis jetzt 218 (nach dem Test-Aufräumen). Die Gesamtzahlen in Plan 2/3 (351, 408) und die Zählung von
-`tests/core/test_config.py tests/sources/hindsight` in Plan 2 Task 1 Step 5 (`117`) stimmen dadurch
-nicht mehr exakt; Abweichungen in den Zählungen sind erwartet, rot/grün pro Test zählt.
+**Testzahlen:** nach Plan 2 395. Die Gesamtzahl in Plan 3 (408) stimmt nicht mehr; Abweichungen in den
+Zählungen sind erwartet, rot/grün pro Test zählt.
 
 ## Stand Plan 1b (2026-10-06)
 
@@ -232,7 +260,6 @@ nicht mehr exakt; Abweichungen in den Zählungen sind erwartet, rot/grün pro Te
 - Upstream-/LLM-Formen robust parsen.
 - Fakes als echte Server in Tests.
 - TEI-Werte: Batch 32, max. 2 parallel, Query-Timeout 10 s, Index-Timeout 120 s.
-- Container: Das Image braucht `apk add --no-cache git`, sobald die Wiki-Quelle kommt (heute
-  enthält die Laufzeit-Stage nur das venv). Sobald git-Subprozesse existieren, `container run
-  --init` verwenden: `kp serve` läuft als PID 1 und räumt verwaiste Kindprozesse (Zombies) sonst
+- Container (mit Plan 2 umgesetzt): Das Image enthält `git` (`apk add --no-cache git`); `container run
+  --init` verwenden: `kp serve` läuft sonst als PID 1 und räumt verwaiste git-Kindprozesse (Zombies)
   nicht ab.

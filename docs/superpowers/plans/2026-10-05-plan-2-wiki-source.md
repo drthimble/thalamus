@@ -1,6 +1,6 @@
 # knowledge-proxy Plan 2: Wiki-Quelle mit hybrider Suche (TEI)
 
-> **Stand 2026-10-06:** Vor der Umsetzung den Abschnitt „Unabhängiges Review und beschlossene Kürzungen“ in `2026-10-05-plan-1-handoff.md` lesen: Er streicht Teile dieses Plans (als Abweichungen mit Review umsetzen); die Testzahlen stimmen deshalb nicht mehr exakt.
+> **Stand 2026-10-07:** Umgesetzt; Abweichungen vom Plan-Text stehen am Ende unter „Abweichungen nach Review“. Der Code im Branch ist maßgeblich, die Testzahlen im Plan stimmen nicht mehr.
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
@@ -3689,3 +3689,59 @@ git add src/knowledge_proxy/sources/wiki/repo.py tests/sources/wiki/test_repo.py
 git commit -m "fix(wiki): Forgejo expects the token header form" -m "Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>"
 ```
 Header-Form und SQLite-Version im Image in der Übergabe notieren.
+
+---
+
+## Abweichungen nach Review (Umsetzung 2026-10-07)
+
+Umgesetzt auf `feat/plan-2-wiki-source` wie unter „Arbeitsweise“ in der Übergabe: pro Task Implementer,
+Spec-Review (mechanischer Diff gegen den Plan-Text) und Code-Review (Opus für git, Spiegel, TEI, Pfade, Quelle),
+Review-Funde als Folge-Commits, am Ende ein Abschluss-Review des ganzen Branches („ready to merge“). Der Code im
+Branch ist maßgeblich, nicht der Plan-Text oben; Spec, Wiki-README und README folgen dem Code. Testzahlen: Basis
+218 (nach dem Test-Aufräumen), Ende **395 passed** (~21 s); die „Expected“-Zahlen oben stimmen
+deshalb nicht.
+
+**Beschlossene Abweichungen:**
+- **Reranker über llama.cpp** (Entscheidung des Users): `POST {rerank_url}/v1/rerank` im Cohere/Jina-Format
+  (`query`, `documents` → `results[{index, relevance_score}]`), kein `truncate`; optionaler API-Key aus
+  `[tei]` `rerank_token_env`/`rerank_token_file`, nur als Bearer an `rerank_url`. Embeddings bleiben bei TEI.
+  llama-server braucht `--rerank --embedding --pooling rank` und `-ub/-b` ≥ 1024.
+- **git-Fixture der Tests:** Remote einmal pro Modul gebaut, pro Test kopiert (`set-url` auf die Kopie).
+
+**Aus den Reviews (Auswahl; Details in den Commits):**
+- Seitenparser: YAML-Aliase abgelehnt (Alias-/Merge-Key-Bomben), auch `ValueError`/`KeyError`/`RecursionError`
+  aus dem Front Matter gemeldet statt geworfen, Längengrenzen gegen Regex-Backtracking.
+- Config: keine Zugangsdaten in `repo_url`/`web_url`, URL-Muster bis zum Ende verankert, leere Token-Verweise und
+  leeres `smoke_query` abgelehnt. Core: Secrets müssen druckbares ASCII sein (sonst landete der `Bearer`-Header über
+  httpx2/h11-Fehlertexte im Log; betrifft auch den Hindsight-Key).
+- git und Spiegel: `GIT_CEILING_DIRECTORIES` (git sucht nie oberhalb des Spiegels); Clone erst nach
+  `<name>.clone`, dann an seinen Platz (ein abgebrochener Clone wird nie übernommen); Frische eines übernommenen
+  Clones aus der Marke `.git/kp-synced` statt `.git/FETCH_HEAD` (auch ein gescheiterter Fetch schreibt
+  `FETCH_HEAD`; der Plan-Kopf oben ist hier überholt); `refs/remotes/origin/<branch>` statt `origin/<branch>`; der
+  Sync läuft per `asyncio.shield` zu Ende, auch wenn der Tool-Aufruf abbricht (vorher konnte ein Abbruch git mitten
+  im Update töten und einen Lock hinterlassen).
+- Index und Suche: `SectionIndex` schließt seine SQLite-Verbindung (sonst wuchs der Speicher pro neuem HEAD);
+  Query aus höchstens 32 verschiedenen Wörtern, Satzzeichen am Rand entfernt, NUL/Surrogates bereinigt
+  (`query_words`, gemeinsam für FTS und Snippet); lexikalische Kandidaten je Seite nur der beste Abschnitt; Query
+  für Embedding und Rerank auf `rerank_max_chars` gekürzt.
+- Embeddings: Füllung in Stücken von `batch_size × max_concurrent`, jedes Stück sofort im Cache (vorher
+  alles-oder-nichts, und Suchen warteten hinter der Füllung); `nearest(index, …)` liefert für einen ersetzten
+  Index nichts; Cache-Fehler nur geloggt.
+- Tools und Quelle: `list` stuft Entwürfe herab; überlange Pfade → „page not found“; Fehlertexte kürzen den Pfad;
+  Suchtreffer tragen den Commit ihres Index; Warm-up-Fehler mit Ausnahmetyp im Log.
+- Core (Abschluss-Review): `_call` setzt `Capability.timeout` selbst per `asyncio.timeout` durch, auch für direkte
+  Clients (lesbares „… timed out after N s“ statt eines maskierten Fehlers, z. B. bei einem langen ersten Clone);
+  FastMCPs `timeout=` bleibt mit `TIMEOUT_GRACE` (2 s) dahinter die harte Grenze (anyio bricht wiederholt ab,
+  `asyncio.timeout` nur einmal; Test mit einem Handler, der den Abbruch schluckt).
+
+**Bewusst nicht umgesetzt** (geprüft, Ertrag zu klein): SIGTERM vor SIGKILL bei git-Timeouts (ein SIGKILL im
+kurzen Lock-Fenster kann einen Lock hinterlassen; dann `sync_failed` bis zum Löschen von Hand), `flock` gegen zwei
+Prozesse auf einem Spiegel (README: `kp smoke` erst nach `indexed`), Größengrenze pro Seite, Obergrenze für
+`list`, Vektor-Prüfung auf NaN/Dimension, Snippet-Position bei Diakritika, `## C#`/Fence-Paarung/BOM im Parser.
+
+**Umfang:** `sources/wiki` 1230 Zeilen (mit Docstrings und Leerzeilen); die Review-Fixes trugen netto etwa +126
+Zeilen bei, der Rest ist Plan-Code. Der Abschluss-Review fand nichts, das sich ohne Verlust einer Garantie
+streichen ließe.
+
+**Task 13 (User):** Schritt für Schritt in `2026-10-07-plan-2-task-13-anleitung.md` (inklusive llama-server und
+Container); sie ersetzt die Schritte oben.
