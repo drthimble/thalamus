@@ -66,8 +66,10 @@ matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed b
 
 ## Format v2
 
-The source reads front matter (meta fields, `status: draft` → `unverified`) but not `wiki-schema.toml`:
-there is no `review_overdue` field, the source's `purpose` tells agents how to judge `updated`.
-`kp validate <clone>` checks the format; the rules are in `schema/rules.py` (base 1). It refuses a
-symlinked `wiki-schema.toml` and `$ref` in its front matter schemas, so validation never reads
-outside the clone or the network. Heading anchors are checked the way Forgejo builds them.
+The source reads front matter (`type`, `updated`, `status` as meta fields; `status: draft` → `unverified`)
+but not `wiki-schema.toml`, and it does not judge age: the source's `purpose` tells agents how to read
+`updated`. `kp validate <repo>` checks the format; its rules (`base = 1`, one function per code) are in
+`schema/rules.py`. The validator refuses a symlinked `wiki-schema.toml` and `$ref`, `$dynamicRef` or
+`$recursiveRef` in its front matter schemas, so it never reads outside the clone or the network. Heading
+anchors are checked the way Forgejo builds them. `ignore` in `wiki-schema.toml` affects only the validator;
+the source's own `ignore` (config) is separate.

@@ -63,7 +63,7 @@ purpose = """Authoritative, human-curated current facts: ports, configs, paths, 
 recipes, plant care. Check here first before stating any hard current fact; on conflict with \
 Hindsight the wiki wins for current facts. Pages marked draft are incomplete: say so and never fill \
 gaps by inventing. `updated` is the date of a page's last review: facts older than a year (plants: \
-two years) may be outdated, say so."""
+two years; recipes do not age) may be outdated, say so."""
 repo_url = "https://git.example.com/tcgoellnitz/facts.git"
 web_url = "https://git.example.com/tcgoellnitz/facts/src/branch/main/"
 branch = "main"

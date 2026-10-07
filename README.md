@@ -65,7 +65,7 @@ claude mcp add-json knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.
 | `kp smoke` | all sources OK | a source failed, or no sources configured | warnings only (e.g. drift, no lock) |
 | `kp upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |
 | `kp upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
-| `kp validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing or invalid, `git diff` failed | — |
+| `kp validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing, a symlink or invalid, `--changed-since` unusable (no git clone, bad revision) | — |
 | `kp token new` | token created | invalid client name | — |
 
 argparse usage errors also exit 2; a port already in use makes uvicorn exit 3. Ctrl-C in `smoke`/`upstream` exits 130.
@@ -203,15 +203,18 @@ in the proxy.
 
 Wiki pages start with YAML front matter (`type`, `updated`, optional `status: draft` and `tags`).
 The wiki's own `wiki-schema.toml` defines page types per folder, required sections, expected fact
-keys and the review age (spec §10). `kp validate <clone>` checks a clone against it: Markdown report
-by default, `--format json` for programs, `--changed-since <sha>` for the pages changed since that
-commit plus the pages linking to them. The proxy itself does not read `wiki-schema.toml`: results
-carry `updated`, drafts come back as `unverified`, and the wiki's `purpose` tells agents how old is
-too old.
+keys and the review age (spec §10). `kp validate <repo>` checks a clone against it (working tree):
+Markdown report by default, `--format json` for programs. `--changed-since <sha>` checks only the
+pages that differ between `<sha>` and `HEAD` plus the pages linking to them (all pages if
+`wiki-schema.toml` changed); it needs a git clone and ignores uncommitted edits. For a PR branch pass
+the merge base. The proxy itself does not read `wiki-schema.toml`: search and read results carry
+`updated`, drafts come back as `unverified`, and the wiki's `purpose` tells agents how old is too old.
 
-`scripts/migrate_wiki_v2.py` converts the v1 facts wiki once: dry run by default, `--apply`
-creates branch `migrate-wiki-v2` with one commit and prints the validator report; it never pushes.
-It is not part of the package or the image and is deleted after the migration.
+`scripts/migrate_wiki_v2.py` converts the v1 facts wiki once (front matter, kebab-case file names and
+links; adds `wiki-schema.toml` if missing). Run it from this repository:
+`uv run python scripts/migrate_wiki_v2.py <clone> [--apply]`. It is a dry run by default; `--apply` needs a
+clean clone, creates and checks out branch `migrate-wiki-v2` with one commit and prints the validator
+report; it never pushes. It is not part of the package or the image; it is deleted after the migration.
 
 ## Upgrading an upstream deliberately
 
