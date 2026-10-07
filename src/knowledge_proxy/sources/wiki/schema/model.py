@@ -13,6 +13,7 @@ from pydantic import Field, ValidationError
 from knowledge_proxy.core.config import StrictModel
 
 SCHEMA_FILE = "wiki-schema.toml"
+REFERENCES = {"$ref", "$dynamicRef", "$recursiveRef"}  # jsonschema would fetch URLs or read files for these
 
 
 class ValidateError(ValueError):
@@ -56,7 +57,18 @@ class WikiSchema(StrictModel):
         return self.frontmatter
 
 
+def keywords(node: Any) -> set[str]:
+    """All dict keys anywhere in a JSON Schema fragment."""
+    if isinstance(node, dict):
+        return set(node) | {key for value in node.values() for key in keywords(value)}
+    if isinstance(node, list):
+        return {key for value in node for key in keywords(value)}
+    return set()
+
+
 def load_schema(path: Path) -> WikiSchema:
+    if path.is_symlink():  # like load_pages: never follow a link out of the clone
+        raise ValidateError(f"{path}: must not be a symlink")
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -65,12 +77,24 @@ def load_schema(path: Path) -> WikiSchema:
         raise ValidateError(f"cannot read {path}: {exc.strerror}") from None
     except (UnicodeDecodeError, tomllib.TOMLDecodeError) as exc:
         raise ValidateError(f"{path}: {exc}") from None
+    except RecursionError:
+        raise ValidateError(f"{path}: nested too deeply") from None
     try:
         schema = WikiSchema.model_validate(raw)
-        for fragment in [schema.frontmatter, *(t.frontmatter for t in schema.types.values() if t.frontmatter)]:
-            Draft202012Validator.check_schema(fragment)
+        fragments = {"frontmatter": schema.frontmatter} | {
+            f"types.{name}.frontmatter": rule.frontmatter for name, rule in schema.types.items() if rule.frontmatter
+        }
+        for where, fragment in fragments.items():
+            if found := keywords(fragment) & REFERENCES:
+                raise ValidateError(f"{path}: [{where}] uses unsupported keywords: {', '.join(sorted(found))}")
+            try:
+                Draft202012Validator.check_schema(fragment)
+            except SchemaError as exc:
+                raise ValidateError(
+                    f"{path}: invalid JSON Schema in [{where}] at {exc.json_path}: {exc.message}"
+                ) from None
     except ValidationError as exc:
         raise ValidateError(f"{path}: {exc}") from None
-    except SchemaError as exc:
-        raise ValidateError(f"{path}: invalid JSON Schema: {exc.message}") from None
+    except RecursionError:
+        raise ValidateError(f"{path}: nested too deeply") from None
     return schema

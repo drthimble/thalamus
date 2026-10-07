@@ -56,7 +56,7 @@ def test_specificity_ties_go_to_the_longer_glob_then_the_type_name(tmp_path):
     text = 'base = 1\n[types.b]\npaths = ["k/*.md"]\n[types.a]\npaths = ["k/**.md"]\n'
     schema = load_schema(write(tmp_path, text))
     assert schema.type_for("k/x.md") == "a"  # both have 5 literal characters; "k/**.md" is longer
-    text = 'base = 1\n[types.b]\npaths = ["k/*.md"]\n[types.c]\npaths = ["k/*.md"]\n'
+    text = 'base = 1\n[types.c]\npaths = ["k/*.md"]\n[types.b]\npaths = ["k/*.md"]\n'
     assert load_schema(write(tmp_path, text)).type_for("k/x.md") == "b"
 
 
@@ -82,12 +82,25 @@ def test_max_age_and_frontmatter_fragment_per_type(tmp_path):
         ("base = 1\nfrontmatter = { type = \"objekt\" }\n", "invalid JSON Schema"),
         ("base = 1\n[types.fact]\npaths = [\"**\"]\nsection = [\"Facts\"]\n", "section"),
         ("base = 1\n[types.fact]\npaths = []\n", "paths"),
-        ("base = \n", "wiki-schema.toml"),
+        ("base = \n", "line 1"),
+        (
+            'base = 1\n[types.fact]\npaths = ["**"]\nfrontmatter = { properties = { x = { "$ref" = "https://example.invalid/s.json" } } }\n',
+            r"types.fact.frontmatter\] uses unsupported keywords: \$ref",
+        ),
     ],
 )
 def test_invalid_schemas_are_rejected(tmp_path, text, message):
     with pytest.raises(ValidateError, match=message):
         load_schema(write(tmp_path, text))
+
+
+def test_a_symlinked_schema_file_is_rejected(tmp_path):
+    target = tmp_path / "elsewhere.toml"
+    target.write_text("base = 1\n", encoding="utf-8")
+    link = tmp_path / "wiki-schema.toml"
+    link.symlink_to(target)
+    with pytest.raises(ValidateError, match="symlink"):
+        load_schema(link)
 
 
 def test_missing_schema_file(tmp_path):
