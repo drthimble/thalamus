@@ -25,7 +25,12 @@ def test_wiki_defaults():
     [
         {"repo_url": "git@git.example:facts.git"},
         {"repo_url": "ext::sh -c touch% /tmp/x"},
+        {"repo_url": "https://user:pw@git.example/x.git"},
+        {"repo_url": "https://"},
+        {"repo_url": "https://git.example/x.git "},
         {"web_url": "git.example/facts"},
+        {"web_url": "https://tok@git.example/wiki"},
+        {"token_env": ""},
         {"branch": "-x"},
         {"branch": "main branch"},
         {"pull_ttl": "-1s"},
@@ -56,6 +61,7 @@ def test_tei_defaults():
         {"rerank_candidates": 1},
         {"rerank_max_chars": 10},
         {"embed_url": "tei:1"},
+        {"embed_url": "http://"},
     ],
 )
 def test_tei_rejects(override):
