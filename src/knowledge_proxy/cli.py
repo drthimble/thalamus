@@ -1,4 +1,4 @@
-"""kp: serve | smoke | token new | upstream diff/accept."""
+"""kp: serve | smoke | token new | upstream diff/accept | validate."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ import asyncio
 import logging
 import signal
 import sys
+from pathlib import Path
 
 from knowledge_proxy.core.auth import ClientRegistry, new_token
 from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
@@ -30,6 +31,12 @@ def main(argv: list[str] | None = None) -> int:
     upstream = sub.add_parser("upstream", help="upstream contract").add_subparsers(dest="up_cmd", required=True)
     upstream.add_parser("diff", help="show drift against the lock").add_argument("source")
     upstream.add_parser("accept", help="write the current contract as lock").add_argument("source")
+    validate = sub.add_parser("validate", help="check a wiki clone against its wiki-schema.toml")
+    validate.add_argument("repo", help="path to the wiki clone")
+    validate.add_argument(
+        "--changed-since", metavar="SHA", help="only pages changed since SHA and pages linking to them"
+    )
+    validate.add_argument("--format", choices=["md", "json"], default="md", help="report format (default: md)")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -38,6 +45,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         if args.cmd == "token":
             return cmd_token_new(args.client)
+        if args.cmd == "validate":
+            return cmd_validate(Path(args.repo), args.changed_since, args.format)
         config = load_config(args.config)
         sources = build_sources(config)
         if args.cmd == "serve":
@@ -65,6 +74,18 @@ def cmd_token_new(client: str) -> int:
     print(f'  token_sha256 = "{digest}"')
     print("  scopes = []")
     return 0
+
+
+def cmd_validate(repo: Path, changed_since: str | None, fmt: str) -> int:
+    from knowledge_proxy.sources.wiki.schema import ValidateError, format_json, format_markdown, validate_repo
+
+    try:
+        issues = validate_repo(repo, changed_since)
+    except ValidateError as exc:
+        print(f"validate: {exc}", file=sys.stderr)
+        return 1
+    print(format_json(issues) if fmt == "json" else format_markdown(issues), end="")
+    return 1 if any(issue.severity == "error" for issue in issues) else 0
 
 
 def cmd_serve(config: AppConfig, sources: list[Source]) -> int:

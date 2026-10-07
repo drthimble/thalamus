@@ -191,3 +191,28 @@ def test_upstream_diff_reports_an_unreadable_lock_as_config_error(tmp_path, monk
     err = capsys.readouterr().err
     assert "config error" in err
     assert str(lock) in err
+
+
+WIKI_SCHEMA = 'base = 1\n[frontmatter]\ntype = "object"\nrequired = ["type", "updated"]\n[types.fact]\npaths = ["**"]\n'
+
+
+def write_wiki(tmp_path, page):
+    (tmp_path / "wiki-schema.toml").write_text(WIKI_SCHEMA)
+    (tmp_path / "README.md").write_text("# Wiki\n\n- [Page](page.md)\n")
+    (tmp_path / "page.md").write_text(page)
+    return str(tmp_path)
+
+
+def test_validate_needs_no_config_and_exits_1_only_on_errors(tmp_path, monkeypatch, capsys):
+    monkeypatch.delenv("KP_CONFIG", raising=False)
+    repo = write_wiki(tmp_path, "---\ntype: fact\nupdated: 2026-06-03\n---\n# Page\n\nTODO\n")
+    assert main(["validate", repo]) == 0  # a warning only
+    assert "0 errors, 1 warnings, 0 infos" in capsys.readouterr().out
+    (tmp_path / "page.md").write_text("# Page\n\nTODO\n")
+    assert main(["validate", repo, "--format", "json"]) == 1
+    assert [i["code"] for i in json.loads(capsys.readouterr().out)] == ["FM", "PLACEHOLDER"]
+
+
+def test_validate_without_schema_fails(tmp_path, capsys):
+    assert main(["validate", str(tmp_path)]) == 1
+    assert "validate: wiki-schema.toml not found" in capsys.readouterr().err
