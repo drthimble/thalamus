@@ -204,7 +204,7 @@ def write_wiki(tmp_path, page):
 
 
 def test_validate_needs_no_config_and_exits_1_only_on_errors(tmp_path, monkeypatch, capsys):
-    monkeypatch.delenv("KP_CONFIG", raising=False)
+    monkeypatch.setenv("KP_CONFIG", str(tmp_path / "missing.toml"))  # any load_config call would fail
     repo = write_wiki(tmp_path, "---\ntype: fact\nupdated: 2026-06-03\n---\n# Page\n\nTODO\n")
     assert main(["validate", repo]) == 0  # a warning only
     assert "0 errors, 1 warnings, 0 infos" in capsys.readouterr().out
@@ -216,3 +216,9 @@ def test_validate_needs_no_config_and_exits_1_only_on_errors(tmp_path, monkeypat
 def test_validate_without_schema_fails(tmp_path, capsys):
     assert main(["validate", str(tmp_path)]) == 1
     assert "validate: wiki-schema.toml not found" in capsys.readouterr().err
+
+
+def test_validate_passes_changed_since_on(tmp_path, capsys):
+    write_wiki(tmp_path, "# Page\n")
+    assert main(["validate", str(tmp_path), "--changed-since", "HEAD"]) == 1
+    assert "needs a git repository" in capsys.readouterr().err
