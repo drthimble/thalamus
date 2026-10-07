@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-07, nach Plan 2)
+# Übergabe: knowledge-proxy (Stand 2026-10-07, nach Plan 2 und Task 13 ohne Container)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -7,19 +7,35 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 ## Nächste Schritte
 
-1. **Plan 2 ist umgesetzt** (Branch `feat/plan-2-wiki-source`, **395 passed**, ~21 s; Abschluss-Review
-   „ready to merge“). Merge durch den User, dann **Plan 2 Task 13** (manuell, User):
-   `docs/superpowers/plans/2026-10-07-plan-2-task-13-anleitung.md` (Forgejo-Token und Header-Form,
-   llama-server-Reranker, Suchqualität, Claude Code, `kp smoke` im Container). Ergebnisse (Header-Form,
-   SQLite-Version im Image, ob llama-server ein `model`-Feld braucht) hier nachtragen. Details: Abschnitt
-   „Stand Plan 2“ unten.
-2. Danach **Plan 3** (Format v2, Validator, Migration) mit den Kürzungen unten; vor dem Start den User
-   fragen. Plan 3 importiert `page.py`, `repo.py` und `pages.py` unverändert (vom Abschluss-Review
-   geprüft); seine Testzahlen stimmen nicht mehr.
-3. Merges nach `main` macht der User im Haupt-Checkout (Sessions dürfen ihn nicht anfassen), Push
+1. **Plan 2 ist umgesetzt, gemergt und gepusht** (dazu der Rename `[tei]` → `[semantic]`; `main` =
+   `origin/main`, **396 passed**, ~21 s). **Task 13** (manuell, User, Anleitung
+   `docs/superpowers/plans/2026-10-07-plan-2-task-13-anleitung.md`) ist bis auf den Container erledigt
+   (2026-10-07): `kp smoke` OK (Hindsight 46 Treffer, `facts_wiki` 71 Seiten, 236 Abschnitte); Basic-Header
+   gegen Forgejo passt (kein Fallback nötig); llama-server braucht kein `model`-Feld, Reranker auf `:30009`
+   (laut `homelab/ports.md`); Suche mit Rerank ~0,35 s; sprachübergreifende Suche, Fragezeichen-Query,
+   Rename-Folgen (`moved`), Pfad-Ablehnung und Call-Log über Claude Code geprüft. **Offen:** der Container
+   (Schritt 7: `kp smoke` im Image, SQLite-Version, FTS5-Trigram im Alpine-SQLite) — der User baut ihn erst
+   zum Abschluss, er läuft dann auf einem anderen System. Ebenfalls zum Schluss: Config-Feintuning
+   (`rerank_candidates`/`rerank_max_chars` sind für den alten CPU-TEI bemessen; mit llama.cpp ist Luft,
+   größere Texte brauchen aber größeres `-ub`/`-b` am llama-server — vorher kurz messen).
+2. Nächste Session: **Plan 3** (Format v2, Validator, Migration) mit den Kürzungen unten. Plan 3 importiert
+   `page.py`, `repo.py` und `pages.py` unverändert (vom Abschluss-Review geprüft); seine Testzahlen stimmen
+   nicht mehr, und er nennt die Sektion noch `[tei]`.
+3. Danach (vom User gewünscht): **Write-Tools** als eigener Plan, braucht den Validator aus Plan 3. Stand der
+   Entscheidungen: Spec §9.6 (`pr_only`: neuer Branch `kp/<client>/<datum>-<slug>` von `origin/main`, nie
+   bestehende Branches/`main`, kein Force/Löschen, PR per Forgejo-API, Ref-Prüfung vor dem Push, Validator vor
+   dem Commit, Fehler strukturiert an den Agent; `direct_write`: Commit/Push auf `main` eines eigenen
+   Agenten-Wikis mit Trust `unverified`; Write-Tools nur bei `mode` **und** Client-Scope `<wiki>:write`;
+   eigene Worktrees, nie der Lese-Spiegel) und §15 (Token pro Wiki und Repo, Bot-User ohne Admin, `main`
+   per Branch Protection geschützt, später Validator als Status-Check). Aus Hindsight bestätigt: Facts-Wiki
+   bleibt `pr_only` mit serverseitig erzwungenem Schutz, kein Self-Merge; daneben ein Agenten-Wiki mit
+   `direct_write`; Rechte pro Client und Ziel, nie Schreibrecht per Default; später schlägt Radar
+   bestätigte Claims als PR vor (billiges Gate: Evidenz gebündelt, 1-Klick-Merge). Der heutige
+   Wiki-Token bleibt read-only; für Write-Tools ein eigener Token mit `write:repository`.
+4. Merges nach `main` macht der User im Haupt-Checkout (Sessions dürfen ihn nicht anfassen), Push
    nach Forgejo nach Rückfrage. Für manuelle Tests `kp serve` in Terminal.app starten, nicht aus
    einem Worktree in der IDE.
-4. Offen aus Plan 1: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
+5. Offen aus Plan 1: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
    Hindsight-Neustart (erwartet Exit 0).
 
 ## Stand Plan 2 (2026-10-07)
