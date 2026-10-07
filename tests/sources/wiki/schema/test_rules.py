@@ -144,6 +144,7 @@ def test_link_targets_resolve_relative_to_the_page():
     assert link_target("a.md", "../../x.md") == ("../../x.md", "")
     assert link_target("a.md", "https://example.org/x.md") is None
     assert link_target("a.md", "mailto:me@example.org") is None
+    assert link_target("a.md", "//example.org/x.md") is None  # protocol-relative URL, not a repo path
 
 
 def test_links(tmp_path):
@@ -152,7 +153,7 @@ def test_links(tmp_path):
         "[ok](apfelbaum-goldparm%C3%A4ne.md) [raw](apfelbaum-goldparmäne.md#facts) [web](https://x.org/y.md)\n"
         "[ignored file](../_template.md#t) [self](#facts) [folder](../kitchen/) `[code](nope.md)`\n"
         "[gone](nope.md)\n"
-        "[moved](../kitchen/old.md)\n"
+        "[moved](../kitchen/old.md#zutaten)\n"
         "[anchor](../_template.md#nope)\n"
         "[out](../../etc/passwd)\n"
         "[case](Apfelbaum-Goldparmäne.md)\n"
@@ -163,7 +164,7 @@ def test_links(tmp_path):
     issues = check_link(r.pages["garden/a.md"], r)
     assert [(i.line, i.message, i.fix) for i in issues] == [
         (5, "link target missing: nope.md", None),
-        (6, "link target missing: ../kitchen/old.md", "moved to ../kitchen/new.md"),
+        (6, "link target missing: ../kitchen/old.md#zutaten", "moved to ../kitchen/new.md#zutaten"),
         (7, "anchor #nope not found in _template.md", None),
         (8, "link leaves the repository: ../../etc/passwd", None),
         (9, "link target missing: Apfelbaum-Goldparmäne.md", None),  # wrong case: Forgejo answers 404
@@ -172,7 +173,7 @@ def test_links(tmp_path):
 
 def test_slugs_keep_umlauts_and_number_repeats():
     p = page("a.md", "# Grüner Bambus\n## Rules · 0-1023 — Canonical\n## Zutaten (3 Personen):\n## Tipp\n## Tipp\n")
-    assert slugs(p) == {"grüner-bambus", "rules--0-1023--canonical", "zutaten-3-personen", "tipp", "tipp-1"}
+    assert slugs(p) == {"grüner-bambus", "rules-0-1023-canonical", "zutaten-3-personen", "tipp", "tipp-1"}
 
 
 def test_index(tmp_path):
@@ -206,7 +207,7 @@ def test_placeholders_outside_code(tmp_path):
         "# <Title>\n"
         "> Last updated: YYYY-MM-DD\n"
         "## Hardware\nTODO — RAM\n"
-        "| ToDo | `TODO` | <https://example.org> | <!-- note --> |\n"
+        "| ToDo | `TODO` | <https://example.org> | <!-- note --> | <br> <details> a < b > c <-> |\n"
         "```\nTODO <key>\n```\n"
     )
     issues = check_placeholder(page("homelab/host.md", text), repo(tmp_path))

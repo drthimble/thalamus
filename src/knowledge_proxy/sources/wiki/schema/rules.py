@@ -22,8 +22,12 @@ _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")  # http:, https:, mailto:, …
 _KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\.md")
 _FENCE = re.compile(r"\s{0,3}(```|~~~)")
 _INLINE_CODE = re.compile(r"`[^`]*`")
-# YYYY-MM-DD, the word TODO, and <…> template markers (not autolinks like <https://…>, comments or e-mails)
-_PLACEHOLDER = re.compile(r"YYYY-MM-DD|\bTODO\b|<(?![A-Za-z][A-Za-z0-9+.-]*:|!)[^<>@\n]+>")
+# YYYY-MM-DD, the word TODO, and <…> template markers (not autolinks, comments, e-mails, closing tags,
+# common inline HTML tags, comparisons or arrows)
+_TAGS = "a|b|i|s|u|br|hr|img|em|strong|kbd|sub|sup|small|mark|del|ins|details|summary|span|div|p|code|pre"
+_PLACEHOLDER = re.compile(
+    rf"YYYY-MM-DD|\bTODO\b|<(?![A-Za-z][A-Za-z0-9+.-]*:|[!/\s=-]|(?:{_TAGS})(?=[\s/>]))[^<>@\n]+>"
+)
 
 
 @dataclass(frozen=True)
@@ -136,7 +140,7 @@ def link_target(page_path: str, href: str) -> tuple[str, str] | None:
 
     `#anchor` alone points to the page itself; a path starting with `../` leaves the repository.
     """
-    if _SCHEME.match(href):
+    if _SCHEME.match(href) or href.startswith("//"):  # URLs, mailto:, protocol-relative //host/x
         return None
     raw, _, anchor = href.partition("#")
     raw = unquote(raw.partition("?")[0])
@@ -147,11 +151,11 @@ def link_target(page_path: str, href: str) -> tuple[str, str] | None:
 
 
 def slugs(page: Page) -> set[str]:
-    """Heading anchors as Forgejo/GitHub build them; repeated headings get -1, -2, …"""
+    """Heading anchors as Forgejo builds them; repeated headings get -1, -2, …"""
     seen: dict[str, int] = {}
     result = set()
     for heading in page.headings:
-        slug = "".join(c for c in heading.text.lower() if c.isalnum() or c in " -_").replace(" ", "-")
+        slug = "-".join(re.findall(r"\w+", heading.text)).lower()
         count = seen.get(slug, 0)
         seen[slug] = count + 1
         result.add(f"{slug}-{count}" if count else slug)
@@ -171,6 +175,7 @@ def overdue(page: Page, schema: WikiSchema, today: date) -> bool:
 
 def check_link(page: Page, repo: Repo) -> list[Issue]:
     issues = []
+    anchors: dict[str, set[str]] = {}  # target path -> its slugs, computed once per page
     for link in page.links:
         target = link_target(page.path, link.target)
         if target is None:
@@ -180,10 +185,16 @@ def check_link(page: Page, repo: Repo) -> list[Issue]:
             issues.append(Issue("LINK", "error", page.path, link.line, f"link leaves the repository: {link.target}"))
         elif path not in repo.files:  # exact spelling: Forgejo would answer 404 for a wrong case
             moved = follow_rename(path, repo.renames, lambda p: p in repo.files)
-            fix = f"moved to {posixpath.relpath(moved, posixpath.dirname(page.path) or '.')}" if moved else None
+            fix = None
+            if moved:
+                fix = f"moved to {posixpath.relpath(moved, posixpath.dirname(page.path) or '.')}"
+                fix += f"#{anchor}" if anchor else ""
             issues.append(Issue("LINK", "error", page.path, link.line, f"link target missing: {link.target}", fix))
-        elif anchor and path in repo.pages and anchor not in slugs(repo.pages[path]):
-            issues.append(Issue("LINK", "error", page.path, link.line, f"anchor #{anchor} not found in {path}"))
+        elif anchor and path in repo.pages:
+            if path not in anchors:
+                anchors[path] = slugs(repo.pages[path])
+            if anchor not in anchors[path]:
+                issues.append(Issue("LINK", "error", page.path, link.line, f"anchor #{anchor} not found in {path}"))
     return issues
 
 
