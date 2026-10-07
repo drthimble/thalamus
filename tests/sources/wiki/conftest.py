@@ -1,11 +1,19 @@
-"""Wiki fixtures: a real git remote (bare repo plus working clone), driven by isolated git."""
+"""Wiki fixtures: a real git remote and a fake TEI (httpx2.MockTransport) with TEI's shapes and limits."""
 
+import asyncio
+import json
+import math
 import subprocess
 from pathlib import Path
 
+import httpx2
 import pytest
 
+from knowledge_proxy.sources.wiki.config import TeiConfig
+from knowledge_proxy.sources.wiki.index import SectionIndex
+from knowledge_proxy.sources.wiki.page import parse_page
 from knowledge_proxy.sources.wiki.repo import GIT_BASE_ARGS, git_env
+from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, Semantic, TeiClient
 
 IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
 
@@ -85,3 +93,88 @@ def remote(tmp_path) -> Remote:
     r.commit("initial pages", PAGES)
     r.rename("old-name.md", "kitchen/new-name.md")
     return r
+
+
+@pytest.fixture
+def index() -> SectionIndex:
+    """SectionIndex over PAGES (without the template), no git involved."""
+    return SectionIndex({p: parse_page(p, t) for p, t in PAGES.items() if not p.startswith("_")})
+
+
+# Words of one "concept" share a vector, so "apple tree pruning" and "Apfelbaum schneiden" match.
+CONCEPTS = {"apple": 0, "apfel": 0, "pruning": 0, "schneiden": 0, "proxy": 1, "nginx": 1, "teig": 2, "bread": 2}
+
+
+def concept_vector(text: str) -> list[float]:
+    vector = [0.0] * 4
+    for word, dim in CONCEPTS.items():
+        if word in text.lower():
+            vector[dim] = 1.0
+    if not any(vector):
+        vector[3] = 1.0
+    norm = math.sqrt(sum(x * x for x in vector))
+    return [x / norm for x in vector]
+
+
+class FakeTei:
+    """/info, /embed and /rerank like TEI 1.9 (batch limit 32 -> HTTP 422), recording every request."""
+
+    def __init__(self):
+        self.requests: list[tuple[str, int]] = []  # (endpoint, number of texts)
+        self.active = self.max_active = 0
+        self.delay = 0.0
+        self.down: set[str] = set()  # endpoints answering 503
+        self.reply = None  # if set: the JSON body of every embed/rerank answer (malformed on purpose)
+        self.score = lambda query, text: math.sumprod(concept_vector(query), concept_vector(text))
+
+    async def handler(self, request: httpx2.Request) -> httpx2.Response:
+        endpoint = request.url.path.strip("/")
+        if endpoint == "info":
+            self.requests.append(("info", 0))
+            return httpx2.Response(200, json={"model_id": "fake/bge-m3", "max_client_batch_size": 32})
+        body = json.loads(request.content)
+        texts = body["inputs"] if endpoint == "embed" else body["texts"]
+        self.requests.append((endpoint, len(texts)))
+        self.active += 1
+        self.max_active = max(self.max_active, self.active)
+        try:
+            await asyncio.sleep(self.delay)
+        finally:
+            self.active -= 1
+        if endpoint in self.down:
+            return httpx2.Response(503)
+        if self.reply is not None:
+            return httpx2.Response(200, json=self.reply)
+        if len(texts) > 32:
+            error = f"batch size {len(texts)} > maximum allowed batch size 32"
+            return httpx2.Response(422, json={"error": error, "error_type": "Validation"})
+        if endpoint == "embed":
+            return httpx2.Response(200, json=[concept_vector(t) for t in texts])
+        scores = [self.score(body["query"], t) for t in texts]
+        order = sorted(range(len(texts)), key=lambda i: -scores[i])
+        return httpx2.Response(200, json=[{"index": i, "score": scores[i]} for i in order])
+
+    def count(self, endpoint: str) -> int:
+        return sum(1 for e, _ in self.requests if e == endpoint)
+
+
+@pytest.fixture
+def fake_tei() -> FakeTei:
+    return FakeTei()
+
+
+@pytest.fixture
+def make_semantic(tmp_path, fake_tei):
+    """Factory: `make_semantic(**tei_overrides)` -> Semantic talking to `fake_tei`, cache in tmp_path."""
+    made = []
+
+    def make(cache=None, **overrides):
+        cfg = TeiConfig(**{"embed_url": "http://tei:30008", "rerank_url": "http://tei:30009", **overrides})
+        client = TeiClient(cfg, transport=httpx2.MockTransport(fake_tei.handler))
+        semantic = Semantic(cfg, client, EmbeddingCache(cache or tmp_path / "embeddings.sqlite"))
+        made.append(semantic)
+        return semantic
+
+    yield make
+    for semantic in made:
+        semantic.cache.close()
