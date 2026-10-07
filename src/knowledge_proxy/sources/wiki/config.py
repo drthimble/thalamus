@@ -12,9 +12,12 @@ from knowledge_proxy.core.envelope import Trust
 
 
 class TeiConfig(StrictModel):
-    embed_url: str = Field(pattern=r"^https?://\S+$")
-    rerank_url: str = Field(pattern=r"^https?://\S+$")
-    batch_size: int = Field(32, ge=1, le=256)  # = max_client_batch_size of both TEI instances
+    embed_url: str = Field(pattern=r"^https?://\S+$")  # TEI: /embed and /info
+    rerank_url: str = Field(pattern=r"^https?://\S+$")  # llama-server (llama.cpp): POST /v1/rerank, Cohere/Jina API
+    # API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to embed_url.
+    rerank_token_env: str | None = Field(None, min_length=1)
+    rerank_token_file: str | None = Field(None, min_length=1)
+    batch_size: int = Field(32, ge=1, le=256)  # = max_client_batch_size of TEI; the reranker gets the same chunks
     max_concurrent: int = Field(2, ge=1, le=16)  # per endpoint and per wiki source
     query_timeout: PositiveDuration = 10.0
     index_timeout: PositiveDuration = 120.0

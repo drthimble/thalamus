@@ -1,4 +1,4 @@
-"""Hybrid search: FTS and vector candidates, reranked by TEI, one hit per page."""
+"""Hybrid search: FTS and vector candidates, reranked (llama.cpp), one hit per page."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ class PageHit:
 async def hybrid_search(
     query: str, limit: int, index: SectionIndex, semantic: Semantic | None
 ) -> tuple[list[PageHit], list[Notice]]:
-    """Without TEI: FTS order. With TEI: FTS top N/2 (best section per page) plus vector top N/2, reranked by TEI.
+    """Without TEI: FTS order. With TEI: FTS top N/2 (best section per page) plus vector top N/2, reranked (llama.cpp).
 
     If TEI fails, the order is FTS (plus vector-only hits if the query vector exists) and the
     notice `semantic_unavailable` is added.

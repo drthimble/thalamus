@@ -1,4 +1,4 @@
-"""Semantic part of the wiki search: TEI client, on-disk embedding cache, section vectors.
+"""Semantic part of the wiki search: TEI/llama.cpp client, on-disk embedding cache, section vectors.
 
 Only active with a `[tei]` section. Embedding never blocks a query: vectors are filled in one
 background task per index; a search uses the vectors that exist right now.
@@ -31,7 +31,7 @@ Vector = array  # array("f"): 4 bytes per dimension instead of a Python float ob
 
 
 class SemanticError(Exception):
-    """TEI failed. The message is generic; details go to the log. The search falls back to FTS."""
+    """TEI or the reranker failed. The message is generic; details go to the log. The search falls back to FTS."""
 
 
 def embed_text(page: Page, section: Section) -> str:
@@ -45,17 +45,20 @@ def _vectors(data: Any, count: int) -> list[Vector]:
 
 
 def _scores(data: Any, count: int) -> list[float]:
-    scores = {int(entry["index"]): float(entry["score"]) for entry in data}
+    scores = {int(entry["index"]): float(entry["relevance_score"]) for entry in data["results"]}
     if sorted(scores) != list(range(count)):
         raise ValueError("unexpected rerank result")
     return [scores[i] for i in range(count)]
 
 
 class TeiClient:
-    """TEI over HTTP: batches of `batch_size`, at most `max_concurrent` requests per endpoint."""
+    """TEI embeddings and llama.cpp rerank scores: batches of `batch_size`, `max_concurrent` requests per endpoint."""
 
-    def __init__(self, config: TeiConfig, transport: httpx2.AsyncBaseTransport | None = None):
+    def __init__(
+        self, config: TeiConfig, transport: httpx2.AsyncBaseTransport | None = None, *, rerank_token: str | None = None
+    ):
         self.config = config
+        self._rerank_token = rerank_token  # sent as Bearer to the rerank endpoint only; never logged or echoed
         self._http = httpx2.AsyncClient(trust_env=False, transport=transport)
         self._slots = {name: asyncio.Semaphore(config.max_concurrent) for name in ("embed", "rerank")}
         self._model: str | None = None
@@ -73,29 +76,38 @@ class TeiClient:
         return self._model
 
     async def embed(self, texts: list[str], timeout: float) -> list[Vector]:
-        return await self._run("embed", "inputs", texts, {}, _vectors, timeout)
+        url = f"{self.config.embed_url.rstrip('/')}/embed"
+        return await self._run(
+            "embed", url, lambda batch: {"inputs": batch, "truncate": True}, texts, _vectors, timeout
+        )
 
     async def rerank(self, query: str, texts: list[str], timeout: float) -> list[float]:
-        """One score per text, aligned to `texts` (higher = more relevant)."""
-        return await self._run("rerank", "texts", texts, {"query": query}, _scores, timeout)
+        """One score per text, aligned to `texts` (higher = more relevant); llama.cpp's Cohere/Jina rerank API.
+
+        The API key goes into this request's header only: not into the client defaults, the URL or any message.
+        """
+        url = f"{self.config.rerank_url.rstrip('/')}/v1/rerank"
+        headers = {"Authorization": f"Bearer {self._rerank_token}"} if self._rerank_token else None
+        return await self._run(
+            "rerank", url, lambda batch: {"query": query, "documents": batch}, texts, _scores, timeout, headers
+        )
 
     async def _run(
         self,
         endpoint: str,
-        field: str,
+        url: str,
+        body: Callable[[list[str]], dict[str, Any]],
         texts: list[str],
-        extra: dict[str, Any],
         parse: Callable[[Any, int], list],
         timeout: float,
+        headers: dict[str, str] | None = None,
     ) -> list:
-        base = self.config.embed_url if endpoint == "embed" else self.config.rerank_url
-        url = f"{base.rstrip('/')}/{endpoint}"
         size = self.config.batch_size
         batches = [texts[i : i + size] for i in range(0, len(texts), size)]
 
         async def post(batch: list[str]) -> list:
             async with self._slots[endpoint]:
-                response = await self._http.post(url, json={**extra, field: batch, "truncate": True}, timeout=timeout)
+                response = await self._http.post(url, json=body(batch), headers=headers, timeout=timeout)
             response.raise_for_status()
             return parse(response.json(), len(batch))
 

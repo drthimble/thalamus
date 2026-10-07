@@ -115,6 +115,12 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
         tei = TeiConfig(**app.tei) if app.tei is not None else None
     except ValidationError as exc:
         raise ConfigError(f"[tei]: {exc}") from None
+    rerank_token = None
+    if tei is not None and (tei.rerank_token_env or tei.rerank_token_file):
+        try:
+            rerank_token = resolve_secret(app.tei, "rerank_token")
+        except ConfigError as exc:
+            raise ConfigError(f"[tei]: {exc}") from None
     token = None
     if config.token_env or config.token_file:
         try:
@@ -127,5 +133,5 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     semantic = None
     if tei is not None:
         cache = EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite")
-        semantic = Semantic(tei, TeiClient(tei), cache)
+        semantic = Semantic(tei, TeiClient(tei, rerank_token=rerank_token), cache)
     return WikiSource(name, config, mirror, semantic)

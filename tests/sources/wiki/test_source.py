@@ -61,6 +61,22 @@ def test_build_token_is_optional(remote, tmp_path, monkeypatch):
     assert "source 'facts_wiki'" in str(exc.value)
 
 
+def test_build_resolves_the_rerank_key(remote, tmp_path, monkeypatch):
+    tei = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
+    assert make_source(remote, tmp_path, tei=tei).semantic.tei._rerank_token is None
+    monkeypatch.setenv("KP_TEST_RERANK_KEY", "rr-key")
+    source = make_source(remote, tmp_path, tei={**tei, "rerank_token_env": "KP_TEST_RERANK_KEY"})
+    assert source.semantic.tei._rerank_token == "rr-key"
+    key_file = tmp_path / "rerank.key"
+    key_file.write_text("file-key\n", encoding="utf-8")
+    source = make_source(remote, tmp_path, tei={**tei, "rerank_token_file": str(key_file)})
+    assert source.semantic.tei._rerank_token == "file-key"
+    monkeypatch.delenv("KP_TEST_RERANK_KEY")
+    with pytest.raises(ConfigError) as exc:
+        make_source(remote, tmp_path, tei={**tei, "rerank_token_env": "KP_TEST_RERANK_KEY"})
+    assert "[tei]" in str(exc.value) and "rerank_token_env" in str(exc.value)
+
+
 def test_build_rejects_invalid_sections(remote, tmp_path):
     with pytest.raises(ConfigError) as exc:
         make_source(remote, tmp_path, web_url="nope")

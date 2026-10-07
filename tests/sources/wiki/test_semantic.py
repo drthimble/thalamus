@@ -51,9 +51,10 @@ async def test_batch_size_above_the_server_limit_fails(make_semantic, fake_tei):
         ("embed", [[0.1]]),  # one vector for two texts
         ("embed", {"error": "x"}),
         ("embed", [["a", "b"], [1.0]]),
-        ("rerank", [{"index": 5, "score": 1.0}]),
-        ("rerank", [{"index": 0}]),
+        ("rerank", {"results": [{"index": 5, "relevance_score": 1.0}]}),
+        ("rerank", {"results": [{"index": 0}]}),
         ("rerank", "nope"),
+        ("rerank", [{"index": 0, "relevance_score": 1.0}]),  # TEI's bare list: not the llama.cpp shape
     ],
 )
 async def test_unexpected_shapes_become_semantic_errors(make_semantic, fake_tei, endpoint, reply):
@@ -108,6 +109,46 @@ async def test_an_unwritable_cache_does_not_stop_the_fill(make_semantic, index, 
         assert len(semantic.vectors) == len(index.sections)
     finally:
         path.chmod(0o644)
+
+
+async def test_rerank_and_embed_send_their_own_request_shapes(make_semantic, fake_tei):
+    tei = make_semantic().tei
+    await tei.embed(["a"], 5)
+    await tei.rerank("q", ["a", "b"], 5)  # the fake only serves POST /v1/rerank
+    assert fake_tei.bodies == [{"inputs": ["a"], "truncate": True}, {"query": "q", "documents": ["a", "b"]}]
+
+
+async def test_the_rerank_key_goes_only_to_rerank_requests(make_semantic, fake_tei):
+    fake_tei.api_key = "rr-key"  # the reranker only answers with this key; embed and info are open
+    tei = make_semantic(rerank_token="rr-key").tei
+    await tei.model(5)
+    await tei.embed(["a"], 5)
+    await tei.rerank("q", ["a"], 5)
+    assert dict(fake_tei.auth) == {"info": [None], "embed": [None], "rerank": ["Bearer rr-key"]}
+
+
+async def test_rerank_without_a_key_sends_no_authorization(make_semantic, fake_tei):
+    await make_semantic().tei.rerank("q", ["a"], 5)
+    assert fake_tei.auth["rerank"] == [None]
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        lambda fake: setattr(fake, "api_key", "server-key"),  # 401: the key does not match
+        lambda fake: fake.down.add("rerank"),  # 503
+    ],
+)
+async def test_a_failing_rerank_does_not_leak_the_key(make_semantic, fake_tei, caplog, setup):
+    setup(fake_tei)
+    tei = make_semantic(rerank_token="leaky-key-123").tei
+    with pytest.raises(SemanticError) as exc:
+        await tei.rerank("q", ["a"], 5)
+    assert str(exc.value) == "tei rerank failed"
+    assert fake_tei.auth["rerank"] == ["Bearer leaky-key-123"]  # the key was sent ...
+    assert "tei rerank failed: " in caplog.text  # ... the details were logged, but not the key
+    seen = " ".join([caplog.text, repr(exc.value), repr(exc.value.__cause__), repr(tei)])
+    assert "leaky-key-123" not in seen
 
 
 def test_cache_key_includes_the_model(tmp_path):
