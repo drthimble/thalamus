@@ -1,9 +1,12 @@
 import asyncio
 import base64
 import logging
+import os
 import socket
 import threading
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -149,9 +152,22 @@ class RecordingGit(Git):
         return await super().run(*args, **kwargs)
 
 
-def mirror(tmp_path, url, ttl=60.0, token=None, directory="mirror"):
+class HalfCloneGit(RecordingGit):
+    """A clone that dies midway: it leaves a partial tree in its target and fails."""
+
+    async def run(self, *args, **kwargs):
+        if args[0] != "clone":
+            return await super().run(*args, **kwargs)
+        self.calls.append("clone")
+        target = Path(args[-1])
+        (target / ".git").mkdir(parents=True)
+        (target / "partial.md").write_text("# Partial\n")
+        raise GitError("git clone failed (exit 128)")
+
+
+def mirror(tmp_path, url, ttl=60.0, token=None, directory="mirror", branch="main"):
     git = RecordingGit(tmp_path / "git-home", token)
-    return WikiMirror("facts_wiki", url, "main", tmp_path / directory, git, ttl)
+    return WikiMirror("facts_wiki", url, branch, tmp_path / directory, git, ttl)
 
 
 async def test_token_is_neither_in_argv_nor_in_git_config(remote, tmp_path, monkeypatch):
@@ -214,7 +230,7 @@ async def test_new_commits_arrive(remote, tmp_path):
 async def test_dead_remote_keeps_the_last_good_state(remote, tmp_path):
     m = mirror(tmp_path, remote.url, ttl=0)
     await m.ensure()
-    await m.ensure()  # a successful fetch writes FETCH_HEAD
+    await m.ensure()  # a successful fetch after the clone
     head, synced = m.head, m.last_sync
     remote.bare.rename(remote.bare.with_name("gone.git"))
     await m.ensure()
@@ -223,7 +239,19 @@ async def test_dead_remote_keeps_the_last_good_state(remote, tmp_path):
     await restarted.ensure()
     assert restarted.head == head
     assert restarted.error == "git fetch failed (exit 128)"
-    assert restarted.last_sync is not None  # time of the last fetch, from FETCH_HEAD
+    assert restarted.last_sync is not None  # time of the last successful sync, from our marker
+
+
+async def test_adopted_clone_reports_the_last_good_sync_not_the_last_fetch_attempt(remote, tmp_path):
+    m = mirror(tmp_path, remote.url, ttl=0)
+    await m.ensure()
+    backdated = datetime(2020, 9, 13, 12, 26, 40, tzinfo=timezone.utc)
+    os.utime(m.directory / ".git" / "kp-synced", (backdated.timestamp(),) * 2)
+    remote.bare.rename(remote.bare.with_name("gone.git"))
+    await m.ensure()  # fails, and git rewrites FETCH_HEAD even so
+    restarted = mirror(tmp_path, remote.url)
+    await restarted.ensure()
+    assert restarted.last_sync == backdated
 
 
 async def test_defective_clone_is_replaced(remote, tmp_path):
@@ -233,6 +261,44 @@ async def test_defective_clone_is_replaced(remote, tmp_path):
     await m.ensure()
     assert "clone" in m.git.calls
     assert (m.head, m.error) == (remote.git("rev-parse", "HEAD").strip(), None)
+
+
+async def test_killed_clone_is_never_adopted(remote, tmp_path):
+    m = mirror(tmp_path, remote.url)
+    m.git = HalfCloneGit(tmp_path / "git-home")
+    await m.ensure()
+    assert (m.head, m.error) == (None, "git clone failed (exit 128)")
+    assert not m.directory.exists()  # the partial tree stays in a scratch directory, nothing to adopt
+    restarted = mirror(tmp_path, remote.url)
+    await restarted.ensure()  # the scratch directory of the dead clone is still there
+    assert restarted.git.calls == ["clone", "rev-parse"]
+    assert (restarted.head, restarted.error) == (remote.git("rev-parse", "HEAD").strip(), None)
+    assert not (restarted.directory / "partial.md").exists()
+
+
+async def test_changed_branch_clones_again(remote, tmp_path):
+    remote.git("switch", "--quiet", "-c", "dev")
+    (remote.work / "dev.md").write_text("# Dev\n")
+    remote.git("add", "-A")
+    remote.git("commit", "--quiet", "-m", "on dev")
+    remote.git("push", "--quiet", "origin", "dev")
+    dev_head = remote.git("rev-parse", "HEAD").strip()
+    await mirror(tmp_path, remote.url).ensure()
+    m = mirror(tmp_path, remote.url, branch="dev")
+    await m.ensure()
+    assert "clone" in m.git.calls
+    assert (m.head, m.error) == (dev_head, None)
+    assert (m.directory / "dev.md").is_file()
+
+
+async def test_a_tag_named_like_the_remote_branch_does_not_pin_the_mirror(remote, tmp_path):
+    remote.git("tag", "origin/main")
+    remote.git("push", "--quiet", "origin", "refs/tags/origin/main")
+    m = mirror(tmp_path, remote.url, ttl=0)
+    await m.ensure()
+    head = remote.commit("move on", {"homelab/new.md": "# New\n"})
+    await m.ensure()
+    assert (m.head, m.error) == (head, None)
 
 
 async def test_changed_repo_url_clones_again(remote, tmp_path):

@@ -136,9 +136,11 @@ class Git:
 CLONE_TIMEOUT = 120.0
 
 
-def _fetched_at(directory: Path) -> datetime | None:
+def _synced_at(directory: Path) -> datetime | None:
+    """Time of the last successful sync, from our own marker. FETCH_HEAD would not do: git rewrites it on
+    failed fetches too, and a fresh clone never writes it."""
     try:
-        return datetime.fromtimestamp((directory / ".git" / "FETCH_HEAD").stat().st_mtime, timezone.utc)
+        return datetime.fromtimestamp((directory / ".git" / "kp-synced").stat().st_mtime, timezone.utc)
     except OSError:
         return None
 
@@ -154,7 +156,7 @@ class WikiMirror:
         self.git = git
         self.ttl = ttl
         self.head: str | None = None  # commit served now; None until the first successful sync
-        self.last_sync: datetime | None = None  # last successful fetch (UTC)
+        self.last_sync: datetime | None = None  # last successful sync (UTC), kept across restarts
         self.error: str | None = None  # generic text of the last failed sync, None after a success
         self._lock = asyncio.Lock()
         self._attempt: float | None = None  # monotonic time of the last finished attempt
@@ -177,6 +179,10 @@ class WikiMirror:
             else:
                 self.error = None
                 self.last_sync = datetime.now(timezone.utc)
+                with contextlib.suppress(OSError):  # best effort: without the marker a restart just reports no time
+                    marker = self.directory / ".git" / "kp-synced"
+                    marker.touch()
+                    os.utime(marker, (self.last_sync.timestamp(),) * 2)
             self._attempt = time.monotonic()
 
     async def _sync(self) -> None:
@@ -184,7 +190,8 @@ class WikiMirror:
             await self._clone()
         else:
             await self.git.run("fetch", "--quiet", "origin", cwd=self.directory)
-            await self.git.run("reset", "--quiet", "--hard", f"origin/{self.branch}", cwd=self.directory)
+            # fully qualified: a tag named `origin/<branch>` would shadow the remote-tracking ref
+            await self.git.run("reset", "--quiet", "--hard", f"refs/remotes/origin/{self.branch}", cwd=self.directory)
         self.head = (await self.git.run("rev-parse", "HEAD", cwd=self.directory)).decode().strip()
 
     async def _adopt(self) -> bool:
@@ -194,27 +201,34 @@ class WikiMirror:
         try:
             url = await self.git.run("config", "--get", "remote.origin.url", cwd=self.directory)
             head = await self.git.run("rev-parse", "--verify", "HEAD", cwd=self.directory)
-            await self.git.run("rev-parse", "--verify", f"origin/{self.branch}", cwd=self.directory)
+            await self.git.run("rev-parse", "--verify", f"refs/remotes/origin/{self.branch}", cwd=self.directory)
         except GitError:
             return False
         if url.decode().strip() != self.repo_url:
             log.info("%s: repo_url changed, cloning again", self.name)
             return False
         self.head = head.decode().strip()
-        self.last_sync = _fetched_at(self.directory)
+        self.last_sync = _synced_at(self.directory)
         return True
 
     async def _clone(self) -> None:
         log.info("%s: cloning %s", self.name, self.repo_url)
-        shutil.rmtree(self.directory, ignore_errors=True)  # a broken or foreign mirror is disposable
+        # Clone aside and move into place: a clone killed midway must not leave an adoptable half tree.
+        scratch = self.directory.with_name(self.directory.name + ".clone")  # source names have no '.', no clash
+        shutil.rmtree(scratch, ignore_errors=True)
         try:
             self.directory.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
             raise GitError(f"cannot create {self.directory.parent}") from exc
         await self.git.run(
-            "clone", "--quiet", "--branch", self.branch, "--single-branch", "--", self.repo_url, str(self.directory),
+            "clone", "--quiet", "--branch", self.branch, "--single-branch", "--", self.repo_url, str(scratch),
             timeout=CLONE_TIMEOUT,
         )
+        shutil.rmtree(self.directory, ignore_errors=True)  # a broken or foreign mirror is disposable
+        try:
+            scratch.rename(self.directory)
+        except OSError as exc:
+            raise GitError("cannot move the new clone into place") from exc
 
     async def renames(self) -> dict[str, str]:
         """{old path: new path} from the history of HEAD; computed once per HEAD, {} on failure."""
