@@ -193,18 +193,35 @@ class Semantic:
         model = await self.tei.model(timeout)
         texts = [embed_text(page, section) for page, section in index.sections]
         keys = [EmbeddingCache.key(model, text) for text in texts]
-        known = self.cache.get(keys)
-        missing = {key: text for key, text in zip(keys, texts) if key not in known}  # identical texts once
-        if missing:
-            fresh = dict(zip(missing, await self.tei.embed(list(missing.values()), timeout)))
-            self.cache.put(fresh)
+        try:
+            known = self.cache.get(keys)
+        except (sqlite3.Error, ValueError) as exc:  # the cache is an optimization: embed again
+            log.warning("embedding cache unreadable: %r", exc)
+            known = {}
+        unique = dict(zip(keys, texts))  # identical texts once
+        missing = [(key, text) for key, text in unique.items() if key not in known]
+        # Chunks of one "round" of requests: a chunk that arrived is kept (cache, `known`), a timeout loses at most one,
+        # and a query embedding never queues behind more than the chunk in flight.
+        step = self.config.batch_size * self.config.max_concurrent
+        for start in range(0, len(missing), step):
+            chunk = missing[start : start + step]
+            fresh = dict(zip((key for key, _ in chunk), await self.tei.embed([text for _, text in chunk], timeout)))
             known.update(fresh)
+            try:
+                self.cache.put(fresh)
+            except sqlite3.Error as exc:  # keep the vectors in memory
+                log.warning("embedding cache not writable: %r", exc)
         if index is self._index:
             self.vectors = {i: known[key] for i, key in enumerate(keys)}
             log.info("embedded %d sections (%d new)", len(keys), len(missing))
 
-    def nearest(self, vector: Vector, k: int) -> list[int]:
-        """Section ids with the highest cosine similarity (TEI vectors are normalized: dot product)."""
+    def nearest(self, index: SectionIndex, vector: Vector, k: int) -> list[int]:
+        """Section ids of `index` with the highest cosine similarity (TEI vectors are normalized: dot product).
+
+        Empty if `index` was replaced meanwhile: the ids of the new index would point at other sections.
+        """
+        if index is not self._index:
+            return []
         scored = ((math.sumprod(vector, v), i) for i, v in self.vectors.items() if len(v) == len(vector))
         return [i for _, i in heapq.nlargest(k, scored)]
 

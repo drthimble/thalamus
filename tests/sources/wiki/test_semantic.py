@@ -3,6 +3,7 @@ from array import array
 
 import pytest
 
+from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, SemanticError, embed_text
 
 
@@ -17,11 +18,11 @@ async def test_embed_batches_and_concurrency(make_semantic, fake_tei):
 
 async def test_rerank_aligns_scores_across_batches(make_semantic, fake_tei):
     semantic = make_semantic()
-    texts = ["Apfelbaum schneiden"] + ["something else"] * 39
+    texts = ["something else"] * 35 + ["Apfelbaum schneiden"] + ["something else"] * 4  # relevant one: 2nd batch
     scores = await semantic.tei.rerank("apple tree pruning", texts, timeout=5)
     assert sorted(n for _, n in fake_tei.requests) == [8, 32]
-    assert scores[0] == pytest.approx(1.0)
-    assert max(scores[1:]) < 0.5
+    assert scores[35] == pytest.approx(1.0)
+    assert max(scores[:35] + scores[36:]) < 0.5
 
 
 @pytest.mark.parametrize(
@@ -86,6 +87,29 @@ async def test_fill_reuses_the_cache(make_semantic, fake_tei, index, tmp_path):
     assert fake_tei.count("embed") == 1  # no new embed request
 
 
+async def test_a_slow_fill_keeps_its_progress(make_semantic, fake_tei, index):
+    semantic = make_semantic(batch_size=2, max_concurrent=1, index_timeout="100ms")
+    semantic.use(index)
+    fake_tei.delay = 0.03  # every request fits the timeout, the whole fill does not
+    await semantic.fill(index)
+    assert len(semantic.vectors) == len(index.sections)
+
+
+async def test_an_unwritable_cache_does_not_stop_the_fill(make_semantic, index, tmp_path):
+    path = tmp_path / "readonly.sqlite"
+    cache = EmbeddingCache(path)
+    cache.put({})  # creates the file
+    cache.close()
+    path.chmod(0o444)
+    try:
+        semantic = make_semantic(cache=path)
+        semantic.use(index)
+        await semantic.fill(index)
+        assert len(semantic.vectors) == len(index.sections)
+    finally:
+        path.chmod(0o644)
+
+
 def test_cache_key_includes_the_model(tmp_path):
     cache = EmbeddingCache(tmp_path / "c.sqlite")
     key = EmbeddingCache.key("model-a", "text")
@@ -100,8 +124,23 @@ async def test_nearest_crosses_languages(make_semantic, index):
     semantic.use(index)
     await semantic.fill(index)
     query = (await semantic.tei.embed(["apple tree pruning"], 5))[0]
-    page, section = index.sections[semantic.nearest(query, 1)[0]]
+    page, section = index.sections[semantic.nearest(index, query, 1)[0]]
     assert (page.path, section.heading) == ("garden/apfelbaum-goldparmäne.md", "Schnitt")
+
+
+async def test_a_replaced_index_gets_neither_old_vectors_nor_old_ids(make_semantic, fake_tei, index):
+    semantic = make_semantic()
+    semantic.use(index)
+    fake_tei.delay = 0.05
+    semantic.kick(60)
+    newer = SectionIndex(index.pages)  # a new HEAD while the fill runs
+    semantic.use(newer)
+    await semantic._task
+    assert semantic.vectors == {}  # the fill for `index` only filled the cache
+    await semantic.fill(newer)  # all cached: vectors for `newer` at once
+    query = (await semantic.tei.embed(["apple tree pruning"], 5))[0]
+    assert semantic.nearest(index, query, 1) == []  # a search still holding `index` gets no ids of `newer`
+    assert semantic.nearest(newer, query, 1) != []
 
 
 async def test_kick_starts_one_background_fill(make_semantic, fake_tei, index):
