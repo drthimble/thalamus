@@ -51,6 +51,12 @@ def test_config_path_and_default_data_dir(tmp_path):
     assert str(cfg.data_dir) == "data"
 
 
+def test_tei_section_is_kept_raw_and_optional(tmp_path):
+    cfg = load_config(write(tmp_path, '[tei]\nembed_url = "http://e:1"\nbatch_size = 8\n'), env={})
+    assert cfg.tei == {"embed_url": "http://e:1", "batch_size": 8}
+    assert load_config(write(tmp_path, ""), env={}).tei is None
+
+
 def test_missing_file(tmp_path):
     with pytest.raises(ConfigError) as exc:
         load_config(tmp_path / "nope.toml", env={})
@@ -73,6 +79,7 @@ def test_missing_file(tmp_path):
         ('[server]\ndata_dir_env = "KP_DATA_DIR"', "data_dir_env"),
         (f'[clients."a\\n"]\ntoken_sha256 = "{HASH}"', "invalid client name"),
         ("= broken", "kp.toml"),
+        ("tei = 5", "[tei] must be a table"),
     ],
 )
 def test_invalid_configs(tmp_path, text, needle):
