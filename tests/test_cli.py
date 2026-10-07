@@ -3,12 +3,13 @@ import json
 import signal
 
 import pytest
+from fakes import FakeSource
 from fastmcp import FastMCP
 
 from knowledge_proxy.cli import cmd_smoke, cmd_upstream, main
 from knowledge_proxy.core import registry
 from knowledge_proxy.core.auth import hash_token
-from knowledge_proxy.core.source import FakeSource, SmokeResult
+from knowledge_proxy.core.source import SmokeResult
 
 
 class WarnSource(FakeSource):
@@ -58,6 +59,8 @@ async def test_smoke_exit_codes(capsys):
     out = capsys.readouterr().out
     assert "FAIL c" in out
     assert "! drift" in out
+    assert await cmd_smoke([]) == 1
+    assert "no sources configured" in capsys.readouterr().err
 
 
 async def test_upstream_accept_then_diff(tmp_path, capsys):
@@ -188,8 +191,3 @@ def test_upstream_diff_reports_an_unreadable_lock_as_config_error(tmp_path, monk
     err = capsys.readouterr().err
     assert "config error" in err
     assert str(lock) in err
-
-
-async def test_smoke_without_sources_fails(capsys):
-    assert await cmd_smoke([]) == 1
-    assert "no sources configured" in capsys.readouterr().err

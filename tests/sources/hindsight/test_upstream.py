@@ -107,17 +107,17 @@ def test_short_flattens_and_caps():
 
 
 async def test_slow_call_within_its_own_limit_succeeds(hindsight_server):
-    url, _ = await hindsight_server(reflect_delay=1.0)
-    data = await HindsightUpstream(url, "t", 0.5).call("reflect", {"query": "q"}, timeout=5)
+    url, _ = await hindsight_server(reflect_delay=0.3)
+    data = await HindsightUpstream(url, "t", 0.1).call("reflect", {"query": "q"}, timeout=5)
     assert data["text"] == "Overview"
 
 
 async def test_call_deadline_is_enforced(hindsight_server):
-    url, _ = await hindsight_server(reflect_delay=3.0)
+    url, _ = await hindsight_server(reflect_delay=1.0)
     started = time.perf_counter()
     with pytest.raises(SourceError):
-        await HindsightUpstream(url, "t", 10.0).call("reflect", {"query": "q"}, timeout=0.5)
-    assert time.perf_counter() - started < 2.0
+        await HindsightUpstream(url, "t", 10.0).call("reflect", {"query": "q"}, timeout=0.1)
+    assert time.perf_counter() - started < 0.5  # well after the limit, well before the delay
 
 
 async def test_unknown_upstream_tool_is_a_source_error(hindsight_server):

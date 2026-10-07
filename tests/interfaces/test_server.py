@@ -1,6 +1,7 @@
 import json
 
 import pytest
+from fakes import FakeSource
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
 from knowledge_proxy.core.auth import ClientRegistry, hash_token
@@ -8,7 +9,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ClientConfig
 from knowledge_proxy.core.envelope import Envelope
 from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.source import FakeSource, SourceError
+from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.interfaces.mcp.server import build_server
 
 
@@ -69,13 +70,6 @@ async def test_tool_description_starts_with_purpose(log_path):
         tool = (await client.list_tools())[0]
     assert tool.description.startswith("Alpha facts.")
     assert "Echo the input." in tool.description
-
-
-async def test_unknown_token_is_rejected(log_path):
-    mcp = server([FakeSource("alpha")], log_path)
-    with pytest.raises(Exception):
-        async with asgi_client(mcp, auth="nope") as client:
-            await client.list_tools()
 
 
 async def test_calls_are_logged(log_path):

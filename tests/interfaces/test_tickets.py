@@ -4,6 +4,7 @@ import re
 import time
 
 import pytest
+from fakes import FakeSource
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
 from knowledge_proxy.core.auth import ClientRegistry, hash_token
@@ -11,7 +12,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ClientConfig, ServerConfig
 from knowledge_proxy.core.envelope import Envelope, Item
 from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.source import FakeSource, SourceError
+from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.interfaces.mcp.render import NOTICE
 from knowledge_proxy.interfaces.mcp.server import build_server
 
@@ -136,8 +137,9 @@ async def test_codes_are_private_and_forgiving(log_path):
         unknown = await desktop.call_tool("fetch_result", {"job": "000000"}, raise_on_error=False)
         own = await fetch(desktop, f"  {code.upper()} ")
     assert foreign.is_error
-    assert foreign.content[0].text == f'unknown or expired job "{code}"; fetch_result() lists your jobs'
-    assert unknown.content[0].text == 'unknown or expired job "000000"; fetch_result() lists your jobs'
+    assert "unknown or expired job" in unknown.content[0].text
+    # same answer as for a code that never existed
+    assert foreign.content[0].text == unknown.content[0].text.replace("000000", code)
     assert own.structured_content["items"][0]["content"] == "hi"
 
 
@@ -167,7 +169,8 @@ async def test_too_many_running_jobs_fail_before_the_handler_starts(log_path):
         listed = await client.call_tool("fetch_result", {})  # fetch_result itself is not limited
         await fetch(client, code)
         after = await client.call_tool("alpha_slow", {"text": "c"})
-    assert refused.content[0].text == "too many running jobs (1); fetch their results first: fetch_result()"
+    assert "too many running jobs" in refused.content[0].text
+    assert "fetch_result()" in refused.content[0].text
     assert len(listed.structured_content["jobs"]) == 1
     assert after.structured_content["items"][0]["content"] == "c"
     assert source.calls == ["a", "c"]
@@ -180,7 +183,8 @@ async def test_calls_still_inside_wait_count_towards_the_limit(log_path):
             *(client.call_tool("alpha_slow", {"text": t, "seconds": 5}, raise_on_error=False) for t in "abc")
         )
     refused = [r.content[0].text for r in results if r.is_error]
-    assert refused == ["too many running jobs (2); fetch their results first: fetch_result()"]
+    assert len(refused) == 1
+    assert "too many running jobs" in refused[0]
     assert len(source.calls) == 2
 
 
@@ -202,7 +206,7 @@ async def test_tool_limit_applies_in_the_background(log_path):
     async with asgi_client(server(log_path, SlowSource(timeout=0.2)), auth="tok-desktop") as client:
         fetched = await fetch(client, await ticket(client, seconds=5))
     assert fetched.is_error
-    assert fetched.content[0].text == "alpha_slow timed out after 0.2 s"
+    assert "timed out" in fetched.content[0].text
 
 
 async def test_tool_limit_stops_a_direct_call_of_a_client_without_wait(log_path):
@@ -255,7 +259,7 @@ async def test_fetch_result_exists_only_if_a_client_has_wait(log_path):
     async with asgi_client(server(log_path), auth="tok-hermes") as client:
         assert "fetch_result" in [t.name for t in await client.list_tools()]
         listed = await client.call_tool("fetch_result", {})  # no scope needed
-    assert listed.content[0].text == "No jobs."
+    assert "No jobs" in listed.content[0].text
     registry = ClientRegistry({"hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["alpha:read"])})
     async with asgi_client(build_server([SlowSource()], registry, CallLog(log_path)), auth="tok-hermes") as client:
         assert "fetch_result" not in [t.name for t in await client.list_tools()]

@@ -4,20 +4,20 @@ from __future__ import annotations
 
 import json
 import os
-import threading
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
 
 class CallLog:
-    """File mode 0600, no result contents. Rotates to calls.jsonl.1 … .<keep> by size."""
+    """File mode 0600, no result contents. Rotates to calls.jsonl.1 … .<keep> by size.
+
+    Not thread-safe: `write` is only called from the event loop."""
 
     def __init__(self, path: Path, max_bytes: int = 10_000_000, keep: int = 3):
         self.path = path
         self.max_bytes = max_bytes
         self.keep = keep
-        self._lock = threading.Lock()
         path.parent.mkdir(parents=True, exist_ok=True)
 
     def write(self, entry: dict[str, Any]) -> None:
@@ -25,12 +25,11 @@ class CallLog:
         line = json.dumps(record, ensure_ascii=False, default=str)
         # JSON leaves these raw, but line-based readers split on them.
         line = line.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("\x85", "\\u0085")
-        with self._lock:
-            self._rotate_if_needed()
-            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-            os.fchmod(fd, 0o600)  # also tightens a file that already existed with looser rights
-            with os.fdopen(fd, "a", encoding="utf-8") as handle:
-                handle.write(line + "\n")
+        self._rotate_if_needed()
+        fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        os.fchmod(fd, 0o600)  # also tightens a file that already existed with looser rights
+        with os.fdopen(fd, "a", encoding="utf-8") as handle:
+            handle.write(line + "\n")
 
     def _rotate_if_needed(self) -> None:
         try:

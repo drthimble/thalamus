@@ -61,7 +61,7 @@ eigene Embedding-Modelle in der Facade (nur TEI per HTTP), Diátaxis-Typen.
 src/knowledge_proxy/
   core/                     zentral, kennt keine konkrete Quelle
     capability.py           Capability: Name, Beschreibung, Scope, Handler (async fn), Timeout
-    source.py               SourceError, SmokeResult, Source-Protocol, FakeSource (Tests)
+    source.py               SourceError, SmokeResult, Source-Protocol
     envelope.py             Trust, Notice, Item, Envelope
     registry.py             _builders() = {"hindsight": …, "wiki": …} (einzige Stelle mit
                             konkreten Quellen), build_sources, offered_scopes

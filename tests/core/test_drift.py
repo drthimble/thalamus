@@ -70,13 +70,6 @@ def test_used_tool_missing_from_lock_counts_as_changed():
     assert report.changed == {"reflect"}
 
 
-def test_lock_roundtrip(tmp_path):
-    path = tmp_path / "contract.lock.json"
-    write_lock(path, LOCK)
-    assert load_lock(path) == LOCK
-    assert load_lock(tmp_path / "none.json") is None
-
-
 def test_diff_markdown_shows_what_changed():
     current = {"server_version": "0.11.0", "tools": {"recall": tool("new description")}}
     report = compare(LOCK, current, {"recall", "reflect"})
@@ -146,9 +139,10 @@ def test_unusable_lock_raises_config_error(tmp_path, content):
     assert str(path) in str(exc.value)
 
 
-def test_write_lock_is_atomic_and_leaves_no_temp_file(tmp_path):
+def test_lock_roundtrip_is_atomic_and_leaves_no_temp_file(tmp_path):
     path = tmp_path / "lock.json"
     write_lock(path, LOCK)
     write_lock(path, LOCK)
     assert load_lock(path) == LOCK
     assert [p.name for p in tmp_path.iterdir()] == ["lock.json"]
+    assert load_lock(tmp_path / "none.json") is None

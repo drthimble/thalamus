@@ -1,25 +1,13 @@
 import pytest
+from fakes import FakeSource
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ConfigError, ServerConfig
-from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.registry import build_sources, offered_scopes
-from knowledge_proxy.core.source import FakeSource, Source
 
 
 def app(tmp_path, sources):
     return AppConfig(server=ServerConfig(), clients={}, sources=sources, data_dir=tmp_path)
-
-
-async def test_fake_source_echo():
-    src = FakeSource("alpha")
-    cap = src.capabilities()[0]
-    assert (cap.name, cap.scope) == ("alpha_echo", "alpha:read")
-    env = await cap.handler(text="hi")
-    assert env.source == "alpha"
-    assert env.trust is Trust.CURATED
-    assert env.items[0].content == "hi"
-    assert isinstance(src, Source)
 
 
 def test_build_sources_uses_builders(tmp_path):

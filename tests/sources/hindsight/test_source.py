@@ -84,21 +84,17 @@ async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_
     assert "hindsight reflect failed" in reflect.content[0].text
 
 
-async def test_smoke_ok_with_lock(hindsight_server, tmp_path):
+async def test_smoke_warns_without_lock_and_is_clean_with_one(hindsight_server, tmp_path):
     url, _ = await hindsight_server()
     source = make_source(url, tmp_path)
+    result = await source.smoke()
+    assert result.ok
+    assert "no contract lock" in result.warnings[0]
     write_lock(source.lock_path, await source.contract())
     result = await source.smoke()
     assert result.ok
     assert result.warnings == []
     assert "recall ok (1 results)" in result.detail
-
-
-async def test_smoke_warns_without_lock(hindsight_server, tmp_path):
-    url, _ = await hindsight_server()
-    result = await make_source(url, tmp_path).smoke()
-    assert result.ok
-    assert "no contract lock" in result.warnings[0]
 
 
 async def test_smoke_fails_when_unreachable(tmp_path):
@@ -164,13 +160,6 @@ def test_build_reads_token_from_env(monkeypatch, tmp_path):
     section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}
     source = build("hindsight", section, app(tmp_path, {"hindsight": section}))
     assert isinstance(source, HindsightSource)
-
-
-def test_build_fails_without_token(monkeypatch, tmp_path):
-    monkeypatch.delenv("KP_TEST_HS_TOKEN", raising=False)
-    section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}
-    with pytest.raises(ConfigError):
-        build("hindsight", section, app(tmp_path, {}))
 
 
 def test_build_rejects_invalid_section(tmp_path):

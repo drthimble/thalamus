@@ -14,16 +14,14 @@ def registry(**clients):
     )
 
 
-def test_hash_token_is_sha256_hex():
-    assert hash_token("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-
-
 def test_new_token_is_random_and_matches_hash():
     token1, digest1 = new_token()
     token2, _ = new_token()
     assert token1 != token2
     assert len(token1) >= 43
     assert hash_token(token1) == digest1
+    # known vector: stored token_sha256 values in configs depend on this exact algorithm
+    assert hash_token("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
 
 
 def test_verify_returns_identity():
