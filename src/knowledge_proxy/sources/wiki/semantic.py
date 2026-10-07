@@ -45,7 +45,10 @@ def _vectors(data: Any, count: int) -> list[Vector]:
 
 
 def _scores(data: Any, count: int) -> list[float]:
-    scores = {int(entry["index"]): float(entry["relevance_score"]) for entry in data["results"]}
+    results = data["results"]
+    if not isinstance(results, list) or len(results) != count:  # exactly one entry per text: no duplicates
+        raise ValueError("unexpected rerank result")
+    scores = {int(entry["index"]): float(entry["relevance_score"]) for entry in results}
     if sorted(scores) != list(range(count)):
         raise ValueError("unexpected rerank result")
     return [scores[i] for i in range(count)]

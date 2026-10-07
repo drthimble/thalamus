@@ -153,6 +153,30 @@ def test_resolve_secret_from_file(tmp_path):
     assert resolve_secret({"token_file": str(secret)}, "token", env={}) == "from-file"
 
 
+def test_resolve_secret_accepts_ordinary_token_characters():
+    assert resolve_secret({"token_env": "T"}, "token", env={"T": "abc-DEF_123.~+/=:"}) == "abc-DEF_123.~+/=:"
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param(chr(0xFEFF) + "sekretbody", id="bom"),  # a file written by a Windows editor
+        pytest.param("sekret\nbody", id="line-break"),
+        pytest.param("sekret" + chr(0xA0) + "body", id="no-break-space"),
+        pytest.param("sekret" + chr(0x200B) + "body", id="zero-width-space"),
+    ],
+)
+def test_resolve_secret_rejects_unprintable_values_without_echoing_them(tmp_path, value):
+    # such a value would make the HTTP library fail with the whole `Bearer <value>` header in its message
+    secret = tmp_path / "token"
+    secret.write_text(value, encoding="utf-8")
+    for section, env in (({"token_file": str(secret)}, {}), ({"token_env": "T"}, {"T": value})):
+        with pytest.raises(ConfigError) as exc:
+            resolve_secret(section, "token", env=env)
+        assert "must be printable ASCII" in str(exc.value) and "token_" in str(exc.value)
+        assert "sekret" not in str(exc.value)
+
+
 @pytest.mark.parametrize(
     "section,env,needle",
     [

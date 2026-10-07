@@ -55,6 +55,7 @@ async def test_batch_size_above_the_server_limit_fails(make_semantic, fake_tei):
         ("rerank", {"results": [{"index": 0}]}),
         ("rerank", "nope"),
         ("rerank", [{"index": 0, "relevance_score": 1.0}]),  # TEI's bare list: not the llama.cpp shape
+        ("rerank", {"results": [{"index": 0, "relevance_score": 1.0}, {"index": 0, "relevance_score": 0.5}]}),  # dup
     ],
 )
 async def test_unexpected_shapes_become_semantic_errors(make_semantic, fake_tei, endpoint, reply):

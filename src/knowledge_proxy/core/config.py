@@ -131,6 +131,14 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
     return AppConfig(server=server, clients=clients, sources=sources, data_dir=data_dir, tei=tei)
 
 
+def _printable(value: str, source: str) -> str:
+    # A BOM, no-break or zero-width space or a line break inside would make the HTTP library fail with
+    # the whole `Bearer <value>` header in its message, and that message is logged: never let such a value through.
+    if not (value.isascii() and value.isprintable()):
+        raise ConfigError(f"{source} must be printable ASCII (a BOM or line break in it?)")
+    return value
+
+
 def resolve_secret(section: Mapping[str, Any], key: str, env: Mapping[str, str] | None = None) -> str:
     """Read a secret referenced by `<key>_env` (environment variable) or `<key>_file`."""
     env = os.environ if env is None else env
@@ -143,7 +151,7 @@ def resolve_secret(section: Mapping[str, Any], key: str, env: Mapping[str, str] 
         value = env.get(str(env_name), "")
         if not value.strip():
             raise ConfigError(f"environment variable {env_name} (from '{key}_env') is unset or empty")
-        return value.strip()
+        return _printable(value.strip(), f"environment variable {env_name} (from '{key}_env')")
     try:
         value = Path(str(file_name)).read_text(encoding="utf-8")
     except OSError as exc:
@@ -152,4 +160,4 @@ def resolve_secret(section: Mapping[str, Any], key: str, env: Mapping[str, str] 
         raise ConfigError(f"{key}_file {file_name} is not UTF-8 text") from None
     if not value.strip():
         raise ConfigError(f"{key}_file {file_name} is empty")
-    return value.strip()
+    return _printable(value.strip(), f"{key}_file {file_name}")
