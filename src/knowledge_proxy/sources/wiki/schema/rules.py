@@ -26,7 +26,7 @@ _INLINE_CODE = re.compile(r"`[^`]*`")
 # common inline HTML tags, comparisons or arrows)
 _TAGS = "a|b|i|s|u|br|hr|img|em|strong|kbd|sub|sup|small|mark|del|ins|details|summary|span|div|p|code|pre"
 _PLACEHOLDER = re.compile(
-    rf"YYYY-MM-DD|\bTODO\b|<(?![A-Za-z][A-Za-z0-9+.-]*:|[!/\s=-]|(?:{_TAGS})(?=[\s/>]))[^<>@\n]+>"
+    rf"YYYY-MM-DD|\bTODO\b|(?<!\]\()<(?![A-Za-z][A-Za-z0-9+.-]*:|[!/\s=-]|(?:{_TAGS})(?=[\s/>]))[^<>@\n]+>"
 )
 
 

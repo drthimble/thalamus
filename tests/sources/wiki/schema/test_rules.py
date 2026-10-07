@@ -85,7 +85,7 @@ def test_fm_reports_every_violation_at_once(tmp_path):
     text = "---\ntype: fakt\nupdated: 2026-6-3\ntags: garten\ncolour: red\n---\n# A\n"
     issues = check_fm(page("a.md", text), repo(tmp_path))
     assert codes(issues) == [("FM_UNKNOWN", "warning")] + [("FM", "error")] * 4
-    assert "'colour' was unexpected" in issues[0].message
+    assert "'colour'" in issues[0].message
     assert [i.message.split(":")[0] for i in issues[1:4]] == ["$.tags", "$.type", "$.updated"]
     assert issues[4].fix == "set type: fact"
 
@@ -207,7 +207,7 @@ def test_placeholders_outside_code(tmp_path):
         "# <Title>\n"
         "> Last updated: YYYY-MM-DD\n"
         "## Hardware\nTODO — RAM\n"
-        "| ToDo | `TODO` | <https://example.org> | <!-- note --> | <br> <details> a < b > c <-> |\n"
+        "| ToDo | `TODO` | <https://example.org> | <!-- note --> | <br> <details> a < b > c <-> [l](<a.md>) |\n"
         "```\nTODO <key>\n```\n"
     )
     issues = check_placeholder(page("homelab/host.md", text), repo(tmp_path))

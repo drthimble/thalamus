@@ -70,6 +70,7 @@ def test_without_git_there_are_no_hints(wiki):
 
 def test_changed_since_checks_changed_pages_and_their_linkers(wiki):
     wiki.write({"garden/lavendel.md": "# Lavendel\n"})  # broken, but unchanged later
+    wiki.write({"HEAD": "x\n"})  # a file named like a revision must not turn revisions into pathspecs
     base = wiki.commit("init")
     wiki.write({"homelab/host.md": "# Host\n\n[x](gone.md)\n"})
     wiki.commit("edit host")
@@ -111,18 +112,6 @@ def test_changed_since_rejects_bad_revisions(wiki, since):
     wiki.commit("init")
     with pytest.raises(ValidateError):
         validate_repo(wiki.root, changed_since=since)
-
-
-def test_changed_since_never_reads_a_revision_as_a_path(wiki):
-    wiki.write({"HEAD": "a file named like the revision\n"})
-    base = wiki.commit("init")
-    wiki.write({"homelab/host.md": "# Host\n\n[x](gone.md)\n"})
-    wiki.commit("edit host")
-    assert found(validate_repo(wiki.root, changed_since=base, today=TODAY)) == [
-        ("homelab/host.md", "FM"),
-        ("homelab/host.md", "LINK"),
-        ("homelab/host.md", "INDEX"),
-    ]
 
 
 def test_changed_since_never_uses_an_enclosing_repository(wiki):
