@@ -13,6 +13,7 @@ from knowledge_proxy.core.config import ClientConfig, ServerConfig
 from knowledge_proxy.core.envelope import Envelope, Item
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.interfaces.mcp import server as server_module
 from knowledge_proxy.interfaces.mcp.render import NOTICE
 from knowledge_proxy.interfaces.mcp.server import build_server
 
@@ -21,7 +22,8 @@ SLOW = 0.3  # a call this long gets a ticket; fetch_result waits WAIT per call
 
 
 class SlowSource(FakeSource):
-    """Tools that take `seconds`: `alpha_slow` echoes, `alpha_fail` raises SourceError, `alpha_bug` a bug."""
+    """Tools that take `seconds`: `alpha_slow` echoes, `alpha_fail` raises SourceError, `alpha_bug` a bug,
+    `alpha_stubborn` swallows the first cancellation and waits again."""
 
     def __init__(self, name="alpha", timeout=None):
         super().__init__(name)
@@ -47,11 +49,19 @@ class SlowSource(FakeSource):
             await asyncio.sleep(seconds)
             raise RuntimeError("secret-detail")
 
+        async def stubborn(text: str, seconds: float = 0.0) -> Envelope:
+            try:
+                await asyncio.sleep(seconds)
+            except asyncio.CancelledError:  # like a client teardown that overshoots: only anyio's re-cancel stops it
+                await asyncio.sleep(seconds)
+            return Envelope(source=self.name, trust=self.trust, items=[Item(ref="stubborn", content=text)])
+
         scope = f"{self.name}:read"
         return [
             Capability(f"{self.name}_slow", "Slow echo.", scope, slow, timeout=self.timeout),
             Capability(f"{self.name}_fail", "Fails.", scope, fail),
             Capability(f"{self.name}_bug", "Has a bug.", scope, bug),
+            Capability(f"{self.name}_stubborn", "Ignores one cancellation.", scope, stubborn, timeout=self.timeout),
         ]
 
 
@@ -219,6 +229,16 @@ async def test_tool_limit_stops_a_direct_call_of_a_client_without_wait(log_path)
     assert elapsed < 1
     entry = log_lines(log_path)[-1]
     assert (entry["tool"], entry["outcome"], entry["error"]) == ("alpha_slow", "error", "TimeoutError")
+
+
+async def test_fastmcp_limit_is_the_hard_bound_for_a_handler_that_swallows_one_cancellation(log_path, monkeypatch):
+    monkeypatch.setattr(server_module, "TIMEOUT_GRACE", 0.3)
+    async with asgi_client(server(log_path, SlowSource(timeout=0.2)), auth="tok-hermes") as client:
+        started = time.monotonic()
+        result = await client.call_tool("alpha_stubborn", {"text": "hi", "seconds": 5}, raise_on_error=False)
+        elapsed = time.monotonic() - started
+    assert result.is_error  # masked: anyio's limit fired, not ours
+    assert elapsed < 1.5
 
 
 async def test_call_log_has_a_pending_line_and_one_when_the_job_ends(log_path):

@@ -29,6 +29,10 @@ from knowledge_proxy.interfaces.mcp.render import jobs_result, ticket_result, to
 
 logger = logging.getLogger(__name__)
 
+# Our own limit (`_call`, Capability.timeout) gives the client a readable message. FastMCP's anyio limit, this much
+# later, stays the hard bound for handlers that swallow one cancellation: anyio re-cancels, asyncio.timeout does not.
+TIMEOUT_GRACE = 2.0
+
 FETCH_DESCRIPTION = (
     'Fetch the result of a slow tool call that answered with a job ticket: fetch_result(job="<code>"). '
     "Waits a while if the job is still running, then returns the result or a new ticket. "
@@ -137,7 +141,7 @@ def _summary(args: tuple, kwargs: dict) -> str:
 async def _call(cap: Capability, args: tuple, kwargs: dict) -> ToolResult:
     """Run a handler. SourceError and the capability's time limit become messages for the client.
 
-    The limit is ours, not FastMCP's `timeout=`: FastMCP's would cancel us from outside and mask the text."""
+    The limit is enforced here, before FastMCP's (see TIMEOUT_GRACE): FastMCP's masks the text."""
     limit = asyncio.timeout(cap.timeout)
     try:
         async with limit:
@@ -156,7 +160,7 @@ def _as_tool(cap: Capability, registry: ClientRegistry, jobs: JobStore, waiting:
     async def tool(*args, **kwargs):
         client = _client_id()
         wait = registry.wait_for(client)
-        if wait is None:  # wait until the end (or until cap.timeout)
+        if wait is None:  # wait until the end; _call stops it at cap.timeout, FastMCP at cap.timeout + TIMEOUT_GRACE
             return await _call(cap, args, kwargs)
         if jobs.running(client) + waiting[client] >= jobs.max_running:  # calls still inside `wait` count too
             raise ToolError(f"too many running jobs ({jobs.max_running}); fetch their results first: fetch_result()")
@@ -248,6 +252,7 @@ def build_server(
                 description=f"{source.purpose}\n\n{cap.description}",
                 auth=require_scopes(cap.scope),
                 output_schema=None,
+                timeout=None if cap.timeout is None else cap.timeout + TIMEOUT_GRACE,
             )
     if registry.has_wait:  # no scope: every client sees only its own jobs
         mcp.tool(_fetch_tool(registry, jobs), name="fetch_result", description=FETCH_DESCRIPTION, output_schema=None)

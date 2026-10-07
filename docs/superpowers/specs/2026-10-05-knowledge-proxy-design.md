@@ -132,10 +132,11 @@ statt langem Warten), `SourceError`-Texte erreichen den Client wörtlich und ent
 
 `interfaces/mcp/server.py` registriert jede Capability als Tool:
 `mcp.tool(_as_tool(cap), name=cap.name, description=<Purpose + cap.description>,
-auth=require_scopes(cap.scope), output_schema=None)`. `_as_tool` umhüllt den
+auth=require_scopes(cap.scope), output_schema=None, timeout=cap.timeout + TIMEOUT_GRACE)`. `_as_tool` umhüllt den
 Handler (`functools.wraps`, das Input-Schema bleibt), macht `SourceError` zu `ToolError`, setzt
-`cap.timeout` selbst durch (`asyncio.timeout`; FastMCPs `timeout=` würde den Text maskieren) und rendert
-den Envelope; für Clients mit `wait` startet er den Handler als Task (Abholschein, §7). Tool-Namen
+`cap.timeout` mit `asyncio.timeout` durch (lesbare Meldung) und rendert den Envelope; FastMCPs
+`timeout=` (`cap.timeout` + 2 s) bleibt die harte Grenze (anyio bricht erneut ab, auch wenn ein Handler
+einen Abbruch verschluckt). Für Clients mit `wait` startet er den Handler als Task (Abholschein, §7). Tool-Namen
 beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
 
 **Abhängigkeiten:** Plan 1 deklariert `fastmcp>=4.0.11,<4.1` und `pydantic>=2.12`
