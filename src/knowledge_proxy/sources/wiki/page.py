@@ -30,6 +30,17 @@ _Loader.yaml_implicit_resolvers = {
     for key, resolvers in yaml.SafeLoader.yaml_implicit_resolvers.items()
 }
 
+
+def _construct_int(loader: yaml.SafeLoader, node: yaml.Node) -> int:
+    # Hex/binary/base-60 literals load past Python's 4300-digit int limit; a later str() or repr()
+    # (tags, keys, schema errors) would then raise ValueError.
+    if len(node.value) > 100:
+        raise yaml.constructor.ConstructorError(None, None, "integer too long", node.start_mark)
+    return yaml.SafeLoader.construct_yaml_int(loader, node)
+
+
+_Loader.add_constructor("tag:yaml.org,2002:int", _construct_int)
+
 _HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*\s*$")
 _FENCE = re.compile(r"\s{0,3}(```|~~~)")
 _INLINE_CODE = re.compile(r"`[^`]*`")

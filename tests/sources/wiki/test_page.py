@@ -78,10 +78,12 @@ def test_unusable_front_matter_is_reported_not_raised():
     unclosed = parse_page("x.md", "---\nno closing\n# T")
     assert not unclosed.has_frontmatter
     assert unclosed.title == "T"
+    huge = "0x" + "f" * 4000  # YAML 1.1 hex is exempt from Python's int limit, but str() of it raises
     for source in (
         "---\na: &x [1]\nb: *x\n---\n# T\n",  # aliases are rejected (no alias bombs)
         "---\nx: !!int abc\n---\n# T\n",  # a constructor error, not a YAMLError
         "---\nx: " + "[" * 1000 + "\n---\n# T\n",  # nesting deeper than the recursion limit
+        f"---\n? {huge}\n: {huge}\n---\n# T\n",  # overlong integers as key and value
     ):
         odd = parse_page("x.md", source)
         assert odd.frontmatter == {}
