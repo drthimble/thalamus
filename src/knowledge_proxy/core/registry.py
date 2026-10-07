@@ -12,9 +12,9 @@ SourceBuilder = Callable[[str, dict[str, Any], AppConfig], Source]
 
 
 def _builders() -> dict[str, SourceBuilder]:
-    from knowledge_proxy.sources import hindsight
+    from knowledge_proxy.sources import hindsight, wiki
 
-    return {"hindsight": hindsight.build}
+    return {"hindsight": hindsight.build, "wiki": wiki.build}
 
 
 def build_sources(config: AppConfig, builders: dict[str, SourceBuilder] | None = None) -> list[Source]:
