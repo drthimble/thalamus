@@ -1,0 +1,141 @@
+import json
+from datetime import date
+
+import pytest
+
+from knowledge_proxy.sources.wiki.schema import (
+    Issue,
+    ValidateError,
+    format_json,
+    format_markdown,
+    validate_repo,
+)
+
+TODAY = date(2026, 10, 5)
+
+
+def found(issues):
+    return [(i.path, i.code) for i in issues]
+
+
+def test_valid_wiki_reports_only_real_findings(wiki):
+    # README.md needs no front matter; skill/** and _template.md are ignored; skill links do not index host.md
+    assert found(validate_repo(wiki.root, today=TODAY)) == [
+        ("homelab/host.md", "INDEX"),
+        ("homelab/host.md", "PLACEHOLDER"),
+    ]
+
+
+def test_issues_are_sorted_by_path_severity_and_line(wiki):
+    wiki.write({"garden/lavendel.md": "# Lavendel\n\n[x](gone.md)\n"})
+    wiki.write({"garden/README.md": "no title\n- [L](lavendel.md)\n"})
+    assert [(i.path, i.code, i.severity) for i in validate_repo(wiki.root, today=TODAY)] == [
+        ("garden/README.md", "TITLE", "error"),
+        ("garden/lavendel.md", "FM", "error"),
+        ("garden/lavendel.md", "SECTION", "error"),
+        ("garden/lavendel.md", "LINK", "error"),
+        ("garden/lavendel.md", "KEYS", "warning"),
+        ("homelab/host.md", "INDEX", "warning"),
+        ("homelab/host.md", "PLACEHOLDER", "warning"),
+    ]
+
+
+def test_link_fix_hint_comes_from_the_rename_history(wiki):
+    wiki.commit("init")
+    wiki.git("mv", "homelab/host.md", "homelab/server.md")
+    wiki.commit("rename")
+    issues = [i for i in validate_repo(wiki.root, today=TODAY) if i.code == "LINK"]
+    assert [(i.path, i.message, i.fix) for i in issues] == [
+        ("homelab/ports.md", "link target missing: host.md", "moved to server.md"),
+    ]
+
+
+def test_link_targets_must_match_the_case_exactly(wiki):
+    # macOS finds homelab/Host.md for homelab/host.md; Forgejo (case-sensitive) does not
+    page = "---\ntype: fact\nupdated: 2026-06-03\n---\n# Ports\n\n[h](Host.md) [g](../garden/)\n"
+    wiki.write({"homelab/ports.md": page})
+    issues = [i for i in validate_repo(wiki.root, today=TODAY) if i.code == "LINK"]
+    assert [(i.path, i.message) for i in issues] == [("homelab/ports.md", "link target missing: Host.md")]
+
+
+def test_without_git_there_are_no_hints(wiki):
+    (wiki.root / "homelab/host.md").unlink()
+    issues = [i for i in validate_repo(wiki.root, today=TODAY) if i.code == "LINK"]
+    assert [(i.path, i.fix) for i in issues] == [("homelab/ports.md", None)]
+
+
+def test_changed_since_checks_changed_pages_and_their_linkers(wiki):
+    wiki.write({"garden/lavendel.md": "# Lavendel\n"})  # broken, but unchanged later
+    base = wiki.commit("init")
+    wiki.write({"homelab/host.md": "# Host\n\n[x](gone.md)\n"})
+    wiki.commit("edit host")
+    assert found(validate_repo(wiki.root, changed_since=base, today=TODAY)) == [
+        ("homelab/host.md", "FM"),
+        ("homelab/host.md", "LINK"),
+        ("homelab/host.md", "INDEX"),
+    ]  # ports.md (links host.md) was checked too and is fine
+
+
+def test_changed_since_sees_deleted_targets(wiki):
+    base = wiki.commit("init")
+    wiki.git("rm", "-q", "garden/lavendel.md")
+    wiki.commit("delete")
+    assert found(validate_repo(wiki.root, changed_since=base, today=TODAY)) == [("garden/README.md", "LINK")]
+
+
+def test_changed_since_sees_renamed_targets(wiki):
+    base = wiki.commit("init")
+    wiki.git("mv", "garden/lavendel.md", "garden/lavendel-alt.md")
+    wiki.commit("rename")
+    issues = validate_repo(wiki.root, changed_since=base, today=TODAY)
+    assert [(i.path, i.code, i.fix) for i in issues] == [
+        ("garden/README.md", "LINK", "moved to lavendel-alt.md"),
+        ("garden/lavendel-alt.md", "INDEX", "link it from its folder's README.md"),
+    ]
+
+
+def test_changed_schema_rechecks_every_page(wiki):
+    base = wiki.commit("init")
+    wiki.write({"wiki-schema.toml": (wiki.root / "wiki-schema.toml").read_text() + "\n# tweak\n"})
+    wiki.commit("schema")
+    assert len(validate_repo(wiki.root, changed_since=base, today=TODAY)) == 2
+
+
+@pytest.mark.parametrize("since", ["no-such-commit", "--output=/tmp/x"])
+def test_changed_since_rejects_bad_revisions(wiki, since):
+    wiki.commit("init")
+    with pytest.raises(ValidateError):
+        validate_repo(wiki.root, changed_since=since)
+
+
+def test_missing_schema_is_an_error(tmp_path):
+    with pytest.raises(ValidateError, match="wiki-schema.toml not found"):
+        validate_repo(tmp_path)
+
+
+ISSUES = [
+    Issue("INDEX", "warning", "a.md", 1, "not linked from any README.md", "link it"),
+    Issue("FRESH", "info", "a.md", 1, "updated 2024-01-01 is older than 365 days"),
+    Issue("LINK", "error", "b.md", 3, "link target missing: x.md", "moved to y.md"),
+]
+
+
+def test_format_markdown_puts_errors_first():
+    text = format_markdown(ISSUES)
+    assert text.startswith("# Wiki validation\n\n1 errors, 1 warnings, 1 infos\n")
+    assert text.index("## b.md") < text.index("## a.md")
+    assert "- **error** `LINK` line 3: link target missing: x.md — fix: moved to y.md" in text
+    assert "- **info** `FRESH` line 1: updated 2024-01-01 is older than 365 days\n" in text
+    assert format_markdown([]).startswith("# Wiki validation\n\n0 errors, 0 warnings, 0 infos")
+
+
+def test_format_json_is_a_list_of_issue_dicts():
+    data = json.loads(format_json(ISSUES))
+    assert data[2] == {
+        "code": "LINK",
+        "severity": "error",
+        "path": "b.md",
+        "line": 3,
+        "message": "link target missing: x.md",
+        "fix": "moved to y.md",
+    }

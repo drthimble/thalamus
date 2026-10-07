@@ -1,0 +1,119 @@
+"""validate_repo: the base rules over a whole wiki clone, plus Markdown and JSON reports."""
+
+from __future__ import annotations
+
+import json
+import os
+import subprocess
+import tempfile
+from dataclasses import asdict
+from datetime import date
+from pathlib import Path
+
+from knowledge_proxy.sources.wiki.page import Page
+from knowledge_proxy.sources.wiki.pages import is_ignored, load_pages
+from knowledge_proxy.sources.wiki.repo import GIT_BASE_ARGS, RENAME_LOG_ARGS, git_env, parse_renames
+from knowledge_proxy.sources.wiki.schema.model import SCHEMA_FILE, ValidateError, load_schema
+from knowledge_proxy.sources.wiki.schema.rules import (
+    INDEX_RULES,
+    PAGE_RULES,
+    Issue,
+    Repo,
+    is_index,
+    link_target,
+)
+
+SEVERITIES = {"error": 0, "warning": 1, "info": 2}
+
+
+def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
+    with tempfile.TemporaryDirectory() as home:
+        cmd = ["git", *GIT_BASE_ARGS, "-C", str(root), *args]
+        return subprocess.run(cmd, env=git_env(Path(home)), capture_output=True, timeout=60)
+
+
+def _renames(root: Path) -> dict[str, str]:
+    """Rename history for LINK fix hints; no git repository (or no git) -> no hints."""
+    if not (root / ".git").exists():
+        return {}
+    try:
+        result = _git(root, *RENAME_LOG_ARGS)
+    except (OSError, subprocess.TimeoutExpired):
+        return {}
+    return parse_renames(result.stdout) if result.returncode == 0 else {}
+
+
+def _files(root: Path) -> set[str]:
+    """Every file and folder below root except .git, spelled as on disk (also on case-insensitive macOS)."""
+    files = {"."}
+    for folder, dirs, names in os.walk(root):
+        dirs[:] = [d for d in dirs if d != ".git"]
+        base = Path(folder).relative_to(root).as_posix()
+        files.update(name if base == "." else f"{base}/{name}" for name in dirs + names if name != ".git")
+    return files
+
+
+def _changed(root: Path, since: str) -> set[str]:
+    if since.startswith("-"):
+        raise ValidateError(f"invalid revision {since!r}")
+    try:
+        result = _git(root, "diff", "--name-only", "--no-renames", "-z", since, "HEAD")
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise ValidateError(f"git diff failed: {exc!r}") from None
+    if result.returncode != 0:
+        detail = result.stderr.decode("utf-8", errors="replace").strip().splitlines()[-1:]
+        raise ValidateError(f"git diff {since} HEAD failed: {' '.join(detail) or result.returncode}")
+    return {path for path in result.stdout.decode("utf-8", errors="replace").split("\0") if path}
+
+
+def _targets(page: Page) -> set[str]:
+    return {target[0] for link in page.links if (target := link_target(page.path, link.target))}
+
+
+def validate_repo(root: Path, changed_since: str | None = None, today: date | None = None) -> list[Issue]:
+    """Issues of the wiki at `root` (needs wiki-schema.toml), sorted by path, severity and line.
+
+    With `changed_since` only pages changed since that commit and pages linking to them are checked;
+    INDEX still sees every README.md.
+    """
+    root = Path(root)
+    schema = load_schema(root / SCHEMA_FILE)
+    every = load_pages(root, [])
+    pages = {path: page for path, page in every.items() if not is_ignored(path, schema.ignore)}
+    indexed = set().union(*(_targets(page) for path, page in pages.items() if is_index(path)))
+    repo = Repo(schema, every, _files(root), _renames(root), indexed, today or date.today())
+    selected = list(pages)
+    if changed_since is not None:
+        changed = _changed(root, changed_since)
+        if SCHEMA_FILE not in changed:  # new rules concern every page
+            selected = [path for path, page in pages.items() if path in changed or _targets(page) & changed]
+    issues: list[Issue] = []
+    for path in selected:
+        for rule in INDEX_RULES if is_index(path) else PAGE_RULES:
+            issues += rule(pages[path], repo)
+    return sorted(issues, key=_order)
+
+
+def _order(issue: Issue) -> tuple[str, int, int, str]:
+    return issue.path, SEVERITIES[issue.severity], issue.line, issue.code
+
+
+def format_markdown(issues: list[Issue]) -> str:
+    """Report for humans: one section per page, pages with errors first, errors first within a page."""
+    counts = {severity: sum(i.severity == severity for i in issues) for severity in SEVERITIES}
+    summary = f"{counts['error']} errors, {counts['warning']} warnings, {counts['info']} infos"
+    out = ["# Wiki validation", "", summary, ""]
+    groups: dict[str, list[Issue]] = {}
+    for issue in sorted(issues, key=_order):
+        groups.setdefault(issue.path, []).append(issue)
+    for path, group in sorted(groups.items(), key=lambda item: (SEVERITIES[item[1][0].severity], item[0])):
+        out += [f"## {path}", ""]
+        for issue in group:
+            fix = f" — fix: {issue.fix}" if issue.fix else ""
+            out.append(f"- **{issue.severity}** `{issue.code}` line {issue.line}: {issue.message}{fix}")
+        out.append("")
+    return "\n".join(out)
+
+
+def format_json(issues: list[Issue]) -> str:
+    return json.dumps([asdict(issue) for issue in issues], ensure_ascii=False, indent=2) + "\n"
