@@ -14,7 +14,15 @@ import yaml
 
 
 class _Loader(yaml.SafeLoader):
-    """SafeLoader without implicit timestamps: `updated: 2026-06-03` stays a string."""
+    """SafeLoader without implicit timestamps: `updated: 2026-06-03` stays a string.
+
+    Aliases are rejected (no alias bombs); a wiki page needs none.
+    """
+
+    def compose_node(self, parent, index):
+        if self.check_event(yaml.AliasEvent):
+            raise yaml.composer.ComposerError(None, None, "aliases are not allowed", self.peek_event().start_mark)
+        return super().compose_node(parent, index)
 
 
 _Loader.yaml_implicit_resolvers = {
@@ -25,7 +33,7 @@ _Loader.yaml_implicit_resolvers = {
 _HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*\s*$")
 _FENCE = re.compile(r"\s{0,3}(```|~~~)")
 _INLINE_CODE = re.compile(r"`[^`]*`")
-_LINK = re.compile(r"\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
+_LINK = re.compile(r"\[([^\]]{0,300})\]\(\s*<?([^)\s>]{1,500})>?(?:\s+\"[^\"]*\")?\s*\)")
 _FACT = re.compile(r"\s*[-*]\s+\*\*(.+?)\*\*\s*:?\s*(.*)$")
 _LEGACY_UPDATED = re.compile(r">\s*Last updated:\s*(\S+)", re.IGNORECASE)
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -109,7 +117,7 @@ def parse_page(path: str, text: str) -> Page:
     if source is not None:
         try:
             loaded = yaml.load(source, Loader=_Loader)  # noqa: S506 - SafeLoader subclass
-        except yaml.YAMLError as exc:
+        except (yaml.YAMLError, ValueError, KeyError, RecursionError) as exc:
             error = f"front matter is not valid YAML ({type(exc).__name__})"
         else:
             if loaded is None:
@@ -141,7 +149,7 @@ def parse_page(path: str, text: str) -> Page:
         if in_code:
             current_lines.append(line)
             continue
-        heading = _HEADING.fullmatch(line)
+        heading = _HEADING.fullmatch(line) if len(line) < 300 else None
         if heading:
             level, title = len(heading.group(1)), heading.group(2).strip()
             headings.append(Heading(level, title, number))

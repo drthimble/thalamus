@@ -1,3 +1,5 @@
+import time
+
 from knowledge_proxy.sources.wiki.page import Heading, Link, Section, parse_page
 
 V1 = """# Lavendel
@@ -76,6 +78,23 @@ def test_unusable_front_matter_is_reported_not_raised():
     unclosed = parse_page("x.md", "---\nno closing\n# T")
     assert not unclosed.has_frontmatter
     assert unclosed.title == "T"
+    for source in (
+        "---\na: &x [1]\nb: *x\n---\n# T\n",  # aliases are rejected (no alias bombs)
+        "---\nx: !!int abc\n---\n# T\n",  # a constructor error, not a YAMLError
+        "---\nx: " + "[" * 1000 + "\n---\n# T\n",  # nesting deeper than the recursion limit
+    ):
+        odd = parse_page("x.md", source)
+        assert odd.frontmatter == {}
+        assert odd.frontmatter_error.startswith("front matter is not valid YAML (")
+        assert odd.title == "T"
+
+
+def test_long_lines_parse_quickly():
+    body = "# T\n\n# a" + " " * 2000 + "b\n\n" + "[a](" * 8000 + "\n"
+    start = time.perf_counter()
+    page = parse_page("x.md", body)
+    assert time.perf_counter() - start < 1.0
+    assert page.title == "T"
 
 
 def test_crlf_and_missing_title():
