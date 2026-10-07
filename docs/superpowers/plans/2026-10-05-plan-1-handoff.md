@@ -12,11 +12,11 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
    `2026-10-07-plan-3-task-10-anleitung.md` bis Schritt 5 ab (alle Zahlen wie erwartet: 65/20/6/1, 0 `check`,
    4 Fehler/30 Warnungen), legte die mechanischen Fixes als zweiten Commit an, der User reviewte und mergte.
    Nachkontrolle über den Proxy bestanden (`moved`, Draft → `unverified`, `meta.type`). Skript,
-   `facts-wiki-schema.toml` und der README-Absatz sind danach gelöscht (Branch `chore/remove-migration-script`).
-   **Offen beim User:** `purpose` von `facts_wiki` in der lokalen/deployten Config auf den neuen Satz umstellen
-   (die Tool-Beschreibungen nennen noch `review_overdue`, das es nicht gibt) und `kp serve` neu starten;
-   `kitchen/weizensauerteig.md` (fehlende `## Zubereitung`) selbst lösen; `veganer-kuchen.md` bleibt vorerst mit
-   dem `SECTION`-Fehler (bewusst). Danach die **Write-Tools** (Punkt 3), mit den Merkpunkten aus „Stand Plan 3“.
+   `facts-wiki-schema.toml` und der README-Absatz sind danach gelöscht (`8c6c8b0`). Danach hat der User den
+   `purpose` in seiner Config umgestellt (`kp serve` neu gestartet), beide Rezepte korrigiert und die drei
+   Homelab-Drafts (`host.md`, `network.md`, `services.md`) gelöscht: Das Facts-Wiki (`d75caf3`) validiert mit
+   **0 Fehlern**, 16 Warnungen (nur `KEYS`: Pflanzen ohne `Lateinisch`/`Lage`, optional). Nächster Schritt: die
+   **Write-Tools** (Punkt 3), mit den Merkpunkten aus „Stand Plan 3“.
 1. **Plan 2 ist umgesetzt, gemergt und gepusht** (dazu der Rename `[tei]` → `[semantic]`; `main` =
    `origin/main`, **396 passed**, ~21 s). **Task 13** (manuell, User, Anleitung
    `docs/superpowers/plans/2026-10-07-plan-2-task-13-anleitung.md`) ist bis auf den Container erledigt

@@ -2381,4 +2381,5 @@ plus 15 in `cli.py`; Migrationsskript 176. Die Review-Fixes trugen etwa +30 Zeil
 Zahlen trafen die Erwartung (65 Front Matter, 20 Umbenennungen, 6 Link-Dateien, 0 `check`; 4 Fehler, 30 Warnungen;
 20× `R`, kein `D`); die mechanischen Fixes kamen als zweiter Commit, `weizensauerteig.md` und `veganer-kuchen.md`
 bleiben beim User. Facts-PR #2 per Merge-Commit `f016da4` gemergt; Nachkontrolle über den Proxy bestanden. Danach
-Skript und `facts-wiki-schema.toml` gelöscht.
+Skript und `facts-wiki-schema.toml` gelöscht. Der User korrigierte beide Rezepte und löschte die drei Homelab-Drafts;
+Stand `d75caf3`: 0 Fehler, 16 `KEYS`-Warnungen.
