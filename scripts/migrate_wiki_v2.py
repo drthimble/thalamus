@@ -20,6 +20,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from pathlib import Path, PurePosixPath
+from urllib.parse import unquote
 
 from knowledge_proxy.sources.wiki.page import DATE, parse_page
 from knowledge_proxy.sources.wiki.pages import is_ignored, load_pages
@@ -55,7 +56,7 @@ def rewrite_links(path: str, text: str, renames: dict[str, str]) -> str:
     lines = text.split("\n")
     for link in parse_page(path, text).links:
         target = link_target(path, link.target)
-        if target is None or target[0] not in renames:
+        if target is None or target[0] not in renames or link.target.startswith(("#", "?")):  # in-page anchors stay
             continue
         href, sep, anchor = link.target.partition("#")
         folder = href.rpartition("/")[0] + "/" if "/" in href else ""
@@ -123,6 +124,7 @@ def plan_migration(root: Path) -> Plan:
     clashes = sorted({new for new in targets if targets.count(new) > 1 or new in files})
     if clashes:
         raise MigrationError(f"renaming would overwrite {clashes}; rename these files by hand first")
+    old_names = {PurePosixPath(old).name for old in plan.renames}
     for path, page in files.items():
         text = (root / path).read_bytes().decode("utf-8")  # bytes: keep line endings exactly
         new_text = rewrite_links(path, text, plan.renames)
@@ -142,6 +144,9 @@ def plan_migration(root: Path) -> Plan:
             plan.notes.append(f"front matter  {path} ({type_name}, {updated}{', draft' if draft else ''})")
         if new_text != text:
             plan.texts[path] = new_text
+        # old names still present: links the parser misses (reference definitions, HTML, <a b.md>), or prose
+        if stale := sorted(name for name in old_names if name in unquote(new_text)):
+            plan.notes.append(f"check         {path}: still names {', '.join(stale)}")
     plan.notes += [f"rename        {old} -> {new}" for old, new in plan.renames.items()]
     if plan.add_schema:
         plan.notes.append(f"add           {SCHEMA_FILE}")
@@ -161,7 +166,7 @@ def apply(root: Path, plan: Plan) -> None:
     for path, text in plan.texts.items():
         (root / path).write_bytes(text.encode("utf-8"))
     for old, new in plan.renames.items():
-        write_git(root, "mv", old, new)
+        write_git(root, "mv", "--", old, new)
     if plan.add_schema:
         (root / SCHEMA_FILE).write_bytes(FACTS_SCHEMA.read_bytes())
     write_git(root, "add", "-A")
@@ -191,7 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         apply(root, plan)
     except subprocess.CalledProcessError as exc:
-        print(f"migrate: {exc}; inspect the clone (git status) before retrying", file=sys.stderr)
+        print(f"migrate: {exc}", file=sys.stderr)
+        print("nothing was pushed; delete this clone and start again from a fresh one", file=sys.stderr)
         return 1
     print(f"\ncommitted on branch {BRANCH} (not pushed). Validator report:\n")
     print(format_markdown(validate_repo(root)))
