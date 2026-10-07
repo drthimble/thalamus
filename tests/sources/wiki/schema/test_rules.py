@@ -7,10 +7,18 @@ from knowledge_proxy.sources.wiki.schema.model import WikiSchema
 from knowledge_proxy.sources.wiki.schema.rules import (
     Repo,
     check_fm,
+    check_fresh,
+    check_index,
     check_keys,
+    check_link,
+    check_name,
+    check_placeholder,
     check_section,
     check_title,
+    link_target,
+    overdue,
     section_key,
+    slugs,
 )
 
 SCHEMA = WikiSchema.model_validate(
@@ -125,3 +133,85 @@ def test_keys(tmp_path):
     issues = check_keys(page("garden/l.md", text), repo(tmp_path))
     assert [i.message for i in issues] == ["fact 'Lage' missing"]
     assert check_keys(page("homelab/ports.md", "# P\n"), repo(tmp_path)) == []
+
+
+def test_link_targets_resolve_relative_to_the_page():
+    assert link_target("garden/README.md", "lavendel.md") == ("garden/lavendel.md", "")
+    assert link_target("garden/README.md", "../SCHEMA.md#links") == ("SCHEMA.md", "links")
+    assert link_target("garden/a.md", "apfelbaum-goldparm%C3%A4ne.md") == ("garden/apfelbaum-goldparmäne.md", "")
+    assert link_target("garden/a.md", "#facts") == ("garden/a.md", "facts")
+    assert link_target("garden/a.md", "/homelab/ports.md") == ("homelab/ports.md", "")
+    assert link_target("a.md", "../../x.md") == ("../../x.md", "")
+    assert link_target("a.md", "https://example.org/x.md") is None
+    assert link_target("a.md", "mailto:me@example.org") is None
+
+
+def test_links(tmp_path):
+    text = (
+        "# A\n## Facts\n"
+        "[ok](apfelbaum-goldparm%C3%A4ne.md) [raw](apfelbaum-goldparmäne.md#facts) [web](https://x.org/y.md)\n"
+        "[ignored file](../_template.md#t) [self](#facts) [folder](../kitchen/) `[code](nope.md)`\n"
+        "[gone](nope.md)\n"
+        "[moved](../kitchen/old.md)\n"
+        "[anchor](../_template.md#nope)\n"
+        "[out](../../etc/passwd)\n"
+        "[case](Apfelbaum-Goldparmäne.md)\n"
+    )
+    other = "# T\n\n## Facts\n"
+    files = {"garden/a.md": text, "garden/apfelbaum-goldparmäne.md": other, "_template.md": other}
+    r = repo(tmp_path, {**files, "kitchen/new.md": other}, renames={"kitchen/old.md": "kitchen/new.md"})
+    issues = check_link(r.pages["garden/a.md"], r)
+    assert [(i.line, i.message, i.fix) for i in issues] == [
+        (5, "link target missing: nope.md", None),
+        (6, "link target missing: ../kitchen/old.md", "moved to ../kitchen/new.md"),
+        (7, "anchor #nope not found in _template.md", None),
+        (8, "link leaves the repository: ../../etc/passwd", None),
+        (9, "link target missing: Apfelbaum-Goldparmäne.md", None),  # wrong case: Forgejo answers 404
+    ]
+
+
+def test_slugs_keep_umlauts_and_number_repeats():
+    p = page("a.md", "# Grüner Bambus\n## Rules · 0-1023 — Canonical\n## Zutaten (3 Personen):\n## Tipp\n## Tipp\n")
+    assert slugs(p) == {"grüner-bambus", "rules--0-1023--canonical", "zutaten-3-personen", "tipp", "tipp-1"}
+
+
+def test_index(tmp_path):
+    r = repo(tmp_path, indexed=["garden/lavendel.md"])
+    assert check_index(page("garden/lavendel.md", "# L\n"), r) == []
+    assert codes(check_index(page("homelab/host.md", "# H\n"), r)) == [("INDEX", "warning")]
+
+
+def test_fresh_uses_the_type_override(tmp_path):
+    r = repo(tmp_path)
+    old = "---\ntype: plant\nupdated: 2025-01-01\n---\n# L\n"
+    assert check_fresh(page("garden/l.md", old), r) == []  # 642 days < 730
+    issues = check_fresh(page("homelab/h.md", old.replace("plant", "fact")), r)
+    assert codes(issues) == [("FRESH", "info")]
+    assert issues[0].message == "updated 2025-01-01 is older than 365 days"
+    assert not overdue(page("homelab/h.md", "# H\n> Last updated: YYYY-MM-DD\n"), SCHEMA, TODAY)
+    assert overdue(page("homelab/h.md", "# H\n> Last updated: 2024-01-01\n"), SCHEMA, TODAY)
+    assert not overdue(page("homelab/h.md", "---\nupdated: 2024-13-01\n---\n# H\n"), SCHEMA, TODAY)
+
+
+def test_name(tmp_path):
+    r = repo(tmp_path)
+    assert check_name(page("garden/apfelbaum-james-grieve.md", "# A\n"), r) == []
+    assert codes(check_name(page("kitchen/lemon_squash.md", "# L\n"), r)) == [("NAME", "warning")]
+    assert codes(check_name(page("garden/bambus-grüner-bambus.md", "# B\n"), r)) == [("NAME", "warning")]
+
+
+def test_placeholders_outside_code(tmp_path):
+    text = (
+        "---\ntype: fact\nupdated: 2026-06-03\n---\n"
+        "# <Title>\n"
+        "> Last updated: YYYY-MM-DD\n"
+        "## Hardware\nTODO — RAM\n"
+        "| ToDo | `TODO` | <https://example.org> | <!-- note --> |\n"
+        "```\nTODO <key>\n```\n"
+    )
+    issues = check_placeholder(page("homelab/host.md", text), repo(tmp_path))
+    assert [(i.line, i.message) for i in issues] == [
+        (5, "template marker left: <Title>"),
+        (6, "template marker left: YYYY-MM-DD"),
+        (8, "template marker left: TODO"),
+    ]

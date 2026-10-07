@@ -2,17 +2,28 @@
 
 from __future__ import annotations
 
+import posixpath
 import re
 from dataclasses import dataclass
 from datetime import date
+from pathlib import PurePosixPath
 from typing import Literal
+from urllib.parse import unquote
 
 from jsonschema import Draft202012Validator
 
 from knowledge_proxy.sources.wiki.page import Page, Section
+from knowledge_proxy.sources.wiki.repo import follow_rename
 from knowledge_proxy.sources.wiki.schema.model import TypeRule, WikiSchema
 
 Severity = Literal["error", "warning", "info"]
+
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")  # http:, https:, mailto:, …
+_KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\.md")
+_FENCE = re.compile(r"\s{0,3}(```|~~~)")
+_INLINE_CODE = re.compile(r"`[^`]*`")
+# YYYY-MM-DD, the word TODO, and <…> template markers (not autolinks like <https://…>, comments or e-mails)
+_PLACEHOLDER = re.compile(r"YYYY-MM-DD|\bTODO\b|<(?![A-Za-z][A-Za-z0-9+.-]*:|!)[^<>@\n]+>")
 
 
 @dataclass(frozen=True)
@@ -114,3 +125,106 @@ def check_keys(page: Page, repo: Repo) -> list[Issue]:
         for key in (rule.keys if rule else [])
         if key.casefold() not in have
     ]
+
+
+def is_index(path: str) -> bool:
+    return PurePosixPath(path).name == "README.md"
+
+
+def link_target(page_path: str, href: str) -> tuple[str, str] | None:
+    """Relative href -> (repo-relative path, anchor), both URL-decoded; None for URLs, mailto: etc.
+
+    `#anchor` alone points to the page itself; a path starting with `../` leaves the repository.
+    """
+    if _SCHEME.match(href):
+        return None
+    raw, _, anchor = href.partition("#")
+    raw = unquote(raw.partition("?")[0])
+    if not raw:
+        return page_path, unquote(anchor)
+    base = "" if raw.startswith("/") else posixpath.dirname(page_path)
+    return posixpath.normpath(posixpath.join(base, raw.lstrip("/"))), unquote(anchor)
+
+
+def slugs(page: Page) -> set[str]:
+    """Heading anchors as Forgejo/GitHub build them; repeated headings get -1, -2, …"""
+    seen: dict[str, int] = {}
+    result = set()
+    for heading in page.headings:
+        slug = "".join(c for c in heading.text.lower() if c.isalnum() or c in " -_").replace(" ", "-")
+        count = seen.get(slug, 0)
+        seen[slug] = count + 1
+        result.add(f"{slug}-{count}" if count else slug)
+    return result
+
+
+def overdue(page: Page, schema: WikiSchema, today: date) -> bool:
+    """The FRESH condition: `updated` is older than max_age_days of the page's type (or the default)."""
+    max_age = schema.max_age(schema.type_for(page.path))
+    if not max_age or page.updated is None:
+        return False
+    try:
+        return (today - date.fromisoformat(page.updated)).days > max_age
+    except ValueError:  # e.g. 2026-13-01; FM reports it
+        return False
+
+
+def check_link(page: Page, repo: Repo) -> list[Issue]:
+    issues = []
+    for link in page.links:
+        target = link_target(page.path, link.target)
+        if target is None:
+            continue
+        path, anchor = target
+        if path == ".." or path.startswith("../"):
+            issues.append(Issue("LINK", "error", page.path, link.line, f"link leaves the repository: {link.target}"))
+        elif path not in repo.files:  # exact spelling: Forgejo would answer 404 for a wrong case
+            moved = follow_rename(path, repo.renames, lambda p: p in repo.files)
+            fix = f"moved to {posixpath.relpath(moved, posixpath.dirname(page.path) or '.')}" if moved else None
+            issues.append(Issue("LINK", "error", page.path, link.line, f"link target missing: {link.target}", fix))
+        elif anchor and path in repo.pages and anchor not in slugs(repo.pages[path]):
+            issues.append(Issue("LINK", "error", page.path, link.line, f"anchor #{anchor} not found in {path}"))
+    return issues
+
+
+def check_index(page: Page, repo: Repo) -> list[Issue]:
+    if page.path in repo.indexed:
+        return []
+    fix = "link it from its folder's README.md"
+    return [Issue("INDEX", "warning", page.path, 1, "not linked from any README.md", fix)]
+
+
+def check_fresh(page: Page, repo: Repo) -> list[Issue]:
+    if not overdue(page, repo.schema, repo.today):
+        return []
+    max_age = repo.schema.max_age(repo.schema.type_for(page.path))
+    message = f"updated {page.updated} is older than {max_age} days"
+    return [Issue("FRESH", "info", page.path, 1, message, "review the page, then set updated to today")]
+
+
+def check_name(page: Page, repo: Repo) -> list[Issue]:
+    name = PurePosixPath(page.path).name
+    if _KEBAB.fullmatch(name):
+        return []
+    message = f"file name {name!r} is not kebab-case ASCII"
+    return [Issue("NAME", "warning", page.path, 1, message, "rename it (a-z, 0-9, '-') and update the links to it")]
+
+
+def check_placeholder(page: Page, repo: Repo) -> list[Issue]:
+    issues, in_code = [], False
+    for offset, line in enumerate(page.body.split("\n")):
+        if _FENCE.match(line):
+            in_code = not in_code
+            continue
+        found = [] if in_code else _PLACEHOLDER.findall(_INLINE_CODE.sub("", line))
+        if found:
+            message = f"template marker left: {', '.join(dict.fromkeys(found))}"
+            issues.append(Issue("PLACEHOLDER", "warning", page.path, page.body_line + offset, message, "replace it"))
+    return issues
+
+
+PAGE_RULES = (
+    check_fm, check_title, check_section, check_keys, check_link,
+    check_index, check_fresh, check_name, check_placeholder,
+)
+INDEX_RULES = (check_title, check_link, check_placeholder)  # README.md files are index pages
