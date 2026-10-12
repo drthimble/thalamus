@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 from fakes import FakeForge
 from fastmcp.utilities.tests import asgi_client
+from pydantic import ValidationError
 
 from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
 from knowledge_proxy.core.config import AppConfig, ClientConfig, ServerConfig
@@ -81,6 +82,9 @@ def test_edit_changes_nothing_but_the_replaced_text(tree):
         (edit("linked/host.md", "M4", "M5"), "symlink"),
         (put("escape.md", NOTES), "symlink"),  # the page itself is a symlink leaving the repo
         (edit("escape.md", "Secret", "x"), "symlink"),
+        (edit("homelab/host.md/x.md", "a", "b"), "no such page"),  # below a file
+        (put("../x.md", NOTES), "invalid page path"),  # apply_changes guards the root itself
+        (put("homelab/" + "x" * 300 + ".md", NOTES), "cannot apply"),  # a name over 255 bytes: OSError, not SourceError
     ],
 )
 def test_bad_changes_are_named(tree, change, expected):
@@ -88,6 +92,26 @@ def test_bad_changes_are_named(tree, change, expected):
         apply_changes(tree, [put("homelab/notes.md", NOTES), change], ["skill/**"], max_kb=1)
     assert f"changes[1] ({change.op} {change.path})" in str(exc.value)
     assert expected in str(exc.value)
+
+
+def test_overlapping_occurrences_of_old_are_ambiguous(tree):
+    (tree / "homelab" / "table.md").write_text("| a |---|---|---|\n", encoding="utf-8")  # `---|---` twice, overlapping
+    with pytest.raises(SourceError, match="occurs 2 times"):
+        apply_changes(tree, [edit("homelab/table.md", "---|---", "x")], [], max_kb=1)
+
+
+@pytest.mark.parametrize(
+    "fields",
+    [
+        {"op": "put", "path": "a.md"},
+        {"op": "edit", "path": "a.md", "old": "", "new": "x"},
+        {"op": "move", "path": "a.md", "to": "b.md", "content": "x"},
+        {"op": "delete", "path": "a.md", "extra": 1},
+    ],
+)
+def test_malformed_changes_are_refused(fields):
+    with pytest.raises(ValidationError):
+        Change(**fields)
 
 
 WEB = "https://git.example/tc/wiki/src/branch/main/"

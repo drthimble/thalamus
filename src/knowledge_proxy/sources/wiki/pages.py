@@ -12,9 +12,14 @@ log = logging.getLogger(__name__)
 
 
 def page_path(path: str) -> str:
-    """Client path -> repo-relative POSIX path of a .md file; SourceError for anything else."""
-    rel = PurePosixPath(path.strip().lstrip("/"))
-    if "\0" in path or ".." in rel.parts or ".git" in rel.parts or rel.suffix != ".md":
+    """Client path -> repo-relative POSIX path of a .md file; SourceError for anything else.
+
+    No control characters (a path is shown in pull request bodies and lines of text), and no `.git` in any case:
+    on a case-insensitive file system `.Git` is the repository's own directory."""
+    text = path.strip().lstrip("/")
+    rel = PurePosixPath(text)
+    unsafe = any(ord(char) < 32 or char == "\x7f" for char in text) or ".." in rel.parts  # NUL included
+    if unsafe or any(part.casefold() == ".git" for part in rel.parts) or rel.suffix != ".md":
         raise SourceError(f"invalid page path: {path[:200]!r} (expected a .md path inside the wiki)")
     return rel.as_posix()
 

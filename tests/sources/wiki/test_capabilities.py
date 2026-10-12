@@ -102,6 +102,8 @@ async def test_ignored_pages_can_still_be_read(tools):
         "",
         "a\0.md",
         "x/.git/y.md",
+        ".GIT/config.md",  # the same directory on a case-insensitive file system
+        "a\nb.md",
     ],
 )
 async def test_read_rejects_unsafe_paths(tools, path):

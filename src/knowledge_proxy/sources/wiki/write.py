@@ -108,7 +108,11 @@ def _slug(title: str) -> str:
 
 
 def _target(root: Path, rel: str, ignore: list[str], where: str) -> Path:
-    """The file of `rel` in the clone; SourceError if it is excluded from the wiki or its way passes a symlink."""
+    """The file of `rel` in the clone; SourceError if it leaves the wiki, is excluded from it or passes a symlink."""
+    try:
+        rel = page_path(rel)  # idempotent: the tools normalize first, this keeps apply_changes inside root on its own
+    except SourceError as exc:
+        raise SourceError(f"{where}: {exc}") from None
     if is_ignored(rel, ignore):
         raise SourceError(f"{where}: {rel} is excluded by the wiki's ignore globs and cannot be written")
     current = root
@@ -122,7 +126,7 @@ def _target(root: Path, rel: str, ignore: list[str], where: str) -> Path:
 def _read(file: Path, where: str) -> str:
     try:
         return file.read_bytes().decode("utf-8")  # bytes: keep the line endings as they are
-    except (FileNotFoundError, IsADirectoryError):
+    except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
         raise SourceError(f"{where}: no such page") from None
     except (OSError, UnicodeDecodeError):
         raise SourceError(f"{where}: the page is not readable as UTF-8 text") from None
@@ -132,39 +136,36 @@ def _write(file: Path, text: str, where: str, max_kb: int) -> None:
     data = text.encode("utf-8")
     if len(data) > max_kb * 1024:
         raise SourceError(f"{where}: the page would be larger than {max_kb} KB")
-    try:
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(data)
-    except OSError as exc:
-        raise SourceError(f"{where}: cannot write ({exc.strerror})") from None
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_bytes(data)
 
 
 def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: int) -> None:
     """Apply a change set to the files below root, in order; SourceError names the failing change."""
     for i, change in enumerate(changes):
         where = f"changes[{i}] ({change.op} {change.path})"
-        file = _target(root, change.path, ignore, where)
-        if change.op == "put":
-            _write(file, change.content, where, max_kb)
-        elif change.op == "edit":
-            text = _read(file, where)
-            count = text.count(change.old)
-            if count != 1:
-                raise SourceError(f"{where}: 'old' occurs {count} times, it must occur exactly once")
-            _write(file, text.replace(change.old, change.new, 1), where, max_kb)
-        elif not file.is_file():
-            raise SourceError(f"{where}: no such page")
-        elif change.op == "move":
-            target = _target(root, change.to, ignore, where)
-            if target.exists() or target.is_symlink():
-                raise SourceError(f"{where}: {change.to} exists already")
-            try:
+        try:
+            file = _target(root, change.path, ignore, where)
+            if change.op == "put":
+                _write(file, change.content, where, max_kb)
+            elif change.op == "edit":
+                text = _read(file, where)
+                count = len(re.findall(f"(?={re.escape(change.old)})", text))  # overlapping matches count too
+                if count != 1:
+                    raise SourceError(f"{where}: 'old' occurs {count} times, it must occur exactly once")
+                _write(file, text.replace(change.old, change.new, 1), where, max_kb)
+            elif not file.is_file():
+                raise SourceError(f"{where}: no such page")
+            elif change.op == "move":
+                target = _target(root, change.to, ignore, where)
+                if target.exists() or target.is_symlink():
+                    raise SourceError(f"{where}: {change.to} exists already")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 file.rename(target)
-            except OSError as exc:
-                raise SourceError(f"{where}: cannot move ({exc.strerror})") from None
-        else:
-            file.unlink()
+            else:
+                file.unlink()
+        except OSError as exc:  # a file system refusal, e.g. a name over 255 bytes or missing permission
+            raise SourceError(f"{where}: cannot apply ({exc.strerror})") from None
 
 
 def _issue_line(issue: Issue, changed: set[str]) -> str:
