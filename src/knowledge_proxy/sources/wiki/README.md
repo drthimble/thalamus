@@ -1,13 +1,15 @@
 # Source: Wiki
 
-Read-only adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<name>]`
-section with `type = "wiki"` per wiki.
+Adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<name>]` section with
+`type = "wiki"` per wiki. Read tools always; write tools only with `mode` (see "Write tools").
 
 | Facade tool | Returns |
 |---|---|
 | `<name>_search(query, limit=10)` | one hit per page: path, title, snippet of the best section, URL, `type`/`status`/`updated`/`section`, commit |
 | `<name>_read(path)` | the page without front matter, scalar front matter fields, `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`) |
 | `<name>_list(prefix="")` | path, title and `type` of every page (sorted) |
+| `<name>_propose(title, changes, description="", base="")` | `mode = "pr_only"`, scope `<name>:write`: pull request URL, branch, commit, changed paths, validator issues |
+| `<name>_write(message, changes, base="")` | `mode = "direct_write"`, scope `<name>:write`: commit, changed paths, validator issues |
 
 Pages with `status: draft` are downgraded to `unverified` (`trust_reason: "draft"`; never upgraded), in
 `list` too. Pages
@@ -73,3 +75,32 @@ but not `wiki-schema.toml`, and it does not judge age: the source's `purpose` te
 `$recursiveRef` in its front matter schemas, so it never reads outside the clone or the network. Heading
 anchors are checked the way Forgejo builds them. `ignore` in `wiki-schema.toml` affects only the validator;
 the source's own `ignore` (config) is separate.
+
+## Write tools
+
+`write.py` (spec §9.6). `WikiWriter` works in its own clone `$KP_DATA_DIR/wikis/<name>.write` (a second
+`WikiMirror` with TTL 0 and a `Git` runner whose commits are by `knowledge-proxy`), one write at a time
+per wiki (`asyncio.Lock`), shielded like the sync. Per call:
+
+1. Check the input without git: client identity (`core.auth.CLIENT`), one-line `title`/`message`,
+   `max_changes`, page paths as for `read`, no NUL, `base` as 7–40 hex characters.
+2. `ensure()` (fetch, `reset --hard origin/<branch>`), then `clean -fdx`.
+3. With `base`: refuse if a touched path differs between `base` and `origin/<branch>`.
+4. `apply_changes`: in order, refuses ignored paths (source `ignore` plus `wiki-schema.toml` `ignore`),
+   symlinks on the way and pages above `max_page_kb`; reads and writes bytes (line endings stay).
+5. `git add --all`; a file the repository's `.gitignore` leaves out → refused (it would be validated but
+   not committed); nothing staged → "nothing to change". Commit with the trailer `Client: <client>`.
+6. The changed paths in git's spelling must not match an ignore glob (on a case-insensitive file system
+   `schema.md` is `SCHEMA.md`). Then `validate_repo(clone, changed_since=<origin/<branch>>)`; errors →
+   `SourceError` listing every issue (at most 50 lines; pages outside the change marked "(not in your change)").
+7. `pr_only`: `ls-remote` must not know the new branch; push `HEAD:refs/heads/kp/…`; `forge.open_pr`
+   (body: client, changed pages, validator warnings, then the agent's description).
+   `direct_write`: push `HEAD:refs/heads/<branch>`; afterwards the read mirror is due at once
+   (`invalidate` waits for a sync in flight). On a failed push one fetch tells "landed after all" (e.g. a
+   timeout after the remote took it) from "moved while writing" and "rejected (permission or protection?)".
+
+No force push, no ref deletion; every refspec is built in `write.py`. `forge.py` holds the `Forge`
+protocol and `FORGES = {"forgejo": ForgejoForge}`: `open_pr` (`POST {api_url}/pulls`) and `check`
+(`GET {api_url}` → `permissions` of the token's user, not the token's scope; no `push` is an error, `admin`
+a warning in `kp smoke`), with
+`Authorization: token …`, no redirects, 15 s timeout and generic errors.

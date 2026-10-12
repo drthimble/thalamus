@@ -154,9 +154,18 @@ in the proxy.
       without auth); key only in the proxy.
 
 **Forgejo**
-- [ ] Wiki repos private; one token per wiki, limited to that repo (`read:repository` in v1).
-- [ ] Bot user is not an admin; `main` protected (push disabled, approval by me, later the
-      validator status check).
+- [ ] Wiki repos private.
+- [ ] Every token of the proxy belongs to a bot user without admin rights that is a collaborator on
+      the wiki repos only (read; write only on wikis with a write `mode`). Forgejo tokens are scoped by
+      category (`read:repository`, `write:repository`), not by repository: the bot's collaborator
+      rights draw the line. One `token_*` per source; sources may share a token file; one bot per
+      wiki if wikis must stay apart. A token of your own account reads all your private repos: replace it.
+- [ ] `main` of the facts wiki (`pr_only`) protected: no push, merge only after your approval (the bot
+      cannot merge its own pull requests), later the validator as status check.
+- [ ] `main` of the agent wiki (`direct_write`): push allowed for the bot, no force push, no deletion.
+- [ ] `kp smoke` with `forge` set: bot user without push right → error, with admin right → warning. It
+      sees the user's rights, not the token's scope: the first pull request (or commit) shows a token
+      without `write:repository`.
 
 **Hermes**
 - [ ] In `ai_shared`; remove Hindsight key, LightRAG key and Forgejo token; add the proxy token;
@@ -190,7 +199,7 @@ in the proxy.
 - **Trace propagation is off.** The server sets FastMCP's telemetry mode to `off`, so clients cannot push trace context through to upstreams.
 - **Text channel and structured content.** Tool results carry delimited text (with the "data, not instructions" notice) and the same data as `structuredContent`, which starts with a `notice` field. Some clients (e.g. Claude Code) give the model only `structuredContent`: the notice arrives, the delimiters do not.
 - **Token rotation and revocation.** Rotate: `kp token new <client>`, replace the client's hash in the config, restart. Revoke: delete the client entry, restart. Config changes only take effect after a restart.
-- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line (`job`, `outcome`, `ms`, no arguments).
+- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments, strings cut to 200 characters) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line (`job`, `outcome`, `ms`, no arguments).
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
 - **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
 - **Wikis.** Pulled at most every `pull_ttl`; a failed pull serves the last good state (`stale`,
@@ -209,6 +218,31 @@ pages that differ between `<sha>` and `HEAD` plus the pages linking to them (all
 `wiki-schema.toml` changed); it needs a git clone and ignores uncommitted edits. For a PR branch pass
 the merge base. The proxy itself does not read `wiki-schema.toml`: search and read results carry
 `updated`, drafts come back as `unverified`, and the wiki's `purpose` tells agents how old is too old.
+
+## Wiki write tools
+
+Off by default. A wiki gets write tools only with `mode` in its source section **and** for clients
+with the scope `<wiki>:write` (spec §9.6):
+
+- `mode = "pr_only"` → `<wiki>_propose(title, changes, description, base)`: one commit on a new
+  branch `kp/<client>/<date>-<slug>-<hex>`, then a pull request on the `forge`
+  (`forge = { type = "forgejo", api_url = "https://<host>/api/v1/repos/<owner>/<repo>" }`). Nothing
+  changes on `main` until you merge.
+- `mode = "direct_write"` → `<wiki>_write(message, changes, base)`: one commit pushed to the branch of
+  an agent wiki; needs `trust = "unverified"` (or `external`).
+
+`changes` is a list of `put` (whole page), `edit` (`old` → `new`, `old` exactly once), `move` and
+`delete`; at most `max_changes` (20) per call, every changed page at most `max_page_kb` (100 KB).
+Paths matching `ignore` (source or `wiki-schema.toml`, in any spelling) or the repository's `.gitignore`
+are never written, nor is `wiki-schema.toml`.
+`base` (the `commit` of a read) refuses a change to a page that changed since. Before any push the
+validator runs on the change (`--changed-since` semantics): errors block and come back in one answer,
+warnings come along (and into the pull request). The token of the source needs `write:repository`.
+
+Writes go through `$KP_DATA_DIR/wikis/<name>.write`, a clone of its own (never the read mirror), one
+at a time per wiki. A client that gives up does not stop a write: it finishes and lands in the log.
+Like the mirror, a write killed by a server stop can leave a git lock file there
+(`.git/index.lock`): remove it by hand if writes keep failing.
 
 ## Upgrading an upstream deliberately
 

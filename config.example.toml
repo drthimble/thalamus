@@ -25,7 +25,7 @@ rerank_candidates = 20                              # FTS top 10 (best section p
 rerank_max_chars = 1000                             # query and candidate texts are cut to this; raise both with a faster reranker
 
 # One section per client. Create a token with `kp token new <client>` and paste the hash here.
-# Scopes: "<source>:read". v1 offers no write scopes; unknown scopes stop the server.
+# Scopes: "<source>:read"; "<wiki>:write" only for a wiki with a write `mode`. Unknown scopes stop the server.
 [clients.hermes]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
 scopes = ["hindsight:read", "facts_wiki:read"]
@@ -67,8 +67,27 @@ two years; recipes do not age) may be outdated, say so."""
 repo_url = "https://git.example.com/tcgoellnitz/facts.git"
 web_url = "https://git.example.com/tcgoellnitz/facts/src/branch/main/"
 branch = "main"
-token_file = "/run/secrets/facts_wiki_token"   # read-only token (read:repository); omit for a public repo
+token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:repository with a write mode); bot user
 trust = "curated"
 pull_ttl = "5m"
 smoke_query = "ports"
-ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed (still readable by path)
+ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed, never written (still readable by path)
+# Write tools (spec §9.6, README "Wiki write tools"), off by default. pr_only: agents propose changes as
+# pull requests, you merge; the token then needs write:repository, clients the scope "facts_wiki:write".
+# mode = "pr_only"
+# forge = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/facts" }
+# max_changes = 20                             # changes per call
+# max_page_kb = 100                            # size of every changed page
+
+# An agent wiki: agents write directly (one commit per call, no review), so its trust is unverified.
+# The repository needs a wiki-schema.toml; without one every write is refused.
+# [sources.agent_wiki]
+# type = "wiki"
+# purpose = """Notes written by agents without human review: observations, working notes, \
+# intermediate results. Unverified: confirm in facts_wiki or with the user before relying on it."""
+# repo_url = "https://git.example.com/tcgoellnitz/agent-wiki.git"
+# web_url = "https://git.example.com/tcgoellnitz/agent-wiki/src/branch/main/"
+# token_file = "/run/secrets/agent_wiki_token"  # write:repository
+# trust = "unverified"                          # direct_write needs unverified or external
+# mode = "direct_write"
+# forge = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/agent-wiki" }  # optional: kp smoke checks the token's rights
