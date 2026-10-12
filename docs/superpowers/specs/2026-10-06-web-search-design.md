@@ -27,7 +27,7 @@ nach dem Lesen mit anderen Tools tut; sein eigener Antworttext (Ergänzungen daf
 
 | Entscheidung | Begründung |
 |---|---|
-| Eigene Quelle `web` im Proxy, kein eigener Dienst | Keine weiteren Dienste. Getrennt wie Hindsight und Wiki: eigene Skripte, kein Zugriff auf andere Quellen |
+| Eigene Quelle `web` im Proxy, kein eigener Dienst (**in Frage gestellt**, §13 Punkt 8) | Keine weiteren Dienste. Getrennt wie Hindsight und Wiki: eigene Skripte, kein Zugriff auf andere Quellen |
 | Kein Agent-Loop; ein LLM nur für Scan und Synthese in einem festen Ablauf | Antwortzeit (ein Loop braucht grob 20–60 s), testbarer Code |
 | Keine Refs/Handles, überall echte URLs | Der User will Quellen im Browser öffnen |
 | URL-Regel: Eine LLM-Ausgabe enthält keine URL, die nicht in der Eingabe stand | Erzeugte URLs sind der Exfil-Weg (Bilder, Links, Tool-Calls). Durchgesetzt in `web_research` (§9) |
@@ -291,7 +291,8 @@ Wege nutzen.
 ## 13. Offene Punkte
 
 1. **Such-Backend:** welches? SearXNG wäre ein weiterer Container; Brave, Tavily u. a. brauchen einen
-   API-Key. Was nutzen die Clients heute?
+   API-Key. Was nutzen die Clients heute? (Stand Facts-Wiki 2026-10-07: SearXNG läuft bereits im LAN, Port
+   20004, genutzt von Hermes und Open WebUI.)
 2. **Unbekannte URL mit Query-String** (eingegeben oder zusammengebaut, für den Proxy nicht
    unterscheidbar):
    A) Rückfrage per MCP-Elicitation, wo der Client sie unterstützt, sonst Ablehnung;
@@ -309,6 +310,19 @@ Wege nutzen.
    LLM-Scan: schneller und nicht „überredbar“, braucht aber ONNX/Torch im 512-MB-Container. Erst mit
    Auslöser (Kosten oder Latenz des LLM-Scans).
 7. **PDFs** (eigene Tricks: weißer Text, Ebenen) erst bei Bedarf.
+8. **Eigener MCP-Dienst statt Quelle im Proxy** (User, 2026-10-12): das Web-Modul als eigener MCP-Server,
+   den der Proxy wie Hindsight als Upstream anbindet (Vertrags-Pinning, Drift-Check); beide können im selben
+   Container laufen (zwei Prozesse, kleiner Starter). Gründe: Vielleicht gibt es schon ein vergleichbares
+   Open-Source-Projekt; sonst ist das Modul auch für sich in anderen Umgebungen nützlich. Dazu kommt die
+   Trennung: Der Prozess, der fremdes HTML parst, hält keine Zugangsdaten des Proxys (entschärft §14
+   Punkt 7). Zu Beginn der Etappe vorhandene Web-Search-MCP-Server gegen §5–§9 prüfen (SSRF, versteckter
+   Text und Unicode, Code-Marker, Ausgangsfilter, URL-Regel) und entscheiden: übernehmen, erweitern oder
+   selbst bauen. Trust `external`, Notices und Call-Log setzt weiter der Proxy. Bei Zustimmung ändern
+   sich §2 (erste Zeile), §4 (Struktur, Drift-Check) und §14 Punkt 7.
+9. **Standardisiertes Zitierformat** (User, 2026-10-12): einheitliche Quellenangabe für Treffer und Belege
+   (`web_research`), z. B. Titel, Domain, Datum (veröffentlicht/abgerufen), URL. Möglichst einmal im
+   Envelope für alle Quellen festlegen (Wiki: Pfad, `updated`, Commit; Hindsight: Dokument, Datum), damit
+   Agents überall gleich zitieren; das Web-Modul liefert nur die Felder.
 
 ## 14. Risiken und Restrisiko
 
