@@ -20,8 +20,8 @@ from knowledge_proxy.sources.wiki import build
 from knowledge_proxy.sources.wiki import write as write_module
 from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
-from knowledge_proxy.sources.wiki.schema import validate_repo
-from knowledge_proxy.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
+from knowledge_proxy.sources.wiki.schema import Issue, validate_repo
+from knowledge_proxy.sources.wiki.write import IDENTITY, MAX_REPORT, Change, WikiWriter, apply_changes
 
 
 def page(title: str, body: str = "") -> str:
@@ -230,8 +230,8 @@ async def test_excluded_paths_stay_closed_in_another_spelling(direct, v2_remote)
     [
         ({"client": None}, "authenticated client"),
         ({"changes": [put("../outside.md", NOTES)]}, "invalid page path"),
-        ({"changes": [put("notes.txt", NOTES)]}, "invalid page path"),
-        ({"changes": [move("homelab/host.md", ".git/hooks.md")]}, "invalid page path"),
+        ({"changes": [put("homelab/notes.md", NOTES), put("notes.txt", NOTES)]}, "changes[1]: invalid page path"),
+        ({"changes": [move("homelab/host.md", ".git/hooks.md")]}, "changes[0]: invalid page path"),  # `to` as well
         ({"changes": [put("homelab/notes.md", "a\0b")]}, "NUL"),
         ({"changes": [put(f"p{i}.md", NOTES) for i in range(21)]}, "between 1 and 20"),
         ({"title": "two\nlines"}, "one non-empty line"),
@@ -239,6 +239,7 @@ async def test_excluded_paths_stay_closed_in_another_spelling(direct, v2_remote)
         ({"title": "x" * 201}, "one non-empty line"),
         ({"title": "evil‮txt.md"}, "one non-empty line"),  # a bidi override spoofs what a title says
         ({"description": "x" * 10_001}, "description"),
+        ({"description": "a\0b"}, "description must not contain NUL"),  # a Forgejo on PostgreSQL rejects it late
         ({"base": "HEAD~1"}, "base must be a commit id"),
     ],
 )
@@ -274,6 +275,16 @@ async def test_base_guards_against_changes_since_the_read(direct, v2_remote):
     await write(direct, put("homelab/notes.md", NOTES), base=read_at)  # untouched since: fine
     with pytest.raises(SourceError, match="unknown base"):
         await write(direct, put("homelab/other.md", NOTES), base="0" * 40)
+
+
+async def test_a_refused_base_is_followed_by_reads_of_the_head_the_write_saw(direct, v2_remote):
+    await direct.mirror.ensure()  # reads now serve this commit for pull_ttl
+    read_at = direct.mirror.head
+    new = v2_remote.commit("someone edits the host page", {"homelab/host.md": page("Host", "- **CPU**: M4 Max\n")})
+    with pytest.raises(SourceError, match="changed since base"):
+        await write(direct, edit("homelab/host.md", "M4", "M4 Pro"), base=read_at[:10])
+    await direct.mirror.ensure()  # "read them again" must not return the commit the agent already has
+    assert direct.mirror.head == new
 
 
 @pytest.mark.skipif(not CASE_INSENSITIVE, reason="needs a case-insensitive file system (macOS)")
@@ -326,6 +337,13 @@ async def test_a_failed_pull_request_names_the_pushed_branch(v2_remote, tmp_path
     assert branch in str(exc.value) and "by hand" in str(exc.value)
 
 
+def test_the_pull_request_body_counts_the_findings_it_leaves_out():
+    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, "linked from no README.md") for i in range(MAX_REPORT + 3)]
+    body = write_module._pr_body("", "laptop", ["p0.md"], issues)
+    assert f"p{MAX_REPORT - 1}.md" in body and f"p{MAX_REPORT}.md" not in body
+    assert "… and 3 more" in body
+
+
 async def test_direct_write_reports_a_branch_that_moved_meanwhile(direct, v2_remote, monkeypatch):
     run = direct.clone.git.run
 
@@ -360,7 +378,9 @@ async def test_a_push_that_landed_counts_although_git_failed(direct, v2_remote, 
     assert env.items[0].ref == landed[0]
 
 
-async def test_direct_write_does_not_claim_nothing_was_written_when_it_cannot_check(direct, v2_remote, monkeypatch):
+async def test_direct_write_does_not_claim_nothing_was_written_when_it_cannot_check(
+    direct, v2_remote, monkeypatch, caplog
+):
     run = direct.clone.git.run
     pushed = []
 
@@ -378,6 +398,7 @@ async def test_direct_write_does_not_claim_nothing_was_written_when_it_cannot_ch
         await write(direct, edit("homelab/host.md", "M4", "M4 Pro"))
     assert "nothing was written" not in str(exc.value)  # it was: the agent must look before it writes again
     assert "M4 Pro" in at(v2_remote, "main", "homelab/host.md")
+    assert "not confirmed" in caplog.text  # the only trace on the server
 
 
 async def test_a_branch_that_landed_gets_its_pull_request_although_git_failed(writer, v2_remote, monkeypatch):
@@ -396,12 +417,23 @@ async def test_a_branch_that_landed_gets_its_pull_request_although_git_failed(wr
     assert env.items[0].meta["branch"] == branch
 
 
-async def test_direct_write_reports_a_rejected_push(direct, v2_remote):
-    hook = v2_remote.bare / "hooks" / "pre-receive"  # stands in for branch protection
+def reject_pushes(remote):
+    hook = remote.bare / "hooks" / "pre-receive"  # stands in for branch protection
     hook.write_text("#!/bin/sh\nexit 1\n")
     hook.chmod(0o755)
+
+
+async def test_direct_write_reports_a_rejected_push(direct, v2_remote):
+    reject_pushes(v2_remote)
     with pytest.raises(SourceError, match="branch protection"):
         await write(direct, edit("homelab/host.md", "M4", "M4 Pro"))
+
+
+async def test_propose_reports_a_rejected_push(writer, v2_remote):
+    reject_pushes(v2_remote)  # a token without write permission fails the same way
+    with pytest.raises(SourceError, match="branch protection"):
+        await propose(writer, put("homelab/notes.md", NOTES))
+    assert new_branches(v2_remote) == [] and writer.forge.prs == []
 
 
 async def test_each_write_starts_from_the_remote_branch(direct, v2_remote):

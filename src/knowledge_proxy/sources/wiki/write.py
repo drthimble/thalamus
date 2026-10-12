@@ -34,6 +34,7 @@ MAX_LINE = 200  # title or commit message: one line
 MAX_DESCRIPTION = 10_000
 MAX_REPORT = 50  # issue lines in one answer
 IDENTITY = ("knowledge-proxy", "knowledge-proxy@localhost")  # author and committer of every write (repo.Git)
+PUSH_HINT = "(write permission or branch protection?)"  # the first thing to check when a push is refused
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _FIELDS = {"put": {"content"}, "edit": {"old", "new"}, "move": {"to"}, "delete": set()}
 
@@ -91,9 +92,12 @@ def _normalized(changes: list[Change], limit: int) -> list[Change]:
     for i, change in enumerate(changes):
         if "\0" in (change.content or "") + (change.new or ""):
             raise SourceError(f"changes[{i}]: text must not contain NUL characters")
-        update = {"path": page_path(change.path)}
-        if change.to is not None:
-            update["to"] = page_path(change.to)
+        try:
+            update = {"path": page_path(change.path)}
+            if change.to is not None:
+                update["to"] = page_path(change.to)
+        except SourceError as exc:
+            raise SourceError(f"changes[{i}]: {exc}") from None
         normalized.append(change.model_copy(update=update))
     return normalized
 
@@ -185,12 +189,16 @@ def _issue_line(issue: Issue, changed: set[str]) -> str:
     return f"{issue.severity} {issue.code} {issue.path}:{issue.line}: {issue.message}{fix}{outside}"
 
 
+def _issue_lines(issues: list[Issue], changed: set[str], bullet: str = "") -> list[str]:
+    lines = [f"{bullet}{_issue_line(issue, changed)}" for issue in issues[:MAX_REPORT]]
+    if len(issues) > MAX_REPORT:
+        lines.append(f"{bullet}… and {len(issues) - MAX_REPORT} more")
+    return lines
+
+
 def _report(headline: str, issues: list[Issue], changed: set[str]) -> str:
     ordered = sorted(issues, key=lambda issue: issue.severity != "error")  # stable: errors first, path order kept
-    lines = [headline, *(f"- {_issue_line(issue, changed)}" for issue in ordered[:MAX_REPORT])]
-    if len(ordered) > MAX_REPORT:
-        lines.append(f"- … and {len(ordered) - MAX_REPORT} more")
-    return "\n".join(lines)
+    return "\n".join([headline, *_issue_lines(ordered, changed, "- ")])
 
 
 def _fenced(text: str) -> str:
@@ -205,8 +213,7 @@ def _pr_body(description: str, client: str, changed: list[str], issues: list[Iss
     lines = [f"Proposed by client `{client}` through knowledge-proxy.", "", "Changed pages:"]
     lines.append(_fenced("\n".join(changed)))  # a path is the agent's text: in a code block it cannot add Markdown
     if issues:
-        report = "\n".join(_issue_line(issue, set(changed)) for issue in issues[:MAX_REPORT])
-        lines += ["", "Validator warnings and hints:", _fenced(report)]
+        lines += ["", "Validator warnings and hints:", _fenced("\n".join(_issue_lines(issues, set(changed))))]
     if description:
         lines += ["", "Description by the agent:", "", description]
     return "\n".join(lines)
@@ -238,6 +245,8 @@ class WikiWriter:
         title = _one_line(title, "title")
         if len(description) > MAX_DESCRIPTION:
             raise SourceError(f"description is longer than {MAX_DESCRIPTION} characters")
+        if "\0" in description:  # the forge would refuse it after the branch is pushed
+            raise SourceError("description must not contain NUL characters")
         changes = _normalized(changes, self.config.max_changes)
         return await self._shielded(self._propose(client, title, description.strip(), changes, _base(base)))
 
@@ -288,7 +297,10 @@ class WikiWriter:
         try:
             url = await self.forge.open_pr(branch, self.config.branch, title, body)
         except SourceError:
-            raise SourceError(f"pushed branch {branch}, but opening the pull request failed: open it by hand") from None
+            raise SourceError(
+                f"pushed branch {branch}, but opening the pull request failed: tell the user to open it by hand; "
+                "calling again pushes another branch"
+            ) from None
         text = f"Opened pull request {url} (branch {branch}); it changes nothing until a human merges it."
         return self._result(done, url, title, text, branch, url)
 
@@ -315,6 +327,8 @@ class WikiWriter:
                 "left by an interrupted write blocks it (README)"
             )
         git, root, origin = self.clone.git, self.clone.directory, self.clone.head
+        if self.mirror.head != origin:  # reads lag up to pull_ttl: "read them again" must see what this write saw
+            await self.mirror.invalidate()
         try:
             await git.run("clean", "--quiet", "-f", "-d", "-x", cwd=root)  # leftovers of an aborted write
             if base:  # early, with the agent's spelling: a stale `edit` is told so rather than "'old' not found"
@@ -382,9 +396,10 @@ class WikiWriter:
             await self.clone.git.run("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=self.clone.directory)
         except GitError as exc:
             try:
-                if await self._tip(branch) == sha:
+                tip = await self._tip(branch)
+                if tip == sha:
                     return
-                problem = "nothing was written"
+                problem = "nothing was written" + ("" if tip else f" {PUSH_HINT}")  # no branch: the remote refused
             except GitError:
                 problem = f"branch {branch} may exist, look before calling again"
             log.warning("%s: push of %s (%s) not confirmed: %s; %s", self.name, branch, sha[:10], exc, problem)
@@ -404,7 +419,7 @@ class WikiWriter:
             return None
         if now != self.clone.head:
             return f"{branch} moved while writing; nothing was written, call again"
-        return f"the push to {branch} was rejected (write permission or branch protection?); nothing was written"
+        return f"the push to {branch} was rejected {PUSH_HINT}; nothing was written"
 
     def _result(self, done: _Commit, ref: str, title: str, text: str, branch: str, url: str | None = None) -> Envelope:
         if done.issues:
