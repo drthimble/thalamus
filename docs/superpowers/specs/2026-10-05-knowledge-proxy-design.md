@@ -88,11 +88,11 @@ src/knowledge_proxy/
       config.py             Modelle der Quell-Sektion und von [semantic]
       repo.py               Git-Isolation, Lese-Spiegel (Clone/Fetch, Lock, TTL), Renames
       page.py               Seitenmodell (Parse einmal, nutzen für Index + Validator)
-      pages.py              alle Seiten eines Checkouts laden (ignore-Globs)
+      pages.py              alle Seiten eines Checkouts laden (ignore-Globs), Pfadsicherheit (page_path)
       index.py              SQLite FTS5 (Trigram) über die H2-Abschnitte
       semantic.py           TEI-Client (embed), Rerank-Client (llama.cpp), Embedding-Cache, Vektorsuche
       search.py             hybride Suche (FTS + Vektoren, Rerank), Snippet
-      capabilities.py       Tools search/read/list und propose bzw. write (§9.6), Pfadsicherheit
+      capabilities.py       Tools search/read/list und propose bzw. write (§9.6), Symlinks beim Lesen
       write.py              Schreib-Klon, Änderungs-Ops, Ablauf von propose/write (§9.6)
       forge.py              Forge-Protocol (PR öffnen, Rechte prüfen), FORGES = {"forgejo": …}
       schema/               Validator: model.py (wiki-schema.toml), rules.py (Regeln base 1), validate.py
@@ -185,8 +185,8 @@ nie besser: Eine Seite mit `status: draft` wird mindestens als `unverified` ausg
 ```
 Der Item-`trust` ist immer gesetzt: der Quell-Trust oder, bei Herabstufung, der schlechtere der
 beiden; `trust_reason` steht nur bei Herabstufung. Ein Feld `review_overdue` gibt es nicht (Kürzung
-in Plan 3): Die Quelle liest `wiki-schema.toml` nicht; Items tragen `updated`, und der `purpose` der
-Quelle sagt, wie alt eine Seite sein darf. `max_age_days` (§10.2) nutzt nur der Validator (`FRESH`).
+in Plan 3): Für search, read und list liest die Quelle `wiki-schema.toml` nicht (mit `mode` lesen es nur die
+Write-Tools, §9.6); Items tragen `updated`, und der `purpose` der Quelle sagt, wie alt eine Seite sein darf. `max_age_days` (§10.2) nutzt nur der Validator (`FRESH`).
 
 `render.py` liefert beides: `structured_content` (für Programme) und einen Textblock für LLMs,
 in dem die Treffer als `<item …>` in einem `<source name="…" trust="…" rank="…" as_of="…">…</source>`
@@ -546,10 +546,11 @@ Abholschein):
 
 **Fehler** (`SourceError`, wörtlich an den Agent, ohne Secrets und ohne absolute Server-Pfade: Der Pfad des
 Schreib-Klons wird aus Meldungen entfernt, Gründe aus git und dem Klon-Sync stehen nur im Log):
-- Validator: alle Issues in einer Antwort (`code pfad:zeile meldung — fix`, höchstens 50 Zeilen, dann
-  „… and N more“), damit der Agent alles in einer Runde korrigiert. Seiten außerhalb des Change-Sets sind
-  markiert („not in your change“): Ein Fehler, der schon auf `<branch>` bestand, blockt auch, solange es
-  keine Baseline gibt (§3, „später“).
+- Validator: alle Issues in einer Antwort, eine Zeile pro Issue
+  (`<severity> <code> <pfad>:<zeile>: <meldung> — fix: <fix>`, `— fix` nur mit Fix-Hinweis), Fehler zuerst,
+  höchstens 50 Zeilen, dann „… and N more“, damit der Agent alles in einer Runde korrigiert. Seiten außerhalb
+  des Change-Sets tragen den Zusatz „(not in your change)“: Ein Fehler, der schon auf `<branch>` bestand, blockt
+  auch, solange es keine Baseline gibt (§3, „später“).
 - Ops mit Index, Op und Pfad (`changes[2] (edit garden/apfel.md): 'old' occurs more than once, it must occur
   exactly once`), Pfadfehler mit Index (`changes[2]: invalid page path: …`), `base`-Konflikt, keine Änderung,
   Schema fehlt oder ungültig. Pfade in Meldungen sind auf 200 Zeichen gekürzt.
@@ -790,7 +791,7 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
       sollen. Ein Token deines Hauptkontos liest alle deine privaten Repos: ersetzen.
 - [ ] Jedes Wiki mit `mode` braucht eine gültige `wiki-schema.toml` im Repo (ohne sie lehnt das
       Write-Tool jedes Schreiben ab), und vorhandene Validator-Fehler sollten vorher behoben sein: Sie
-      blocken jede Änderung an der Seite und an Seiten, die auf sie verlinken (keine Baseline).
+      blocken jede Änderung an der Seite selbst und an jeder Seite, auf die sie verlinkt (keine Baseline).
 - [ ] `main` des Facts-Wikis (`pr_only`) per Branch Protection geschützt: Push für den Bot gesperrt,
       Merge nur mit mindestens einer Freigabe (ohne diese Regel könnte der Bot mit Schreibrecht seinen
       eigenen PR mergen), später Status-Check des Validators.

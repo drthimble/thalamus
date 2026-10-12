@@ -34,7 +34,7 @@ leading `/` are normalized away.
   "<name> is unavailable".
 - Git runs isolated: no system/global config, no prompts, `-c credential.helper=`, no redirects
   (`http.followRedirects=false`), `GIT_CEILING_DIRECTORIES` (git never searches above the mirror).
-  The token (`token_env`/`token_file`, optional) travels only as `http.extraHeader`
+  The token (`token_env`/`token_file`, optional without a write `mode`) travels only as `http.extraHeader`
   (`Authorization: Basic base64("kp:" + token)`, see `repo.auth_header`), never in a URL,
   `.git/config` or the process list.
 - A missing or wrong token shows in the log as `could not read Username … terminal prompts disabled`
