@@ -8,9 +8,31 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 ## Nächste Schritte
 
-**Reihenfolge (User, 2026-10-07):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) → 2. LightRAG als Quelle →
-3. Websuche als Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach
-dem Container. Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
+**Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
+1b. Wiki-Check (unten; vor der LightRAG-Umsetzung) → 2. LightRAG als Quelle (Brainstorming läuft seit 2026-10-12
+in einer eigenen Session) → 3. Websuche als Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5.
+Config-Feintuning `[semantic]` erst nach dem Container. Jede neue Etappe startet in einer neuen Session; vor dem
+ersten Task fragen.
+
+**Etappe 1b, Wiki-Check (mit dem User entschieden 2026-10-12):** Wikis sollen regelmäßig geprüft und bei Bedarf
+aufgeräumt werden, ohne Abhängigkeit von einem bestimmten Agenten. Heute läuft der Validator nur von Hand
+(`kp validate`) und vor jedem Schreiben über den Proxy (nur geänderte und darauf verlinkende Seiten); Änderungen
+direkt in Forgejo prüft niemand. Muster wie der Drift-Check bei Hindsight (§11): Hintergrund-Prüfung, Notice an
+jeder Antwort der Quelle, bis der Zustand wieder sauber ist.
+- Prüfung: Nach jedem neuen Commit im Lese-Spiegel (der Index wird dabei ohnehin neu gebaut) läuft
+  `validate_repo` über das ganze Wiki im Hintergrund; kein Aufruf wartet darauf. Kein Wochen-Timer nötig: Der
+  Validator ist billig (~40 ms), und der Spiegel ändert sich nur bei Nutzung.
+- Notice `wiki_issues` an jeder Antwort des Wikis (search/read/list), **nur bei Fehlern**, und sie nennt die Zahl
+  der Warnungen mit (z. B. „3 errors, 16 warnings … not caused by this call; list them with `<wiki>_check`, fix
+  with `<wiki>_propose`/`<wiki>_write`“). Reine Warnungen lösen keine Notice aus (im Facts-Wiki 16 gewollte
+  `KEYS`-Warnungen, „Lateinisch“ optional).
+- Neues Lese-Tool `<wiki>_check` (Scope `<wiki>:read`): alle Fehler und Warnungen im Format der
+  Write-Tool-Fehlermeldungen. Ein Agent kann so auf Nachfrage auch Warnungen nennen und mit korrigieren lassen
+  (Facts-Wiki wie immer über einen PR).
+- `kp smoke` meldet die Fehler als Warnung (Exit 2); wer einen festen Termin will, setzt im Container einen Cron
+  auf `kp smoke` (kein eigener Code).
+- Umfang geschätzt: ein kleiner Plan mit 2–3 Tasks (Prüfung + Notice + Smoke, Tool, Doku), ~100–150 Zeilen samt
+  Tests. Vorher: Spec-Abschnitt (§9 bzw. §10.4, wo heute „später die Maintenance (Markdown-Report)“ steht).
 
 **Stand 2026-10-12 (Etappe 1, Write-Tools):** Plan 4 ist umgesetzt, gemergt und gepusht (`main` = `origin/main` =
 `0a483c2`, **550 passed**, ~37 s), und Task 8 (Forgejo, Config, Proben) ist erledigt: Die Write-Tools laufen.
@@ -24,8 +46,9 @@ Code nachgezogen. Plan: `docs/superpowers/plans/2026-10-12-plan-4-wiki-write-too
 - Forge austauschbar (`forge = { type, api_url }` mit voller API-Adresse pro Wiki).
 - Ein Token pro Quelle (kein eigenes Schreib-Token; die Grenze ziehen Bot-User und Branch Protection).
 
-**Nächster Schritt:** Etappe 2, **LightRAG als Quelle** (neue Session; vor dem ersten Schritt fragen). Es gibt
-dafür noch keine Spec und keinen Plan: Spec §3 führt LightRAG nur unter „Später“, Trust `selected` (§5), die
+**Nächster Schritt:** Etappe 1b, **Wiki-Check** (oben; neue Session: Spec-Abschnitt, Plan, Umsetzung). Parallel
+läuft das Brainstorming zu Etappe 2, **LightRAG als Quelle** (eigene Session; vor dem ersten Schritt fragen). Für
+LightRAG gab es vorher noch keine Spec und keinen Plan: Spec §3 führt LightRAG nur unter „Später“, Trust `selected` (§5), die
 Härtung bei Neuinstallation steht in §15 bzw. README. Also erst Brainstorming mit dem User, dann Spec-Abschnitt
 und Plan wie bei Plan 4. Offen beim User: `pytest-xdist` (neue Dev-Abhängigkeit; die Suite braucht jetzt ~37 s
 statt ~24 s vor Plan 4). Hindsight lief am 2026-10-12 in `kp smoke` in einen Timeout (Hindsight-seitig, vom
