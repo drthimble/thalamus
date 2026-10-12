@@ -189,8 +189,8 @@ nie besser: Eine Seite mit `status: draft` wird mindestens als `unverified` ausg
 ```
 Der Item-`trust` ist immer gesetzt: der Quell-Trust oder, bei Herabstufung, der schlechtere der
 beiden; `trust_reason` steht nur bei Herabstufung. Ein Feld `review_overdue` gibt es nicht (Kürzung
-in Plan 3): Für search, read und list liest die Quelle `wiki-schema.toml` nicht (mit `mode` lesen es nur die
-Write-Tools, §9.6); Items tragen `updated`, und der `purpose` der Quelle sagt, wie alt eine Seite sein darf. `max_age_days` (§10.2) nutzt nur der Validator (`FRESH`).
+in Plan 3): Für search, read und list liest die Quelle `wiki-schema.toml` nicht (es lesen nur der Wiki-Check im
+Hintergrund, §9.7, und mit `mode` die Write-Tools, §9.6); Items tragen `updated`, und der `purpose` der Quelle sagt, wie alt eine Seite sein darf. `max_age_days` (§10.2) nutzt nur der Validator (`FRESH`).
 
 `render.py` liefert beides: `structured_content` (für Programme) und einen Textblock für LLMs,
 in dem die Treffer als `<item …>` in einem `<source name="…" trust="…" rank="…" as_of="…">…</source>`
@@ -617,7 +617,7 @@ ohne Write-Modus `tell the user`). Das Call-Log führt den Code in `warnings` (�
 
 **Wenn die Prüfung nicht laufen kann:**
 - Ungültige `wiki-schema.toml` (TOML, Modell, JSON Schema, Symlink): Notice `wiki_issues` mit `the wiki check could
-  not run: <Grund> (not caused by this call; only a human may change wiki-schema.toml)`, der Grund ohne absolute
+  not run: <Grund> (only a human may change wiki-schema.toml); not caused by this call`, der Grund ohne absolute
   Server-Pfade (wie bei den Write-Tools). Write-Tools lehnen dann ohnehin jedes Schreiben ab.
 - Keine `wiki-schema.toml`: Das Wiki nutzt keinen Validator. Keine Notice, `<wiki>_check` antwortet „nothing to
   check“. Ein Wiki mit `mode` kann dann nicht schreiben; das sagt das Write-Tool beim Aufruf.
