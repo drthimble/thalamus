@@ -14,8 +14,8 @@ in einer eigenen Session) → 3. Websuche als Quelle → 4. Container (Plan 2, T
 Config-Feintuning `[semantic]` erst nach dem Container. Jede neue Etappe startet in einer neuen Session; vor dem
 ersten Task fragen.
 
-**Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt auf `claude/elastic-meitner-856346` (**562 passed**, ~38 s),
-noch nicht gemergt: Merge und Push macht der User. Spec §9.7, Plan `2026-10-12-plan-5-wiki-check.md` mit „Abweichungen
+**Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt, gemergt und gepusht (`main` = `origin/main` = `d8179d7`,
+**562 passed**, ~38 s). Spec §9.7, Plan `2026-10-12-plan-5-wiki-check.md` mit „Abweichungen
 nach Review“. Der User hat den Plan vor der Umsetzung nicht gesehen. Für den Container: Ein Cron auf `kp smoke` braucht
 einen eigenen `KP_DATA_DIR` (zwei Prozesse auf einem Spiegel stören sich, im Abschluss-Review gemessen). Nach dem
 Merge `kp serve` und Claude neu starten (neues Tool `<wiki>_check`).
@@ -52,7 +52,7 @@ Code nachgezogen. Plan: `docs/superpowers/plans/2026-10-12-plan-4-wiki-write-too
 - Forge austauschbar (`forge = { type, api_url }` mit voller API-Adresse pro Wiki).
 - Ein Token pro Quelle (kein eigenes Schreib-Token; die Grenze ziehen Bot-User und Branch Protection).
 
-**Nächster Schritt:** Etappe 1b (Wiki-Check) ist umgesetzt und wartet auf den Merge (oben, „Stand Plan 5“). Parallel
+**Nächster Schritt:** Etappe 1b (Wiki-Check) ist umgesetzt und gepusht (oben, „Stand Plan 5“). Parallel
 läuft das Brainstorming zu Etappe 2, **LightRAG als Quelle** (eigene Session; vor dem ersten Schritt fragen). Für
 LightRAG gab es vorher noch keine Spec und keinen Plan: Spec §3 führt LightRAG nur unter „Später“, Trust `selected` (§5), die
 Härtung bei Neuinstallation steht in §15 bzw. README. Also erst Brainstorming mit dem User, dann Spec-Abschnitt
