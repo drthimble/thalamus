@@ -20,6 +20,7 @@ WEB = "https://git.example/tc/facts/src/branch/main/"
 API = "https://git.example/api/v1/repos/tc/facts"
 PR_ONLY = {"mode": "pr_only", "token_env": "KP_TEST_WIKI_TOKEN", "forge": {"type": "forgejo", "api_url": API}}
 DIRECT = {"mode": "direct_write", "trust": "unverified", "token_env": "KP_TEST_WIKI_TOKEN"}
+BROKEN = "---\ntype: fact\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
 
 
 def section(url, **extra):
@@ -194,6 +195,23 @@ async def test_stop_cancels_the_warm_up_and_closes_tei(remote, tmp_path, make_se
     assert source.semantic._task is None  # stopped: a later refresh starts no fill
 
 
+async def test_answers_carry_the_check_notice_after_the_background_check(v2_remote, tmp_path):
+    v2_remote.commit("break", {"broken.md": BROKEN})
+    source = make_source(v2_remote, tmp_path)
+    await source.start()
+    await source._task  # the warm-up's refresh starts the check
+    await source.check._task
+    tools = {cap.name: cap.handler for cap in source.capabilities()}
+    answers = [
+        await tools["facts_wiki_search"](query="Broken"),
+        await tools["facts_wiki_read"](path="broken.md"),
+        await tools["facts_wiki_list"](),
+    ]
+    assert [[w.code for w in env.warnings] for env in answers] == [["wiki_issues"]] * 3
+    await source.stop()
+    assert source.check._task is None
+
+
 async def test_a_failed_warm_up_is_logged_not_raised(remote, tmp_path, caplog):
     source = make_source(remote, tmp_path, url=(tmp_path / "missing.git").as_uri())
     await source.start()
@@ -231,6 +249,16 @@ async def test_smoke_warns_when_tei_is_unreachable(remote, tmp_path):
     result = await make_source(remote, tmp_path, semantic=unreachable).smoke()
     assert result.ok
     assert result.warnings == ["semantic unavailable: TEI or reranker unreachable or failing, search is lexical only"]
+
+
+async def test_smoke_warns_about_validator_errors(v2_remote, tmp_path):
+    v2_remote.commit("break", {"broken.md": BROKEN})
+    source = make_source(v2_remote, tmp_path, pull_ttl="0s")
+    result = await source.smoke()
+    assert result.ok and result.warnings == ["check: 1 errors, 1 warnings; list them with facts_wiki_check"]
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    [warning] = (await source.smoke()).warnings
+    assert warning.startswith("check could not run: wiki-schema.toml: ")
 
 
 async def test_smoke_checks_the_forge(remote, tmp_path):

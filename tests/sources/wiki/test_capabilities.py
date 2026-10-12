@@ -3,6 +3,7 @@ import pytest
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.capabilities import WikiTools, page_path
+from knowledge_proxy.sources.wiki.check import WikiCheck
 from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.pages import load_pages
@@ -23,7 +24,7 @@ def make_tools(remote, tmp_path, semantic=None, **overrides):
             await semantic.fill(index)
         return index
 
-    return WikiTools("facts_wiki", config, mirror, refresh, semantic)
+    return WikiTools("facts_wiki", config, mirror, refresh, WikiCheck("facts_wiki", mirror, config.mode), semantic)
 
 
 @pytest.fixture

@@ -251,6 +251,14 @@ class WikiMirror:
         except OSError as exc:
             raise GitError("cannot move the new clone into place") from exc
 
+    async def examine[T](self, fn: Callable[[Path, str], T]) -> T | None:
+        """fn(directory, head) in a worker thread while no sync can change the working tree; None before the first
+        sync. A sync that falls due meanwhile waits for it."""
+        async with self._lock:
+            if self.head is None:
+                return None
+            return await asyncio.to_thread(fn, self.directory, self.head)
+
     async def renames(self) -> dict[str, str]:
         """{old path: new path} from the history of HEAD; computed once per HEAD, {} on failure."""
         head = self.head

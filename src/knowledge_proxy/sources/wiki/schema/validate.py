@@ -121,3 +121,8 @@ def format_markdown(issues: list[Issue]) -> str:
 
 def format_json(issues: list[Issue]) -> str:
     return json.dumps([asdict(issue) for issue in issues], ensure_ascii=False, indent=2) + "\n"
+
+
+def without_root(text: str, root: Path) -> str:
+    """An error text for agents without the clone's absolute path: the host's layout is not theirs to know."""
+    return text.replace(f"{root}/", "").replace(str(root), "the repository")

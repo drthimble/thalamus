@@ -14,6 +14,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ConfigError, resolve_secret
 from knowledge_proxy.core.source import SmokeResult, SourceError
 from knowledge_proxy.sources.wiki.capabilities import WikiTools
+from knowledge_proxy.sources.wiki.check import WikiCheck
 from knowledge_proxy.sources.wiki.config import SemanticConfig, WikiConfig
 from knowledge_proxy.sources.wiki.forge import FORGES, Forge
 from knowledge_proxy.sources.wiki.index import SectionIndex
@@ -56,13 +57,14 @@ class WikiSource:
         self._head: str | None = None  # HEAD that _pages and _index were built from
         self._started = False
         self._task: asyncio.Task | None = None
-        self._tools = WikiTools(name, config, mirror, self.refresh, semantic, writer)
+        self.check = WikiCheck(name, mirror, config.mode)
+        self._tools = WikiTools(name, config, mirror, self.refresh, self.check, semantic, writer)
 
     def capabilities(self) -> list[Capability]:
         return self._tools.capabilities()
 
     async def refresh(self) -> SectionIndex:
-        """Pull if due; rebuild pages and index on a new HEAD; start the embedding fill if needed."""
+        """Pull if due; rebuild pages and index on a new HEAD; start the wiki check and the embedding fill if needed."""
         await self.mirror.ensure()
         head = self.mirror.head
         if head is None:
@@ -75,8 +77,10 @@ class WikiSource:
             log.info("%s: indexed %d pages (%d sections) at %s", self.name, len(self._pages), sections, head[:10])
             if self.semantic is not None:
                 self.semantic.use(self._index)
-        if self._started and self.semantic is not None:
-            self.semantic.kick(max(self.config.pull_ttl, MIN_FILL_INTERVAL))
+        if self._started:
+            self.check.kick()
+            if self.semantic is not None:
+                self.semantic.kick(max(self.config.pull_ttl, MIN_FILL_INTERVAL))
         return self._index
 
     async def start(self) -> None:
@@ -96,6 +100,7 @@ class WikiSource:
             with contextlib.suppress(asyncio.CancelledError):
                 await self._task
             self._task = None
+        await self.check.stop()
         if self.semantic is not None:
             await self.semantic.stop()
 
@@ -119,6 +124,12 @@ class WikiSource:
             if errors:
                 return SmokeResult(self.name, False, "forge: " + "; ".join(errors), _ms(started), warnings)
             warnings += [f"forge: {warning}" for warning in forge_warnings]
+        check = await self.check.current()
+        if check is not None and check.problem:
+            warnings.append(f"check could not run: {check.problem}")
+        elif check is not None and check.count("error"):
+            errors, others = check.count("error"), check.count("warning")
+            warnings.append(f"check: {errors} errors, {others} warnings; list them with {self.name}_check")
         detail = f"search ok ({len(hits)} hits) at {self.mirror.head[:10]}"
         return SmokeResult(self.name, True, detail, _ms(started), warnings)
 

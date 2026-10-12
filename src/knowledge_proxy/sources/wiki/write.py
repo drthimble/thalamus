@@ -26,7 +26,14 @@ from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.forge import Forge
 from knowledge_proxy.sources.wiki.pages import has_hidden_characters, is_ignored, page_path
 from knowledge_proxy.sources.wiki.repo import GitError, WikiMirror
-from knowledge_proxy.sources.wiki.schema import SCHEMA_FILE, Issue, ValidateError, load_schema, validate_repo
+from knowledge_proxy.sources.wiki.schema import (
+    SCHEMA_FILE,
+    Issue,
+    ValidateError,
+    load_schema,
+    validate_repo,
+    without_root,
+)
 
 log = logging.getLogger(__name__)
 
@@ -105,11 +112,6 @@ def _normalized(changes: list[Change], limit: int) -> list[Change]:
 def _paths(raw: bytes) -> list[str]:
     """Sorted paths from git's `-z` output."""
     return sorted(path for path in raw.decode("utf-8", errors="replace").split("\0") if path)
-
-
-def _local(text: str, root: Path) -> str:
-    """Text for the agent without the clone's absolute path: the host's layout is not theirs to know."""
-    return text.replace(f"{root}/", "").replace(str(root), "the repository")
 
 
 def _slug(title: str) -> str:
@@ -358,7 +360,7 @@ class WikiWriter:
         try:
             return load_schema(root / SCHEMA_FILE).ignore
         except ValidateError as exc:
-            problem = _local(str(exc), root)
+            problem = without_root(str(exc), root)
             raise SourceError(f"{self.name}: cannot write without a valid {SCHEMA_FILE}: {problem}") from None
 
     async def _check_base(self, base: str, origin: str, paths: Iterable[str]) -> None:
@@ -377,7 +379,7 @@ class WikiWriter:
         try:
             issues = await asyncio.to_thread(validate_repo, root, origin)
         except ValidateError as exc:
-            raise SourceError(f"{self.name}: validation could not run: {_local(str(exc), root)}") from None
+            raise SourceError(f"{self.name}: validation could not run: {without_root(str(exc), root)}") from None
         errors = sum(issue.severity == "error" for issue in issues)
         if errors:
             raise SourceError(_report(f"validation failed with {errors} errors; nothing was written", issues, changed))

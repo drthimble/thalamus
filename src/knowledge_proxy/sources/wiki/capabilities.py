@@ -14,6 +14,7 @@ from pydantic import Field
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
 from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.sources.wiki.check import WikiCheck
 from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, parse_page
@@ -49,6 +50,7 @@ class WikiTools:
         config: WikiConfig,
         mirror: WikiMirror,
         refresh: Callable[[], Awaitable[SectionIndex]],
+        check: WikiCheck,
         semantic: Semantic | None,
         writer: WikiWriter | None = None,
     ):
@@ -56,6 +58,7 @@ class WikiTools:
         self.config = config
         self.mirror = mirror
         self.refresh = refresh  # pulls if due and returns the index of the current HEAD
+        self.check = check  # its notice joins search, read and list answers of a HEAD with errors
         self.semantic = semantic
         self.writer = writer  # set exactly when the config has a write mode
 
@@ -111,7 +114,7 @@ class WikiTools:
             )
             for hit in hits
         ]
-        return self._envelope(items, notices)
+        return self._envelope(items, [*notices, *self.check.notices(head)])
 
     async def read(self, path: str) -> Envelope:
         rel = page_path(path)
@@ -129,6 +132,7 @@ class WikiTools:
         except (OSError, UnicodeDecodeError):
             raise SourceError(f"page not readable: {rel}") from None
         meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts}
+        notices += self.check.notices(self.mirror.head)
         return self._envelope([self._item(page, page.body, meta)], notices)
 
     async def list_pages(self, prefix: str) -> Envelope:
@@ -141,7 +145,7 @@ class WikiTools:
             for path, page in sorted(index.pages.items())
             if path.startswith(start)
         ]
-        return self._envelope(items)
+        return self._envelope(items, self.check.notices(self.mirror.head))
 
     def capabilities(self) -> list[Capability]:
         n = self.name
