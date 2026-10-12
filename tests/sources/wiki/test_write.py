@@ -434,22 +434,27 @@ async def test_a_write_finishes_after_its_caller_gave_up(direct, v2_remote, capl
     assert "finished after its caller gave up" in caplog.text
 
 
-async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
+def wiki_server(remote, tmp_path, monkeypatch, **settings):
+    """The source `wiki` built from config and served over MCP: client laptop reads and writes, hermes only reads."""
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
-    raw = {"type": "wiki", "purpose": "Wiki.", "repo_url": v2_remote.url, "web_url": WEB}
-    raw |= {"token_env": "KP_TEST_WIKI_TOKEN", "mode": "pr_only", "forge": FORGE}
+    raw = {"type": "wiki", "purpose": "Wiki.", "repo_url": remote.url, "web_url": WEB}
+    raw |= {"token_env": "KP_TEST_WIKI_TOKEN"} | settings
     source = build("wiki", raw, AppConfig(ServerConfig(), {}, {"wiki": raw}, tmp_path / "data"))
-    source.writer.forge = forge = FakeForge()
     registry = ClientRegistry(
         {
             "laptop": ClientConfig(token_sha256=hash_token("tok-laptop"), scopes=["wiki:read", "wiki:write"]),
             "hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["wiki:read"]),
         }
     )
-    mcp = build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
+    return source, build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
+
+
+async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
+    source, mcp = wiki_server(v2_remote, tmp_path, monkeypatch, mode="pr_only", forge=FORGE)
+    source.writer.forge = forge = FakeForge()
     main = refs(v2_remote)["refs/heads/main"]
     async with asgi_client(mcp, auth="tok-hermes") as client:
-        assert "wiki_propose" not in {tool.name for tool in await client.list_tools()}
+        assert {tool.name for tool in await client.list_tools()} == {"wiki_search", "wiki_read", "wiki_list"}
     async with asgi_client(mcp, auth="tok-laptop") as client:
         changes = [{"op": "put", "path": "homelab/notes.md", "content": NOTES}]
         args = {"title": "Add disk notes", "changes": changes, "description": "The Mini got a disk."}
@@ -472,3 +477,24 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     assert (item["meta"]["branch"], item["meta"]["changed"]) == (branch, ["homelab/notes.md"])
     assert [issue["code"] for issue in item["meta"]["issues"]] == ["INDEX"]
     assert "warning INDEX homelab/notes.md" in item["content"]
+
+
+async def test_write_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
+    _, mcp = wiki_server(v2_remote, tmp_path, monkeypatch, mode="direct_write", trust="unverified")
+    main = refs(v2_remote)["refs/heads/main"]
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        assert "wiki_write" in {tool.name for tool in await client.list_tools()}
+        before = (await client.call_tool("wiki_read", {"path": "homelab/host.md"})).structured_content["items"][0]
+        changes = [{"op": "edit", "path": "homelab/host.md", "old": "M4", "new": "M4 Pro"}]
+        args = {"message": "Host CPU", "changes": changes, "base": before["meta"]["commit"]}
+        result = await client.call_tool("wiki_write", args)
+        read = await client.call_tool("wiki_read", {"path": "homelab/host.md"})  # the read mirror follows
+    new = refs(v2_remote)["refs/heads/main"]
+    assert new != main and new_branches(v2_remote) == []
+    log = v2_remote.git("log", "-1", "--format=%an|%B", "main", cwd=v2_remote.bare)
+    assert log.startswith("knowledge-proxy|Host CPU\n") and "Client: laptop" in log
+    assert "- **CPU**: M4 Pro" in at(v2_remote, "main", "homelab/host.md")
+    item = result.structured_content["items"][0]
+    assert item["ref"] == item["meta"]["commit"] == new[:10]
+    item = read.structured_content["items"][0]
+    assert "- **CPU**: M4 Pro" in item["content"] and item["meta"]["commit"] == new[:10]

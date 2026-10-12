@@ -194,7 +194,9 @@ class WikiTools:
             f"Read the pages first ({n}_read) and pass meta.commit of that read as `base`: the call fails if a touched "
             "page changed since. Pages need front matter like the existing pages of the same folder (see SCHEMA.md if "
             "present) with `updated` set to today's date (YYYY-MM-DD). The wiki validator runs before anything is "
-            f"pushed and reports all findings in one answer. At most {self.config.max_changes} changes per call."
+            f"pushed and reports all findings in one answer. At most {self.config.max_changes} changes per call. "
+            "A timeout does not stop a write: it finishes in the background, so check the open pull requests or read "
+            "the pages before calling again."
         )
         if self.config.mode == "pr_only":
 
