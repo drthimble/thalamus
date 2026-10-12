@@ -4,15 +4,21 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
 `docs/superpowers/plans/2026-10-06-plan-1b-slow-tool-tickets.md`, dann
 `2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`, dann
-`2026-10-12-plan-4-wiki-write-tools.md`.
+`2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`.
 
 ## Nächste Schritte
 
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
-1b. Wiki-Check (unten; vor der LightRAG-Umsetzung) → 2. LightRAG als Quelle (Brainstorming läuft seit 2026-10-12
+1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. LightRAG als Quelle (Brainstorming läuft seit 2026-10-12
 in einer eigenen Session) → 3. Websuche als Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5.
 Config-Feintuning `[semantic]` erst nach dem Container. Jede neue Etappe startet in einer neuen Session; vor dem
 ersten Task fragen.
+
+**Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt auf `claude/elastic-meitner-856346` (**562 passed**, ~38 s),
+noch nicht gemergt: Merge und Push macht der User. Spec §9.7, Plan `2026-10-12-plan-5-wiki-check.md` mit „Abweichungen
+nach Review“. Der User hat den Plan vor der Umsetzung nicht gesehen. Für den Container: Ein Cron auf `kp smoke` braucht
+einen eigenen `KP_DATA_DIR` (zwei Prozesse auf einem Spiegel stören sich, im Abschluss-Review gemessen). Nach dem
+Merge `kp serve` und Claude neu starten (neues Tool `<wiki>_check`).
 
 **Etappe 1b, Wiki-Check (mit dem User entschieden 2026-10-12):** Wikis sollen regelmäßig geprüft und bei Bedarf
 aufgeräumt werden, ohne Abhängigkeit von einem bestimmten Agenten. Heute läuft der Validator nur von Hand
@@ -46,7 +52,7 @@ Code nachgezogen. Plan: `docs/superpowers/plans/2026-10-12-plan-4-wiki-write-too
 - Forge austauschbar (`forge = { type, api_url }` mit voller API-Adresse pro Wiki).
 - Ein Token pro Quelle (kein eigenes Schreib-Token; die Grenze ziehen Bot-User und Branch Protection).
 
-**Nächster Schritt:** Etappe 1b, **Wiki-Check** (oben; neue Session: Spec-Abschnitt, Plan, Umsetzung). Parallel
+**Nächster Schritt:** Etappe 1b (Wiki-Check) ist umgesetzt und wartet auf den Merge (oben, „Stand Plan 5“). Parallel
 läuft das Brainstorming zu Etappe 2, **LightRAG als Quelle** (eigene Session; vor dem ersten Schritt fragen). Für
 LightRAG gab es vorher noch keine Spec und keinen Plan: Spec §3 führt LightRAG nur unter „Später“, Trust `selected` (§5), die
 Härtung bei Neuinstallation steht in §15 bzw. README. Also erst Brainstorming mit dem User, dann Spec-Abschnitt

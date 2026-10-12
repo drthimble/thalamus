@@ -1,5 +1,7 @@
 # knowledge-proxy Plan 5: Wiki-Check
 
+> **Umgesetzt 2026-10-12:** Was der Code anders macht als der Plan-Text, steht am Ende unter „Abweichungen nach Review“.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Jedes Wiki wird nach jedem neuen Commit im Lese-Spiegel ganz validiert, im Hintergrund. Solange es Fehler hat, trägt jede Antwort von search, read und list die Notice `wiki_issues`; das neue Lese-Tool `<wiki>_check` listet alle Funde, und `kp smoke` meldet Fehler als Warnung.
@@ -806,3 +808,59 @@ Jede Aussage der neuen Abschnitte gegen `check.py`, `capabilities.py` und `__ini
 - [ ] **Step 3:** Spec (§9.7 und Umgebung), README und Wiki-README dem Code nachziehen, falls Reviews etwas geändert haben; Spec-Status „umgesetzt“.
 - [ ] **Step 4:** Übergabe `docs/superpowers/plans/2026-10-05-plan-1-handoff.md` knapp nachziehen (paralleles LightRAG-Brainstorming: kleine Änderungen): Etappe 1b erledigt, Stand Plan 5, nächster Schritt LightRAG.
 - [ ] **Step 5:** Commit; Merge nach `main` und Push nach Forgejo laufen über den User.
+
+---
+
+## Abweichungen nach Review (Umsetzung 2026-10-12)
+
+Umgesetzt auf `claude/elastic-meitner-856346` (Worktree, Basis `main` = `4ec5cae`, 550 passed) wie unter „Arbeitsweise“:
+Implementer Sonnet; Spec-Review Sonnet und Code-Review Opus parallel für Task 1 und 2, ein Review mit Sonnet für Task 3;
+Abschluss-Review des ganzen Branches Opus, Urteil „with fixes“, eine Fix-Welle mit Re-Review. Der User hat den Plan vor
+der Umsetzung nicht gesehen („Schaue, wie weit du kommst“ vor einer Pause); alles liegt nur auf dem Branch. Der Code
+im Branch ist maßgeblich, nicht der Plan-Text oben; Spec, README und Wiki-README folgen dem Code.
+
+**Testzahlen:** Task 1 559 wie geplant, Task 2 561 wie geplant, nach der Fix-Welle **562 passed** (~38 s; vorher ~37–40 s,
+der Wiki-Check kostet etwa 1 s Suite-Zeit).
+
+**Task 1** (`0da5fe4`): Code wie geplant, beide Reviews ohne Befund über „Minor“. Das Code-Review prüfte die
+Review-Focus-Punkte mit Proben (Lock, Shield, `stop()` während des Threads, `pull_ttl = 0`) und fand mit einer
+Mutationsprobe eine Lücke: Kein Test pinnte, dass ein Lauf den HEAD erst unter dem Lock liest (Fix-Welle, unten).
+
+**Task 2** (`c901d06`, Fix-Runde `b384cef`):
+- Der geplante Test `test_check_lists_every_issue_errors_first` hing am heutigen Datum: Mit `max_age_days = 30` wären die
+  Fixture-Seiten (`updated: 2026-10-01`) ab 2026-11-01 selbst `FRESH` geworden (Probe mit gefälschtem Datum). Jetzt
+  `max_age_days = 36500` und die alte Seite mit `updated: 1900-01-01`.
+- Die Tool-Beschreibung nennt das Fix-Tool des Modus (`<n>_propose`/`<n>_write` „if you have it, otherwise tell the
+  user“; ohne Write-Modus „Tell the user about findings.“), prüft „against its wiki-schema.toml“ und sagt „at most 50
+  findings, then '… and N more'“ statt „50 lines“ (die Antwort hat dazu Kopfzeile und Rest-Zeile).
+- Der Test ohne Schema prüft nur noch „nothing to check“ als Teilstring.
+
+**Task 3** (`189014d`): Die Tool-Zeile im Wiki-README sagt „at most 50 findings“ (folgt Task 2).
+
+**Abschluss-Review und Fix-Welle** (`c929d87`, `ead2826`):
+- `Path.exists()`/`is_symlink()` stehen jetzt im `try` von `WikiCheck._check`: Ein `PermissionError` beendete sonst den
+  Task mit einer Ausnahme, jedes `refresh()` startete einen neuen Lauf, `report()` und `smoke()` warfen, und `stop()`
+  warf weiter und übersprang `semantic.stop()`.
+- Notice-Text: „fix them with <wiki>_propose if you have it, otherwise tell the user“ (auch Clients ohne Schreibrecht
+  sehen die Notice).
+- Neuer Test `test_a_run_waiting_for_a_sync_checks_the_head_after_it` (vom Reviewer, fällt bei einer Mutante, die den
+  HEAD vor dem Lock liest).
+- Lokale Variable `writer` in `capabilities()` heißt `fix_tool`.
+- Doku: Ein Cron auf `kp smoke` braucht einen eigenen Datenordner (`KP_DATA_DIR=/data/smoke kp smoke`). Das
+  Abschluss-Review hat gemessen, was ein zweiter Prozess auf dem Spiegel des Servers macht (die Locks gelten nur pro
+  Prozess): Überlappende Syncs scheitern mit `cannot lock ref` (beim Server dann `sync_failed` bis zum nächsten Pull),
+  und ein Reset zwischen Sync und Lauf des Servers legt Funde eines anderen Commits unter dem HEAD des Servers ab.
+  Dazu Wortlaut-Korrekturen in beiden READMEs (Notice auch bei nicht lauffähiger Prüfung, Grenze von 50, „search, read
+  und list berühren den Lock nicht“, `invalidate()` rund um einen Schreibvorgang, `FRESH` zum Zeitpunkt des Laufs).
+- Spec §9.7 und §19 vom Controller nachgezogen.
+
+**Bewusst offen** (Triage des Abschluss-Reviews):
+- kein Test für `stop()` während eines laufenden Threads (Probe: Lock frei nach 0,1 ms, Ergebnis verworfen);
+- `current()` kann nach `stop()` noch einen Lauf starten (nur beim Server-Stopp; `asyncio.run` bricht Reste ab);
+- `FRESH`-Hinweise gelten zum Zeitpunkt des Laufs (ohne neuen Commit keine neuen Hinweise; dokumentiert);
+- der Validator-Thread konkurriert um das GIL mit der Event-Loop (~1 s bei 3.700 Seiten), `git log -M` für die
+  Umbenennungs-Hinweise läuft unter dem Lock (60 ms bei 176 Commits gemessen, Grenze 60 s);
+- kein Ende-zu-Ende-Aufruf von `<wiki>_check` über MCP (der Handler ist direkt getestet, das Tool erscheint in der
+  Toolliste).
+
+**Auto-Modus:** in dieser Session keine Ablehnung.

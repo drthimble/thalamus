@@ -6,7 +6,7 @@ die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen, ebenso P
 §9) bis auf den Container-Schritt der manuellen Prüfung (Task 13) und Plan 3 (Wiki-Format v2,
 Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-10-07). Die Write-Tools
 (§9.6, Plan 4) sind umgesetzt und mit dem Code abgeglichen (2026-10-12); die Inbetriebnahme (Plan 4,
-Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist spezifiziert (2026-10-12).
+Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist umgesetzt und mit dem Code abgeglichen (2026-10-12).
 
 ## 1. Kontext und Ziele
 
@@ -592,17 +592,19 @@ an jeder Antwort der Quelle, bis der Zustand wieder sauber ist.
 wie die Embedding-Füllung): `validate_repo` (§10.4) über das ganze Wiki im Lese-Spiegel, ohne `changed_since`, in
 einem Worker-Thread. Kein Aufruf wartet darauf, und es gibt keinen Timer: Der Spiegel ändert sich nur bei Nutzung,
 und ein Lauf ist billig. Gemessen (2026-10-12): Facts-Wiki mit 74 Seiten 41 ms; dasselbe Wiki vervielfacht auf 740
-Seiten 0,2 s, auf 3.700 Seiten 0,95 s. Das wächst linear und liegt beim 1,2- bis 2,5-fachen dessen, was `refresh()`
+Seiten 0,2 s, auf 3.700 Seiten 0,94 s. Das wächst linear und liegt beim 1,2- bis 2,5-fachen dessen, was `refresh()`
 pro HEAD ohnehin für Seiten und Index braucht.
 - **Lock.** Der Task hält den Lock des Spiegels (denselben wie der Sync) für die ganze Prüfung und liest den HEAD
   unter diesem Lock: Kein Sync setzt den Arbeitsbaum mitten in der Prüfung um, das Ergebnis gehört genau zu diesem
-  HEAD. Aufrufe, deren Spiegel nicht fällig ist, berühren den Lock nicht. Warten können nur ein fälliger Sync (bei
-  `pull_ttl` 300 s erst Minuten nach dem Lauf, mit `pull_ttl = 0` jeder Aufruf) und `invalidate()` nach einem
-  Schreibvorgang, höchstens einen Lauf lang und nur direkt nach einem neuen HEAD. Ein Lauf, der auf den Lock wartet
+  HEAD. Search, read und list berühren den Lock nicht, solange ihr Spiegel nicht fällig ist. Warten können nur ein
+  fälliger Sync (bei `pull_ttl` 300 s erst Minuten nach dem Lauf, mit `pull_ttl = 0` jeder Aufruf) und `invalidate()`
+  rund um einen Schreibvorgang (davor, wenn der Spiegel auf einem anderen Commit als `origin/<branch>` steht, danach bei
+  `direct_write`), höchstens einen Lauf lang und nur direkt nach einem neuen HEAD. Ein Lauf, der auf den Lock wartet
   (ein Sync läuft), prüft danach den dann aktuellen HEAD.
 - **Ergebnis pro HEAD.** Eine Antwort trägt die Notice nur, wenn das Ergebnis zu ihrem eigenen HEAD gehört (dem
   Commit in `meta.commit`). Bis der Lauf für einen neuen HEAD fertig ist, trägt keine Antwort die Notice: Nach einer
-  Korrektur meldete sonst die nächste Antwort noch die alten Fehler.
+  Korrektur meldete sonst die nächste Antwort noch die alten Fehler. Hinweise (`FRESH`) gelten zum Zeitpunkt des
+  Laufs: Ohne neuen Commit bleiben die Hinweise des letzten Laufs.
 - **Nur der Lese-Spiegel.** Der Schreib-Klon (§9.6) liefert kein Ergebnis: Sein Lauf vor dem Push prüft nur geänderte
   und verlinkende Seiten, und nach einem `direct_write` ist der Spiegel ohnehin sofort fällig, der nächste
   Lesezugriff holt den neuen Commit und stößt den Lauf an. Ein `pr_only`-Branch ändert `<branch>` erst mit dem
@@ -612,8 +614,9 @@ pro HEAD ohnehin für Seiten und Index braucht.
 **Notice `wiki_issues`** an jeder Antwort von `<wiki>_search`, `_read` und `_list`, deren HEAD ein Ergebnis mit
 Fehlern hat; nicht an `<wiki>_check` selbst und nicht an Write-Tools. Reine Warnungen und Hinweise lösen keine Notice
 aus (im Facts-Wiki sind 16 `KEYS`-Warnungen gewollt). Text: `<E> errors and <W> warnings in this wiki (background
-check, not caused by this call): list them with <wiki>_check; fix them with <wiki>_propose` (bzw. `<wiki>_write`;
-ohne Write-Modus `tell the user`). Das Call-Log führt den Code in `warnings` (§12).
+check, not caused by this call): list them with <wiki>_check; fix them with <wiki>_propose if you have it, otherwise
+tell the user` (bzw. `<wiki>_write`; ohne Write-Modus nur `tell the user`: Auch ein Client ohne Schreibrecht sieht die
+Notice). Das Call-Log führt den Code in `warnings` (§12).
 
 **Wenn die Prüfung nicht laufen kann:**
 - Ungültige `wiki-schema.toml` (TOML, Modell, JSON Schema, Symlink): Notice `wiki_issues` mit `the wiki check could
@@ -628,16 +631,20 @@ ohne Write-Modus `tell the user`). Das Call-Log führt den Code in `warnings` (�
 (`refresh()`), wartet auf den Lauf für dessen HEAD (startet ihn, falls keiner läuft; ein Abbruch des Aufrufs bricht
 den Lauf nicht ab) und liefert ein Item. `content`: Kopfzeile `Wiki check at <commit>: <E> errors, <W> warnings,
 <H> hints.`, danach eine Zeile pro Issue im Format der Write-Tools (§9.6, Fehler; ohne „(not in your change)“),
-Fehler zuerst, dann Warnungen, dann Hinweise, höchstens 50 Zeilen und „… and N more“ (sind die Fehler behoben,
+Fehler zuerst, dann Warnungen, dann Hinweise, höchstens 50 Funde und „… and N more“ (sind die Fehler behoben,
 zeigt der nächste Aufruf den Rest). `meta`: `commit`, `errors`, `warnings`, `hints`. Kann die Prüfung nicht laufen,
 ein `SourceError` mit dem Grund (ohne Schema: „nothing to check“ als normale Antwort). Die Beschreibung sagt: Funde
 mit `<wiki>_propose` bzw. `<wiki>_write` beheben (im Facts-Wiki wie immer per PR), sonst dem User nennen. Wer die
 vollständige Liste als JSON braucht, nimmt `kp validate <spiegel> --format json`.
 
-**`kp smoke`** wartet nach der Suche auf den Lauf für den HEAD (ohne `start()`, im eigenen Prozess). Fehler oder eine
-nicht lauffähige Prüfung ergeben eine Warnung (`check: <E> errors, <W> warnings; list them with <wiki>_check`), also
-Exit 2. Einen festen Termin bekommt man über einen Cron auf `kp smoke` im Container; dafür gibt es keinen eigenen
-Code.
+**`kp smoke`** wartet nach der Suche auf den Lauf für den HEAD (ohne `start()`, im eigenen Prozess). Fehler ergeben
+eine Warnung (`check: <E> errors, <W> warnings; list them with <wiki>_check`), eine nicht lauffähige Prüfung
+`check could not run: <Grund>`, also Exit 2. Einen festen Termin bekommt man über einen Cron auf `kp smoke` im
+Container, mit eigenem Datenordner (`KP_DATA_DIR=/data/smoke kp smoke`, ein zusätzlicher Klon pro Wiki); dafür gibt
+es keinen eigenen Code. Grund: Die Locks gelten nur pro Prozess. Ein Smoke auf dem Spiegel des Servers macht dort
+`fetch` und `reset --hard` (gemessen im Abschluss-Review): Überlappende Syncs scheitern (`cannot lock ref`, der Server
+meldet dann bis zum nächsten Pull `sync_failed`), und ein Reset zwischen Sync und Lauf des Servers legt die Funde
+eines anderen Commits unter dem HEAD des Servers ab. Beides ist selten und heilt mit dem nächsten Pull des Servers.
 
 ## 10. Wiki-Format v2 und Validator
 
@@ -985,6 +992,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Validator (inkl. JSON Schema für Front Matter) | 240 (umgesetzt ~395) | v1 |
 | Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig; nach der Migration gelöscht |
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
-| Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 | Plan 5 |
+| Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 (umgesetzt ~150) | Plan 5 |
 | **Summe Dienst** | **~1.730** | plus Tests |
 | `memory_search_all`, LightRAG, Radar, weitere Forges | – | später, mit Auslöser |
