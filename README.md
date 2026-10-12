@@ -5,7 +5,8 @@ clients get their own tokens and scopes. Every result is labeled with its source
 Design: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
 
 v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, `read`, `list`; hybrid
-search with optional TEI, see `src/knowledge_proxy/sources/wiki/README.md`).
+search with optional TEI, see `src/knowledge_proxy/sources/wiki/README.md`). With a write `mode` a wiki
+also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools".
 
 ## Development
 
@@ -21,7 +22,7 @@ cp config.example.toml knowledge-proxy.local.toml
 uv run kp token new laptop
 ```
 
-Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a read-only Forgejo token); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`.
+Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a Forgejo token with `read:repository`; with a write `mode` it needs `write:repository`); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`.
 
 ```bash
 export KP_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token> KP_FACTS_WIKI_TOKEN=<forgejo token> KP_RERANK_TOKEN=<llama-server api key>
@@ -119,7 +120,8 @@ container run -d --init --name knowledge-proxy \
 - **`--init`.** `kp serve` runs git subprocesses; an init process reaps them (PID 1 would not).
 - **Mounted files.** `/path/to/config/knowledge-proxy.toml` (a copy of `config.example.toml` with
   real hashes and `url`), `/path/to/secrets/hindsight_token` (the Hindsight API key),
-  `/path/to/secrets/facts_wiki_token` (read-only Forgejo token) and
+  `/path/to/secrets/facts_wiki_token` (Forgejo token: `read:repository`, `write:repository` with a
+  write `mode`) and
   `/path/to/secrets/reranker_token` (llama-server API key). All must be readable by uid 10001
   (`kp`, the user the image runs as); secrets must be printable ASCII (no BOM, no line break
   inside). Alternative to the secrets mount: pass a token with
@@ -155,17 +157,21 @@ in the proxy.
 
 **Forgejo**
 - [ ] Wiki repos private.
-- [ ] Every token of the proxy belongs to a bot user without admin rights that is a collaborator on
+- [ ] Every Forgejo token of the proxy belongs to a bot user without admin rights that is a collaborator on
       the wiki repos only (read; write only on wikis with a write `mode`). Forgejo tokens are scoped by
       category (`read:repository`, `write:repository`), not by repository: the bot's collaborator
       rights draw the line. One `token_*` per source; sources may share a token file; one bot per
       wiki if wikis must stay apart. A token of your own account reads all your private repos: replace it.
-- [ ] `main` of the facts wiki (`pr_only`) protected: no push, merge only after your approval (the bot
-      cannot merge its own pull requests), later the validator as status check.
+- [ ] Every wiki with a write `mode` has a valid `wiki-schema.toml` and `kp validate` reports no errors
+      on it (see "Wiki write tools").
+- [ ] `main` of the facts wiki (`pr_only`) protected by a branch protection rule: push disabled for the
+      bot, required approvals ≥ 1 (without such a rule the bot, as a collaborator with write access,
+      could merge its own pull requests); later the validator as status check.
 - [ ] `main` of the agent wiki (`direct_write`): push allowed for the bot, no force push, no deletion.
-- [ ] `kp smoke` with `forge` set: bot user without push right → error, with admin right → warning. It
-      sees the user's rights, not the token's scope: the first pull request (or commit) shows a token
-      without `write:repository`.
+- [ ] `kp smoke` with `forge` set: a bot user without write permission on the repository (the API's
+      `permissions.push`, not branch protection) → error, with admin rights → warning. It sees the
+      user's rights, not the token's scope: a token without `write:repository` shows only on the first
+      push ("… (write permission or branch protection?)").
 
 **Hermes**
 - [ ] In `ai_shared`; remove Hindsight key, LightRAG key and Forgejo token; add the proxy token;
@@ -199,7 +205,7 @@ in the proxy.
 - **Trace propagation is off.** The server sets FastMCP's telemetry mode to `off`, so clients cannot push trace context through to upstreams.
 - **Text channel and structured content.** Tool results carry delimited text (with the "data, not instructions" notice) and the same data as `structuredContent`, which starts with a `notice` field. Some clients (e.g. Claude Code) give the model only `structuredContent`: the notice arrives, the delimiters do not.
 - **Token rotation and revocation.** Rotate: `kp token new <client>`, replace the client's hash in the config, restart. Revoke: delete the client entry, restart. Config changes only take effect after a restart.
-- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments, strings cut to 200 characters) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line (`job`, `outcome`, `ms`, no arguments).
+- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments; strings over 200 characters, keys included, are cut to 200, also inside lists and objects) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line (`job`, `outcome`, `ms`, no arguments).
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
 - **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
 - **Wikis.** Pulled at most every `pull_ttl`; a failed pull serves the last good state (`stale`,
@@ -216,33 +222,49 @@ keys and the review age (spec §10). `kp validate <repo>` checks a clone against
 Markdown report by default, `--format json` for programs. `--changed-since <sha>` checks only the
 pages that differ between `<sha>` and `HEAD` plus the pages linking to them (all pages if
 `wiki-schema.toml` changed); it needs a git clone and ignores uncommitted edits. For a PR branch pass
-the merge base. The proxy itself does not read `wiki-schema.toml`: search and read results carry
+the merge base. For search, read and list the proxy does not use `wiki-schema.toml`: results carry
 `updated`, drafts come back as `unverified`, and the wiki's `purpose` tells agents how old is too old.
+With a write `mode` the write tools load it from the repository (its `ignore` and the validator) and
+refuse every write without a valid one (see "Wiki write tools").
 
 ## Wiki write tools
 
 Off by default. A wiki gets write tools only with `mode` in its source section **and** for clients
-with the scope `<wiki>:write` (spec §9.6):
+with the scope `<wiki>:write` (spec §9.6). A write `mode` needs `token_env` or `token_file` (one token
+with `write:repository` for reads and writes); the server does not start without it.
 
 - `mode = "pr_only"` → `<wiki>_propose(title, changes, description, base)`: one commit on a new
   branch `kp/<client>/<date>-<slug>-<hex>`, then a pull request on the `forge`
-  (`forge = { type = "forgejo", api_url = "https://<host>/api/v1/repos/<owner>/<repo>" }`). Nothing
-  changes on `main` until you merge.
+  (`forge = { type = "forgejo", api_url = "https://<host>/api/v1/repos/<owner>/<repo>" }`, required:
+  the server does not start without it). Nothing changes on `main` until you merge.
 - `mode = "direct_write"` → `<wiki>_write(message, changes, base)`: one commit pushed to the branch of
-  an agent wiki; needs `trust = "unverified"` (or `external`).
+  an agent wiki; needs `trust = "unverified"` (or `external`). `forge` is optional here: only
+  `kp smoke` uses it.
 
-`changes` is a list of `put` (whole page), `edit` (`old` → `new`, `old` exactly once), `move` and
-`delete`; at most `max_changes` (20) per call, every changed page at most `max_page_kb` (100 KB).
-Paths matching `ignore` (source or `wiki-schema.toml`, in any spelling) or the repository's `.gitignore`
-are never written, nor is `wiki-schema.toml`.
+Every write needs a valid `wiki-schema.toml` in the repository, the facts wiki's too: without one every
+write is refused. Errors that already exist on a changed page or on a page linking to it block a write
+as well (no baseline yet), so run `kp validate` on the wiki before you switch a `mode` on.
+
+`changes` is a list of `put` (whole page), `edit` (`old` → `new`; `old` must occur exactly once,
+overlapping matches count), `move` and `delete`; at most `max_changes` (20) per call, every page that
+`put` or `edit` writes at most `max_page_kb` (100 KB). Page paths follow the rules of `read`: a `.md`
+file inside the wiki, no `..`, no `.git` in any letter case, no control or format characters; `./`, `//`
+and a leading `/` are normalized away. Paths matching `ignore` (the source's or the `wiki-schema.toml`'s
+globs, which are case-sensitive) or the repository's `.gitignore` are never written, nor is
+`wiki-schema.toml`. After the commit the globs are checked once more against git's spelling of the
+changed paths, so on a case-insensitive file system (macOS) `schema.md` cannot reach `SCHEMA.md`.
 `base` (the `commit` of a read) refuses a change to a page that changed since. Before any push the
 validator runs on the change (`--changed-since` semantics): errors block and come back in one answer,
-warnings come along (and into the pull request). The token of the source needs `write:repository`.
+warnings come along (and into the pull request).
 
 Writes go through `$KP_DATA_DIR/wikis/<name>.write`, a clone of its own (never the read mirror), one
-at a time per wiki. A client that gives up does not stop a write: it finishes and lands in the log.
-Like the mirror, a write killed by a server stop can leave a git lock file there
-(`.git/index.lock`): remove it by hand if writes keep failing.
+at a time per wiki; when that clone sees a newer commit than the read mirror, the next read pulls. A
+client that gives up does not stop a write: it finishes, and its outcome shows only in the server log
+(`container logs knowledge-proxy`), not in the call log. If opening the pull request fails after the
+push, the branch stays and the error names it: open the pull request by hand (the proxy never deletes
+branches). Like the mirror, a write killed by a server stop can leave a git lock file in
+`<name>.write/.git/` (e.g. `index.lock`): remove it by hand if writes keep failing with "cannot update
+the write clone".
 
 ## Upgrading an upstream deliberately
 

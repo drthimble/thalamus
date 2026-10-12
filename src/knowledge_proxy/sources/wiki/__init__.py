@@ -1,4 +1,4 @@
-"""Git-backed wikis as read-only sources with hybrid search."""
+"""Git-backed wikis as sources: hybrid search and reads, plus write tools with a write `mode` (spec §9.6)."""
 
 from __future__ import annotations
 

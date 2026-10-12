@@ -5,7 +5,8 @@
 die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen, ebenso Plan 2 (Wiki-Quelle,
 §9) bis auf den Container-Schritt der manuellen Prüfung (Task 13) und Plan 3 (Wiki-Format v2,
 Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-10-07). Die Write-Tools
-(§9.6, Plan 4) sind entworfen (Brainstorming 2026-10-12), noch nicht umgesetzt.
+(§9.6, Plan 4) sind umgesetzt und mit dem Code abgeglichen (2026-10-12); die Inbetriebnahme (Plan 4,
+Task 8) macht der User.
 
 ## 1. Kontext und Ziele
 
@@ -258,7 +259,7 @@ ignore      = ["skill/**", "_*.md", "**/_*.md"] # nicht indexiert/gelistet, per 
 mode        = "pr_only"                         # read (Default) | pr_only | direct_write, §9.6
 forge       = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/facts" }  # Pflicht bei pr_only
 max_changes = 20                                # Default; Änderungen pro Schreibaufruf
-max_page_kb = 100                               # Default; Größe jeder geänderten Seite danach
+max_page_kb = 100                               # Default; Größe jeder Seite, die put/edit schreibt
 
 [sources.agent_wiki]                            # von Agents geschrieben, ohne Review
 type        = "wiki"
@@ -397,7 +398,10 @@ folgt keiner Umleitung). Das Token wird nur über `GIT_CONFIG_COUNT/KEY/VALUE` a
 `http.extraHeader` gesetzt (`Authorization: Basic base64("kp:" + token)`), steht also nie in
 URL, `.git/config` oder `ps`. Grund: Ohne diese Isolation griffe git bei fehlendem oder
 abgelaufenem Token still auf andere Credentials zurück (beobachtet: macOS-Keychain-Helper).
-Die genaue Header-Form gegen Forgejo wird im ersten Integrationstest bestätigt. Der Schreib-Klon
+Die genaue Header-Form gegen Forgejo wird im ersten Integrationstest bestätigt. `repo_url`, `web_url` und
+`forge.api_url` tragen keine Credentials und brauchen einen Host (außer `file://` für Tests): `https:///<token>@host/…`
+hat für `urlsplit` keinen Host, git liest es aber als Userinfo und schriebe es in Fehlertexte und `.git/config`.
+Der Schreib-Klon
 (§9.6) läuft mit derselben Isolation; Autor und Committer (`knowledge-proxy`) setzt sein eigener
 `Git`-Runner über `GIT_AUTHOR_*`/`GIT_COMMITTER_*` in der Umgebung, Pushes nie mit `--force`.
 
@@ -439,8 +443,11 @@ die Warnung `semantic_unavailable`. Ohne `[semantic]`: nur FTS, ohne Warnung.
 | `<wiki>_read(path)` | ganze Seite, Front Matter, strukturierte Fakten (`meta.facts`), URL, Commit |
 | `<wiki>_list(prefix="")` | kompakter Baum aus Pfad, Titel, Typ |
 
-`read` normalisiert den Pfad, erlaubt nur `.md` innerhalb des Repos, lehnt Symlinks nach außen
-ab. Fehlende Metadaten (z. B. vor der Migration) sind leer, kein Fehler.
+`read` normalisiert den Pfad (`./`, `//` und ein führendes `/` entfallen), erlaubt nur `.md` innerhalb des
+Repos (kein `..`, kein `.git` in irgendeiner Schreibweise: auf einem Dateisystem ohne Groß-/Kleinschreibung ist
+`.Git` das Repo-Verzeichnis), keine Steuer- und Formatzeichen (Unicode Cc, Cf, Cs, Zl, Zp: Sie fälschen Namen
+und brechen Zeilen) und lehnt Symlinks nach außen ab. Fehlende Metadaten (z. B. vor der Migration) sind leer,
+kein Fehler.
 
 ### 9.5 Umbenannte Seiten ohne Aliases
 Findet `<wiki>_read` einen Pfad nicht, sucht die Facade in der Git-Historie nach einer
@@ -464,70 +471,90 @@ bei kaputten Links.
   nicht); es gilt für Lese-Spiegel und Schreib-Klon. Kein eigenes Schreib-Token: beide lägen im selben Prozess, die eigentliche Grenze
   ziehen Bot-User und Branch Protection (§15).
 - Grenzen pro Wiki: `max_changes` (Default 20, 1–100) Änderungen pro Aufruf, `max_page_kb`
-  (Default 100, 1–1024; UTF-8-Bytes / 1024) pro geänderter Seite nach dem Anwenden; `title`/`message` eine Zeile ohne
-  Steuerzeichen mit höchstens 200 Zeichen, `description` höchstens 10.000 Zeichen. Kein Ratenlimit: Das Call-Log zeigt
-  Missbrauch, der Scope ist schnell entzogen.
+  (Default 100, 1–1024; UTF-8-Bytes / 1024) pro Seite, die `put` oder `edit` schreibt (ein `move`/`delete` einer
+  größeren Seite ist erlaubt); `title`/`message` eine Zeile mit höchstens 200 Zeichen ohne Steuer- und Formatzeichen
+  (Unicode Cc, Cf, Cs, Zl, Zp: auch NUL, weiches Trennzeichen, Zero-Width-Joiner, Bidi-Marken; andere Leerzeichen
+  wie NBSP sind erlaubt), `description` höchstens 10.000 Zeichen ohne NUL (die Forge lehnte sie sonst erst nach dem
+  Push ab). Kein Ratenlimit: Das Call-Log zeigt Missbrauch, der Scope ist schnell entzogen.
 
 **Änderungen (`changes`)**, eine Liste, der Reihe nach angewendet (jede auf den Stand nach der vorigen):
 
 | `op` | Felder | Wirkung |
 |---|---|---|
 | `put` | `path`, `content` | Seite anlegen oder ganz ersetzen; fehlende Ordner entstehen |
-| `edit` | `path`, `old`, `new` | `old` (nicht leer) muss genau einmal vorkommen und wird durch `new` ersetzt |
-| `move` | `path`, `to` | `git mv`; Quelle muss existieren, Ziel nicht; §9.5 findet die Seite danach über den alten Pfad |
+| `edit` | `path`, `old`, `new` | `old` (nicht leer) muss genau einmal vorkommen, überlappende Treffer zählen mit (`aa` in `aaa` ist mehrdeutig); wird durch `new` ersetzt |
+| `move` | `path`, `to` | Seite umbenennen (im Commit wie `git mv`); Quelle muss existieren, Ziel nicht; §9.5 findet die Seite danach über den alten Pfad |
 | `delete` | `path` | Seite löschen; sie muss existieren |
 
-Pfade (auch `to`) wie bei `<wiki>_read` (`.md`, kein `..`, kein `.git`), dazu: kein Treffer in den
+Pfade (auch `to`) wie bei `<wiki>_read` (§9.4: normalisiert, `.md`, kein `..`, kein `.git` in irgendeiner
+Schreibweise, keine Steuer- und Formatzeichen; ein Pfadfehler nennt `changes[i]`), dazu: kein Treffer in den
 `ignore`-Globs der Quelle oder der `wiki-schema.toml` (solche Seiten prüft der Validator nicht:
-`SCHEMA.md`, Templates, `skill/`), kein Symlink auf dem Weg (auch nicht die Seite selbst), Inhalt ohne
-NUL. Nach dem Commit prüft die Facade die geänderten Pfade in git's Schreibweise noch einmal gegen beide
-Ignore-Listen (auf einem Dateisystem ohne Groß-/Kleinschreibung, z. B. macOS, ist `schema.md` sonst
-`SCHEMA.md`), und sie lehnt Dateien ab, die die `.gitignore` des Repos ausschließt (sie würden validiert,
-aber nie committet). `wiki-schema.toml` ist damit nie beschreibbar (kein `.md`): Das Schema ändert nur
-ein Mensch, denn ein PR würde gegen seine eigene Schema-Datei geprüft.
+`SCHEMA.md`, Templates, `skill/`), kein Symlink auf dem Weg (auch nicht die Seite selbst), Text (`content`,
+`new`) ohne NUL. Die Globs unterscheiden Groß-/Kleinschreibung; deshalb prüft die Facade die geänderten Pfade
+nach dem Commit in git's Schreibweise noch einmal gegen beide Ignore-Listen (auf einem Dateisystem ohne Groß-/
+Kleinschreibung, z. B. macOS, ist `schema.md` sonst `SCHEMA.md`), und sie lehnt Dateien ab, die die `.gitignore`
+des Repos ausschließt (sie würden validiert, aber nie committet). `wiki-schema.toml` ist damit nie beschreibbar
+(kein `.md`): Das Schema ändert nur ein Mensch, denn ein PR würde gegen seine eigene Schema-Datei geprüft.
+`apply_changes` nimmt nur normalisierte Pfade an und bleibt so auch ohne die Vorprüfung der Tools im Klon.
 
 **Ablauf** (pro Wiki seriell über einen Lock; per `asyncio.shield` geschützt wie der Sync: Bricht
-der Client ab, läuft der Schreibvorgang zu Ende, sein Ergebnis steht dann nur im Log bzw. in der
+der Client ab, läuft der Schreibvorgang zu Ende, sein Ergebnis steht dann nur im Server-Log bzw. in der
 Forge; der Tool-Timeout deckt einen Klon plus Fetch, Push und API, Clients mit `wait` bekommen einen
 Abholschein):
 1. Eingaben prüfen (Identität, Grenzen, Pfadsyntax), noch ohne git.
 2. Schreib-Klon `$KP_DATA_DIR/wikis/<instanz>.write`: eine zweite `WikiMirror`-Instanz mit TTL 0
    (Clone, Übernahme und Git-Isolation wie §9.1/§9.2), nie der Lese-Spiegel. `fetch`,
    `reset --hard origin/<branch>`, `clean -fdx` (räumt Reste eines abgebrochenen Laufs). Der erste
-   Schreibaufruf eines Prozesses klont; danach kommt pro Aufruf nur das Delta.
+   Schreibaufruf eines Prozesses klont; danach kommt pro Aufruf nur das Delta. Steht der Lese-Spiegel auf
+   einem anderen Commit als `origin/<branch>`, ist er sofort fällig: Ein Agent, dem die Facade „neu lesen“
+   sagt, sähe sonst bis zu `pull_ttl` den alten Stand (und überschriebe ohne `base` eine gerade gemergte
+   Änderung).
 3. Mit `base` (der Commit aus `meta.commit` von `_read`/`_search`, 7–40 Hex-Zeichen): Hat sich eine berührte Seite
    (`path`, `to`) zwischen `base` und `origin/<branch>` geändert, Abbruch mit „neu lesen“; ein
-   unbekannter `base` ist ein Fehler. `edit` ist auch ohne `base` geschützt (der Text muss passen).
+   unbekannter `base` ist ein Fehler. Nach dem Commit (Schritt 5) prüft die Facade das noch einmal mit git's
+   Schreibweise der geänderten Pfade (auf macOS umginge `HOST.md` sonst den Schutz für `host.md`). `edit` ist
+   auch ohne `base` geschützt (der Text muss passen).
 4. Ops anwenden (dabei `ignore`-Globs von Quelle und `wiki-schema.toml` aus dem Klon, Symlinks),
-   Größen prüfen; ohne Unterschied zu `origin/<branch>` Abbruch („keine Änderung“).
+   Größen prüfen; ohne Unterschied zu `origin/<branch>` Abbruch („keine Änderung“). Lehnt das Dateisystem ab
+   (Name über 255 Bytes, fehlende Rechte), kommt „cannot apply (…)“ mit Index zurück.
 5. Lokaler Commit: Autor `knowledge-proxy`, Nachricht aus `title`/`message`, Trailer `Client: <client>`.
 6. Validator: `validate_repo(klon, changed_since=<origin/<branch>>)`, also geänderte Seiten plus
    Seiten, die auf sie verlinken, mit dem Schema aus dem Klon. **Fehler blocken** (nichts wird
    gepusht), Warnungen und Hinweise kommen mit. Ohne gültige `wiki-schema.toml` wird nie geschrieben.
 7. `pr_only`: `git ls-remote` muss für den neuen Branch leer sein, dann
-   `push origin HEAD:refs/heads/<neu>` ohne Force, dann `forge.open_pr` (Titel; Body: Client, geänderte
-   Pfade, Validator-Warnungen in einem Codeblock, zuletzt die Beschreibung des Agents, damit sie die
-   Angaben der Facade weder verdecken noch fälschen kann). Die Refspecs baut die Facade selbst; vom
+   `push origin HEAD:refs/heads/<neu>` ohne Force. Meldet git einen Fehler, fragt die Facade `ls-remote`
+   noch einmal: Steht der Branch auf genau dem neuen Commit (z. B. Timeout nach der Annahme), gilt der Push als
+   gelungen und der PR wird trotzdem geöffnet; sonst „nothing was written“ (gibt es den Branch nicht, mit
+   „write permission or branch protection?“); antwortet der Remote nicht, „branch … may exist, look before
+   calling again“. Dann `forge.open_pr` (Titel; Body: Client, geänderte Pfade in einem Codeblock,
+   Validator-Warnungen in einem Codeblock mit höchstens 50 Zeilen und „… and N more“, zuletzt die
+   Beschreibung des Agents, damit sie die Angaben der Facade weder verdecken noch fälschen kann; im Codeblock
+   schleust auch ein Pfad kein Markdown ein). Die Refspecs baut die Facade selbst; vom
    Agent stammt nur der Slug (aus `title`, ASCII-kebab, höchstens 40 Zeichen).
    `direct_write`: `push origin HEAD:refs/heads/<branch>` ohne Force, danach ist der Lese-Spiegel
    sofort fällig (der nächste Lesezugriff pullt; `invalidate` wartet dafür einen laufenden Sync ab).
-   Scheitert der Push, holt die Facade einmal nach: Steht `<branch>` schon auf dem neuen Commit (z. B.
-   Timeout nach der Annahme), gilt er als gelungen; hat sich `<branch>` bewegt → „erneut aufrufen“
-   (kein automatischer Retry), sonst „Push abgelehnt (Schreibrecht oder Branch Protection?)“.
+   Scheitert der Push, holt die Facade einmal nach: Ist der neue Commit Vorfahr von `origin/<branch>` (z. B.
+   Timeout nach der Annahme, oder jemand hat inzwischen darauf aufgebaut), gilt er als gelungen; hat sich
+   `<branch>` sonst bewegt → „erneut aufrufen“ (kein automatischer Retry), sonst „Push abgelehnt (Schreibrecht
+   oder Branch Protection?)“; scheitert das Nachholen, „could not check whether the push … landed“ (erst lesen,
+   dann erneut aufrufen).
+   Jeder bestätigte Push steht mit Branch und Commit im Server-Log, ein unbestätigter als Warnung.
 
 **Rückgabe:** ein Envelope mit einem Item: `ref` = PR-URL (`pr_only`) bzw. Commit (`direct_write`),
 `content` = kurzer Text samt Warnungen (für Clients, die nur Text sehen), `meta`: `branch`,
 `commit`, `changed` (Pfade), `issues` (Validator-Issues als Objekte).
 
-**Fehler** (`SourceError`, wörtlich an den Agent, ohne Secrets):
-- Validator: alle Issues in einer Antwort (`code pfad:zeile meldung — fix`, höchstens 50 Zeilen),
-  damit der Agent alles in einer Runde korrigiert. Seiten außerhalb des Change-Sets sind markiert
-  („not in your change“): Ein Fehler, der schon auf `<branch>` bestand, blockt auch, solange es
+**Fehler** (`SourceError`, wörtlich an den Agent, ohne Secrets und ohne absolute Server-Pfade: Der Pfad des
+Schreib-Klons wird aus Meldungen entfernt, Gründe aus git und dem Klon-Sync stehen nur im Log):
+- Validator: alle Issues in einer Antwort (`code pfad:zeile meldung — fix`, höchstens 50 Zeilen, dann
+  „… and N more“), damit der Agent alles in einer Runde korrigiert. Seiten außerhalb des Change-Sets sind
+  markiert („not in your change“): Ein Fehler, der schon auf `<branch>` bestand, blockt auch, solange es
   keine Baseline gibt (§3, „später“).
-- Ops mit Index (`changes[2]: old occurs 3 times`), `base`-Konflikt, keine Änderung, Schema fehlt
-  oder ungültig.
-- Push durch, PR gescheitert: Meldung mit dem Branch-Namen (PR von Hand öffnen; die Facade löscht
-  keine Branches).
+- Ops mit Index, Op und Pfad (`changes[2] (edit garden/apfel.md): 'old' occurs more than once, it must occur
+  exactly once`), Pfadfehler mit Index (`changes[2]: invalid page path: …`), `base`-Konflikt, keine Änderung,
+  Schema fehlt oder ungültig. Pfade in Meldungen sind auf 200 Zeichen gekürzt.
+- Push durch, PR gescheitert: Meldung mit dem Branch-Namen; der Agent soll den User bitten, den PR von Hand
+  zu öffnen (ein erneuter Aufruf pusht einen weiteren Branch; die Facade löscht keine Branches).
 
 **Forge** (`forge.py`): Protocol mit `open_pr(branch, base, title, body) -> URL` und `check()`
 (Fehler und Warnungen für `kp smoke`); `FORGES = {"forgejo": ForgejoForge}`, eine weitere Forge
@@ -535,14 +562,18 @@ Abholschein):
 `forge = { type = "forgejo", api_url = "https://<host>/api/v1/repos/<owner>/<repo>" }` mit der vollen
 API-Adresse des Repos: keine Ableitung aus `repo_url`, Wikis dürfen auf verschiedenen Hosts und unter
 Unterpfaden liegen. Pflicht bei `pr_only`, optional bei `direct_write` (nur `kp smoke`), bei `read`
-abgelehnt. `ForgejoForge` (passt auch für Gitea): `POST {api_url}/pulls`, `GET {api_url}`
+abgelehnt; `api_url` ohne Query und Fragment (sie steht in jedem Log-Eintrag und bekommt `/pulls` angehängt).
+`ForgejoForge` (passt auch für Gitea): `POST {api_url}/pulls`, `GET {api_url}`
 (`permissions`), Header `Authorization: token …`, `httpx2` ohne Redirects (das Token folgt keiner
-Umleitung), Timeout 15 s, generische Fehlertexte (Details ins Log). `check()`: kein `push` → Fehler,
+Umleitung), Timeout 15 s für den ganzen Request (`asyncio.timeout`: Eine tröpfelnde Forge hielte sonst den
+Schreib-Lock), jeder Fehler (`except Exception`, auch eine unbrauchbare `api_url`) ergibt einen generischen
+Fehlertext (Details mit den ersten 300 Zeichen der Antwort ins Log). `check()`: kein `push` → Fehler,
 `admin` → Warnung (Bot-User ohne Admin, §15). Das sind die Rechte des Users hinter dem Token, nicht
 dessen Scope: Ob das Token `write:repository` hat, zeigt erst ein echter Push.
 
 **Tool-Beschreibungen** sagen: erst lesen und `base` mitgeben; Front Matter mit `updated` = heute;
-Format wie vorhandene Seiten desselben Ordners bzw. `SCHEMA.md`; alle Issues kommen in einer Antwort.
+Format wie vorhandene Seiten desselben Ordners bzw. `SCHEMA.md`; alle Issues kommen in einer Antwort; ein
+Timeout stoppt den Schreibvorgang nicht (vor einem erneuten Aufruf lesen; vor einem zweiten PR den User fragen).
 Kein eigenes Schema-Tool: Die Fehler lehren den Rest in einer Runde.
 
 ## 10. Wiki-Format v2 und Validator
@@ -707,8 +738,8 @@ an `core/observability.py`, der eine JSONL-Zeile schreibt nach `$KP_DATA_DIR/log
 `error` (Klasse der eigentlichen Ursache, z. B. `SourceError`, nicht `ToolError`). Keine
 Ergebnis-Inhalte. Rotation ab 10 MB (`max_bytes`), es bleiben 3 alte Dateien
 (`calls.jsonl.1` … `.3`, `keep`). Ein defektes Call-Log bricht keinen Aufruf (Warnung im Log).
-Strings in `args` werden ab 200 Zeichen gekürzt (mit Angabe der Restlänge), auch in Listen und
-Objekten: Write-Tools tragen ganze Seiten in ihren Argumenten (Plan 4).
+Strings in `args` (Werte und Schlüssel) über 200 Zeichen werden auf 200 gekürzt (mit Angabe der Restlänge),
+auch in Listen und Objekten: Write-Tools tragen ganze Seiten in ihren Argumenten (Plan 4).
 Ein Aufruf mit Abholschein hat `outcome: "pending"` und `job`; das Ende des Jobs schreibt eine
 eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 `2026-10-06-slow-tool-tickets-design.md` §6).
@@ -751,18 +782,22 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 
 **Forgejo**
 - [ ] Wiki-Repos privat.
-- [ ] Alle Tokens des Proxys gehören einem **Bot-User ohne Adminrechte**, der nur auf den
+- [ ] Alle Forgejo-Tokens des Proxys gehören einem **Bot-User ohne Adminrechte**, der nur auf den
       Wiki-Repos Collaborator ist (Lesen; Schreiben nur bei Wikis mit `mode`). Forgejo-Tokens
       gelten pro Kategorie (`read:repository`/`write:repository`), nicht pro Repo: Die Repo-Grenze
       ziehen die Collaborator-Rechte des Bots. Ein Token pro Quelle (`token_*`); mehrere Quellen
       dürfen dieselbe Token-Datei nutzen; ein Bot pro Wiki, wenn Wikis voneinander getrennt sein
       sollen. Ein Token deines Hauptkontos liest alle deine privaten Repos: ersetzen.
-- [ ] `main` des Facts-Wikis (`pr_only`) geschützt: kein Push, Merge nur nach deiner Freigabe (kein
-      Self-Merge des Bots), später Status-Check des Validators.
+- [ ] Jedes Wiki mit `mode` braucht eine gültige `wiki-schema.toml` im Repo (ohne sie lehnt das
+      Write-Tool jedes Schreiben ab), und vorhandene Validator-Fehler sollten vorher behoben sein: Sie
+      blocken jede Änderung an der Seite und an Seiten, die auf sie verlinken (keine Baseline).
+- [ ] `main` des Facts-Wikis (`pr_only`) per Branch Protection geschützt: Push für den Bot gesperrt,
+      Merge nur mit mindestens einer Freigabe (ohne diese Regel könnte der Bot mit Schreibrecht seinen
+      eigenen PR mergen), später Status-Check des Validators.
 - [ ] `main` des Agenten-Wikis (`direct_write`): Push für den Bot, kein Force-Push, kein Löschen.
-      Das Repo braucht eine `wiki-schema.toml` (ohne sie lehnt `<wiki>_write` jedes Schreiben ab).
-- [ ] `kp smoke` mit `forge`: Bot-User ohne Schreibrecht → Fehler, mit Admin → Warnung. Den Token-Scope
-      (`write:repository`) zeigt erst der erste PR bzw. Commit.
+- [ ] `kp smoke` mit `forge`: Bot-User ohne Schreibrecht auf dem Repo (`permissions.push` der API, nicht
+      die Branch Protection) → Fehler, mit Admin → Warnung. Den Token-Scope (`write:repository`) zeigt
+      erst der erste PR bzw. Commit („… (write permission or branch protection?)“).
 
 **Hermes**
 - [ ] In `ai_shared`; Hindsight-Key, LightRAG-Key und Forgejo-Token entfernen; Facade-Token
@@ -796,7 +831,8 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
    Web-Inhalte): Envelope und Hinweis helfen, verhindern muss es der Client. Trust ist ein Rat.
 4. Header-Weiterleitung, falls später jemand `ProxyClient` nutzt: Test mit Fake-Upstream.
 5. Git-Fallback auf fremde Credentials: §9.2 plus Test.
-6. Path Traversal in `<wiki>_read`: Normalisierung plus Tests.
+6. Path Traversal in `<wiki>_read` und den Write-Tools: Normalisierung, `.git` in jeder Schreibweise
+   abgelehnt (auf APFS schrieb `.Git/…` sonst ins Repo-Verzeichnis des Schreib-Klons), plus Tests.
 7. Logs enthalten Queries: 0600, Rotation, keine Inhalte.
 8. Klartext-HTTP in LAN/VPN: bewusst akzeptiert; TLS über nginx, falls nötig.
 9. Radar lauscht im LAN (`:8765`): beim Anbinden eigenes Token nur für die Facade oder anderes
@@ -827,8 +863,8 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
     SIGKILL oder ein Server-Stopp mitten im Schreiben kann wie beim Sync einen git-Lock hinterlassen
     (`stop()` wartet auf keinen laufenden Schreibvorgang); dann scheitern Schreibaufrufe mit einem
     Hinweis darauf, bis man ihn löscht. Bricht ein Client nach dem Push ab, sieht er PR oder Commit
-    nicht (Log, Forge); ein erneuter Aufruf öffnet einen zweiten PR. Scheitert nach dem Push nur der
-    PR, bleibt ein Branch ohne PR (die Meldung nennt ihn).
+    nicht (Server-Log, Forge); ein erneuter Aufruf öffnet einen zweiten PR. Scheitert nach dem Push nur
+    der PR, bleibt ein Branch ohne PR (Meldung und Server-Log nennen ihn).
 
 ## 17. Teststrategie
 
@@ -881,6 +917,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Semantische Suche (TEI-Client, Cache, Vektorsuche, Rerank) | 120 | v1, optional per Config |
 | Validator (inkl. JSON Schema für Front Matter) | 240 (umgesetzt ~395) | v1 |
 | Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig; nach der Migration gelöscht |
-| Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 | Plan 4 |
+| Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
 | **Summe Dienst** | **~1.650** | plus Tests |
 | `memory_search_all`, LightRAG, Radar, weitere Forges, Maintenance | – | später, mit Auslöser |

@@ -12,8 +12,11 @@ Adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<n
 | `<name>_write(message, changes, base="")` | `mode = "direct_write"`, scope `<name>:write`: commit, changed paths, validator issues |
 
 Pages with `status: draft` are downgraded to `unverified` (`trust_reason: "draft"`; never upgraded), in
-`list` too. Pages
-matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed but can be read by path.
+`list` too. Pages matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed and never
+written, but can be read by path. A page path (`read` and the write tools, `pages.page_path`) is a `.md`
+file inside the wiki: no `..`, no `.git` in any letter case (on a case-insensitive file system `.Git` is the
+repository's own directory), no control or format characters (Unicode Cc, Cf, Cs, Zl, Zp); `./`, `//` and a
+leading `/` are normalized away.
 
 ## Sync
 
@@ -40,7 +43,8 @@ matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed b
   one mirror disturb each other (e.g. a smoke run during the server's first clone).
 - Stopping the server during a sync kills git at shutdown, which can (rarely) leave a git lock file
   (e.g. `index.lock`); every later sync then fails with `sync_failed` until you remove the lock under
-  `$KP_DATA_DIR/wikis/<name>/.git/` by hand. A killed clone is harmless (see above).
+  `$KP_DATA_DIR/wikis/<name>/.git/` by hand (for the write clone: `<name>.write/.git/`, and writes fail
+  with "cannot update the write clone"). A killed clone is harmless (see above).
 
 ## Search
 
@@ -68,13 +72,15 @@ matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed b
 
 ## Format v2
 
-The source reads front matter (`type`, `updated`, `status` as meta fields; `status: draft` → `unverified`)
-but not `wiki-schema.toml`, and it does not judge age: the source's `purpose` tells agents how to read
-`updated`. `kp validate <repo>` checks the format; its rules (`base = 1`, one function per code) are in
+Search, read and list use front matter (`type`, `updated`, `status` as meta fields; `status: draft` →
+`unverified`) but not `wiki-schema.toml`, and they do not judge age: the source's `purpose` tells agents how to
+read `updated`. With a write `mode` the write tools load `wiki-schema.toml` from the write clone (see "Write
+tools"). `kp validate <repo>` checks the format; its rules (`base = 1`, one function per code) are in
 `schema/rules.py`. The validator refuses a symlinked `wiki-schema.toml` and `$ref`, `$dynamicRef` or
 `$recursiveRef` in its front matter schemas, so it never reads outside the clone or the network. Heading
-anchors are checked the way Forgejo builds them. `ignore` in `wiki-schema.toml` affects only the validator;
-the source's own `ignore` (config) is separate.
+anchors are checked the way Forgejo builds them. `ignore` in `wiki-schema.toml` affects the validator and,
+with a write `mode`, the write tools (those paths are never written); for search, read and list only the
+source's own `ignore` (config) counts.
 
 ## Write tools
 
@@ -82,25 +88,49 @@ the source's own `ignore` (config) is separate.
 `WikiMirror` with TTL 0 and a `Git` runner whose commits are by `knowledge-proxy`), one write at a time
 per wiki (`asyncio.Lock`), shielded like the sync. Per call:
 
-1. Check the input without git: client identity (`core.auth.CLIENT`), one-line `title`/`message`,
-   `max_changes`, page paths as for `read`, no NUL, `base` as 7–40 hex characters.
-2. `ensure()` (fetch, `reset --hard origin/<branch>`), then `clean -fdx`.
-3. With `base`: refuse if a touched path differs between `base` and `origin/<branch>`.
-4. `apply_changes`: in order, refuses ignored paths (source `ignore` plus `wiki-schema.toml` `ignore`),
-   symlinks on the way and pages above `max_page_kb`; reads and writes bytes (line endings stay).
+1. Check the input without git: client identity (`core.auth.CLIENT`); `title`/`message` one line of at
+   most 200 characters without control or format characters (Unicode Cc, Cf, Cs, Zl, Zp, e.g. NUL, soft
+   hyphen, zero-width joiner, bidi marks; a no-break space is fine); `description` at most 10,000 characters
+   without NUL; `max_changes`; page paths as for `read` (`page_path`, normalized; an error names
+   `changes[i]`); no NUL in the text of `content`/`new`; `base` as 7–40 hex characters.
+2. `ensure()` (fetch, `reset --hard origin/<branch>`). If the read mirror stands on another commit than
+   `origin/<branch>`, it is due at once: an agent told to read the pages again sees what this write saw. Then `clean -fdx`.
+3. With `base`: refuse if a touched path (`path`, `to`) differs between `base` and `origin/<branch>`.
+4. `apply_changes`: in order, refuses paths not in normalized form, ignored paths (source `ignore` plus
+   `wiki-schema.toml` `ignore`; a missing or invalid schema refuses the write), symlinks on the way and
+   pages written by `put`/`edit` above `max_page_kb` (a `move` or `delete` of a larger page is fine).
+   `edit` needs `old` exactly once; overlapping matches count (`aa` in `aaa` is ambiguous). Reads and
+   writes bytes (line endings stay). A file system refusal (a name over 255 bytes, missing permission)
+   comes back as "cannot apply (…)"; every error names `changes[i] (<op> <path>)`.
 5. `git add --all`; a file the repository's `.gitignore` leaves out → refused (it would be validated but
    not committed); nothing staged → "nothing to change". Commit with the trailer `Client: <client>`.
-6. The changed paths in git's spelling must not match an ignore glob (on a case-insensitive file system
-   `schema.md` is `SCHEMA.md`). Then `validate_repo(clone, changed_since=<origin/<branch>>)`; errors →
-   `SourceError` listing every issue (at most 50 lines; pages outside the change marked "(not in your change)").
-7. `pr_only`: `ls-remote` must not know the new branch; push `HEAD:refs/heads/kp/…`; `forge.open_pr`
-   (body: client, changed pages, validator warnings, then the agent's description).
+6. The changed paths in git's spelling: with `base` the check of step 3 again (on a case-insensitive file
+   system `HOST.md` is `host.md`), then no match with an ignore glob (`schema.md` is `SCHEMA.md`). Then
+   `validate_repo(clone, changed_since=<origin/<branch>>)`; errors → `SourceError` with up to 50 issue
+   lines, then "… and N more" (pages outside the change marked "(not in your change)").
+7. `pr_only`: `ls-remote` must not know the new branch; push `HEAD:refs/heads/kp/…`. If git reports a
+   failure, `ls-remote` looks again: a branch at exactly the new commit counts as pushed (its pull request
+   still gets opened); otherwise "nothing was written" (with "(write permission or branch protection?)"
+   when there is no branch); no answer → "branch … may exist, look before calling again". Then
+   `forge.open_pr` (body: client, changed pages in a code block, validator warnings in a code block with
+   up to 50 lines and "… and N more", then the agent's description). If that fails, the error names the
+   pushed branch and asks the agent to tell the user to open the pull request by hand.
    `direct_write`: push `HEAD:refs/heads/<branch>`; afterwards the read mirror is due at once
-   (`invalidate` waits for a sync in flight). On a failed push one fetch tells "landed after all" (e.g. a
-   timeout after the remote took it) from "moved while writing" and "rejected (permission or protection?)".
+   (`invalidate` waits for a sync in flight). On a failed push one fetch decides: the commit is an
+   ancestor of `origin/<branch>` → landed (e.g. a timeout after the remote took it, or someone pushed on
+   top since); `<branch>` moved otherwise → "moved while writing; nothing was written, call again"; else
+   "rejected (write permission or branch protection?)"; the fetch fails → "could not check whether the
+   push … landed; read … before calling again".
+   Every confirmed push is logged with branch and commit, an unconfirmed one as a warning.
 
-No force push, no ref deletion; every refspec is built in `write.py`. `forge.py` holds the `Forge`
-protocol and `FORGES = {"forgejo": ForgejoForge}`: `open_pr` (`POST {api_url}/pulls`) and `check`
-(`GET {api_url}` → `permissions` of the token's user, not the token's scope; no `push` is an error, `admin`
-a warning in `kp smoke`), with
-`Authorization: token …`, no redirects, 15 s timeout and generic errors.
+Error texts carry no absolute server paths: `_local` cuts the write clone's path from schema and
+validator errors, and why the clone could not be updated goes to the log only. Paths in messages are cut
+to 200 characters. No force push, no ref deletion; every refspec is built in `write.py`.
+
+`forge.py` holds the `Forge` protocol and `FORGES = {"forgejo": ForgejoForge}`: `open_pr`
+(`POST {api_url}/pulls`) and `check` (`GET {api_url}` → `permissions` of the token's user, not the
+token's scope; no `push` is an error, `admin` a warning in `kp smoke`), with `Authorization: token …`,
+no redirects and 15 s for the whole request (`asyncio.timeout`). Every failure becomes a generic error
+("opening the pull request failed", or a `kp smoke` error naming the exception type); the details, with
+up to 300 characters of the forge's answer, go to the log. `api_url` needs a host and no query or
+fragment (it is logged on every failure).

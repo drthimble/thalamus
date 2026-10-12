@@ -1,5 +1,7 @@
 # knowledge-proxy Plan 4: Wiki-Write-Tools
 
+> **Umgesetzt 2026-10-12:** Was der Code anders macht als der Plan-Text, steht am Ende unter „Abweichungen nach Review“.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Agents schreiben über den Proxy in Wikis: `pr_only` öffnet für jede Änderung einen Pull Request (Facts-Wiki, gemergt nur vom User), `direct_write` committet in ein Agenten-Wiki. Beides nur mit `mode` in der Quelle **und** Scope `<wiki>:write` beim Client, immer erst nach dem Validator.
@@ -2183,3 +2185,94 @@ Nach dem Merge im Haupt-Checkout; `kp serve` in Terminal.app, nicht aus einem Wo
   - Abschnitt „Stand Plan 4“ mit Suite-Zahl und Merkpunkten aus Task 8.
   - Unter „Nächste Schritte“: als Nächstes LightRAG (Etappe 2).
 - [ ] **Step 4:** Commit; der Merge nach `main` und der Push nach Forgejo laufen über den User.
+
+---
+
+## Abweichungen nach Review (Umsetzung 2026-10-12)
+
+Umgesetzt auf `claude/quizzical-curie-4fb9f8` (Worktree, Basis `main` = `512848d`, 442 passed, 24,3 s) wie unter
+„Arbeitsweise“ oben, mit zwei Änderungen: Spec-Review mit Sonnet statt Haiku (Freigabe des Users: „besseres Model
+wo sinnvoll“), Code-Review Opus für Task 1–6 und Sonnet für die Doku (Task 7); beide Reviews liefen parallel,
+danach Fixes an denselben Implementer und ein Re-Review nur der Fixes. Abschluss-Review des ganzen Branches (Opus):
+keine Sicherheitslücke, Urteil „with fixes“, eine Fix-Welle. Der Code im Branch ist maßgeblich, nicht der
+Plan-Text oben; Spec, README, Wiki-README und Beispiel-Config folgen dem Code. Testzahlen: geplant Ende Task 6
+**520**, tatsächlich 546 nach Task 6 samt Fix-Runden (~36 s), nach der Fix-Welle des Abschluss-Reviews **550
+passed** (~37 s); die „Expected“-Zahlen oben stimmen deshalb nicht. Zwei Tests (Ignore-Globs und `base`-Prüfung
+in anderer Schreibweise) tragen `skipif`: Sie laufen nur auf einem Dateisystem ohne Groß-/Kleinschreibung (macOS)
+und werden im Linux-Container übersprungen.
+
+**Aus den Reviews, pro Task (Details in den Commits):**
+- **Task 1** (`1a00c7c`, Fix `cc56777`): Der Job-Test ruft zwischen Abholschein und Abholung einen anderen Client
+  auf (mit den Plan-Tests wäre auch eine globale Variable statt der ContextVar grün gewesen). `_shorten` kürzt auch
+  Schlüssel, mit Type-Hints und eigenem Unit-Test (verschachtelt, Grenze 200/201, Eingabe unverändert).
+- **Task 2** (`f64bf70`, Fix `40f4241`): `open_pr` und `check` fangen `Exception` (eine `api_url` mit kaputtem Port
+  warf `httpx2.InvalidURL`: Der gepushte Branch hätte seine Meldung verloren, `check()` hätte geworfen);
+  `asyncio.timeout(TIMEOUT)` begrenzt den ganzen Request (eine tröpfelnde Forge hielt sonst den Schreib-Lock); die
+  ersten 300 Zeichen der Forge-Antwort stehen im Log. Tests für eine unbrauchbare `api_url` und `permissions: null`.
+- **Task 3** (`fefb2a6`, Fix `869a569`): URLs brauchen einen Host (`https:///<token>@host/…` umging
+  `_no_credentials`; git las die Userinfo und schrieb sie ungeschwärzt in Fehlertexte und `.git/config`); `api_url`
+  ohne Query und Fragment (ein `?access_token=` wäre bei jedem Fehler ins Log gegangen); Positivfälle
+  `direct_write` mit `external` und mit `forge`.
+- **Task 4** (`e32d309`, Fixes `46426c3`, `557b1b0`):
+  - **Kritisch:** Auf APFS kam `.Git/…` an `page_path` vorbei und schrieb ins `.git` des Schreib-Klons (`clean
+    -fdx` räumt das nicht; danach scheiterte jeder Fetch). `page_path` lehnt `.git` jetzt in jeder Schreibweise ab,
+    auch für `read`, dazu Steuerzeichen (ein `\n` brach im PR-Text aus der Liste aus).
+  - `_target` prüft selbst per `page_path` und lehnt nicht normalisierte Pfade ab: `apply_changes` bleibt auch
+    ohne die Vorprüfung der Tools im Klon.
+  - Ein äußeres `except OSError` gibt „cannot apply (…)“ mit Index (vorher eine rohe `OSError` bei zu langen
+    Namen oder fehlenden Rechten); `NotADirectoryError` → „no such page“.
+  - „Genau einmal“ zählt überlappende Treffer (zwei `find`, linear; Meldung „occurs more than once“ statt einer
+    Anzahl). Der erste Fix per Regex-Lookahead war quadratisch (2,2 s pro 100-KB-Edit auf der Event-Loop) und fiel
+    erst im Re-Review auf.
+  - Pfade in Meldungen auf 200 Zeichen gekürzt; Test für die `Change`-Validierung.
+- **Task 5** (`54cf9b9`, Fixes `87d00be`, `69a68f2`):
+  - Geänderte Seiten im PR-Text in einem Codeblock (über Backticks ließ sich sonst Inline-Markdown wie „approved
+    by tc“ in den Teil der Facade schreiben).
+  - Ehrliche Push-Ergebnisse: `pr_only` prüft nach einem Push-Fehler per `ls-remote`, ob der Branch mit genau dem
+    Commit angekommen ist, und öffnet dann trotzdem den PR (sonst „branch … may exist“ bzw. „nothing was
+    written“); `direct_write` zählt einen Commit als gelandet, wenn er Vorfahr von `origin/<branch>` ist; scheitert
+    der Fetch dafür, „could not check …“.
+  - Die `base`-Prüfung läuft zusätzlich nach dem Commit mit git's Schreibweise der Pfade (auf APFS umging
+    `homelab/HOST.md` den Schutz für `homelab/host.md`).
+  - Fehlertexte ohne absolute Server-Pfade (`_local`; `clone.error` nur ins Log).
+  - Titel, Commit-Nachricht und Pfade ohne Steuer- und Formatzeichen (Unicode Cc, Cf, Cs, Zl, Zp;
+    `has_hidden_characters` in `pages.py`). Der erste Fix nahm `isprintable()`, das auch NBSP und U+202F ablehnte.
+  - Log nach jedem bestätigten Push (Branch, SHA), Warnung bei einem unbestätigten.
+  - `work.close()`, wenn ein Schreibvorgang schon vor dem Lock abgebrochen wird (keine „never awaited“-Warnung).
+  - `SectionIndex` öffnet SQLite mit `check_same_thread=False` (die GC im `to_thread`-Worker des Validators gab
+    eine Warnung).
+- **Task 6** (`3fe6faa`, Fixes `ad156d1`, `6756c89`): Der Tool-Text sagt, dass ein Timeout den Schreibvorgang nicht
+  stoppt. MCP-Test für `<wiki>_write`, auch mit veraltetem `base`; der Sichtbarkeitstest prüft die genaue
+  Tool-Menge.
+- **Task 7** (`906e03c`): Doku wie im Plan; die 12 Funde des Doku-Reviews sind in Task 9 eingearbeitet.
+- **Abschluss-Review, Fix-Welle** (`0a5f9a5`):
+  - Sieht der Schreib-Klon einen neueren Stand als der Lese-Spiegel, ist der Spiegel sofort fällig („read them
+    again“ lief sonst bis zu `pull_ttl` ins Leere; ein Agent ohne `base` hätte eine gerade gemergte Änderung
+    überschrieben).
+  - NUL in `description` abgelehnt (die Forge lehnte sie sonst erst nach dem Push ab). Pfadfehler nennen
+    `changes[i]`. Ein abgelehnter `pr_only`-Push nennt wie `direct_write` „(write permission or branch
+    protection?)“.
+  - Die Agent-Texte verlangen nichts Unmögliches mehr (kein „open it by hand“, kein „check the open pull
+    requests“): Der Agent sagt dem User Bescheid bzw. liest erst und fragt vor einem zweiten Vorschlag.
+  - „… and N more“ auch im PR-Text; Test für die Log-Warnung.
+- **Task 9:** Spec (§9.2, §9.4, §9.6, §12, §15, §16, §19), README, Wiki-README, Beispiel-Config (Client mit
+  Write-Scope als Kommentar) und Modul-Docstring folgen dem Code.
+
+**Bewusst nicht übernommen** (geprüft; Triage des Abschluss-Reviews: kann warten oder entfällt):
+- Call-Log: keine Grenze für Listenlänge und Tool-Namen (es rufen nur authentifizierte Clients).
+- `invalidate()` lässt einen gelandeten `direct_write` auf einen laufenden Lese-Sync warten (verlangt die Spec;
+  höchstens 120 s gegen 210 s Tool-Timeout).
+- Ein Schreibvorgang beim Server-Stopp läuft über das Ende der Lifespan hinaus (Plan-Entscheidung, Spec §16.19;
+  der Push steht jetzt mit Branch und SHA im Log).
+- Kein `maxItems` im Tool-Schema (FastMCP löst die Annotation gegen die Modul-Globals auf); `_normalized` setzt
+  `max_changes` vor jeder git-Arbeit durch.
+- Kleinkram: Forge-Antworttext per `%s` im Log; `escape.md` der Test-Fixtures zeigt auf die gemeinsame Vorlage;
+  eine Umbenennung nur in Groß-/Kleinschreibung wird auf APFS abgelehnt; `load_pages` indiziert Namen mit
+  Steuerzeichen; die Ablehnung von „/ a.md“ nennt „ a.md“; der Ablehnungsgrund in `test_wiki_rejects` ist nicht
+  festgenagelt.
+
+**Umfang:** `write.py` 365 nicht-leere Zeilen, `forge.py` 60; im ganzen Paket rund 600 hinzugefügte nicht-leere
+Zeilen (Spec-Budget §19: ~350). Das Mehr steckt in den Review-Fixes (ehrliche Push-Ergebnisse, Pfad- und
+Zeichenprüfungen, Fehlertexte), nicht in Extras.
+
+**Task 8 (User):** offen; Merkpunkte in der Übergabe unter „Stand Plan 4“.

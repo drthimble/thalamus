@@ -235,7 +235,7 @@ class WikiWriter:
         self.name = name
         self.config = config
         self.clone = clone  # TTL 0: every ensure() fetches and resets to origin/<branch>
-        self.mirror = mirror  # the read mirror: only told to sync early after a direct write
+        self.mirror = mirror  # the read mirror: made due when behind the write clone, and after a direct write
         self.forge = forge
         self._lock = asyncio.Lock()
 

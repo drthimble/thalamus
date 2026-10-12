@@ -1,22 +1,22 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-07, nach Plan 3 und der Migration des Facts-Wikis)
+# Übergabe: knowledge-proxy (Stand 2026-10-12, nach Plan 4: Wiki-Write-Tools umgesetzt)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
 `docs/superpowers/plans/2026-10-06-plan-1b-slow-tool-tickets.md`, dann
-`2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`.
+`2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`, dann
+`2026-10-12-plan-4-wiki-write-tools.md`.
 
 ## Nächste Schritte
 
-**Reihenfolge (User, 2026-10-07):** 1. Wiki-Write-Tools (Punkt 3) → 2. LightRAG als Quelle → 3. Websuche als
-Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem Container.
-Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
+**Reihenfolge (User, 2026-10-07):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, Task 8 offen) → 2. LightRAG als Quelle →
+3. Websuche als Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach
+dem Container. Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Stand 2026-10-12 (Etappe 1, Write-Tools):** Design im Brainstorming mit dem User festgelegt und in die Spec
-geschrieben (§9.6 neu, dazu §3, §4, §6, §7, §9.2, §12, §13, §15, §16, §17, §19). Plan:
-`docs/superpowers/plans/2026-10-12-plan-4-wiki-write-tools.md`. Jeder Code-Block stammt aus einem Prototyp, der
-Task für Task rot/grün auf einer frischen Kopie von `main` nachgespielt wurde (442 → **520 passed**, Suite ~24 →
-~33 s). Ein Opus-Review fand 12 Punkte, 10 davon sind eingearbeitet (Liste im Plan unter „Plan-Review“). Mit dem
-User entschieden:
+**Stand 2026-10-12 (Etappe 1, Write-Tools):** Plan 4 ist auf dem Branch `claude/quizzical-curie-4fb9f8` umgesetzt
+(Tasks 1–7 und 9, **550 passed**, ~37 s; Details unter „Stand Plan 4“); den Merge nach `main` und den Push nach
+Forgejo macht der User. Design: Spec §9.6 (dazu §3, §4, §6, §7, §9.2, §9.4, §12, §13, §15, §16, §17, §19), dem
+Code nachgezogen. Plan: `docs/superpowers/plans/2026-10-12-plan-4-wiki-write-tools.md` mit dem Abschnitt
+„Abweichungen nach Review“. Mit dem User entschieden:
 - Beide Modi.
 - Change-Sets mit `put`/`edit`/`move`/`delete`, optionales `base`.
 - Nur Größengrenzen, kein Ratenlimit.
@@ -24,8 +24,11 @@ User entschieden:
 - Forge austauschbar (`forge = { type, api_url }` mit voller API-Adresse pro Wiki).
 - Ein Token pro Quelle (kein eigenes Schreib-Token; die Grenze ziehen Bot-User und Branch Protection).
 
-**Nächster Schritt:** Umsetzung nach Plan 4 (Tasks 1–7), danach Task 8 (User: Bot, Tokens, Agenten-Wiki, Branch
-Protection, Probe-PR) und Task 9 (Abschluss).
+**Nächster Schritt:** Task 8 von Plan 4 (User, nach dem Merge im Haupt-Checkout): Bot-User, Token mit
+`write:repository`, Agenten-Wiki mit `wiki-schema.toml`, Branch Protection, Probe-PR und Probe-Commit (Schritte
+in Plan 4, Task 8; Merkpunkte unter „Stand Plan 4“). Danach Etappe 2: **LightRAG als Quelle** (neue Session,
+eigener Plan). Offen beim User: `pytest-xdist` (neue Dev-Abhängigkeit; die Suite braucht jetzt ~37 s statt
+~24 s vor Plan 4).
 
 0. **Plan 3 ist umgesetzt, gemergt und gepusht** (`8ca236f`, **442 passed**, ~22 s), **die Migration des
    Facts-Wikis ist gemergt** (Facts-PR #2, Merge-Commit `f016da4`, 2026-10-07): Claude lief die Anleitung
@@ -35,8 +38,8 @@ Protection, Probe-PR) und Task 9 (Abschluss).
    `facts-wiki-schema.toml` und der README-Absatz sind danach gelöscht (`8c6c8b0`). Danach hat der User den
    `purpose` in seiner Config umgestellt (`kp serve` neu gestartet), beide Rezepte korrigiert und die drei
    Homelab-Drafts (`host.md`, `network.md`, `services.md`) gelöscht: Das Facts-Wiki (`d75caf3`) validiert mit
-   **0 Fehlern**, 16 Warnungen (nur `KEYS`: Pflanzen ohne `Lateinisch`/`Lage`, optional). Nächster Schritt: die
-   **Write-Tools** (Punkt 3), mit den Merkpunkten aus „Stand Plan 3“.
+   **0 Fehlern**, 16 Warnungen (nur `KEYS`: Pflanzen ohne `Lateinisch`/`Lage`, optional). Die **Write-Tools**
+   (Punkt 3) sind inzwischen umgesetzt (Plan 4, „Stand Plan 4“).
    **`skill/` im Facts-Wiki bleibt vorerst** (Hermes' alter Skill `wiki-lookup` liest direkt aus einem Klon,
    dazu Routing-Texte in `AGENTS.md`/`hermes_MEMORY.md`): Hermes nutzt den Proxy noch nicht. Sobald Hermes über
    die Proxy-Tools läuft, kann der Ordner weg, dann auch `skill/**` im `ignore` der Wiki-Quelle (Config,
@@ -53,22 +56,46 @@ Protection, Probe-PR) und Task 9 (Abschluss).
    (`rerank_candidates`/`rerank_max_chars` sind für den alten CPU-TEI bemessen; mit llama.cpp ist Luft,
    größere Texte brauchen aber größeres `-ub`/`-b` am llama-server — vorher kurz messen).
 2. ~~Plan 3~~ erledigt, siehe Punkt 0 und „Stand Plan 3“.
-3. Danach (vom User gewünscht): **Write-Tools** als eigener Plan, braucht den Validator aus Plan 3. Stand der
-   Entscheidungen: Spec §9.6 (`pr_only`: neuer Branch `kp/<client>/<datum>-<slug>` von `origin/main`, nie
-   bestehende Branches/`main`, kein Force/Löschen, PR per Forgejo-API, Ref-Prüfung vor dem Push, Validator vor
-   dem Commit, Fehler strukturiert an den Agent; `direct_write`: Commit/Push auf `main` eines eigenen
-   Agenten-Wikis mit Trust `unverified`; Write-Tools nur bei `mode` **und** Client-Scope `<wiki>:write`;
-   eigene Worktrees, nie der Lese-Spiegel) und §15 (Token pro Wiki und Repo, Bot-User ohne Admin, `main`
-   per Branch Protection geschützt, später Validator als Status-Check). Aus Hindsight bestätigt: Facts-Wiki
-   bleibt `pr_only` mit serverseitig erzwungenem Schutz, kein Self-Merge; daneben ein Agenten-Wiki mit
-   `direct_write`; Rechte pro Client und Ziel, nie Schreibrecht per Default; später schlägt Radar
-   bestätigte Claims als PR vor (billiges Gate: Evidenz gebündelt, 1-Klick-Merge). Der heutige
-   Wiki-Token bleibt read-only; für Write-Tools ein eigener Token mit `write:repository`.
+3. ~~Write-Tools~~ umgesetzt (Plan 4), siehe „Stand 2026-10-12“ und „Stand Plan 4“; Task 8 läuft beim User.
+   Für später gemerkt (aus Hindsight): Radar schlägt bestätigte Claims als PR über ein `pr_only`-Wiki vor
+   (billiges Gate: Evidenz gebündelt, 1-Klick-Merge).
 4. Merges nach `main` macht der User im Haupt-Checkout (Sessions dürfen ihn nicht anfassen), Push
    nach Forgejo nach Rückfrage. Für manuelle Tests `kp serve` in Terminal.app starten, nicht aus
    einem Worktree in der IDE.
 5. Offen aus Plan 1: `kp upstream diff hindsight` nach dem nächsten ohnehin fälligen
    Hindsight-Neustart (erwartet Exit 0).
+
+## Stand Plan 4 (2026-10-12)
+
+- Umgesetzt auf `claude/quizzical-curie-4fb9f8` (Basis `main` = `512848d`) wie unter „Arbeitsweise“, mit
+  Spec-Review Sonnet statt Haiku (Freigabe des Users) und Code-Review Opus für Task 1–6 (Sonnet für die Doku);
+  beide Reviews parallel, Fixes an denselben Implementer, danach ein Re-Review nur der Fixes. Abschluss-Review
+  Opus: keine Sicherheitslücke, „with fixes“, eine Fix-Welle (`0a5f9a5`). Alles Abweichende steht in Plan 4 unter
+  „Abweichungen nach Review“; Spec, README, Wiki-README und Beispiel-Config folgen dem Code.
+- **Suite:** 442 → **550 passed**, ~24 → ~37 s (geplant 520, ~33 s). Zwei Tests (`skipif`) laufen nur auf einem
+  Dateisystem ohne Groß-/Kleinschreibung (macOS) und werden im Linux-Container übersprungen.
+- Fast jeder Code-Review fand echte Fehler im Plan-Code, u. a.: **`.Git/…` schrieb auf APFS ins `.git` des
+  Schreib-Klons** (danach scheiterte jeder Fetch); `https:///<token>@host` umging die Credential-Prüfung der URLs
+  (git schrieb die Userinfo in Fehlertexte und `.git/config`); die `base`-Prüfung ließ sich auf APFS über die
+  Schreibweise umgehen; ein `\n` im Pfad oder Backticks brachen im PR-Text aus der Liste aus; ein Push-Fehler
+  meldete „nichts geschrieben“, obwohl der Branch angekommen sein konnte; nach einem Schreibvorgang sah „read them
+  again“ bis zu `pull_ttl` den alten Stand. Ein erster Fix für „genau einmal“ war quadratisch (2,2 s pro
+  100-KB-Edit auf der Event-Loop) und fiel erst im Re-Review auf.
+- **Bewusst offen** (Triage des Abschluss-Reviews, Liste im Plan): keine Grenze für Listenlänge und Tool-Namen im
+  Call-Log; `invalidate()` lässt einen gelandeten `direct_write` auf einen laufenden Lese-Sync warten (≤ 120 s
+  gegen 210 s Tool-Timeout); ein Schreibvorgang beim Server-Stopp läuft über das Lifespan-Ende hinaus (Spec
+  §16.19; der Push steht mit Branch und SHA im Log); kein `maxItems` im Tool-Schema (`_normalized` setzt
+  `max_changes` durch); Kleinkram.
+- **Merkpunkte für Task 8:**
+  - Ohne gültige `wiki-schema.toml` im Repo wird nie geschrieben: Das Facts-Wiki hat eine seit Plan 3, das
+    Agenten-Wiki bekommt die Vorlage aus Task 8, Schritt 2.
+  - Schon bestehende Validator-Fehler auf berührten oder verlinkenden Seiten blocken (keine Baseline); vor dem
+    Einschalten `kp validate` laufen lassen. Das Facts-Wiki validierte zuletzt mit 0 Fehlern.
+  - `kp smoke` sieht die Rechte des Bot-Users, nicht den Token-Scope: Ein Token ohne `write:repository` zeigt
+    sich erst beim ersten Push („… (write permission or branch protection?)“).
+  - Den Selbst-Merge des Bots verhindert erst die passende Branch Protection (Push für den Bot gesperrt,
+    mindestens eine Freigabe).
+- **Auto-Modus:** in dieser Session keine Ablehnung.
 
 ## Stand Plan 3 (2026-10-07)
 

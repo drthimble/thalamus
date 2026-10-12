@@ -33,6 +33,8 @@ scopes = ["hindsight:read", "facts_wiki:read"]
 [clients.laptop]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
 scopes = ["hindsight:read", "facts_wiki:read"]
+# With a write mode in [sources.facts_wiki] (and the agent wiki below):
+# scopes = ["hindsight:read", "facts_wiki:read", "facts_wiki:write", "agent_wiki:read", "agent_wiki:write"]
 
 # Claude Desktop cancels every request after 60 s: give it its own token and a `wait` below that.
 # Claude Code and Hermes get a long per-server timeout instead (README) and need no `wait`.
@@ -74,13 +76,15 @@ smoke_query = "ports"
 ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed, never written (still readable by path)
 # Write tools (spec §9.6, README "Wiki write tools"), off by default. pr_only: agents propose changes as
 # pull requests, you merge; the token then needs write:repository, clients the scope "facts_wiki:write".
+# A write mode needs token_env or token_file, pr_only also `forge`; otherwise the server does not start.
+# The repository needs a valid wiki-schema.toml; without one every write is refused.
 # mode = "pr_only"
 # forge = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/facts" }
 # max_changes = 20                             # changes per call
-# max_page_kb = 100                            # size of every changed page
+# max_page_kb = 100                            # size of every page that put or edit writes
 
 # An agent wiki: agents write directly (one commit per call, no review), so its trust is unverified.
-# The repository needs a wiki-schema.toml; without one every write is refused.
+# Like every wiki with a write mode, its repository needs a wiki-schema.toml.
 # [sources.agent_wiki]
 # type = "wiki"
 # purpose = """Notes written by agents without human review: observations, working notes, \
