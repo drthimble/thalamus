@@ -8,7 +8,7 @@ Adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<n
 | `<name>_search(query, limit=10)` | one hit per page: path, title, snippet of the best section, URL, `type`/`status`/`updated`/`section`, commit |
 | `<name>_read(path)` | the page without front matter, scalar front matter fields, `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`) |
 | `<name>_list(prefix="")` | path, title and `type` of every page (sorted) |
-| `<name>_check()` | every validator finding of the whole wiki at the current commit: errors, warnings, hints, errors first, at most 50 findings (see "Wiki check") |
+| `<name>_check()` | the validator findings of the whole wiki at the current commit: errors, warnings, hints, errors first, at most 50 (then "… and N more"; see "Wiki check") |
 | `<name>_propose(title, changes, description="", base="")` | `mode = "pr_only"`, scope `<name>:write`: pull request URL, branch, commit, changed paths, validator issues |
 | `<name>_write(message, changes, base="")` | `mode = "direct_write"`, scope `<name>:write`: commit, changed paths, validator issues |
 
@@ -41,7 +41,10 @@ leading `/` are normalized away.
 - A missing or wrong token shows in the log as `could not read Username … terminal prompts disabled`
   (git has no prompt to fall back to), not as 401.
 - Run `kp smoke` only after the server logged `<name>: indexed N pages …`: two processes working on
-  one mirror disturb each other (e.g. a smoke run during the server's first clone).
+  one mirror disturb each other (e.g. a smoke run during the server's first clone). The locks are per process, so
+  overlapping syncs fail with `cannot lock ref …` (the server's answers then carry `sync_failed`) and a smoke
+  reset can change the tree under the server's wiki check. A scheduled `kp smoke` therefore gets its own data
+  directory: `KP_DATA_DIR=/data/smoke kp smoke` (one extra clone per wiki on the first run).
 - Stopping the server during a sync kills git at shutdown, which can (rarely) leave a git lock file
   (e.g. `index.lock`); every later sync then fails with `sync_failed` until you remove the lock under
   `$KP_DATA_DIR/wikis/<name>/.git/` by hand (for the write clone: `<name>.write/.git/`, and writes fail
@@ -74,28 +77,30 @@ leading `/` are normalized away.
 ## Format v2
 
 Search, read and list use front matter (`type`, `updated`, `status` as meta fields; `status: draft` →
-`unverified`) but not `wiki-schema.toml` (only the wiki check reads it, see below), and they do not judge
+`unverified`) but not `wiki-schema.toml` (the wiki check reads it, see below), and they do not judge
 age: the source's `purpose` tells agents how to read `updated`. With a write `mode` the write tools load
-`wiki-schema.toml` from the write clone (see "Write tools"). `kp validate <repo>` checks the format; its rules (`base = 1`, one function per code) are in
-`schema/rules.py`. The validator refuses a symlinked `wiki-schema.toml` and `$ref`, `$dynamicRef` or
-`$recursiveRef` in its front matter schemas, so it never reads outside the clone or the network. Heading
-anchors are checked the way Forgejo builds them. `ignore` in `wiki-schema.toml` affects the validator and,
-with a write `mode`, the write tools (those paths are never written); for search, read and list only the
-source's own `ignore` (config) counts.
+`wiki-schema.toml` from the write clone (see "Write tools"). `kp validate <repo>` checks the format; its rules
+(`base = 1`, one function per code) are in `schema/rules.py`. The validator refuses a symlinked
+`wiki-schema.toml` and `$ref`, `$dynamicRef` or `$recursiveRef` in its front matter schemas, so it never reads
+outside the clone or the network. Heading anchors are checked the way Forgejo builds them. `ignore` in
+`wiki-schema.toml` affects the validator and, with a write `mode`, the write tools (those paths are never written);
+for search, read and list only the source's own `ignore` (config) counts.
 
 ## Wiki check
 
 `check.py` (spec §9.7). On a new HEAD of the read mirror `refresh()` starts one background run of
 `validate_repo` over the whole wiki (only after `start()`; `<name>_check` and `kp smoke` run it on demand). The
 run holds the mirror's lock (`WikiMirror.examine`, a worker thread) and reads the HEAD under it: no sync resets
-the working tree midway, and the result belongs to exactly that HEAD. Calls whose mirror is not due never touch
-the lock; a due sync waits at most one run (measured: 41 ms for 74 pages, 0.94 s for 3,700). A result counts only
-for its own HEAD: until the run for a new HEAD is done no answer carries the notice.
+the working tree midway, and the result belongs to exactly that HEAD. Search, read and list calls whose mirror is
+not due never touch the lock; a due sync and `invalidate()` (around a write) wait at most one run (measured: 41 ms
+for 74 pages, 0.94 s for 3,700). A result counts only for its own HEAD: until the run for a new HEAD is done no
+answer carries the notice. Hints (`FRESH`) are as of the run: a wiki without new commits keeps the hints of its
+last run.
 
 - Notice `wiki_issues` on search, read and list answers whose HEAD has validator errors: "<E> errors and <W>
   warnings in this wiki (background check, not caused by this call): list them with <name>_check; fix them with
-  <name>_propose" (`<name>_write` with `direct_write`, "tell the user" without a write mode). Warnings and hints
-  alone give none.
+  <name>_propose if you have it, otherwise tell the user" (`<name>_write` with `direct_write`, just "tell the
+  user" without a write mode). Warnings and hints alone give none.
 - An invalid `wiki-schema.toml` gives the notice "the wiki check could not run: … (only a human may change
   wiki-schema.toml); not caused by this call", without server paths. Any other exception is logged with its
   traceback and reported as "unexpected error, see the server log", with no new run until the next HEAD. Without
@@ -103,7 +108,8 @@ for its own HEAD: until the run for a new HEAD is done no answer carries the not
 - The write clone never feeds the check: after a `direct_write` the read mirror is due at once, and the next read
   starts the run for the new commit.
 - `kp smoke` waits for the run: errors → warning "check: <E> errors, <W> warnings; list them with <name>_check",
-  an invalid schema → "check could not run: …" (exit 2).
+  an invalid schema or an unexpected error → "check could not run: …" (exit 2). A scheduled smoke run needs its
+  own `KP_DATA_DIR` (see "Sync").
 
 ## Write tools
 

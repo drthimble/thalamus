@@ -214,9 +214,14 @@ in the proxy.
   the proxy. Details: `src/knowledge_proxy/sources/wiki/README.md`.
 - **Wiki check.** After every new commit in a wiki's read mirror the proxy validates the whole wiki in the
   background with its `wiki-schema.toml` (the rules of `kp validate`; measured 41 ms for 74 pages, about 1 s for
-  3,700). While the wiki has errors, every search, read and list answer of it carries the notice `wiki_issues`
-  (warnings alone do not); `<wiki>_check` lists every finding, and `kp smoke` reports errors as a warning
-  (exit 2). For a fixed schedule run `kp smoke` from cron. A wiki without `wiki-schema.toml` is not checked.
+  3,700). Once the run for the current commit has finished, search, read and list answers of the wiki carry the
+  notice `wiki_issues` while it has errors (warnings alone give none) or when the check cannot run (invalid
+  `wiki-schema.toml`, unexpected error). `<wiki>_check` lists the findings, errors first, at most 50 (then
+  "… and N more"), and `kp smoke` reports errors as a warning (exit 2). For a fixed schedule run `kp smoke` from
+  cron with its own data directory (`KP_DATA_DIR=/data/smoke kp smoke`; one extra clone per wiki on the first run):
+  on the server's directory it is a second process fetching and resetting the server's own mirror, which can fail
+  the server's sync (`sync_failed`) or, rarely, label another commit's errors with the server's HEAD until the
+  next one. A wiki without `wiki-schema.toml` is not checked.
 - **Egress dies after container churn.** Apple Container #2051: `container system stop && container system start` recovers it.
 
 ## Wiki format v2
@@ -230,8 +235,8 @@ pages that differ between `<sha>` and `HEAD` plus the pages linking to them (all
 the merge base. Search, read and list do not judge pages by `wiki-schema.toml`: results carry `updated`,
 drafts come back as `unverified`, and the wiki's `purpose` tells agents how old is too old. The wiki check
 (see "Operations notes") validates the whole wiki in the background; `<wiki>_check` lists its findings.
-With a write `mode` the write tools load it from the repository (its `ignore` and the validator) and
-refuse every write without a valid one (see "Wiki write tools").
+With a write `mode` the write tools load `wiki-schema.toml` from the repository (its `ignore` and the validator)
+and refuse every write without a valid one (see "Wiki write tools").
 
 ## Wiki write tools
 
