@@ -83,16 +83,32 @@ class Remote:
         return self.git("rev-parse", "HEAD").strip()
 
 
-@pytest.fixture(scope="module")
-def _remote_template(tmp_path_factory) -> Path:
-    """Built once per module, two commits: all PAGES plus a symlink leaving the repo,
-    then old-name.md -> kitchen/new-name.md."""
-    root = tmp_path_factory.mktemp("remote-template")
+def _new_remote(root: Path) -> Remote:
+    """An empty bare repo plus a work clone of it, both below root."""
     r = Remote(root)
     r.git("init", "--quiet", "--bare", "-b", "main", str(r.bare), cwd=root)
     r.git("init", "--quiet", "-b", "main", str(r.work), cwd=root)
     r.git("remote", "add", "origin", r.url)
     r.outside.write_text("# Secret\n\n## Data\noutside the repo\n", encoding="utf-8")
+    return r
+
+
+def _copy_remote(template: Path, tmp_path: Path) -> Remote:
+    """A private copy of a template, so a test may commit, rename or break it freely."""
+    shutil.copytree(template / "remote.git", tmp_path / "remote.git", symlinks=True)
+    shutil.copytree(template / "work", tmp_path / "work", symlinks=True)
+    shutil.copy2(template / "outside-secret.md", tmp_path / "outside-secret.md")
+    r = Remote(tmp_path)
+    r.git("remote", "set-url", "origin", r.url)  # the clone still points at the template's bare repo
+    return r
+
+
+@pytest.fixture(scope="module")
+def _remote_template(tmp_path_factory) -> Path:
+    """Built once per module, two commits: all PAGES plus a symlink leaving the repo,
+    then old-name.md -> kitchen/new-name.md."""
+    root = tmp_path_factory.mktemp("remote-template")
+    r = _new_remote(root)
     (r.work / "escape.md").symlink_to(r.outside)
     r.commit("initial pages", PAGES)
     r.rename("old-name.md", "kitchen/new-name.md")
@@ -101,13 +117,57 @@ def _remote_template(tmp_path_factory) -> Path:
 
 @pytest.fixture
 def remote(tmp_path, _remote_template) -> Remote:
-    """A private copy of the template, so a test may commit, rename or break it freely."""
-    shutil.copytree(_remote_template / "remote.git", tmp_path / "remote.git", symlinks=True)
-    shutil.copytree(_remote_template / "work", tmp_path / "work", symlinks=True)
-    shutil.copy2(_remote_template / "outside-secret.md", tmp_path / "outside-secret.md")
-    r = Remote(tmp_path)
-    r.git("remote", "set-url", "origin", r.url)  # the clone still points at the template's bare repo
-    return r
+    return _copy_remote(_remote_template, tmp_path)
+
+
+V2_SCHEMA = """
+base = 1
+ignore = ["skill/**", "**/_*.md", "SCHEMA.md"]
+
+[frontmatter]
+type = "object"
+required = ["type", "updated"]
+additionalProperties = false
+[frontmatter.properties]
+type = { enum = ["fact"] }
+updated = { type = "string", format = "date" }
+
+[types.fact]
+paths = ["**"]
+"""
+
+
+def v2_page(title: str, body: str = "") -> str:
+    return f"---\ntype: fact\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
+
+
+V2_PAGES = {
+    "wiki-schema.toml": V2_SCHEMA,
+    "SCHEMA.md": "# Schema\n\nHow pages look.\n",
+    "README.md": "# Wiki\n\n- [Ports](homelab/ports.md)\n- [Host](homelab/host.md)\n",
+    "homelab/ports.md": v2_page("Ports", "## Assigned\n- **30008**: TEI embed\n\nRuns on the [host](host.md).\n"),
+    "homelab/host.md": v2_page("Host", "## Facts\n- **CPU**: M4\n"),
+    "_template.md": "# <Title>\n",
+    "skill/SKILL.md": "# Skill\n",
+    ".gitignore": "private/\n",
+}
+
+
+@pytest.fixture(scope="module")
+def _v2_template(tmp_path_factory) -> Path:
+    """A valid wiki in format v2 with wiki-schema.toml (0 errors, 0 warnings), plus the symlinks `linked` -> `homelab`
+    and `escape.md` -> a file outside the repo."""
+    root = tmp_path_factory.mktemp("v2-template")
+    r = _new_remote(root)
+    (r.work / "linked").symlink_to("homelab")
+    (r.work / "escape.md").symlink_to(r.outside)
+    r.commit("v2 wiki", V2_PAGES)
+    return root
+
+
+@pytest.fixture
+def v2_remote(tmp_path, _v2_template) -> Remote:
+    return _copy_remote(_v2_template, tmp_path)
 
 
 @pytest.fixture
