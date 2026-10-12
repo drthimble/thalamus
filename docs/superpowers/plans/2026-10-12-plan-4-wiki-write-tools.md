@@ -12,17 +12,33 @@
 
 **Umgebung (für jeden Task):** nur im Worktree arbeiten; git immer als `/usr/bin/git …` (der RTK-Hook schreibt `git` zu `rtk git` um, das blockt der Worktree-Schutz); echte pytest-Ausgabe mit `rtk proxy uv run pytest -q …`; ein Befehl pro Shell-Aufruf; Dateien mit dem Write-Tool. Commit-Trailer: der des eigenen Modells.
 
-**Verifizierte Fakten (Prototyp auf einer Kopie von `main` mit 442 Tests; danach Task für Task rot/grün auf einer frischen Kopie nachgespielt, Ende 514 passed):**
+**Verifizierte Fakten (Prototyp auf einer Kopie von `main` mit 442 Tests; nach dem Plan-Review Task für Task rot/grün auf einer frischen Kopie nachgespielt, Ende 520 passed):**
 - FastMCP 4.0.11 nimmt `changes: Annotated[list[Change], Field(min_length=1)]` mit einem Pydantic-Modell als Tool-Parameter; der Handler bekommt `Change`-Objekte, Validierungsfehler kommen lesbar an (`changes.0 Value error, op 'edit' takes path plus ['new', 'old'], got ['old']`). Wegen `from __future__ import annotations` muss `Change` in `capabilities.py` auf Modulebene importiert sein (FastMCP löst die Annotation gegen die Modul-Globals auf).
 - Ein in `_as_tool` gesetztes `CLIENT` erreicht den Handler direkt und im Job (Abholschein): `asyncio.create_task` kopiert den Kontext.
 - httpx2 mit `follow_redirects=False`: Ein 302 kommt zurück, `raise_for_status()` wirft; der Token erreicht den Redirect-Host nie (der Test zählt die Requests).
 - `push origin HEAD:refs/heads/<branch>` ohne Force scheitert, wenn sich der Branch inzwischen bewegt hat; ein `pre-receive`-Hook im Bare-Repo steht im Test für die Branch Protection und wird auch bei `file://` ausgeführt.
 - `WikiMirror.ensure()` mit TTL 0 macht bei jedem Aufruf `fetch` + `reset --hard refs/remotes/origin/<branch>`, auch direkt nach der Übernahme eines vorhandenen Klons. Untracked Reste eines abgebrochenen Laufs räumt erst `clean -fdx` weg.
-- Ein Schreibvorgang kostet lokal ~280 ms (~12 git-Aufrufe à ~15 ms plus `validate_repo` ~40 ms). Die neuen Tests verlängern die Suite von ~24 s auf ~33 s, fast nur durch echtes git in ~20 Schreibvorgängen. Die Op-Fehler laufen deshalb als reine Dateisystem-Tests gegen `apply_changes`.
-- Mutationsprobe auf `write.py`: 18 von 18 gezielt eingebauten Fehlern fallen in den Tests auf (u. a. Lock, Shield, `clean`, Force-Push, `base`, beide Ignore-Listen, Symlink, Größe, Markierung „not in your change“, `invalidate`).
+- Ein Schreibvorgang kostet lokal ~280 ms (~13 git-Aufrufe à ~15 ms plus `validate_repo` ~40 ms). Die neuen Tests verlängern die Suite von ~24 s auf ~33 s, fast nur durch echtes git in ~20 Schreibvorgängen. Die Op-Fehler laufen deshalb als reine Dateisystem-Tests gegen `apply_changes`.
+- Auf macOS (APFS, ohne Groß-/Kleinschreibung) schreibt `put("schema.md")` in `SCHEMA.md`, und git meldet den Pfad als `SCHEMA.md`. Deshalb prüft `_commit` die Pfade aus `git diff` noch einmal gegen die Ignore-Listen. Der Test dazu läuft nur auf einem solchen Dateisystem (im Linux-Container wird er übersprungen).
+- Mutationsprobe auf `write.py`: 25 von 25 gezielt eingebauten Fehlern fallen in den Tests auf (u. a. Lock, Shield, `clean`, Force-Push, `base` samt `to`, beide Ignore-Listen, Schreibweise, `.gitignore`, Symlink auch als letztes Pfadstück, Größe, Steuerzeichen, Reihenfolge im PR-Text, „gelandeter“ Push, Markierung „not in your change“); dazu `invalidate` ohne Lock in `repo.py`.
 - Die auskommentierten Beispiele in `config.example.toml` (Task 7) sind, wenn man die Kommentarzeichen entfernt, gültige `WikiConfig`s (`pr_only` und `direct_write`).
 
 **Abweichungen von der Spec:** keine. Zwei Befunde des Prototyps sind schon in die Spec eingeflossen (§9.2: Autor und Committer über die Umgebung des Schreib-Runners statt `-c user.*`; §9.6: ohne `token_*` startet ein Schreibmodus nicht).
+
+**Plan-Review (2026-10-12, Opus, mit Proben am Prototyp):** 12 Funde, geprüft gegen Spec und Code.
+- **Übernommen, schon im Plan-Code:**
+  1. Ignore-Globs ließen sich auf APFS über die Schreibweise umgehen (per Probe gepusht).
+  2. Kein Test für einen Symlink als letztes Pfadstück.
+  3. `invalidate()` ging verloren, während ein Lese-Sync lief: Es wartet jetzt auf den Lock des Spiegels.
+  4. Die Beschreibung des Agents konnte im PR-Text die Herkunft fälschen: Sie steht jetzt zuletzt.
+  5. NUL im Titel ergab einen maskierten Fehler: `_one_line` lehnt Steuerzeichen ab.
+  6. `kp smoke` sieht die Rechte des Users, nicht den Token-Scope: Text in Meldung, README und Task 8.
+  8. Ein Push, der trotz Fehler angekommen ist, gilt als gelungen.
+  9. Seiten unter der `.gitignore` des Repos werden abgelehnt.
+  10. Test für `base` gegen `to`.
+  12. Eindeutiger Fake-Token im Forge-Test.
+- **Teilweise (7):** Ein Server-Stopp mitten im Schreiben kann einen git-Lock hinterlassen. Nur die Fehlermeldung nennt das jetzt, Spec §16.19 ebenso. `stop()` wartet bewusst nicht, wie beim Lese-Spiegel (Übergabe, „bewusst offen“).
+- **Nicht übernommen (11):** Der Abbruch-Test hängt an der Reihenfolge der Event-Loop. Diese Reihenfolge ist in asyncio garantiert (FIFO), und bei einer Abweichung scheitert der Test laut statt still.
 
 **Bewusst nicht im Plan** (geprüft, Ertrag zu klein oder später): Ratenlimit, Baseline („nur neue Fehler blocken“), automatischer Retry bei bewegtem Branch, eigenes Schema-Tool, weitere Forges (GitHub, GitLab), `pytest-xdist` (neue Dev-Abhängigkeit, Entscheidung des Users).
 
@@ -220,7 +236,10 @@ API = "https://git.example/api/v1/repos/tc/wiki"
 PR_URL = "https://git.example/tc/wiki/pulls/7"
 
 
-def forge(*responses: httpx2.Response, token: str | None = "tok") -> tuple[ForgejoForge, list[httpx2.Request]]:
+TOKEN = "fake-forge-token-7q2"
+
+
+def forge(*responses: httpx2.Response, token: str | None = TOKEN) -> tuple[ForgejoForge, list[httpx2.Request]]:
     """A ForgejoForge whose server answers with `responses` in turn; returns it and the recorded requests."""
     requests: list[httpx2.Request] = []
 
@@ -242,7 +261,7 @@ async def test_open_pr_posts_branch_base_title_and_body():
     assert (request.method, str(request.url)) == ("POST", API + "/pulls")
     payload = {"head": "kp/laptop/2026-10-12-x-ab12", "base": "main", "title": "Add x", "body": "Body"}
     assert json.loads(request.content) == payload
-    assert request.headers["authorization"] == "token tok"
+    assert request.headers["authorization"] == f"token {TOKEN}"
 
 
 @pytest.mark.parametrize(
@@ -261,7 +280,7 @@ async def test_open_pr_failures_are_generic_and_never_follow_redirects(response,
     assert "pull request" in str(exc.value)
     assert "secret" not in str(exc.value) and "evil" not in str(exc.value)
     assert len(requests) == 1  # a redirect is not followed: the token never reaches another host
-    assert "tok" not in caplog.text
+    assert TOKEN not in caplog.text
 
 
 @pytest.mark.parametrize(
@@ -318,7 +337,9 @@ class Forge(Protocol):
         ...
 
     async def check(self) -> tuple[list[str], list[str]]:
-        """(errors, warnings) about the token's rights on the repository, for `kp smoke`. Never raises."""
+        """(errors, warnings) about the rights of the token's user on the repository, for `kp smoke`. Never raises.
+
+        The token's own scope (e.g. write:repository) shows only on a real push."""
         ...
 
 
@@ -360,9 +381,9 @@ class ForgejoForge:
         except (httpx2.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
             log.warning("forge check at %s failed: %r", self.api_url, exc)
             return [f"forge API not usable ({type(exc).__name__}); check forge.api_url and the token"], []
-        errors = [] if push is True else ["the token cannot push to the repository"]
-        warnings = ["the token has admin rights on the repository; use a bot user without admin"] if admin else []
-        return errors, warnings
+        errors = [] if push is True else ["the token's user cannot push to the repository"]
+        admin_warning = "the token's user has admin rights on the repository; use a bot user without admin"
+        return errors, ([admin_warning] if admin else [])
 
 
 FORGES = {"forgejo": ForgejoForge}
@@ -619,15 +640,18 @@ V2_PAGES = {
     "homelab/host.md": v2_page("Host", "## Facts\n- **CPU**: M4\n"),
     "_template.md": "# <Title>\n",
     "skill/SKILL.md": "# Skill\n",
+    ".gitignore": "private/\n",
 }
 
 
 @pytest.fixture(scope="module")
 def _v2_template(tmp_path_factory) -> Path:
-    """A valid wiki in format v2 with wiki-schema.toml (0 errors, 0 warnings), plus `linked` -> `homelab`."""
+    """A valid wiki in format v2 with wiki-schema.toml (0 errors, 0 warnings), plus the symlinks `linked` -> `homelab`
+    and `escape.md` -> a file outside the repo."""
     root = tmp_path_factory.mktemp("v2-template")
     r = _new_remote(root)
     (r.work / "linked").symlink_to("homelab")
+    (r.work / "escape.md").symlink_to(r.outside)
     r.commit("v2 wiki", V2_PAGES)
     return root
 
@@ -705,6 +729,8 @@ def test_edit_changes_nothing_but_the_replaced_text(tree):
         (move("homelab/host.md", "skill/host.md"), "ignore globs"),
         (put("linked/new.md", NOTES), "symlink"),
         (edit("linked/host.md", "M4", "M5"), "symlink"),
+        (put("escape.md", NOTES), "symlink"),  # the page itself is a symlink leaving the repo
+        (edit("escape.md", "Secret", "x"), "symlink"),
     ],
 )
 def test_bad_changes_are_named(tree, change, expected):
@@ -827,7 +853,7 @@ def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: 
 - [ ] **Step 4: Tests laufen lassen**
 
 Run: `rtk proxy uv run pytest -q tests/sources/wiki/test_write.py`
-Expected: `14 passed`.
+Expected: `16 passed`.
 
 Run: `rtk proxy uv run pytest -q tests/sources/wiki`
 Expected: alle grün (die umgebaute Fixture `remote` verhält sich wie vorher).
@@ -848,16 +874,18 @@ Expected: alle grün (die umgebaute Fixture `remote` verhält sich wie vorher).
 - Modify: `src/knowledge_proxy/sources/wiki/pages.py`, `src/knowledge_proxy/sources/wiki/capabilities.py` (`page_path` verschieben)
 - Modify: `src/knowledge_proxy/sources/wiki/repo.py` (`Git(identity=…)`, `WikiMirror.invalidate()`)
 - Modify: `tests/fakes.py` (`FakeForge`)
-- Test: `tests/sources/wiki/test_write.py`
+- Test: `tests/sources/wiki/test_write.py`, `tests/sources/wiki/test_repo.py`
 
 Der Ablauf aus §9.6:
-1. Eingaben ohne git prüfen.
+1. Eingaben ohne git prüfen (Titel ohne Steuerzeichen).
 2. Schreib-Klon holen (`ensure`), dann `clean -fdx`.
-3. `base` prüfen.
-4. `apply_changes`, dann `add`; ohne Änderung Abbruch.
+3. `base` prüfen (`path` und `to`).
+4. `apply_changes`, dann `add`; eine Datei unter der `.gitignore` des Repos oder keine Änderung → Abbruch.
 5. Commit (Autor aus der Umgebung des eigenen `Git`-Runners, Trailer `Client: <client>`).
-6. Validator.
-7. Erst dann Push: neuer Branch plus PR (`propose`) bzw. auf den Branch, danach ist der Lese-Spiegel fällig (`write`).
+6. Die Pfade in git's Schreibweise gegen die Ignore-Listen prüfen, dann der Validator.
+7. Erst dann Push:
+   - `propose`: neuer Branch plus PR; im PR-Text stehen die Angaben der Facade vor der Beschreibung des Agents.
+   - `write`: Push auf den Branch, danach ist der Lese-Spiegel fällig (`invalidate` wartet einen laufenden Sync ab). Ein Push, der trotz Fehler angekommen ist, gilt als gelungen.
 
 Ein Lock pro Wiki macht die Schreibvorgänge seriell; `asyncio.shield` lässt einen begonnenen Schreibvorgang zu Ende laufen, wenn der Client aufgibt (Ergebnis dann nur im Log).
 
@@ -885,11 +913,44 @@ class FakeForge:
         return self.errors, self.warnings
 ```
 
+In `tests/sources/wiki/test_repo.py` vor `def mirror(`:
+```python
+class HeldGit(RecordingGit):
+    """Every fetch waits for `release` and sets `inside` first."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.inside, self.release = asyncio.Event(), asyncio.Event()
+
+    async def run(self, *args, **kwargs):
+        if args[0] == "fetch":
+            self.inside.set()
+            await self.release.wait()
+        return await super().run(*args, **kwargs)
+```
+
+und vor `test_new_commits_arrive`:
+```python
+async def test_invalidate_outlasts_a_running_sync(remote, tmp_path):
+    m = WikiMirror("facts_wiki", remote.url, "main", tmp_path / "mirror", HeldGit(tmp_path / "git-home"), 60.0)
+    await m.ensure()  # the clone
+    await m.invalidate()
+    sync = asyncio.create_task(m.ensure())
+    await m.git.inside.wait()  # this sync fetched before a write pushed ...
+    invalidated = asyncio.create_task(m.invalidate())  # ... and the write ends now
+    m.git.release.set()
+    await asyncio.gather(sync, invalidated)
+    await m.ensure()
+    assert m.git.calls.count("fetch") == 2  # the sync in flight did not count as fresh
+```
+
 In `tests/sources/wiki/test_write.py` den Import-Block (alles vor `def page(`) ersetzen durch:
 ```python
 import asyncio
 import logging
 import shutil
+import tempfile
+from pathlib import Path
 
 import pytest
 from fakes import FakeForge
@@ -898,7 +959,7 @@ from knowledge_proxy.core.auth import CLIENT
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki import write as write_module
 from knowledge_proxy.sources.wiki.config import WikiConfig
-from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, WikiMirror, parse_renames
+from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
 from knowledge_proxy.sources.wiki.schema import validate_repo
 from knowledge_proxy.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
 ```
@@ -907,6 +968,15 @@ und ans Ende anhängen:
 ```python
 WEB = "https://git.example/tc/wiki/src/branch/main/"
 FORGE = {"type": "forgejo", "api_url": "https://git.example/api/v1/repos/tc/wiki"}
+
+
+def _case_insensitive() -> bool:
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "probe").touch()
+        return (Path(folder) / "PROBE").exists()
+
+
+CASE_INSENSITIVE = _case_insensitive()
 
 
 def make_writer(remote, tmp_path, mode="pr_only", forge=None, **extra) -> WikiWriter:
@@ -981,13 +1051,22 @@ async def test_move_edit_and_delete_in_one_change_set(direct, v2_remote):
     assert renames == {"homelab/host.md": "homelab/server.md"}  # a read of the old path finds the page (§9.5)
 
 
-async def test_a_bad_change_writes_nothing_and_both_ignore_lists_count(v2_remote, tmp_path):
+async def test_excluded_paths_write_nothing(v2_remote, tmp_path):
     writer = make_writer(v2_remote, tmp_path, ignore=["drafts/**"])
     before = refs(v2_remote)
-    for path in ("drafts/idea.md", "SCHEMA.md"):  # ignored by the source config, by wiki-schema.toml
-        with pytest.raises(SourceError, match="ignore globs"):
+    excluded = {"drafts/idea.md": "ignore globs", "SCHEMA.md": "ignore globs", "private/x.md": "gitignore"}
+    for path, reason in excluded.items():  # by the source config, by wiki-schema.toml, by the repo's .gitignore
+        with pytest.raises(SourceError, match=reason):
             await propose(writer, put("homelab/notes.md", NOTES), put(path, NOTES))
     assert refs(v2_remote) == before and writer.forge.prs == []
+
+
+@pytest.mark.skipif(not CASE_INSENSITIVE, reason="needs a case-insensitive file system (macOS)")
+async def test_excluded_paths_stay_closed_in_another_spelling(direct, v2_remote):
+    for path in ("schema.md", "Skill/SKILL.md"):  # the files SCHEMA.md and skill/SKILL.md
+        with pytest.raises(SourceError, match="ignore globs"):
+            await write(direct, put(path, NOTES))
+    assert at(v2_remote, "main", "SCHEMA.md").startswith("# Schema")
 
 
 @pytest.mark.parametrize(
@@ -1000,6 +1079,7 @@ async def test_a_bad_change_writes_nothing_and_both_ignore_lists_count(v2_remote
         ({"changes": [put("homelab/notes.md", "a\0b")]}, "NUL"),
         ({"changes": [put(f"p{i}.md", NOTES) for i in range(21)]}, "between 1 and 20"),
         ({"title": "two\nlines"}, "one non-empty line"),
+        ({"title": "nul\0byte"}, "one non-empty line"),
         ({"title": "x" * 201}, "one non-empty line"),
         ({"description": "x" * 10_001}, "description"),
         ({"base": "HEAD~1"}, "base must be a commit id"),
@@ -1022,12 +1102,16 @@ async def test_unchanged_pages_are_refused(writer, v2_remote):
 async def test_base_guards_against_changes_since_the_read(direct, v2_remote):
     read_at = refs(v2_remote)["refs/heads/main"][:10]
     v2_remote.commit("someone edits the host page", {"homelab/host.md": page("Host", "## Facts\n- **CPU**: M4 Max\n")})
-    with pytest.raises(SourceError) as exc:
-        await write(direct, edit("homelab/host.md", "M4 Max", "M4 Ultra"), base=read_at)
-    assert "homelab/host.md" in str(exc.value) and "read them again" in str(exc.value)
-    await write(direct, edit("homelab/ports.md", "TEI embed", "TEI"), base=read_at)  # untouched since: fine
+    v2_remote.git("rm", "--quiet", "homelab/ports.md")
+    v2_remote.commit("someone deletes the ports page")
+    for change, path in ((edit("homelab/host.md", "M4 Max", "M4 Ultra"), "homelab/host.md"),
+                         (move("README.md", "homelab/ports.md"), "homelab/ports.md")):  # `to` counts too
+        with pytest.raises(SourceError) as exc:
+            await write(direct, change, base=read_at)
+        assert f"changed since base {read_at}: {path}" in str(exc.value)
+    await write(direct, put("homelab/notes.md", NOTES), base=read_at)  # untouched since: fine
     with pytest.raises(SourceError, match="unknown base"):
-        await write(direct, edit("homelab/ports.md", "TEI", "TEI embed"), base="0" * 40)
+        await write(direct, put("homelab/other.md", NOTES), base="0" * 40)
 
 
 async def test_validator_errors_block_and_come_back_all_at_once(writer, v2_remote):
@@ -1080,6 +1164,20 @@ async def test_direct_write_reports_a_branch_that_moved_meanwhile(direct, v2_rem
     assert "M4 Pro" not in at(v2_remote, "main", "homelab/host.md")
 
 
+async def test_a_push_that_landed_counts_although_git_failed(direct, v2_remote, monkeypatch):
+    run = direct.clone.git.run
+
+    async def late(*args, **kwargs):  # the remote took the push, then git timed out
+        out = await run(*args, **kwargs)
+        if args[0] == "push":
+            raise GitError("git push timed out")
+        return out
+
+    monkeypatch.setattr(direct.clone.git, "run", late)
+    env = await write(direct, edit("homelab/host.md", "M4", "M4 Pro"))
+    assert env.items[0].ref == refs(v2_remote)["refs/heads/main"][:10]
+
+
 async def test_direct_write_reports_a_rejected_push(direct, v2_remote):
     hook = v2_remote.bare / "hooks" / "pre-receive"  # stands in for branch protection
     hook.write_text("#!/bin/sh\nexit 1\n")
@@ -1126,8 +1224,8 @@ async def test_a_write_finishes_after_its_caller_gave_up(direct, v2_remote, capl
 
 - [ ] **Step 2: Tests laufen lassen, sie müssen scheitern**
 
-Run: `rtk proxy uv run pytest -q tests/sources/wiki/test_write.py`
-Expected: `1 error` (ImportError: `cannot import name 'IDENTITY' from 'knowledge_proxy.sources.wiki.write'`).
+Run: `rtk proxy uv run pytest -q tests/sources/wiki/test_write.py tests/sources/wiki/test_repo.py`
+Expected: `1 error` (ImportError: `cannot import name 'IDENTITY' from 'knowledge_proxy.sources.wiki.write'`; pytest bricht beim Sammeln ab). Allein gestartet scheitert `test_repo.py::test_invalidate_outlasts_a_running_sync` (`'WikiMirror' object has no attribute 'invalidate'`).
 
 - [ ] **Step 3: Implementierung**
 
@@ -1169,9 +1267,12 @@ from knowledge_proxy.sources.wiki.pages import page_path
 
 und in `WikiMirror` nach `_due`:
 ```python
-    def invalidate(self) -> None:
-        """Make the next ensure() sync regardless of the TTL (after a write changed the remote branch)."""
-        self._attempt = None
+    async def invalidate(self) -> None:
+        """Make the next ensure() sync regardless of the TTL (after a write changed the remote branch).
+
+        Waits for a sync in flight: it may have fetched before the write and would then count as fresh."""
+        async with self._lock:
+            self._attempt = None
 ```
 
 `src/knowledge_proxy/sources/wiki/write.py` vollständig (der Teil aus Task 4 ist unverändert enthalten):
@@ -1247,7 +1348,7 @@ def _client() -> str:
 
 def _one_line(text: str, field: str) -> str:
     text = text.strip()
-    if not text or len(text) > MAX_LINE or "\n" in text or "\r" in text:
+    if not text or len(text) > MAX_LINE or any(ord(char) < 32 for char in text):  # also NUL: git's argv
         raise SourceError(f"{field} must be one non-empty line of at most {MAX_LINE} characters")
     return text
 
@@ -1272,6 +1373,11 @@ def _normalized(changes: list[Change], limit: int) -> list[Change]:
             update["to"] = page_path(change.to)
         normalized.append(change.model_copy(update=update))
     return normalized
+
+
+def _paths(raw: bytes) -> list[str]:
+    """Sorted paths from git's `-z` output."""
+    return sorted(path for path in raw.decode("utf-8", errors="replace").split("\0") if path)
 
 
 def _slug(title: str) -> str:
@@ -1362,12 +1468,14 @@ def _fenced(text: str) -> str:
 
 
 def _pr_body(description: str, client: str, changed: list[str], issues: list[Issue]) -> str:
-    lines = [description, ""] if description else []
-    lines += [f"Proposed by client `{client}` through knowledge-proxy.", "", "Changed pages:"]
+    """The facade's facts first, the agent's description last: it cannot hide or fake them."""
+    lines = [f"Proposed by client `{client}` through knowledge-proxy.", "", "Changed pages:"]
     lines += [f"- `{path}`" for path in changed]
     if issues:
         report = "\n".join(_issue_line(issue, set(changed)) for issue in issues[:MAX_REPORT])
         lines += ["", "Validator warnings and hints:", _fenced(report)]
+    if description:
+        lines += ["", "Description by the agent:", "", description]
     return "\n".join(lines)
 
 
@@ -1454,30 +1562,42 @@ class WikiWriter:
         try:
             await git.run("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=root)
         except GitError:
-            raise SourceError(await self._rejected()) from None
-        self.mirror.invalidate()  # the next read pulls the new commit
+            problem = await self._rejected(done.sha)
+            if problem is not None:
+                raise SourceError(problem) from None
+        await self.mirror.invalidate()  # the next read pulls the new commit
         return self._result(done, done.sha[:10], message, f"Committed {done.sha[:10]} to {branch}.", branch)
 
     async def _commit(self, subject: str, client: str, changes: list[Change], base: str) -> _Commit:
         """Write clone at origin/<branch> plus the change set as one local, validated commit. Pushes nothing."""
         await self.clone.ensure()
         if self.clone.error is not None or self.clone.head is None:
-            raise SourceError(f"{self.name}: the wiki repository is not reachable ({self.clone.error or 'no clone'})")
+            raise SourceError(
+                f"{self.name}: cannot update the write clone ({self.clone.error or 'no clone'}): the repository is "
+                "unreachable, or a git lock file left by an interrupted write blocks it (README)"
+            )
         git, root, origin = self.clone.git, self.clone.directory, self.clone.head
         try:
             await git.run("clean", "--quiet", "-f", "-d", "-x", cwd=root)  # leftovers of an aborted write
             if base:
                 await self._check_base(base, origin, changes)
-            apply_changes(root, changes, self.config.ignore + self._schema_ignore(root), self.config.max_page_kb)
+            ignore = self.config.ignore + self._schema_ignore(root)
+            apply_changes(root, changes, ignore, self.config.max_page_kb)
             await git.run("add", "--all", cwd=root)
+            left_out = _paths(await git.run("ls-files", "--others", "--ignored", "--exclude-standard", "-z", cwd=root))
+            if left_out:  # validated in the tree but never committed
+                raise SourceError(f"{', '.join(left_out)}: excluded by the repository's .gitignore")
             if not await git.run("status", "--porcelain", cwd=root):
                 raise SourceError("nothing to change: the pages already look like this")
             await git.run("commit", "--quiet", "-m", subject, "-m", f"Client: {client}", cwd=root)
             sha = (await git.run("rev-parse", "HEAD", cwd=root)).decode().strip()
-            raw = await git.run("diff", "--name-only", "--no-renames", "-z", origin, "HEAD", cwd=root)
+            changed = _paths(await git.run("diff", "--name-only", "--no-renames", "-z", origin, "HEAD", cwd=root))
         except GitError as exc:
             raise SourceError(f"{self.name}: {exc}; nothing was written") from None
-        changed = sorted(path for path in raw.decode("utf-8", errors="replace").split("\0") if path)
+        # git's spelling: on a case-insensitive file system "schema.md" is SCHEMA.md
+        excluded = [path for path in changed if is_ignored(path, ignore)]
+        if excluded:
+            raise SourceError(f"{', '.join(excluded)}: excluded by the wiki's ignore globs and cannot be written")
         return _Commit(sha, changed, await self._validate(root, origin, set(changed)))
 
     def _schema_ignore(self, root: Path) -> list[str]:
@@ -1494,8 +1614,8 @@ class WikiWriter:
             raise SourceError(f"unknown base commit {base}: read the pages again and pass their meta.commit") from None
         paths = sorted({change.path for change in changes} | {change.to for change in changes if change.to})
         pathspecs = [f":(literal){path}" for path in paths]  # no pathspec magic from page names
-        raw = await git.run("diff", "--name-only", "--no-renames", "-z", base, origin, "--", *pathspecs, cwd=root)
-        moved = sorted(path for path in raw.decode("utf-8", errors="replace").split("\0") if path)
+        diff = ("diff", "--name-only", "--no-renames", "-z", base, origin, "--", *pathspecs)
+        moved = _paths(await git.run(*diff, cwd=root))
         if moved:
             raise SourceError(f"changed since base {base}: {', '.join(moved)}; read them again, then retry")
 
@@ -1509,14 +1629,16 @@ class WikiWriter:
             raise SourceError(_report(f"validation failed with {errors} errors; nothing was written", issues, changed))
         return issues
 
-    async def _rejected(self) -> str:
-        """Why the push to the branch failed: it moved meanwhile, or the remote refused it."""
+    async def _rejected(self, sha: str) -> str | None:
+        """Why the push of `sha` to the branch failed (it moved, or the remote refused); None if it landed after all."""
         git, root, branch = self.clone.git, self.clone.directory, self.config.branch
         try:
             await git.run("fetch", "--quiet", "origin", cwd=root)
             now = (await git.run("rev-parse", f"refs/remotes/origin/{branch}", cwd=root)).decode().strip()
         except GitError:
             now = self.clone.head
+        if now == sha:  # e.g. git timed out after the remote had taken the push
+            return None
         if now != self.clone.head:
             return f"{branch} moved while writing; nothing was written, call again"
         return f"the push to {branch} was rejected (write permission or branch protection?); nothing was written"
@@ -1532,8 +1654,8 @@ class WikiWriter:
 
 - [ ] **Step 4: Tests laufen lassen**
 
-Run: `rtk proxy uv run pytest -q tests/sources/wiki/test_write.py`
-Expected: `38 passed` (~9 s: echte git-Aufrufe).
+Run: `rtk proxy uv run pytest -q tests/sources/wiki/test_write.py tests/sources/wiki/test_repo.py`
+Expected: `67 passed` (~13 s: echte git-Aufrufe; auf einem Dateisystem mit Groß-/Kleinschreibung `66 passed, 1 skipped`).
 
 Run: `rtk proxy uv run pytest -q tests/sources/wiki`
 Expected: alle grün.
@@ -1541,7 +1663,7 @@ Expected: alle grün.
 - [ ] **Step 5: Commit**
 
 ```bash
-/usr/bin/git add src/knowledge_proxy/sources/wiki/write.py src/knowledge_proxy/sources/wiki/pages.py src/knowledge_proxy/sources/wiki/capabilities.py src/knowledge_proxy/sources/wiki/repo.py tests/fakes.py tests/sources/wiki/test_write.py
+/usr/bin/git add src/knowledge_proxy/sources/wiki/write.py src/knowledge_proxy/sources/wiki/pages.py src/knowledge_proxy/sources/wiki/capabilities.py src/knowledge_proxy/sources/wiki/repo.py tests/fakes.py tests/sources/wiki/test_write.py tests/sources/wiki/test_repo.py
 /usr/bin/git commit -m "feat(wiki): WikiWriter: validated change sets as pull request or direct commit"
 ```
 
@@ -1623,6 +1745,8 @@ import asyncio
 import logging
 import re
 import shutil
+import tempfile
+from pathlib import Path
 
 import pytest
 from fakes import FakeForge
@@ -1636,7 +1760,7 @@ from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.wiki import build
 from knowledge_proxy.sources.wiki import write as write_module
 from knowledge_proxy.sources.wiki.config import WikiConfig
-from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, WikiMirror, parse_renames
+from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
 from knowledge_proxy.sources.wiki.schema import validate_repo
 from knowledge_proxy.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
 ```
@@ -1672,7 +1796,9 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     assert "Client: laptop" in log
     [pr] = forge.prs
     assert (pr["branch"], pr["base"], pr["title"]) == (branch, "main", "Add disk notes")
-    assert "The Mini got a disk." in pr["body"] and "`laptop`" in pr["body"] and "`homelab/notes.md`" in pr["body"]
+    assert pr["body"].startswith("Proposed by client `laptop` through knowledge-proxy.")  # the agent cannot fake it
+    assert pr["body"].endswith("Description by the agent:\n\nThe Mini got a disk.")
+    assert "`homelab/notes.md`" in pr["body"]
     assert "```\nwarning INDEX homelab/notes.md" in pr["body"]  # linked from no README.md
     item = result.structured_content["items"][0]
     assert item["ref"] == item["url"] == "https://git.example/tc/wiki/pulls/1"
@@ -1684,7 +1810,7 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
 - [ ] **Step 2: Tests laufen lassen, sie müssen scheitern**
 
 Run: `rtk proxy uv run pytest -q tests/sources/wiki/test_source.py tests/sources/wiki/test_write.py`
-Expected: `5 failed, 57 passed`. Betroffen sind `test_write_tools_follow_the_mode` (2 Fälle), `test_build_gives_writes_their_own_clone`, `test_smoke_checks_the_forge` und `test_propose_through_the_mcp_server`. Ohne Writer fehlen Tool und Klon, und `WikiSource` kennt `forge` noch nicht.
+Expected: `5 failed, 62 passed`. Betroffen sind `test_write_tools_follow_the_mode` (2 Fälle), `test_build_gives_writes_their_own_clone`, `test_smoke_checks_the_forge` und `test_propose_through_the_mcp_server`. Ohne Writer fehlen Tool und Klon, und `WikiSource` kennt `forge` noch nicht.
 
 - [ ] **Step 3: Implementierung**
 
@@ -1828,10 +1954,10 @@ Am Ende von `build` statt `return WikiSource(name, config, mirror, semantic)`:
 - [ ] **Step 4: Tests laufen lassen**
 
 Run: `rtk proxy uv run pytest -q tests/sources/wiki/test_source.py tests/sources/wiki/test_write.py`
-Expected: `62 passed`.
+Expected: `67 passed`.
 
 Run: `rtk proxy uv run pytest -q`
-Expected: `514 passed` (~33 s).
+Expected: `520 passed` (~33 s).
 
 - [ ] **Step 5: Commit**
 
@@ -1861,7 +1987,9 @@ Im Härtungsabschnitt den Block **Forgejo** ersetzen durch:
 - [ ] `main` of the facts wiki (`pr_only`) protected: no push, merge only after your approval (the bot
       cannot merge its own pull requests), later the validator as status check.
 - [ ] `main` of the agent wiki (`direct_write`): push allowed for the bot, no force push, no deletion.
-- [ ] `kp smoke` with `forge` set: no push right → error, admin right → warning.
+- [ ] `kp smoke` with `forge` set: bot user without push right → error, with admin right → warning. It
+      sees the user's rights, not the token's scope: the first pull request (or commit) shows a token
+      without `write:repository`.
 ```
 
 Unter „Operations notes“, Punkt **Call log**: `It contains the queries (tool arguments) per client, never the results.` wird zu:
@@ -1885,7 +2013,8 @@ with the scope `<wiki>:write` (spec §9.6):
 
 `changes` is a list of `put` (whole page), `edit` (`old` → `new`, `old` exactly once), `move` and
 `delete`; at most `max_changes` (20) per call, every changed page at most `max_page_kb` (100 KB).
-Paths matching `ignore` (source or `wiki-schema.toml`) are never written, nor is `wiki-schema.toml`.
+Paths matching `ignore` (source or `wiki-schema.toml`, in any spelling) or the repository's `.gitignore`
+are never written, nor is `wiki-schema.toml`.
 `base` (the `commit` of a read) refuses a change to a page that changed since. Before any push the
 validator runs on the change (`--changed-since` semantics): errors block and come back in one answer,
 warnings come along (and into the pull request). The token of the source needs `write:repository`.
@@ -1924,16 +2053,21 @@ per wiki (`asyncio.Lock`), shielded like the sync. Per call:
 3. With `base`: refuse if a touched path differs between `base` and `origin/<branch>`.
 4. `apply_changes`: in order, refuses ignored paths (source `ignore` plus `wiki-schema.toml` `ignore`),
    symlinks on the way and pages above `max_page_kb`; reads and writes bytes (line endings stay).
-5. `git add --all`; nothing staged → "nothing to change". Commit with the trailer `Client: <client>`.
-6. `validate_repo(clone, changed_since=<origin/<branch>>)`; errors → `SourceError` listing every issue
-   (at most 50 lines; pages outside the change marked "(not in your change)").
-7. `pr_only`: `ls-remote` must not know the new branch; push `HEAD:refs/heads/kp/…`; `forge.open_pr`.
-   `direct_write`: push `HEAD:refs/heads/<branch>`; afterwards the read mirror is due at once. On a
-   rejected push one fetch tells "moved while writing" from "rejected (permission or protection?)".
+5. `git add --all`; a file the repository's `.gitignore` leaves out → refused (it would be validated but
+   not committed); nothing staged → "nothing to change". Commit with the trailer `Client: <client>`.
+6. The changed paths in git's spelling must not match an ignore glob (on a case-insensitive file system
+   `schema.md` is `SCHEMA.md`). Then `validate_repo(clone, changed_since=<origin/<branch>>)`; errors →
+   `SourceError` listing every issue (at most 50 lines; pages outside the change marked "(not in your change)").
+7. `pr_only`: `ls-remote` must not know the new branch; push `HEAD:refs/heads/kp/…`; `forge.open_pr`
+   (body: client, changed pages, validator warnings, then the agent's description).
+   `direct_write`: push `HEAD:refs/heads/<branch>`; afterwards the read mirror is due at once
+   (`invalidate` waits for a sync in flight). On a failed push one fetch tells "landed after all" (e.g. a
+   timeout after the remote took it) from "moved while writing" and "rejected (permission or protection?)".
 
 No force push, no ref deletion; every refspec is built in `write.py`. `forge.py` holds the `Forge`
 protocol and `FORGES = {"forgejo": ForgejoForge}`: `open_pr` (`POST {api_url}/pulls`) and `check`
-(`GET {api_url}` → `permissions`; no `push` is an error, `admin` a warning in `kp smoke`), with
+(`GET {api_url}` → `permissions` of the token's user, not the token's scope; no `push` is an error, `admin`
+a warning in `kp smoke`), with
 `Authorization: token …`, no redirects, 15 s timeout and generic errors.
 ```
 
@@ -2028,7 +2162,8 @@ Nach dem Merge im Haupt-Checkout; `kp serve` in Terminal.app, nicht aus einem Wo
   - Hermes vorerst ohne `:write`.
 - [ ] **Step 5: `kp smoke`**
   - Erwartet: beide Wikis ok, keine `forge:`-Warnung.
-  - `forge: … admin rights` → Bot-Rechte prüfen; `forge: the token cannot push` → Collaborator-Recht prüfen.
+  - `forge: … admin rights` → Bot-Rechte prüfen; `forge: the token's user cannot push` → Collaborator-Recht prüfen.
+  - `kp smoke` sieht nur die Rechte des Bot-Users, nicht den Scope des Tokens: Ob das Token `write:repository` hat, zeigt erst Step 6 bzw. 7 (ohne den Scope: „push … rejected“).
 - [ ] **Step 6: Probe-PR** über Claude Code (`kp serve` läuft):
   - Eine harmlose Änderung mit `facts_wiki_propose`; erwartet: PR in Forgejo auf Branch `kp/laptop/<datum>-…`, `main` unverändert, Validator-Warnungen im PR-Text.
   - Danach den PR **schließen, nicht mergen**, und den Branch von Hand löschen (die Facade löscht nie).

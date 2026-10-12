@@ -11,6 +11,22 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
+**Stand 2026-10-12 (Etappe 1, Write-Tools):** Design im Brainstorming mit dem User festgelegt und in die Spec
+geschrieben (§9.6 neu, dazu §3, §4, §6, §7, §9.2, §12, §13, §15, §16, §17, §19). Plan:
+`docs/superpowers/plans/2026-10-12-plan-4-wiki-write-tools.md`. Jeder Code-Block stammt aus einem Prototyp, der
+Task für Task rot/grün auf einer frischen Kopie von `main` nachgespielt wurde (442 → **520 passed**, Suite ~24 →
+~33 s). Ein Opus-Review fand 12 Punkte, 10 davon sind eingearbeitet (Liste im Plan unter „Plan-Review“). Mit dem
+User entschieden:
+- Beide Modi.
+- Change-Sets mit `put`/`edit`/`move`/`delete`, optionales `base`.
+- Nur Größengrenzen, kein Ratenlimit.
+- Ein dauerhafter Schreib-Klon pro Wiki.
+- Forge austauschbar (`forge = { type, api_url }` mit voller API-Adresse pro Wiki).
+- Ein Token pro Quelle (kein eigenes Schreib-Token; die Grenze ziehen Bot-User und Branch Protection).
+
+**Nächster Schritt:** Umsetzung nach Plan 4 (Tasks 1–7), danach Task 8 (User: Bot, Tokens, Agenten-Wiki, Branch
+Protection, Probe-PR) und Task 9 (Abschluss).
+
 0. **Plan 3 ist umgesetzt, gemergt und gepusht** (`8ca236f`, **442 passed**, ~22 s), **die Migration des
    Facts-Wikis ist gemergt** (Facts-PR #2, Merge-Commit `f016da4`, 2026-10-07): Claude lief die Anleitung
    `2026-10-07-plan-3-task-10-anleitung.md` bis Schritt 5 ab (alle Zahlen wie erwartet: 65/20/6/1, 0 `check`,

@@ -464,8 +464,8 @@ bei kaputten Links.
   nicht); es gilt für Lese-Spiegel und Schreib-Klon. Kein eigenes Schreib-Token: beide lägen im selben Prozess, die eigentliche Grenze
   ziehen Bot-User und Branch Protection (§15).
 - Grenzen pro Wiki: `max_changes` (Default 20, 1–100) Änderungen pro Aufruf, `max_page_kb`
-  (Default 100, 1–1024; UTF-8-Bytes / 1024) pro geänderter Seite nach dem Anwenden; `title`/`message` eine Zeile mit
-  höchstens 200 Zeichen, `description` höchstens 10.000 Zeichen. Kein Ratenlimit: Das Call-Log zeigt
+  (Default 100, 1–1024; UTF-8-Bytes / 1024) pro geänderter Seite nach dem Anwenden; `title`/`message` eine Zeile ohne
+  Steuerzeichen mit höchstens 200 Zeichen, `description` höchstens 10.000 Zeichen. Kein Ratenlimit: Das Call-Log zeigt
   Missbrauch, der Scope ist schnell entzogen.
 
 **Änderungen (`changes`)**, eine Liste, der Reihe nach angewendet (jede auf den Stand nach der vorigen):
@@ -479,9 +479,12 @@ bei kaputten Links.
 
 Pfade (auch `to`) wie bei `<wiki>_read` (`.md`, kein `..`, kein `.git`), dazu: kein Treffer in den
 `ignore`-Globs der Quelle oder der `wiki-schema.toml` (solche Seiten prüft der Validator nicht:
-`SCHEMA.md`, Templates, `skill/`), kein Symlink auf dem Weg, Inhalt ohne NUL. `wiki-schema.toml` ist
-damit nie beschreibbar (kein `.md`): Das Schema ändert nur ein Mensch, denn ein PR würde gegen seine
-eigene Schema-Datei geprüft.
+`SCHEMA.md`, Templates, `skill/`), kein Symlink auf dem Weg (auch nicht die Seite selbst), Inhalt ohne
+NUL. Nach dem Commit prüft die Facade die geänderten Pfade in git's Schreibweise noch einmal gegen beide
+Ignore-Listen (auf einem Dateisystem ohne Groß-/Kleinschreibung, z. B. macOS, ist `schema.md` sonst
+`SCHEMA.md`), und sie lehnt Dateien ab, die die `.gitignore` des Repos ausschließt (sie würden validiert,
+aber nie committet). `wiki-schema.toml` ist damit nie beschreibbar (kein `.md`): Das Schema ändert nur
+ein Mensch, denn ein PR würde gegen seine eigene Schema-Datei geprüft.
 
 **Ablauf** (pro Wiki seriell über einen Lock; per `asyncio.shield` geschützt wie der Sync: Bricht
 der Client ab, läuft der Schreibvorgang zu Ende, sein Ergebnis steht dann nur im Log bzw. in der
@@ -502,13 +505,15 @@ Abholschein):
    Seiten, die auf sie verlinken, mit dem Schema aus dem Klon. **Fehler blocken** (nichts wird
    gepusht), Warnungen und Hinweise kommen mit. Ohne gültige `wiki-schema.toml` wird nie geschrieben.
 7. `pr_only`: `git ls-remote` muss für den neuen Branch leer sein, dann
-   `push origin HEAD:refs/heads/<neu>` ohne Force, dann `forge.open_pr` (Titel; Body: Beschreibung,
-   Client, geänderte Pfade, Validator-Warnungen in einem Codeblock). Die Refspecs baut die Facade
-   selbst; vom Agent stammt nur der Slug (aus `title`, ASCII-kebab, höchstens 40 Zeichen).
+   `push origin HEAD:refs/heads/<neu>` ohne Force, dann `forge.open_pr` (Titel; Body: Client, geänderte
+   Pfade, Validator-Warnungen in einem Codeblock, zuletzt die Beschreibung des Agents, damit sie die
+   Angaben der Facade weder verdecken noch fälschen kann). Die Refspecs baut die Facade selbst; vom
+   Agent stammt nur der Slug (aus `title`, ASCII-kebab, höchstens 40 Zeichen).
    `direct_write`: `push origin HEAD:refs/heads/<branch>` ohne Force, danach ist der Lese-Spiegel
-   sofort fällig (der nächste Lesezugriff pullt). Lehnt der Remote ab, holt die Facade einmal nach:
-   Hat sich `<branch>` bewegt → „erneut aufrufen“ (kein automatischer Retry), sonst „Push
-   abgelehnt (Schreibrecht oder Branch Protection?)“.
+   sofort fällig (der nächste Lesezugriff pullt; `invalidate` wartet dafür einen laufenden Sync ab).
+   Scheitert der Push, holt die Facade einmal nach: Steht `<branch>` schon auf dem neuen Commit (z. B.
+   Timeout nach der Annahme), gilt er als gelungen; hat sich `<branch>` bewegt → „erneut aufrufen“
+   (kein automatischer Retry), sonst „Push abgelehnt (Schreibrecht oder Branch Protection?)“.
 
 **Rückgabe:** ein Envelope mit einem Item: `ref` = PR-URL (`pr_only`) bzw. Commit (`direct_write`),
 `content` = kurzer Text samt Warnungen (für Clients, die nur Text sehen), `meta`: `branch`,
@@ -533,7 +538,8 @@ Unterpfaden liegen. Pflicht bei `pr_only`, optional bei `direct_write` (nur `kp 
 abgelehnt. `ForgejoForge` (passt auch für Gitea): `POST {api_url}/pulls`, `GET {api_url}`
 (`permissions`), Header `Authorization: token …`, `httpx2` ohne Redirects (das Token folgt keiner
 Umleitung), Timeout 15 s, generische Fehlertexte (Details ins Log). `check()`: kein `push` → Fehler,
-`admin` → Warnung (Bot-User ohne Admin, §15).
+`admin` → Warnung (Bot-User ohne Admin, §15). Das sind die Rechte des Users hinter dem Token, nicht
+dessen Scope: Ob das Token `write:repository` hat, zeigt erst ein echter Push.
 
 **Tool-Beschreibungen** sagen: erst lesen und `base` mitgeben; Front Matter mit `updated` = heute;
 Format wie vorhandene Seiten desselben Ordners bzw. `SCHEMA.md`; alle Issues kommen in einer Antwort.
@@ -712,7 +718,7 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Befehl | Zweck |
 |---|---|
 | `kp serve` | Server starten |
-| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert, und bei einem Wiki mit `forge` dessen `check()` (Schreibrecht fehlt → Fehler, Admin → Warnung; schreibt nichts). Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg) |
+| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert, und bei einem Wiki mit `forge` dessen `check()` (dem Bot-User fehlt das Schreibrecht → Fehler, Admin → Warnung; nicht der Token-Scope; schreibt nichts). Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg) |
 | `kp upstream diff/accept <quelle>` | §11 |
 | `kp validate …` | §10.4 |
 | `kp token new <client>` | Token erzeugen, Hash ausgeben |
@@ -755,7 +761,8 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
       Self-Merge des Bots), später Status-Check des Validators.
 - [ ] `main` des Agenten-Wikis (`direct_write`): Push für den Bot, kein Force-Push, kein Löschen.
       Das Repo braucht eine `wiki-schema.toml` (ohne sie lehnt `<wiki>_write` jedes Schreiben ab).
-- [ ] `kp smoke` mit `forge`: kein Schreibrecht → Fehler, Admin → Warnung.
+- [ ] `kp smoke` mit `forge`: Bot-User ohne Schreibrecht → Fehler, mit Admin → Warnung. Den Token-Scope
+      (`write:repository`) zeigt erst der erste PR bzw. Commit.
 
 **Hermes**
 - [ ] In `ai_shared`; Hindsight-Key, LightRAG-Key und Forgejo-Token entfernen; Facade-Token
@@ -817,8 +824,9 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 18. Tool-Wahl der Agents hängt an `purpose` und Descriptions: Call-Log auswerten, Purpose in der
     Config nachschärfen.
 19. Write-Tools (Plan 4): Ein Wiki mit `mode` hat zwei Klone (Lese-Spiegel, Schreib-Klon). Ein
-    SIGKILL mitten im Schreiben kann wie beim Sync einen git-Lock hinterlassen; dann scheitern
-    Schreibaufrufe, bis man ihn löscht. Bricht ein Client nach dem Push ab, sieht er PR oder Commit
+    SIGKILL oder ein Server-Stopp mitten im Schreiben kann wie beim Sync einen git-Lock hinterlassen
+    (`stop()` wartet auf keinen laufenden Schreibvorgang); dann scheitern Schreibaufrufe mit einem
+    Hinweis darauf, bis man ihn löscht. Bricht ein Client nach dem Push ab, sieht er PR oder Commit
     nicht (Log, Forge); ein erneuter Aufruf öffnet einen zweiten PR. Scheitert nach dem Push nur der
     PR, bleibt ein Branch ohne PR (die Meldung nennt ihn).
 
