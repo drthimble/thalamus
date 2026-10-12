@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 from typing import Protocol
 
@@ -12,6 +13,13 @@ from knowledge_proxy.core.source import SourceError
 log = logging.getLogger(__name__)
 
 TIMEOUT = 15.0
+
+
+def _describe(exc: Exception) -> str:
+    """For the log: the failure, plus the start of the forge's answer on an HTTP error status (never the request)."""
+    if isinstance(exc, httpx2.HTTPStatusError):
+        return f"{exc!r}: {exc.response.text[:300]}"
+    return repr(exc)
 
 
 class Forge(Protocol):
@@ -43,26 +51,26 @@ class ForgejoForge:
     async def open_pr(self, branch: str, base: str, title: str, body: str) -> str:
         payload = {"head": branch, "base": base, "title": title, "body": body}
         try:
-            async with self._client() as client:
+            async with asyncio.timeout(TIMEOUT), self._client() as client:
                 response = await client.post(f"{self.api_url}/pulls", json=payload)
             response.raise_for_status()
             url = response.json()["html_url"]
             if not isinstance(url, str):
                 raise TypeError("html_url is not a string")
-        except (httpx2.HTTPError, ValueError, KeyError, TypeError) as exc:
-            log.warning("pull request at %s failed: %r", self.api_url, exc)  # details stay in the log
+        except Exception as exc:
+            log.warning("pull request at %s failed: %s", self.api_url, _describe(exc))  # details stay in the log
             raise SourceError("opening the pull request failed") from None
         return url
 
     async def check(self) -> tuple[list[str], list[str]]:
         try:
-            async with self._client() as client:
+            async with asyncio.timeout(TIMEOUT), self._client() as client:
                 response = await client.get(self.api_url)
             response.raise_for_status()
             permissions = response.json()["permissions"]
             push, admin = permissions.get("push"), permissions.get("admin")
-        except (httpx2.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
-            log.warning("forge check at %s failed: %r", self.api_url, exc)
+        except Exception as exc:
+            log.warning("forge check at %s failed: %s", self.api_url, _describe(exc))
             return [f"forge API not usable ({type(exc).__name__}); check forge.api_url and the token"], []
         errors = [] if push is True else ["the token's user cannot push to the repository"]
         admin_warning = "the token's user has admin rights on the repository; use a bot user without admin"

@@ -65,6 +65,7 @@ async def test_open_pr_failures_are_generic_and_never_follow_redirects(response,
         (httpx2.Response(200, json={"permissions": {"admin": True, "push": True, "pull": True}}), 0, 1),
         (httpx2.Response(401, json={"message": "token is required"}), 1, 0),
         (httpx2.Response(200, json={"name": "wiki"}), 1, 0),
+        (httpx2.Response(200, json={"permissions": None}), 1, 0),
     ],
 )
 async def test_check_reports_rights(response, errors, warnings):
@@ -72,6 +73,14 @@ async def test_check_reports_rights(response, errors, warnings):
     found = await f.check()
     assert (len(found[0]), len(found[1])) == (errors, warnings)
     assert (requests[0].method, str(requests[0].url)) == ("GET", API)
+
+
+async def test_unusable_api_url_fails_cleanly():
+    f = ForgejoForge("https://git.example:abc/api/v1/repos/tc/wiki", TOKEN)  # httpx2.InvalidURL, not an HTTPError
+    with pytest.raises(SourceError):
+        await f.open_pr("kp/laptop/x", "main", "t", "b")
+    errors, warnings = await f.check()
+    assert (len(errors), warnings) == (1, [])
 
 
 async def test_no_token_means_no_header():
