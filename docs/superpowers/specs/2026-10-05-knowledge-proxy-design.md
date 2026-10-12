@@ -55,13 +55,30 @@ Containerfile, README mit Härtungs-Checkliste.
 
 **Später (Design berücksichtigt es, Bau erst mit Auslöser):** LightRAG (inkl. Explore),
 News-Radar, Radar-Submit, weitere Forges (GitHub, GitLab; §9.6), Maintenance-Jobs,
-`memory_search_all` (ab drei Quellen), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
+`memory_search_all` (ab drei Quellen, Skizze unten), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
 Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`),
 Websuche als Quelle `web` (eigene Spec: `2026-10-06-web-search-design.md`).
 
+**Skizze `memory_search_all` (Brainstorming 2026-10-12):** Auslöser ist die dritte Quelle (LightRAG).
+Ein zusätzliches Tool, kein Router: Die Tools pro Quelle bleiben für das Nachbohren, der Agent entscheidet.
+- Fan-out: alle Quellen, für die der Client `<quelle>:read` hat, parallel; Filter `max_trust` (Stufe 1–5).
+- Gemeinsames Reranking mit dem `[semantic]`-Reranker: Er bewertet alle Treffer gegen dieselbe Frage und
+  macht damit Scores verschiedener Systeme vergleichbar. Jeder Treffer trägt Quelle, Trust und **Datum**
+  (Wiki `updated`, Hindsight Datum der Erinnerung). Ziel ist nicht Stimmigkeit, sondern Sichtbarkeit: Ein
+  veraltetes Wiki neben einer neueren Hindsight-Erinnerung fällt dem Agenten auf.
+- Timeout pro Quelle: Was rechtzeitig kommt, geht zurück, fehlende Quellen als Warnung.
+- Option Anreicherung: zu Treffern einer Quelle passende Treffer der anderen (Wiki-Fakt plus Vorgeschichte
+  aus Hindsight). Ausgestaltung beim Bau.
+- Voraussetzung: Quellen liefern kurze, begrenzte Textabschnitte pro Treffer. Für LightRAG heißt das:
+  `<name>_search` begrenzt seine Antwort (`/query/data` liefert ungebremst ~146 KB).
+
 **Bewusst nicht geplant:** Aliases für umbenannte Wiki-Seiten (stören das Browsen in Forgejo;
 Ersatz siehe §9.5), automatisch generierte README-Indizes, REST-Schnittstelle, OAuth/JWT,
-eigene Embedding-Modelle in der Facade (nur TEI per HTTP), Diátaxis-Typen.
+eigene Embedding-Modelle in der Facade (nur TEI per HTTP), Diátaxis-Typen. Wasserfall-Kaskade (erst
+Trust 1, nur ohne Treffer tiefer): „kein Treffer“ ist über Systeme hinweg nicht sauber definierbar, und die
+Quellen beantworten verschiedene Fragen (Wiki: was gilt, Hindsight: warum); ein früher Abbruch verliert
+genau das. Serverseitiges Nachladen von Tools: Claude Code und Hermes (Tool Search) laden Tool-Schemas
+selbst erst bei Bedarf; der `purpose` in jeder Tool-Description hilft deren Suche und bleibt deshalb.
 
 ## 4. Architektur und Struktur
 
