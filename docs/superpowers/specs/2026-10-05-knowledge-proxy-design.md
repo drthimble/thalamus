@@ -398,8 +398,8 @@ folgt keiner Umleitung). Das Token wird nur über `GIT_CONFIG_COUNT/KEY/VALUE` a
 URL, `.git/config` oder `ps`. Grund: Ohne diese Isolation griffe git bei fehlendem oder
 abgelaufenem Token still auf andere Credentials zurück (beobachtet: macOS-Keychain-Helper).
 Die genaue Header-Form gegen Forgejo wird im ersten Integrationstest bestätigt. Der Schreib-Klon
-(§9.6) läuft mit derselben Isolation; Commits setzen Autor und Committer per `-c user.name=…`
-`-c user.email=…`, Pushes nie mit `--force`.
+(§9.6) läuft mit derselben Isolation; Autor und Committer (`knowledge-proxy`) setzt sein eigener
+`Git`-Runner über `GIT_AUTHOR_*`/`GIT_COMMITTER_*` in der Umgebung, Pushes nie mit `--force`.
 
 ### 9.3 Suche (hybrid)
 **Lexikalisch:** SQLite FTS5 im Speicher mit **Trigram-Tokenizer** und `remove_diacritics`
@@ -460,8 +460,8 @@ bei kaputten Links.
   `<branch>` eines Agenten-Wikis. Nur mit `trust` `unverified` oder `external` (sonst startet der
   Server nicht): ungeprüft Geschriebenes wird nie besser als `unverified` ausgeliefert.
 - Write-Tools entstehen nur, wenn `mode` es erlaubt **und** der Client `<wiki>:write` hat (§7). Ab
-  `mode` braucht das Token der Quelle (`token_*`) Schreibrecht; es gilt für Lese-Spiegel und
-  Schreib-Klon. Kein eigenes Schreib-Token: beide lägen im selben Prozess, die eigentliche Grenze
+  `mode` braucht das Token der Quelle (`token_*`) Schreibrecht (ohne `token_*` startet der Server
+  nicht); es gilt für Lese-Spiegel und Schreib-Klon. Kein eigenes Schreib-Token: beide lägen im selben Prozess, die eigentliche Grenze
   ziehen Bot-User und Branch Protection (§15).
 - Grenzen pro Wiki: `max_changes` (Default 20, 1–100) Änderungen pro Aufruf, `max_page_kb`
   (Default 100, 1–1024; UTF-8-Bytes / 1024) pro geänderter Seite nach dem Anwenden; `title`/`message` eine Zeile mit
