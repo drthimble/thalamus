@@ -17,6 +17,9 @@ def _no_credentials(value: str) -> str:
     parts = urlsplit(value)
     if parts.username or parts.password:
         raise ValueError("put credentials in token_env or token_file, not in the URL")
+    # `https:///tok@host/x` has no netloc for urlsplit, but git and curl read `tok@host` as userinfo.
+    if parts.scheme != "file" and not parts.hostname:
+        raise ValueError("the URL needs a host")
     return value
 
 
@@ -52,6 +55,14 @@ class ForgeConfig(StrictModel):
         return value
 
     _api_url = field_validator("api_url")(_no_credentials)
+
+    @field_validator("api_url")
+    @classmethod
+    def _no_query(cls, value: str) -> str:
+        # api_url is logged on every failure and gets "/pulls" appended; a query would leak and break the request.
+        if "?" in value or "#" in value:
+            raise ValueError("api_url must not contain a query or fragment")
+        return value
 
 
 class WikiConfig(StrictModel):

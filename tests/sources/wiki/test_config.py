@@ -28,6 +28,7 @@ def test_write_modes():
     assert (pr.mode, pr.forge.type, pr.forge.api_url) == ("pr_only", "forgejo", FORGE["api_url"])
     direct = WikiConfig(**BASE, mode="direct_write", trust="unverified", token_file="/run/secrets/agent_wiki_token")
     assert (direct.mode, direct.forge) == ("direct_write", None)  # forge is optional for direct_write
+    assert WikiConfig(**BASE, **{**PR, "mode": "direct_write"}, trust="external").forge.type == "forgejo"
 
 
 @pytest.mark.parametrize(
@@ -37,6 +38,7 @@ def test_write_modes():
         {"repo_url": "ext::sh -c touch% /tmp/x"},
         {"repo_url": "https://user:pw@git.example/x.git"},
         {"repo_url": "https://"},
+        {"repo_url": "https:///bot@git.example/tc/facts.git"},  # empty host: git reads "bot@git.example" as userinfo
         {"repo_url": "https://git.example/x.git "},
         {"web_url": "git.example/facts"},
         {"web_url": "https://tok@git.example/wiki"},
@@ -52,6 +54,7 @@ def test_write_modes():
         {**PR, "mode": "read"},  # a forge without a write mode
         {**PR, "forge": {**FORGE, "type": "github"}},
         {**PR, "forge": {**FORGE, "api_url": "https://bot:pw@git.example/api/v1/repos/tc/facts"}},
+        {**PR, "forge": {**FORGE, "api_url": FORGE["api_url"] + "?access_token=x"}},  # api_url is logged
         {**PR, "forge": {"type": "forgejo"}},
         {**PR, "forge": {**FORGE, "token": "x"}},
         {"mode": "direct_write", "token_env": "KP_WIKI_TOKEN"},  # trust curated by default
