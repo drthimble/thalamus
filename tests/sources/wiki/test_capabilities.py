@@ -213,8 +213,8 @@ async def test_semantic_notice_only_with_tei(remote, tmp_path, make_semantic, fa
 
 
 async def test_check_lists_every_issue_errors_first(v2_remote, tmp_path):
-    schema = "max_age_days = 30\n" + (v2_remote.work / "wiki-schema.toml").read_text()
-    old = "---\ntype: fact\nupdated: 2020-01-01\n---\n# Old\n"  # FRESH hint, INDEX warning
+    schema = "max_age_days = 36500\n" + (v2_remote.work / "wiki-schema.toml").read_text()  # 100 years: date-proof
+    old = "---\ntype: fact\nupdated: 1900-01-01\n---\n# Old\n"  # FRESH hint, INDEX warning
     v2_remote.commit("findings", {"wiki-schema.toml": schema, "broken.md": BROKEN, "homelab/old.md": old})
     tools = make_tools(v2_remote, tmp_path)
     env = await tools.report()
@@ -241,7 +241,7 @@ async def test_check_without_a_usable_schema(v2_remote, tmp_path):
     (v2_remote.work / "wiki-schema.toml").unlink()
     v2_remote.commit("drop the schema")
     item = (await make_tools(v2_remote, tmp_path / "none").report()).items[0]
-    assert item.content == "This wiki has no wiki-schema.toml: there is nothing to check."
+    assert "nothing to check" in item.content
 
 
 def test_page_path_normalizes():

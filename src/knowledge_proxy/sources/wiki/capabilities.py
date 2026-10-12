@@ -183,6 +183,12 @@ class WikiTools:
             return await self.report()
 
         how = "lexical (trigram, finds parts of words)" + (" and semantic, reranked" if tei else "")
+        writer = {"pr_only": f"{n}_propose", "direct_write": f"{n}_write"}.get(self.config.mode)
+        fix = (
+            f"Fix findings with {writer} if you have it, otherwise tell the user."
+            if writer
+            else "Tell the user about findings."
+        )
         tools = [
             Capability(
                 f"{n}_search",
@@ -211,10 +217,10 @@ class WikiTools:
             ),
             Capability(
                 f"{n}_check",
-                f"Check the whole wiki with its validator (wiki-schema.toml; the write tools enforce the same rules): "
-                f"all errors, warnings and hints at the current commit, errors first, at most {MAX_REPORT} lines. "
+                "Check the whole wiki with its validator against its wiki-schema.toml: all errors, warnings and hints "
+                f"at the current commit, errors first, at most {MAX_REPORT} findings, then '… and N more'. "
                 f"While the wiki has errors, answers of {n}_search, {n}_read and {n}_list carry the warning "
-                "'wiki_issues'. Fix findings with this wiki's write tool if you have one, otherwise tell the user.",
+                f"'wiki_issues'. {fix}",
                 f"{n}:read",
                 check,
                 timeout=FETCH_TIMEOUT + 30,  # a sync, then one validator run (about 1 s for 3,700 pages)
