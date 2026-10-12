@@ -10,6 +10,7 @@ from knowledge_proxy.sources.wiki.pages import load_pages
 from knowledge_proxy.sources.wiki.repo import Git, WikiMirror
 
 WEB = "https://git.example/tc/facts/src/branch/main/"
+BROKEN = "---\ntype: fact\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
 
 
 def make_tools(remote, tmp_path, semantic=None, **overrides):
@@ -211,6 +212,38 @@ async def test_semantic_notice_only_with_tei(remote, tmp_path, make_semantic, fa
     assert env.items
 
 
+async def test_check_lists_every_issue_errors_first(v2_remote, tmp_path):
+    schema = "max_age_days = 30\n" + (v2_remote.work / "wiki-schema.toml").read_text()
+    old = "---\ntype: fact\nupdated: 2020-01-01\n---\n# Old\n"  # FRESH hint, INDEX warning
+    v2_remote.commit("findings", {"wiki-schema.toml": schema, "broken.md": BROKEN, "homelab/old.md": old})
+    tools = make_tools(v2_remote, tmp_path)
+    env = await tools.report()
+    [item] = env.items
+    head = tools.mirror.head[:10]
+    headline, *lines = item.content.splitlines()
+    assert headline == f"Wiki check at {head}: 1 errors, 2 warnings, 1 hints."
+    assert [line.split()[1:4] for line in lines] == [
+        ["error", "LINK", "broken.md:7:"],
+        ["warning", "INDEX", "broken.md:1:"],
+        ["warning", "INDEX", "homelab/old.md:1:"],
+        ["info", "FRESH", "homelab/old.md:1:"],
+    ]
+    assert "not in your change" not in item.content
+    assert item.meta == {"commit": head, "errors": 1, "warnings": 2, "hints": 1}
+    assert env.warnings == []  # the check's own answer carries no wiki_issues notice
+
+
+async def test_check_without_a_usable_schema(v2_remote, tmp_path):
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    with pytest.raises(SourceError) as exc:
+        await make_tools(v2_remote, tmp_path / "broken").report()
+    assert str(exc.value).startswith("the wiki check could not run: wiki-schema.toml: ")
+    (v2_remote.work / "wiki-schema.toml").unlink()
+    v2_remote.commit("drop the schema")
+    item = (await make_tools(v2_remote, tmp_path / "none").report()).items[0]
+    assert item.content == "This wiki has no wiki-schema.toml: there is nothing to check."
+
+
 def test_page_path_normalizes():
     assert page_path("/garden//lavendel.md") == "garden/lavendel.md"
     assert page_path("./README.md") == "README.md"
@@ -219,9 +252,9 @@ def test_page_path_normalizes():
 
 def test_capabilities(remote, tmp_path, make_semantic):
     plain = {c.name: c for c in make_tools(remote, tmp_path).capabilities()}
-    assert list(plain) == ["facts_wiki_search", "facts_wiki_read", "facts_wiki_list"]
+    assert list(plain) == ["facts_wiki_search", "facts_wiki_read", "facts_wiki_list", "facts_wiki_check"]
     assert {c.scope for c in plain.values()} == {"facts_wiki:read"}
-    assert [c.timeout for c in plain.values()] == [20, 35, 20]
+    assert [c.timeout for c in plain.values()] == [20, 35, 20, 45]
     hybrid = make_tools(remote, tmp_path, make_semantic()).capabilities()
     assert hybrid[0].timeout == 15 + 2 * 10 + 5
     assert "semantic" in hybrid[0].description and "semantic" not in plain["facts_wiki_search"].description

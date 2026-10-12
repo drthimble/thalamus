@@ -20,8 +20,8 @@ from knowledge_proxy.sources.wiki import build
 from knowledge_proxy.sources.wiki import write as write_module
 from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
-from knowledge_proxy.sources.wiki.schema import Issue, validate_repo
-from knowledge_proxy.sources.wiki.write import IDENTITY, MAX_REPORT, Change, WikiWriter, apply_changes
+from knowledge_proxy.sources.wiki.schema import MAX_REPORT, Issue, validate_repo
+from knowledge_proxy.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
 
 
 def page(title: str, body: str = "") -> str:
@@ -492,7 +492,8 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     source.writer.forge = forge = FakeForge()
     main = refs(v2_remote)["refs/heads/main"]
     async with asgi_client(mcp, auth="tok-hermes") as client:
-        assert {tool.name for tool in await client.list_tools()} == {"wiki_search", "wiki_read", "wiki_list"}
+        read_tools = {"wiki_search", "wiki_read", "wiki_list", "wiki_check"}
+        assert {tool.name for tool in await client.list_tools()} == read_tools
     async with asgi_client(mcp, auth="tok-laptop") as client:
         changes = [{"op": "put", "path": "homelab/notes.md", "content": NOTES}]
         args = {"title": "Add disk notes", "changes": changes, "description": "The Mini got a disk."}

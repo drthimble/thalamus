@@ -90,7 +90,7 @@ def test_build_resolves_the_rerank_key(remote, tmp_path, monkeypatch):
 def test_write_tools_follow_the_mode(remote, tmp_path, monkeypatch, extra, write_tool):
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
     scopes = {cap.name: cap.scope for cap in make_source(remote, tmp_path, **extra).capabilities()}
-    expected = {f"facts_wiki_{verb}": "facts_wiki:read" for verb in ("search", "read", "list")}
+    expected = {f"facts_wiki_{verb}": "facts_wiki:read" for verb in ("search", "read", "list", "check")}
     if write_tool:
         expected[write_tool] = "facts_wiki:write"
     assert scopes == expected
@@ -285,7 +285,7 @@ async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
     async with asgi_client(mcp, auth="tok-hermes") as client:
         tools = {t.name: t for t in await client.list_tools()}
         result = await client.call_tool("facts_wiki_search", {"query": "Sauerteig"})
-    assert sorted(tools) == ["facts_wiki_list", "facts_wiki_read", "facts_wiki_search"]
+    assert sorted(tools) == ["facts_wiki_check", "facts_wiki_list", "facts_wiki_read", "facts_wiki_search"]
     assert tools["facts_wiki_search"].input_schema["properties"]["limit"]["maximum"] == 50
     assert tools["facts_wiki_search"].description.startswith("Curated facts.")
     assert result.structured_content["items"][0]["ref"] == "kitchen/weizensauerteig.md"

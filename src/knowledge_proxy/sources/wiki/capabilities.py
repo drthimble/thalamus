@@ -1,5 +1,5 @@
-"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list and, with a write mode, <name>_propose or
-<name>_write. Tool texts live here."""
+"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list, <name>_check and, with a write mode,
+<name>_propose or <name>_write. Tool texts live here."""
 
 from __future__ import annotations
 
@@ -20,6 +20,7 @@ from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, parse_page
 from knowledge_proxy.sources.wiki.pages import page_path
 from knowledge_proxy.sources.wiki.repo import CLONE_TIMEOUT, FETCH_TIMEOUT, WikiMirror, follow_rename
+from knowledge_proxy.sources.wiki.schema import MAX_REPORT, SCHEMA_FILE, SEVERITIES, issue_lines
 from knowledge_proxy.sources.wiki.search import hybrid_search, snippet
 from knowledge_proxy.sources.wiki.semantic import Semantic
 from knowledge_proxy.sources.wiki.write import Change, WikiWriter
@@ -147,6 +148,24 @@ class WikiTools:
         ]
         return self._envelope(items, self.check.notices(self.mirror.head))
 
+    async def report(self) -> Envelope:
+        """All validator findings of the wiki at the current HEAD, errors first (spec §9.7)."""
+        await self.refresh()
+        result = await self.check.current()
+        if result is None:  # refresh() has raised already if there is no HEAD
+            raise SourceError(f"{self.name} is unavailable (no successful sync yet)")
+        head = result.head[:10]
+        if result.problem:
+            raise SourceError(f"the wiki check could not run: {result.problem}")
+        if not result.schema:
+            content = f"This wiki has no {SCHEMA_FILE}: there is nothing to check."
+            return self._envelope([Item(ref=head, title="Wiki check", content=content, meta={"commit": head})])
+        counts = {"errors": result.count("error"), "warnings": result.count("warning"), "hints": result.count("info")}
+        headline = f"Wiki check at {head}: " + ", ".join(f"{count} {name}" for name, count in counts.items()) + "."
+        ordered = sorted(result.issues, key=lambda issue: SEVERITIES[issue.severity])  # stable: path order kept
+        content = "\n".join([headline, *issue_lines(ordered, bullet="- ")])
+        return self._envelope([Item(ref=head, title="Wiki check", content=content, meta={"commit": head, **counts})])
+
     def capabilities(self) -> list[Capability]:
         n = self.name
         tei = self.semantic.config if self.semantic is not None else None
@@ -159,6 +178,9 @@ class WikiTools:
 
         async def list_pages(prefix: str = "") -> Envelope:
             return await self.list_pages(prefix)
+
+        async def check() -> Envelope:
+            return await self.report()
 
         how = "lexical (trigram, finds parts of words)" + (" and semantic, reranked" if tei else "")
         tools = [
@@ -186,6 +208,16 @@ class WikiTools:
                 f"{n}:read",
                 list_pages,
                 timeout=FETCH_TIMEOUT + 5,
+            ),
+            Capability(
+                f"{n}_check",
+                f"Check the whole wiki with its validator (wiki-schema.toml; the write tools enforce the same rules): "
+                f"all errors, warnings and hints at the current commit, errors first, at most {MAX_REPORT} lines. "
+                f"While the wiki has errors, answers of {n}_search, {n}_read and {n}_list carry the warning "
+                "'wiki_issues'. Fix findings with this wiki's write tool if you have one, otherwise tell the user.",
+                f"{n}:read",
+                check,
+                timeout=FETCH_TIMEOUT + 30,  # a sync, then one validator run (about 1 s for 3,700 pages)
             ),
         ]
         if self.writer is not None:

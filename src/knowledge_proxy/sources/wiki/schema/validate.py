@@ -24,6 +24,7 @@ from knowledge_proxy.sources.wiki.schema.rules import (
 )
 
 SEVERITIES = {"error": 0, "warning": 1, "info": 2}
+MAX_REPORT = 50  # issue lines in one answer to an agent
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
@@ -117,6 +118,19 @@ def format_markdown(issues: list[Issue]) -> str:
             out.append(f"- **{issue.severity}** `{issue.code}` line {issue.line}: {issue.message}{fix}")
         out.append("")
     return "\n".join(out)
+
+
+def issue_lines(issues: list[Issue], changed: set[str] | None = None, bullet: str = "") -> list[str]:
+    """`<severity> <code> <path>:<line>: <message> — fix: <fix>` per issue, at most MAX_REPORT plus "… and N more".
+    With `changed` (the pages of a write), issues on other pages say "(not in your change)"."""
+    lines = []
+    for issue in issues[:MAX_REPORT]:
+        fix = f" — fix: {issue.fix}" if issue.fix else ""
+        outside = " (not in your change)" if changed is not None and issue.path not in changed else ""
+        lines.append(f"{bullet}{issue.severity} {issue.code} {issue.path}:{issue.line}: {issue.message}{fix}{outside}")
+    if len(issues) > MAX_REPORT:
+        lines.append(f"{bullet}… and {len(issues) - MAX_REPORT} more")
+    return lines
 
 
 def format_json(issues: list[Issue]) -> str:

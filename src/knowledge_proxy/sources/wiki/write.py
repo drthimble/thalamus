@@ -30,6 +30,7 @@ from knowledge_proxy.sources.wiki.schema import (
     SCHEMA_FILE,
     Issue,
     ValidateError,
+    issue_lines,
     load_schema,
     validate_repo,
     without_root,
@@ -39,7 +40,6 @@ log = logging.getLogger(__name__)
 
 MAX_LINE = 200  # title or commit message: one line
 MAX_DESCRIPTION = 10_000
-MAX_REPORT = 50  # issue lines in one answer
 IDENTITY = ("knowledge-proxy", "knowledge-proxy@localhost")  # author and committer of every write (repo.Git)
 PUSH_HINT = "(write permission or branch protection?)"  # the first thing to check when a push is refused
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
@@ -185,22 +185,9 @@ def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: 
             raise SourceError(f"{where}: cannot apply ({exc.strerror})") from None
 
 
-def _issue_line(issue: Issue, changed: set[str]) -> str:
-    fix = f" — fix: {issue.fix}" if issue.fix else ""
-    outside = "" if issue.path in changed else " (not in your change)"
-    return f"{issue.severity} {issue.code} {issue.path}:{issue.line}: {issue.message}{fix}{outside}"
-
-
-def _issue_lines(issues: list[Issue], changed: set[str], bullet: str = "") -> list[str]:
-    lines = [f"{bullet}{_issue_line(issue, changed)}" for issue in issues[:MAX_REPORT]]
-    if len(issues) > MAX_REPORT:
-        lines.append(f"{bullet}… and {len(issues) - MAX_REPORT} more")
-    return lines
-
-
 def _report(headline: str, issues: list[Issue], changed: set[str]) -> str:
     ordered = sorted(issues, key=lambda issue: issue.severity != "error")  # stable: errors first, path order kept
-    return "\n".join([headline, *_issue_lines(ordered, changed, "- ")])
+    return "\n".join([headline, *issue_lines(ordered, changed, "- ")])
 
 
 def _fenced(text: str) -> str:
@@ -215,7 +202,7 @@ def _pr_body(description: str, client: str, changed: list[str], issues: list[Iss
     lines = [f"Proposed by client `{client}` through knowledge-proxy.", "", "Changed pages:"]
     lines.append(_fenced("\n".join(changed)))  # a path is the agent's text: in a code block it cannot add Markdown
     if issues:
-        lines += ["", "Validator warnings and hints:", _fenced("\n".join(_issue_lines(issues, set(changed))))]
+        lines += ["", "Validator warnings and hints:", _fenced("\n".join(issue_lines(issues, set(changed))))]
     if description:
         lines += ["", "Description by the agent:", "", description]
     return "\n".join(lines)
