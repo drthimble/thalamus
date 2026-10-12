@@ -251,6 +251,11 @@ async def test_bad_calls_are_refused_before_any_git_work(writer, call, expected)
     assert not writer.clone.directory.exists()
 
 
+def test_titles_may_hold_other_spaces():
+    title = "Add disk notes　now"  # narrow no-break (as LLMs emit it), no-break, ideographic space
+    assert write_module._one_line(title, "title") == title
+
+
 async def test_unchanged_pages_are_refused(writer, v2_remote):
     with pytest.raises(SourceError, match="nothing to change"):
         await propose(writer, put("homelab/host.md", at(v2_remote, "main", "homelab/host.md")))

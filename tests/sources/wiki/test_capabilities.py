@@ -105,7 +105,7 @@ async def test_ignored_pages_can_still_be_read(tools):
         ".GIT/config.md",  # the same directory on a case-insensitive file system
         "a\nb.md",
         "a‮b.md",  # a bidi override spoofs the name
-        "\ud800.md",  # a lone surrogate is no character at all: not printable
+        "\ud800.md",  # a lone surrogate is no character at all
     ],
 )
 async def test_read_rejects_unsafe_paths(tools, path):
@@ -213,6 +213,7 @@ async def test_semantic_notice_only_with_tei(remote, tmp_path, make_semantic, fa
 def test_page_path_normalizes():
     assert page_path("/garden//lavendel.md") == "garden/lavendel.md"
     assert page_path("./README.md") == "README.md"
+    assert page_path("garden/a b c.md") == "garden/a b c.md"  # other spaces are ordinary text
 
 
 def test_capabilities(remote, tmp_path, make_semantic):

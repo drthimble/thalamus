@@ -24,7 +24,7 @@ from knowledge_proxy.core.envelope import Envelope, Item
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.forge import Forge
-from knowledge_proxy.sources.wiki.pages import is_ignored, page_path
+from knowledge_proxy.sources.wiki.pages import has_hidden_characters, is_ignored, page_path
 from knowledge_proxy.sources.wiki.repo import GitError, WikiMirror
 from knowledge_proxy.sources.wiki.schema import SCHEMA_FILE, Issue, ValidateError, load_schema, validate_repo
 
@@ -69,8 +69,10 @@ def _client() -> str:
 
 def _one_line(text: str, field: str) -> str:
     text = text.strip()
-    if not text or len(text) > MAX_LINE or not text.isprintable():  # no control or bidi characters, NUL included
-        raise SourceError(f"{field} must be one non-empty line of at most {MAX_LINE} characters")
+    if not text or len(text) > MAX_LINE or has_hidden_characters(text):  # NUL included: git's argv
+        raise SourceError(
+            f"{field} must be one non-empty line of at most {MAX_LINE} characters without control or format characters"
+        )
     return text
 
 
@@ -298,6 +300,7 @@ class WikiWriter:
         except GitError:
             problem = await self._rejected(done.sha)
             if problem is not None:
+                log.warning("%s: push of %s (%s) not confirmed: %s", self.name, branch, done.sha[:10], problem)
                 raise SourceError(problem) from None
         log.info("%s: pushed %s to %s", self.name, done.sha[:10], branch)
         await self.mirror.invalidate()  # the next read pulls the new commit
@@ -379,11 +382,13 @@ class WikiWriter:
             await self.clone.git.run("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=self.clone.directory)
         except GitError as exc:
             try:
-                landed = await self._tip(branch) == sha
+                if await self._tip(branch) == sha:
+                    return
+                problem = "nothing was written"
             except GitError:
-                raise SourceError(f"{self.name}: {exc}; branch {branch} may exist, look before calling again") from None
-            if not landed:
-                raise SourceError(f"{self.name}: {exc}; nothing was written") from None
+                problem = f"branch {branch} may exist, look before calling again"
+            log.warning("%s: push of %s (%s) not confirmed: %s; %s", self.name, branch, sha[:10], exc, problem)
+            raise SourceError(f"{self.name}: {exc}; {problem}") from None
 
     async def _rejected(self, sha: str) -> str | None:
         """Why the push of `sha` to the branch failed, for the agent; None if it landed after all (git timed out

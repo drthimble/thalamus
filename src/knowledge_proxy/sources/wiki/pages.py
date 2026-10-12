@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import unicodedata
 from pathlib import Path, PurePosixPath
 
 from knowledge_proxy.core.source import SourceError
@@ -10,16 +11,24 @@ from knowledge_proxy.sources.wiki.page import Page, parse_page
 
 log = logging.getLogger(__name__)
 
+_HIDDEN = {"Cc", "Cf", "Cs", "Zl", "Zp"}  # control, format (bidi overrides, zero-width), surrogate, line, paragraph
+
+
+def has_hidden_characters(text: str) -> bool:
+    """True if text holds a control, format, surrogate or line/paragraph separator character: they spoof names and
+    break lines. Other spaces (no-break, ideographic) and unassigned code points are ordinary text."""
+    return any(unicodedata.category(char) in _HIDDEN for char in text)
+
 
 def page_path(path: str) -> str:
     """Client path -> repo-relative POSIX path of a .md file; SourceError for anything else.
 
-    Printable characters only (a path is shown in pull request bodies and lines of text: no control or bidi
-    characters that spoof a name), and no `.git` in any case: on a case-insensitive file system `.Git` is the
-    repository's own directory."""
+    No hidden characters (a path is shown in pull request bodies and lines of text: no control or bidi characters
+    that spoof a name), and no `.git` in any case: on a case-insensitive file system `.Git` is the repository's own
+    directory."""
     text = path.strip().lstrip("/")
     rel = PurePosixPath(text)
-    unsafe = not text.isprintable() or ".." in rel.parts  # NUL included
+    unsafe = has_hidden_characters(text) or ".." in rel.parts  # NUL included
     if unsafe or any(part.casefold() == ".git" for part in rel.parts) or rel.suffix != ".md":
         raise SourceError(f"invalid page path: {path[:200]!r} (expected a .md path inside the wiki)")
     return rel.as_posix()
