@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-12, nach Plan 4: Wiki-Write-Tools umgesetzt)
+# Übergabe: knowledge-proxy (Stand 2026-10-12, nach Plan 4: Wiki-Write-Tools umgesetzt und in Betrieb)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -8,13 +8,13 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 ## Nächste Schritte
 
-**Reihenfolge (User, 2026-10-07):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, Task 8 offen) → 2. LightRAG als Quelle →
+**Reihenfolge (User, 2026-10-07):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) → 2. LightRAG als Quelle →
 3. Websuche als Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach
 dem Container. Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Stand 2026-10-12 (Etappe 1, Write-Tools):** Plan 4 ist auf dem Branch `claude/quizzical-curie-4fb9f8` umgesetzt
-(Tasks 1–7 und 9, **550 passed**, ~37 s; Details unter „Stand Plan 4“); den Merge nach `main` und den Push nach
-Forgejo macht der User. Design: Spec §9.6 (dazu §3, §4, §6, §7, §9.2, §9.4, §12, §13, §15, §16, §17, §19), dem
+**Stand 2026-10-12 (Etappe 1, Write-Tools):** Plan 4 ist umgesetzt, gemergt und gepusht (`main` = `origin/main` =
+`0a483c2`, **550 passed**, ~37 s), und Task 8 (Forgejo, Config, Proben) ist erledigt: Die Write-Tools laufen.
+Details unter „Stand Plan 4“. Design: Spec §9.6 (dazu §3, §4, §6, §7, §9.2, §9.4, §12, §13, §15, §16, §17, §19), dem
 Code nachgezogen. Plan: `docs/superpowers/plans/2026-10-12-plan-4-wiki-write-tools.md` mit dem Abschnitt
 „Abweichungen nach Review“. Mit dem User entschieden:
 - Beide Modi.
@@ -24,11 +24,12 @@ Code nachgezogen. Plan: `docs/superpowers/plans/2026-10-12-plan-4-wiki-write-too
 - Forge austauschbar (`forge = { type, api_url }` mit voller API-Adresse pro Wiki).
 - Ein Token pro Quelle (kein eigenes Schreib-Token; die Grenze ziehen Bot-User und Branch Protection).
 
-**Nächster Schritt:** Task 8 von Plan 4 (User, nach dem Merge im Haupt-Checkout): Bot-User, Token mit
-`write:repository`, Agenten-Wiki mit `wiki-schema.toml`, Branch Protection, Probe-PR und Probe-Commit (Schritte
-in Plan 4, Task 8; Merkpunkte unter „Stand Plan 4“). Danach Etappe 2: **LightRAG als Quelle** (neue Session,
-eigener Plan). Offen beim User: `pytest-xdist` (neue Dev-Abhängigkeit; die Suite braucht jetzt ~37 s statt
-~24 s vor Plan 4).
+**Nächster Schritt:** Etappe 2, **LightRAG als Quelle** (neue Session; vor dem ersten Schritt fragen). Es gibt
+dafür noch keine Spec und keinen Plan: Spec §3 führt LightRAG nur unter „Später“, Trust `selected` (§5), die
+Härtung bei Neuinstallation steht in §15 bzw. README. Also erst Brainstorming mit dem User, dann Spec-Abschnitt
+und Plan wie bei Plan 4. Offen beim User: `pytest-xdist` (neue Dev-Abhängigkeit; die Suite braucht jetzt ~37 s
+statt ~24 s vor Plan 4). Hindsight lief am 2026-10-12 in `kp smoke` in einen Timeout (Hindsight-seitig, vom
+User zurückgestellt).
 
 0. **Plan 3 ist umgesetzt, gemergt und gepusht** (`8ca236f`, **442 passed**, ~22 s), **die Migration des
    Facts-Wikis ist gemergt** (Facts-PR #2, Merge-Commit `f016da4`, 2026-10-07): Claude lief die Anleitung
@@ -56,7 +57,7 @@ eigener Plan). Offen beim User: `pytest-xdist` (neue Dev-Abhängigkeit; die Suit
    (`rerank_candidates`/`rerank_max_chars` sind für den alten CPU-TEI bemessen; mit llama.cpp ist Luft,
    größere Texte brauchen aber größeres `-ub`/`-b` am llama-server — vorher kurz messen).
 2. ~~Plan 3~~ erledigt, siehe Punkt 0 und „Stand Plan 3“.
-3. ~~Write-Tools~~ umgesetzt (Plan 4), siehe „Stand 2026-10-12“ und „Stand Plan 4“; Task 8 läuft beim User.
+3. ~~Write-Tools~~ umgesetzt (Plan 4), siehe „Stand 2026-10-12“ und „Stand Plan 4“; Task 8 erledigt (2026-10-12).
    Für später gemerkt (aus Hindsight): Radar schlägt bestätigte Claims als PR über ein `pr_only`-Wiki vor
    (billiges Gate: Evidenz gebündelt, 1-Klick-Merge).
 4. Merges nach `main` macht der User im Haupt-Checkout (Sessions dürfen ihn nicht anfassen), Push
@@ -95,6 +96,24 @@ eigener Plan). Offen beim User: `pytest-xdist` (neue Dev-Abhängigkeit; die Suit
     sich erst beim ersten Push („… (write permission or branch protection?)“).
   - Den Selbst-Merge des Bots verhindert erst die passende Branch Protection (Push für den Bot gesperrt,
     mindestens eine Freigabe).
+- **Task 8 erledigt (2026-10-12, User mit Claude):**
+  - Zwei Forgejo-User: `tcgoellnitz` besitzt und teilt das Facts-Wiki (nur er merged), der Bot `Karl` besitzt
+    `Karl/agent-wiki` (alles Agenten-Gepflegte) und ist Collaborator mit Schreibrecht auf `facts`. Der Token des
+    Proxys ist Karls, beschränkt auf diese beiden Repos (nur Repository lesen/schreiben; solche Tokens können
+    laut Forgejo-Doku keine Admin-Operationen). Eine Datei (`wiki_token`) für beide Wiki-Quellen; in
+    `[sources.agent_wiki]` kein `forge` (Karl ist dort Besitzer, `kp smoke` würde immer „admin“ warnen).
+  - Agenten-Wiki: Vorlage aus Task 8 plus `SCHEMA.md` (Seitenformat) und `"SCHEMA.md"` in der `ignore`-Liste
+    der `wiki-schema.toml` (sonst würde die Formatseite selbst als Notiz geprüft); `kp validate`: 0 Fehler.
+  - Config: `knowledge-proxy.local.toml` im Haupt-Checkout (`KP_CONFIG=knowledge-proxy.local.toml` für `serve`
+    und `smoke`). Client `laptop` entfernt; Claude (Desktop-App samt Code-Tab, über `claude_desktop_config.json`
+    und `mcp-remote`) ist Client `desktop` mit `wait = "40s"` und jetzt `facts_wiki:write` + `agent_wiki:write`.
+    Die Tool-Liste lädt Claude beim Start: nach Scope-Änderungen `kp serve` und Claude neu starten.
+  - Proben bestanden: `kp smoke` (beide Wikis ok, keine `forge:`-Zeile); Probe-PR facts#3 (Branch
+    `kp/desktop/…`, `main` unverändert, geschlossen und gelöscht); veraltetes `base` abgelehnt; Probe-Commit
+    ins Agenten-Wiki (Autor `knowledge-proxy`, Trailer `Client: desktop`, sofort lesbar); Call-Log kürzt
+    (`…(+98)`). Dazu ein Test mit einer vom User falsch formatierten Seite: Eine kleine Änderung wurde mit allen
+    Funden in einer Antwort abgelehnt (FM, TITLE; INDEX als Warnung), ebenso ein Schreiben, das die README mit
+    einem schon vorhandenen toten Link berührte; die korrigierte Seite samt README ging durch.
 - **Auto-Modus:** in dieser Session keine Ablehnung.
 
 ## Stand Plan 3 (2026-10-07)

@@ -2275,4 +2275,9 @@ und werden im Linux-Container übersprungen.
 Zeilen (Spec-Budget §19: ~350). Das Mehr steckt in den Review-Fixes (ehrliche Push-Ergebnisse, Pfad- und
 Zeichenprüfungen, Fehlertexte), nicht in Extras.
 
-**Task 8 (User):** offen; Merkpunkte in der Übergabe unter „Stand Plan 4“.
+**Task 8 (User):** erledigt am 2026-10-12, alle Proben bestanden (Details in der Übergabe unter „Stand Plan 4“).
+Abweichungen vom Task-Text: Der schreibende Client ist `desktop` (Claude Desktop samt Code-Tab, `wait = "40s"`),
+nicht `laptop` (entfernt); die Branches heißen daher `kp/desktop/…`. Das Agenten-Wiki gehört dem Bot-User `Karl`
+(`Karl/agent-wiki`), dessen Token auf die beiden Wiki-Repos beschränkt ist; `[sources.agent_wiki]` ohne `forge`.
+Die `wiki-schema.toml` des Agenten-Wikis hat zusätzlich `"SCHEMA.md"` in `ignore`, und das Repo hat eine
+`SCHEMA.md` mit dem Seitenformat (auf sie verweisen die Tool-Beschreibungen).
