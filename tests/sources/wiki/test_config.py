@@ -10,6 +10,8 @@ BASE = {
     "repo_url": "https://git.example/facts.git",
     "web_url": "https://git.example/facts/src/branch/main/",
 }
+FORGE = {"type": "forgejo", "api_url": "https://git.example/api/v1/repos/tc/facts"}
+PR = {"mode": "pr_only", "token_env": "KP_WIKI_TOKEN", "forge": FORGE}
 
 
 def test_wiki_defaults():
@@ -18,6 +20,14 @@ def test_wiki_defaults():
     assert cfg.ignore == ["_*.md", "**/_*.md"]
     assert cfg.token_env is None and cfg.token_file is None
     assert WikiConfig(**BASE, pull_ttl="0s").pull_ttl == 0.0
+    assert (cfg.mode, cfg.forge, cfg.max_changes, cfg.max_page_kb) == ("read", None, 20, 100)
+
+
+def test_write_modes():
+    pr = WikiConfig(**BASE, **PR)
+    assert (pr.mode, pr.forge.type, pr.forge.api_url) == ("pr_only", "forgejo", FORGE["api_url"])
+    direct = WikiConfig(**BASE, mode="direct_write", trust="unverified", token_file="/run/secrets/agent_wiki_token")
+    assert (direct.mode, direct.forge) == ("direct_write", None)  # forge is optional for direct_write
 
 
 @pytest.mark.parametrize(
@@ -36,6 +46,18 @@ def test_wiki_defaults():
         {"pull_ttl": "-1s"},
         {"smoke_query": ""},
         {"mode": "pr_only"},
+        {"mode": "write"},
+        {**PR, "forge": None},  # pr_only needs a forge
+        {**PR, "token_env": None},  # a write mode needs a token
+        {**PR, "mode": "read"},  # a forge without a write mode
+        {**PR, "forge": {**FORGE, "type": "github"}},
+        {**PR, "forge": {**FORGE, "api_url": "https://bot:pw@git.example/api/v1/repos/tc/facts"}},
+        {**PR, "forge": {"type": "forgejo"}},
+        {**PR, "forge": {**FORGE, "token": "x"}},
+        {"mode": "direct_write", "token_env": "KP_WIKI_TOKEN"},  # trust curated by default
+        {"mode": "direct_write", "token_env": "KP_WIKI_TOKEN", "trust": "conversational"},
+        {"max_changes": 0},
+        {"max_page_kb": 2000},
     ],
 )
 def test_wiki_rejects(override):
