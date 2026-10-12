@@ -229,6 +229,7 @@ async def test_excluded_paths_stay_closed_in_another_spelling(direct, v2_remote)
         ({"title": "two\nlines"}, "one non-empty line"),
         ({"title": "nul\0byte"}, "one non-empty line"),
         ({"title": "x" * 201}, "one non-empty line"),
+        ({"title": "evil‮txt.md"}, "one non-empty line"),  # a bidi override spoofs what a title says
         ({"description": "x" * 10_001}, "description"),
         ({"base": "HEAD~1"}, "base must be a commit id"),
     ],
@@ -262,6 +263,15 @@ async def test_base_guards_against_changes_since_the_read(direct, v2_remote):
         await write(direct, put("homelab/other.md", NOTES), base="0" * 40)
 
 
+@pytest.mark.skipif(not CASE_INSENSITIVE, reason="needs a case-insensitive file system (macOS)")
+async def test_base_guard_holds_in_another_spelling(direct, v2_remote):
+    read_at = refs(v2_remote)["refs/heads/main"][:10]
+    v2_remote.commit("someone edits the host page", {"homelab/host.md": page("Host", "## Facts\n- **CPU**: M4 Max\n")})
+    with pytest.raises(SourceError, match=f"changed since base {read_at}: homelab/host.md"):  # git's spelling
+        await write(direct, put("homelab/HOST.md", NOTES), base=read_at)
+    assert "M4 Max" in at(v2_remote, "main", "homelab/host.md")
+
+
 async def test_validator_errors_block_and_come_back_all_at_once(writer, v2_remote):
     before = refs(v2_remote)
     with pytest.raises(SourceError) as exc:
@@ -274,11 +284,16 @@ async def test_validator_errors_block_and_come_back_all_at_once(writer, v2_remot
     assert refs(v2_remote) == before and writer.forge.prs == []
 
 
-async def test_no_writes_without_a_valid_schema(writer, v2_remote):
-    v2_remote.git("rm", "--quiet", "wiki-schema.toml")
-    v2_remote.commit("drop the schema")
-    with pytest.raises(SourceError, match="wiki-schema.toml"):
+@pytest.mark.parametrize("broken", [None, "not = [valid"], ids=["missing", "unparsable"])
+async def test_no_writes_without_a_valid_schema(writer, v2_remote, broken):
+    if broken is None:
+        v2_remote.git("rm", "--quiet", "wiki-schema.toml")
+        v2_remote.commit("drop the schema")
+    else:
+        v2_remote.commit("break the schema", {"wiki-schema.toml": broken})
+    with pytest.raises(SourceError, match="wiki-schema.toml") as exc:
         await propose(writer, put("homelab/notes.md", NOTES))
+    assert str(writer.clone.directory) not in str(exc.value)  # the host's paths stay out of the answer
     assert new_branches(v2_remote) == []
 
 
@@ -312,18 +327,60 @@ async def test_direct_write_reports_a_branch_that_moved_meanwhile(direct, v2_rem
     assert "M4 Pro" not in at(v2_remote, "main", "homelab/host.md")
 
 
-async def test_a_push_that_landed_counts_although_git_failed(direct, v2_remote, monkeypatch):
+@pytest.mark.parametrize("on_top", [False, True], ids=["tip", "someone-pushed-on-top"])
+async def test_a_push_that_landed_counts_although_git_failed(direct, v2_remote, monkeypatch, on_top):
     run = direct.clone.git.run
+    landed = []
 
     async def late(*args, **kwargs):  # the remote took the push, then git timed out
         out = await run(*args, **kwargs)
         if args[0] == "push":
+            landed.append(refs(v2_remote)["refs/heads/main"][:10])
+            if on_top:  # and the branch moved on before the follow-up fetch
+                v2_remote.git("pull", "--quiet", "--ff-only", "origin", "main")
+                v2_remote.commit("someone else", {"homelab/other.md": page("Other")})
             raise GitError("git push timed out")
         return out
 
     monkeypatch.setattr(direct.clone.git, "run", late)
     env = await write(direct, edit("homelab/host.md", "M4", "M4 Pro"))
-    assert env.items[0].ref == refs(v2_remote)["refs/heads/main"][:10]
+    assert env.items[0].ref == landed[0]
+
+
+async def test_direct_write_does_not_claim_nothing_was_written_when_it_cannot_check(direct, v2_remote, monkeypatch):
+    run = direct.clone.git.run
+    pushed = []
+
+    async def dark(*args, **kwargs):  # the push lands, git fails, and the follow-up fetch fails too
+        if pushed and args[0] == "fetch":
+            raise GitError("git fetch timed out")
+        out = await run(*args, **kwargs)
+        if args[0] == "push":
+            pushed.append(True)
+            raise GitError("git push timed out")
+        return out
+
+    monkeypatch.setattr(direct.clone.git, "run", dark)
+    with pytest.raises(SourceError) as exc:
+        await write(direct, edit("homelab/host.md", "M4", "M4 Pro"))
+    assert "nothing was written" not in str(exc.value)  # it was: the agent must look before it writes again
+    assert "M4 Pro" in at(v2_remote, "main", "homelab/host.md")
+
+
+async def test_a_branch_that_landed_gets_its_pull_request_although_git_failed(writer, v2_remote, monkeypatch):
+    run = writer.clone.git.run
+
+    async def late(*args, **kwargs):  # the remote took the branch, then git timed out
+        out = await run(*args, **kwargs)
+        if args[0] == "push":
+            raise GitError("git push timed out")
+        return out
+
+    monkeypatch.setattr(writer.clone.git, "run", late)
+    env = await propose(writer, put("homelab/notes.md", NOTES))
+    [branch] = new_branches(v2_remote)
+    assert [pr["branch"] for pr in writer.forge.prs] == [branch]
+    assert env.items[0].meta["branch"] == branch
 
 
 async def test_direct_write_reports_a_rejected_push(direct, v2_remote):
@@ -401,7 +458,7 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     assert (pr["branch"], pr["base"], pr["title"]) == (branch, "main", "Add disk notes")
     assert pr["body"].startswith("Proposed by client `laptop` through knowledge-proxy.")  # the agent cannot fake it
     assert pr["body"].endswith("Description by the agent:\n\nThe Mini got a disk.")
-    assert "`homelab/notes.md`" in pr["body"]
+    assert "Changed pages:\n```\nhomelab/notes.md\n```" in pr["body"]  # fenced: a path cannot add Markdown
     assert "```\nwarning INDEX homelab/notes.md" in pr["body"]  # linked from no README.md
     item = result.structured_content["items"][0]
     assert item["ref"] == item["url"] == "https://git.example/tc/wiki/pulls/1"

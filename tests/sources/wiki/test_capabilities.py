@@ -104,6 +104,8 @@ async def test_ignored_pages_can_still_be_read(tools):
         "x/.git/y.md",
         ".GIT/config.md",  # the same directory on a case-insensitive file system
         "a\nb.md",
+        "a‮b.md",  # a bidi override spoofs the name
+        "\ud800.md",  # a lone surrogate is no character at all: not printable
     ],
 )
 async def test_read_rejects_unsafe_paths(tools, path):
@@ -135,8 +137,8 @@ async def test_a_md_file_inside_git_is_not_served_through_a_link(remote, tmp_pat
 
 @pytest.mark.parametrize(
     "path",
-    ["a" * 300 + ".md", "x/" * 3000 + "y.md", "\ud800.md"],
-    ids=["name-too-long", "path-too-long", "lone-surrogate"],
+    ["a" * 300 + ".md", "x/" * 3000 + "y.md"],
+    ids=["name-too-long", "path-too-long"],
 )
 async def test_read_unresolvable_paths_are_not_found(tools, path):
     with pytest.raises(SourceError) as exc:  # not an OSError or UnicodeEncodeError out of the filesystem

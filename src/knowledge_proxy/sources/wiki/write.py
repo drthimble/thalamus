@@ -11,7 +11,7 @@ import logging
 import re
 import secrets
 import unicodedata
-from collections.abc import Coroutine
+from collections.abc import Coroutine, Iterable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
@@ -69,7 +69,7 @@ def _client() -> str:
 
 def _one_line(text: str, field: str) -> str:
     text = text.strip()
-    if not text or len(text) > MAX_LINE or any(ord(char) < 32 for char in text):  # also NUL: git's argv
+    if not text or len(text) > MAX_LINE or not text.isprintable():  # no control or bidi characters, NUL included
         raise SourceError(f"{field} must be one non-empty line of at most {MAX_LINE} characters")
     return text
 
@@ -99,6 +99,11 @@ def _normalized(changes: list[Change], limit: int) -> list[Change]:
 def _paths(raw: bytes) -> list[str]:
     """Sorted paths from git's `-z` output."""
     return sorted(path for path in raw.decode("utf-8", errors="replace").split("\0") if path)
+
+
+def _local(text: str, root: Path) -> str:
+    """Text for the agent without the clone's absolute path: the host's layout is not theirs to know."""
+    return text.replace(f"{root}/", "").replace(str(root), "the repository")
 
 
 def _slug(title: str) -> str:
@@ -192,7 +197,7 @@ def _fenced(text: str) -> str:
 def _pr_body(description: str, client: str, changed: list[str], issues: list[Issue]) -> str:
     """The facade's facts first, the agent's description last: it cannot hide or fake them."""
     lines = [f"Proposed by client `{client}` through knowledge-proxy.", "", "Changed pages:"]
-    lines += [f"- `{path}`" for path in changed]
+    lines.append(_fenced("\n".join(changed)))  # a path is the agent's text: in a code block it cannot add Markdown
     if issues:
         report = "\n".join(_issue_line(issue, set(changed)) for issue in issues[:MAX_REPORT])
         lines += ["", "Validator warnings and hints:", _fenced(report)]
@@ -248,8 +253,11 @@ class WikiWriter:
             raise
 
     async def _serial(self, work: Coroutine[Any, Any, Envelope]) -> Envelope:
-        async with self._lock:  # one write clone, one write at a time
-            return await work
+        try:
+            async with self._lock:  # one write clone, one write at a time
+                return await work
+        finally:
+            work.close()  # cancelled while waiting for the lock: never started, so no "never awaited" warning
 
     def _log_orphan(self, task: asyncio.Task) -> None:
         if task.cancelled():
@@ -263,13 +271,13 @@ class WikiWriter:
         done = await self._commit(title, client, changes, base)
         day = datetime.now(timezone.utc).date().isoformat()
         branch = f"kp/{client}/{day}-{_slug(title)}-{secrets.token_hex(2)}"
-        git, root = self.clone.git, self.clone.directory
         try:
-            if await git.run("ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=root):
+            if await self._tip(branch):
                 raise SourceError(f"branch {branch} exists already; nothing was written, call again")
-            await git.run("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=root)
         except GitError as exc:
             raise SourceError(f"{self.name}: {exc}; nothing was written") from None
+        await self._push_branch(branch, done.sha)
+        log.info("%s: pushed branch %s (%s)", self.name, branch, done.sha[:10])  # if the pull request is lost
         body = _pr_body(description, client, done.changed, done.issues)
         try:
             url = await self.forge.open_pr(branch, self.config.branch, title, body)
@@ -287,6 +295,7 @@ class WikiWriter:
             problem = await self._rejected(done.sha)
             if problem is not None:
                 raise SourceError(problem) from None
+        log.info("%s: pushed %s to %s", self.name, done.sha[:10], branch)
         await self.mirror.invalidate()  # the next read pulls the new commit
         return self._result(done, done.sha[:10], message, f"Committed {done.sha[:10]} to {branch}.", branch)
 
@@ -294,15 +303,15 @@ class WikiWriter:
         """Write clone at origin/<branch> plus the change set as one local, validated commit. Pushes nothing."""
         await self.clone.ensure()
         if self.clone.error is not None or self.clone.head is None:
-            raise SourceError(
-                f"{self.name}: cannot update the write clone ({self.clone.error or 'no clone'}): the repository is "
-                "unreachable, or a git lock file left by an interrupted write blocks it (README)"
+            raise SourceError(  # the reason is in the log (WikiMirror), not in the answer: it may name host paths
+                f"{self.name}: cannot update the write clone: the repository is unreachable, or a git lock file "
+                "left by an interrupted write blocks it (README)"
             )
         git, root, origin = self.clone.git, self.clone.directory, self.clone.head
         try:
             await git.run("clean", "--quiet", "-f", "-d", "-x", cwd=root)  # leftovers of an aborted write
-            if base:
-                await self._check_base(base, origin, changes)
+            if base:  # early, with the agent's spelling: a stale `edit` is told so rather than "'old' not found"
+                await self._check_base(base, origin, {p for change in changes for p in (change.path, change.to) if p})
             ignore = self.config.ignore + self._schema_ignore(root)
             apply_changes(root, changes, ignore, self.config.max_page_kb)
             await git.run("add", "--all", cwd=root)
@@ -314,6 +323,8 @@ class WikiWriter:
             await git.run("commit", "--quiet", "-m", subject, "-m", f"Client: {client}", cwd=root)
             sha = (await git.run("rev-parse", "HEAD", cwd=root)).decode().strip()
             changed = _paths(await git.run("diff", "--name-only", "--no-renames", "-z", origin, "HEAD", cwd=root))
+            if base:  # again, in git's spelling: on a case-insensitive file system "HOST.md" is host.md
+                await self._check_base(base, origin, changed)
         except GitError as exc:
             raise SourceError(f"{self.name}: {exc}; nothing was written") from None
         # git's spelling: on a case-insensitive file system "schema.md" is SCHEMA.md
@@ -326,16 +337,16 @@ class WikiWriter:
         try:
             return load_schema(root / SCHEMA_FILE).ignore
         except ValidateError as exc:
-            raise SourceError(f"{self.name}: cannot write without a valid {SCHEMA_FILE}: {exc}") from None
+            problem = _local(str(exc), root)
+            raise SourceError(f"{self.name}: cannot write without a valid {SCHEMA_FILE}: {problem}") from None
 
-    async def _check_base(self, base: str, origin: str, changes: list[Change]) -> None:
+    async def _check_base(self, base: str, origin: str, paths: Iterable[str]) -> None:
         git, root = self.clone.git, self.clone.directory
         try:
             await git.run("rev-parse", "--quiet", "--verify", f"{base}^{{commit}}", cwd=root)
         except GitError:
             raise SourceError(f"unknown base commit {base}: read the pages again and pass their meta.commit") from None
-        paths = sorted({change.path for change in changes} | {change.to for change in changes if change.to})
-        pathspecs = [f":(literal){path}" for path in paths]  # no pathspec magic from page names
+        pathspecs = [f":(literal){path}" for path in sorted(paths)]  # no pathspec magic from page names
         diff = ("diff", "--name-only", "--no-renames", "-z", base, origin, "--", *pathspecs)
         moved = _paths(await git.run(*diff, cwd=root))
         if moved:
@@ -345,21 +356,42 @@ class WikiWriter:
         try:
             issues = await asyncio.to_thread(validate_repo, root, origin)
         except ValidateError as exc:
-            raise SourceError(f"{self.name}: validation could not run: {exc}") from None
+            raise SourceError(f"{self.name}: validation could not run: {_local(str(exc), root)}") from None
         errors = sum(issue.severity == "error" for issue in issues)
         if errors:
             raise SourceError(_report(f"validation failed with {errors} errors; nothing was written", issues, changed))
         return issues
 
+    async def _tip(self, branch: str) -> str:
+        """Commit id of `branch` on the remote, "" if there is none; GitError if the remote does not answer."""
+        out = await self.clone.git.run(
+            "ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=self.clone.directory
+        )
+        return out.decode().partition("\t")[0]
+
+    async def _push_branch(self, branch: str, sha: str) -> None:
+        """Push HEAD as the new `branch`. Git may fail although the remote took the push (a timeout): look first."""
+        try:
+            await self.clone.git.run("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=self.clone.directory)
+        except GitError as exc:
+            try:
+                landed = await self._tip(branch) == sha
+            except GitError:
+                raise SourceError(f"{self.name}: {exc}; branch {branch} may exist, look before calling again") from None
+            if not landed:
+                raise SourceError(f"{self.name}: {exc}; nothing was written") from None
+
     async def _rejected(self, sha: str) -> str | None:
-        """Why the push of `sha` to the branch failed (it moved, or the remote refused); None if it landed after all."""
+        """Why the push of `sha` to the branch failed, for the agent; None if it landed after all (git timed out
+        after the remote took it, or someone pushed on top meanwhile)."""
         git, root, branch = self.clone.git, self.clone.directory, self.config.branch
         try:
             await git.run("fetch", "--quiet", "origin", cwd=root)
             now = (await git.run("rev-parse", f"refs/remotes/origin/{branch}", cwd=root)).decode().strip()
+            landed = (await git.run("merge-base", sha, now, cwd=root)).decode().strip() == sha  # sha is behind `now`
         except GitError:
-            now = self.clone.head
-        if now == sha:  # e.g. git timed out after the remote had taken the push
+            return f"could not check whether the push to {branch} landed; read {branch} before calling again"
+        if landed:
             return None
         if now != self.clone.head:
             return f"{branch} moved while writing; nothing was written, call again"

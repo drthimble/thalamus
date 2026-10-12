@@ -35,7 +35,9 @@ class SectionIndex:
     def __init__(self, pages: dict[str, Page]):
         self.pages = pages
         self.sections: list[tuple[Page, Section]] = [(page, s) for page in pages.values() for s in page.sections]
-        self._db = sqlite3.connect(":memory:")
+        # Queried from the event loop only. check_same_thread=False for __del__: the cyclic garbage collector may
+        # run in a worker thread (asyncio.to_thread) and close a replaced index there.
+        self._db = sqlite3.connect(":memory:", check_same_thread=False)
         self._db.execute(
             "CREATE VIRTUAL TABLE sections USING fts5(path, title, heading, tags, body, "
             "tokenize='trigram remove_diacritics 1')"
