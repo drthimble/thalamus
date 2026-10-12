@@ -74,6 +74,17 @@ async def test_a_run_holds_the_mirror_lock(v2_remote, tmp_path, monkeypatch):
     assert check.result.head == new_head and [n.code for n in check.notices(new_head)] == ["wiki_issues"]
 
 
+async def test_a_run_waiting_for_a_sync_checks_the_head_after_it(v2_remote, tmp_path):
+    check = make_check(v2_remote, tmp_path)
+    await check.mirror.ensure()
+    new_head = v2_remote.commit("break", {"broken.md": BROKEN})
+    async with check.mirror._lock:  # a sync in flight
+        run = check.kick()
+        await check.mirror._sync()  # git awaits: the run starts and waits for the lock
+    await run
+    assert (check.result.head, check.result.count("error")) == (new_head, 1)
+
+
 async def test_a_caller_giving_up_does_not_stop_the_run(v2_remote, tmp_path, monkeypatch):
     check = make_check(v2_remote, tmp_path)
     await check.mirror.ensure()

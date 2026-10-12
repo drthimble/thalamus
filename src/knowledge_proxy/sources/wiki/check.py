@@ -14,7 +14,11 @@ from knowledge_proxy.sources.wiki.schema import SCHEMA_FILE, Issue, ValidateErro
 
 log = logging.getLogger(__name__)
 
-FIX = {"pr_only": "fix them with {name}_propose", "direct_write": "fix them with {name}_write", "read": "tell the user"}
+FIX = {
+    "pr_only": "fix them with {name}_propose if you have it, otherwise tell the user",
+    "direct_write": "fix them with {name}_write if you have it, otherwise tell the user",
+    "read": "tell the user",
+}
 
 
 @dataclass(frozen=True)
@@ -70,10 +74,10 @@ class WikiCheck:
 
     def _check(self, root: Path, head: str) -> CheckResult:
         """Runs in a worker thread under the mirror lock."""
-        schema = root / SCHEMA_FILE
-        if not schema.exists() and not schema.is_symlink():
-            return CheckResult(head, schema=False)
         try:
+            schema = root / SCHEMA_FILE
+            if not schema.exists() and not schema.is_symlink():
+                return CheckResult(head, schema=False)
             return CheckResult(head, validate_repo(root))
         except ValidateError as exc:
             reason = without_root(str(exc), root)

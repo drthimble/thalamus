@@ -183,10 +183,10 @@ class WikiTools:
             return await self.report()
 
         how = "lexical (trigram, finds parts of words)" + (" and semantic, reranked" if tei else "")
-        writer = {"pr_only": f"{n}_propose", "direct_write": f"{n}_write"}.get(self.config.mode)
+        fix_tool = {"pr_only": f"{n}_propose", "direct_write": f"{n}_write"}.get(self.config.mode)
         fix = (
-            f"Fix findings with {writer} if you have it, otherwise tell the user."
-            if writer
+            f"Fix findings with {fix_tool} if you have it, otherwise tell the user."
+            if fix_tool
             else "Tell the user about findings."
         )
         tools = [
