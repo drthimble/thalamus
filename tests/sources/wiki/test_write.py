@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 from fakes import FakeForge
+from fastmcp.exceptions import ToolError
 from fastmcp.utilities.tests import asgi_client
 from pydantic import ValidationError
 
@@ -489,6 +490,9 @@ async def test_write_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
         args = {"message": "Host CPU", "changes": changes, "base": before["meta"]["commit"]}
         result = await client.call_tool("wiki_write", args)
         read = await client.call_tool("wiki_read", {"path": "homelab/host.md"})  # the read mirror follows
+        stale = {"op": "edit", "path": "homelab/host.md", "old": "M4 Pro", "new": "M4 Max"}
+        with pytest.raises(ToolError, match="changed since base"):  # `base` still names the commit before the write
+            await client.call_tool("wiki_write", {**args, "changes": [stale]})
     new = refs(v2_remote)["refs/heads/main"]
     assert new != main and new_branches(v2_remote) == []
     log = v2_remote.git("log", "-1", "--format=%an|%B", "main", cwd=v2_remote.bare)
