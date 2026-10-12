@@ -15,12 +15,14 @@ from knowledge_proxy.core.config import AppConfig, ConfigError, resolve_secret
 from knowledge_proxy.core.source import SmokeResult, SourceError
 from knowledge_proxy.sources.wiki.capabilities import WikiTools
 from knowledge_proxy.sources.wiki.config import SemanticConfig, WikiConfig
+from knowledge_proxy.sources.wiki.forge import FORGES, Forge
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page
 from knowledge_proxy.sources.wiki.pages import load_pages
 from knowledge_proxy.sources.wiki.repo import Git, WikiMirror
 from knowledge_proxy.sources.wiki.search import hybrid_search
 from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, Semantic, TeiClient
+from knowledge_proxy.sources.wiki.write import IDENTITY, WikiWriter
 
 log = logging.getLogger(__name__)
 
@@ -32,19 +34,29 @@ def _ms(started: float) -> int:
 
 
 class WikiSource:
-    def __init__(self, name: str, config: WikiConfig, mirror: WikiMirror, semantic: Semantic | None = None):
+    def __init__(
+        self,
+        name: str,
+        config: WikiConfig,
+        mirror: WikiMirror,
+        semantic: Semantic | None = None,
+        writer: WikiWriter | None = None,
+        forge: Forge | None = None,
+    ):
         self.name = name
         self.config = config
         self.trust = config.trust
         self.purpose = config.purpose
         self.mirror = mirror
         self.semantic = semantic
+        self.writer = writer
+        self.forge = forge  # `kp smoke` checks the token's rights with it
         self._pages: dict[str, Page] = {}
         self._index: SectionIndex | None = None
         self._head: str | None = None  # HEAD that _pages and _index were built from
         self._started = False
         self._task: asyncio.Task | None = None
-        self._tools = WikiTools(name, config, mirror, self.refresh, semantic)
+        self._tools = WikiTools(name, config, mirror, self.refresh, semantic, writer)
 
     def capabilities(self) -> list[Capability]:
         return self._tools.capabilities()
@@ -102,6 +114,11 @@ class WikiSource:
             warnings.append(f"sync failed ({self.mirror.error}); serving the last good state")
         if notices:
             warnings.append("semantic unavailable: TEI or reranker unreachable or failing, search is lexical only")
+        if self.forge is not None:
+            errors, forge_warnings = await self.forge.check()
+            if errors:
+                return SmokeResult(self.name, False, "forge: " + "; ".join(errors), _ms(started), warnings)
+            warnings += [f"forge: {warning}" for warning in forge_warnings]
         detail = f"search ok ({len(hits)} hits) at {self.mirror.head[:10]}"
         return SmokeResult(self.name, True, detail, _ms(started), warnings)
 
@@ -134,4 +151,10 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     if semantic_config is not None:
         cache = EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite")
         semantic = Semantic(semantic_config, TeiClient(semantic_config, rerank_token=rerank_token), cache)
-    return WikiSource(name, config, mirror, semantic)
+    forge = FORGES[config.forge.type](config.forge.api_url, token) if config.forge is not None else None
+    writer = None
+    if config.mode != "read":  # writes go through a clone of their own, never the read mirror (spec §9.6)
+        clone_dir, clone_git = data / "wikis" / f"{name}.write", Git(data / "git-home", token, identity=IDENTITY)
+        clone = WikiMirror(f"{name} (write)", config.repo_url, config.branch, clone_dir, clone_git, 0.0)
+        writer = WikiWriter(name, config, clone, mirror, forge)
+    return WikiSource(name, config, mirror, semantic, writer, forge)

@@ -1,6 +1,7 @@
 import asyncio
 
 import pytest
+from fakes import FakeForge
 from fastmcp.utilities.tests import asgi_client
 
 from knowledge_proxy.core.auth import ClientRegistry, hash_token
@@ -11,9 +12,14 @@ from knowledge_proxy.core.registry import build_sources
 from knowledge_proxy.core.source import Source, SourceError
 from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.wiki import WikiSource, build
+from knowledge_proxy.sources.wiki.forge import ForgejoForge
 from knowledge_proxy.sources.wiki.repo import auth_header
+from knowledge_proxy.sources.wiki.write import IDENTITY
 
 WEB = "https://git.example/tc/facts/src/branch/main/"
+API = "https://git.example/api/v1/repos/tc/facts"
+PR_ONLY = {"mode": "pr_only", "token_env": "KP_TEST_WIKI_TOKEN", "forge": {"type": "forgejo", "api_url": API}}
+DIRECT = {"mode": "direct_write", "trust": "unverified", "token_env": "KP_TEST_WIKI_TOKEN"}
 
 
 def section(url, **extra):
@@ -75,6 +81,32 @@ def test_build_resolves_the_rerank_key(remote, tmp_path, monkeypatch):
     with pytest.raises(ConfigError) as exc:
         make_source(remote, tmp_path, semantic={**base, "rerank_token_env": "KP_TEST_RERANK_KEY"})
     assert "[semantic]" in str(exc.value) and "rerank_token_env" in str(exc.value)
+
+
+@pytest.mark.parametrize(
+    ("extra", "write_tool"), [({}, None), (PR_ONLY, "facts_wiki_propose"), (DIRECT, "facts_wiki_write")]
+)
+def test_write_tools_follow_the_mode(remote, tmp_path, monkeypatch, extra, write_tool):
+    monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
+    scopes = {cap.name: cap.scope for cap in make_source(remote, tmp_path, **extra).capabilities()}
+    expected = {f"facts_wiki_{verb}": "facts_wiki:read" for verb in ("search", "read", "list")}
+    if write_tool:
+        expected[write_tool] = "facts_wiki:write"
+    assert scopes == expected
+
+
+def test_build_gives_writes_their_own_clone(remote, tmp_path, monkeypatch):
+    monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
+    source = make_source(remote, tmp_path, **PR_ONLY)
+    clone, data = source.writer.clone, (tmp_path / "data").absolute()
+    assert (clone.directory, clone.ttl) == (data / "wikis" / "facts_wiki.write", 0.0)
+    assert source.writer.mirror is source.mirror and clone.git is not source.mirror.git
+    assert clone.git._env["GIT_CONFIG_VALUE_0"] == auth_header("tok")  # the source's one token
+    assert (clone.git._env["GIT_AUTHOR_NAME"], clone.git._env["GIT_COMMITTER_EMAIL"]) == (IDENTITY[0], IDENTITY[1])
+    assert "GIT_AUTHOR_NAME" not in source.mirror.git._env
+    assert isinstance(source.forge, ForgejoForge) and source.writer.forge is source.forge
+    assert source.forge.api_url == API
+    assert make_source(remote, tmp_path).writer is None and make_source(remote, tmp_path).forge is None
 
 
 def test_build_rejects_invalid_sections(remote, tmp_path):
@@ -199,6 +231,16 @@ async def test_smoke_warns_when_tei_is_unreachable(remote, tmp_path):
     result = await make_source(remote, tmp_path, semantic=unreachable).smoke()
     assert result.ok
     assert result.warnings == ["semantic unavailable: TEI or reranker unreachable or failing, search is lexical only"]
+
+
+async def test_smoke_checks_the_forge(remote, tmp_path):
+    built = make_source(remote, tmp_path)
+    admin = WikiSource(built.name, built.config, built.mirror, forge=FakeForge(warnings=("admin rights",)))
+    result = await admin.smoke()
+    assert result.ok and result.warnings == ["forge: admin rights"]
+    no_push = WikiSource(built.name, built.config, built.mirror, forge=FakeForge(errors=("cannot push",)))
+    result = await no_push.smoke()
+    assert not result.ok and result.detail == "forge: cannot push"
 
 
 async def test_end_to_end_through_the_mcp_server(remote, tmp_path):

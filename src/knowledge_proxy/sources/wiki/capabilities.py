@@ -1,4 +1,5 @@
-"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list. Tool texts live here."""
+"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list and, with a write mode, <name>_propose or
+<name>_write. Tool texts live here."""
 
 from __future__ import annotations
 
@@ -17,11 +18,19 @@ from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, parse_page
 from knowledge_proxy.sources.wiki.pages import page_path
-from knowledge_proxy.sources.wiki.repo import FETCH_TIMEOUT, WikiMirror, follow_rename
+from knowledge_proxy.sources.wiki.repo import CLONE_TIMEOUT, FETCH_TIMEOUT, WikiMirror, follow_rename
 from knowledge_proxy.sources.wiki.search import hybrid_search, snippet
 from knowledge_proxy.sources.wiki.semantic import Semantic
+from knowledge_proxy.sources.wiki.write import Change, WikiWriter
 
 SYNC_FAILED = "wiki sync failed; serving the last good state"
+# A first write clones; then fetch, ls-remote, push, the pull request and a fetch after a rejected push.
+WRITE_TIMEOUT = CLONE_TIMEOUT + 6 * FETCH_TIMEOUT
+CHANGES_HELP = (
+    "`changes` is applied in order; each item is one of: {op: 'put', path, content} creates or replaces a whole "
+    "page; {op: 'edit', path, old, new} replaces text `old` that must occur exactly once; {op: 'move', path, to} "
+    "renames a page; {op: 'delete', path}. "
+)
 
 
 def _scalars(frontmatter: dict[str, Any]) -> dict[str, Any]:
@@ -41,12 +50,14 @@ class WikiTools:
         mirror: WikiMirror,
         refresh: Callable[[], Awaitable[SectionIndex]],
         semantic: Semantic | None,
+        writer: WikiWriter | None = None,
     ):
         self.name = name
         self.config = config
         self.mirror = mirror
         self.refresh = refresh  # pulls if due and returns the index of the current HEAD
         self.semantic = semantic
+        self.writer = writer  # set exactly when the config has a write mode
 
     def _url(self, path: str) -> str:
         return f"{self.config.web_url.rstrip('/')}/{quote(path)}"
@@ -146,7 +157,7 @@ class WikiTools:
             return await self.list_pages(prefix)
 
         how = "lexical (trigram, finds parts of words)" + (" and semantic, reranked" if tei else "")
-        return [
+        tools = [
             Capability(
                 f"{n}_search",
                 f"Search the wiki pages ({how}). Returns one hit per page: path, title, the best-matching "
@@ -173,3 +184,39 @@ class WikiTools:
                 timeout=FETCH_TIMEOUT + 5,
             ),
         ]
+        if self.writer is not None:
+            tools.append(self._write_capability())
+        return tools
+
+    def _write_capability(self) -> Capability:
+        n, writer = self.name, self.writer
+        rules = (
+            f"Read the pages first ({n}_read) and pass meta.commit of that read as `base`: the call fails if a touched "
+            "page changed since. Pages need front matter like the existing pages of the same folder (see SCHEMA.md if "
+            "present) with `updated` set to today's date (YYYY-MM-DD). The wiki validator runs before anything is "
+            f"pushed and reports all findings in one answer. At most {self.config.max_changes} changes per call."
+        )
+        if self.config.mode == "pr_only":
+
+            async def propose(
+                title: str,
+                changes: Annotated[list[Change], Field(min_length=1)],
+                description: str = "",
+                base: str = "",
+            ) -> Envelope:
+                return await writer.propose(title, changes, description, base)
+
+            text = "Propose a change as a pull request for human review; nothing changes until a human merges it. "
+            text += CHANGES_HELP + rules + " Returns the pull request URL."
+            return Capability(f"{n}_propose", text, f"{n}:write", propose, timeout=WRITE_TIMEOUT)
+
+        async def write(
+            message: str,
+            changes: Annotated[list[Change], Field(min_length=1)],
+            base: str = "",
+        ) -> Envelope:
+            return await writer.write(message, changes, base)
+
+        text = "Write a change directly to the wiki: one commit, no review. `message` is the commit message. "
+        text += CHANGES_HELP + rules + " Returns the commit."
+        return Capability(f"{n}_write", text, f"{n}:write", write, timeout=WRITE_TIMEOUT)

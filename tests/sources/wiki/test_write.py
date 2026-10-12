@@ -1,14 +1,20 @@
 import asyncio
 import logging
+import re
 import shutil
 import tempfile
 from pathlib import Path
 
 import pytest
 from fakes import FakeForge
+from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.core.auth import CLIENT
+from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
+from knowledge_proxy.core.config import AppConfig, ClientConfig, ServerConfig
+from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.interfaces.mcp.server import build_server
+from knowledge_proxy.sources.wiki import build
 from knowledge_proxy.sources.wiki import write as write_module
 from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
@@ -338,3 +344,43 @@ async def test_a_write_finishes_after_its_caller_gave_up(direct, v2_remote, capl
     await asyncio.sleep(0)  # its done callback runs next
     assert "M4 Pro" in at(v2_remote, "main", "homelab/host.md")
     assert "finished after its caller gave up" in caplog.text
+
+
+async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
+    monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
+    raw = {"type": "wiki", "purpose": "Wiki.", "repo_url": v2_remote.url, "web_url": WEB}
+    raw |= {"token_env": "KP_TEST_WIKI_TOKEN", "mode": "pr_only", "forge": FORGE}
+    source = build("wiki", raw, AppConfig(ServerConfig(), {}, {"wiki": raw}, tmp_path / "data"))
+    source.writer.forge = forge = FakeForge()
+    registry = ClientRegistry(
+        {
+            "laptop": ClientConfig(token_sha256=hash_token("tok-laptop"), scopes=["wiki:read", "wiki:write"]),
+            "hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["wiki:read"]),
+        }
+    )
+    mcp = build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
+    main = refs(v2_remote)["refs/heads/main"]
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        assert "wiki_propose" not in {tool.name for tool in await client.list_tools()}
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        changes = [{"op": "put", "path": "homelab/notes.md", "content": NOTES}]
+        args = {"title": "Add disk notes", "changes": changes, "description": "The Mini got a disk."}
+        result = await client.call_tool("wiki_propose", args)
+    [branch] = new_branches(v2_remote)
+    assert re.fullmatch(r"kp/laptop/\d{4}-\d{2}-\d{2}-add-disk-notes-[0-9a-f]{4}", branch)
+    assert at(v2_remote, branch, "homelab/notes.md") == NOTES
+    assert refs(v2_remote)["refs/heads/main"] == main  # main is untouched
+    log = v2_remote.git("log", "-1", "--format=%an <%ae>|%cn|%B", branch, cwd=v2_remote.bare)
+    assert log.startswith("knowledge-proxy <knowledge-proxy@localhost>|knowledge-proxy|Add disk notes\n")
+    assert "Client: laptop" in log
+    [pr] = forge.prs
+    assert (pr["branch"], pr["base"], pr["title"]) == (branch, "main", "Add disk notes")
+    assert pr["body"].startswith("Proposed by client `laptop` through knowledge-proxy.")  # the agent cannot fake it
+    assert pr["body"].endswith("Description by the agent:\n\nThe Mini got a disk.")
+    assert "`homelab/notes.md`" in pr["body"]
+    assert "```\nwarning INDEX homelab/notes.md" in pr["body"]  # linked from no README.md
+    item = result.structured_content["items"][0]
+    assert item["ref"] == item["url"] == "https://git.example/tc/wiki/pulls/1"
+    assert (item["meta"]["branch"], item["meta"]["changed"]) == (branch, ["homelab/notes.md"])
+    assert [issue["code"] for issue in item["meta"]["issues"]] == ["INDEX"]
+    assert "warning INDEX homelab/notes.md" in item["content"]
