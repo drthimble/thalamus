@@ -63,7 +63,7 @@ claude mcp add-json knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
 | `kp serve` | clean shutdown (also on SIGTERM/SIGINT) | config error, unusable data dir | — |
-| `kp smoke` | all sources OK | a source failed, or no sources configured | warnings only (e.g. drift, no lock) |
+| `kp smoke` | all sources OK | a source failed, or no sources configured | warnings only (e.g. drift, no lock, validator errors in a wiki) |
 | `kp upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |
 | `kp upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
 | `kp validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing, a symlink or invalid, `--changed-since` unusable (no git clone, bad revision) | — |
@@ -212,6 +212,11 @@ in the proxy.
   warning `sync_failed`). Without `[semantic]` or when TEI or the reranker fails, the search falls back
   to lexical order (warning `semantic_unavailable` when `[semantic]` is configured). After a TEI model change restart
   the proxy. Details: `src/knowledge_proxy/sources/wiki/README.md`.
+- **Wiki check.** After every new commit in a wiki's read mirror the proxy validates the whole wiki in the
+  background with its `wiki-schema.toml` (the rules of `kp validate`; measured 41 ms for 74 pages, about 1 s for
+  3,700). While the wiki has errors, every search, read and list answer of it carries the notice `wiki_issues`
+  (warnings alone do not); `<wiki>_check` lists every finding, and `kp smoke` reports errors as a warning
+  (exit 2). For a fixed schedule run `kp smoke` from cron. A wiki without `wiki-schema.toml` is not checked.
 - **Egress dies after container churn.** Apple Container #2051: `container system stop && container system start` recovers it.
 
 ## Wiki format v2
@@ -222,8 +227,9 @@ keys and the review age (spec §10). `kp validate <repo>` checks a clone against
 Markdown report by default, `--format json` for programs. `--changed-since <sha>` checks only the
 pages that differ between `<sha>` and `HEAD` plus the pages linking to them (all pages if
 `wiki-schema.toml` changed); it needs a git clone and ignores uncommitted edits. For a PR branch pass
-the merge base. For search, read and list the proxy does not use `wiki-schema.toml`: results carry
-`updated`, drafts come back as `unverified`, and the wiki's `purpose` tells agents how old is too old.
+the merge base. Search, read and list do not judge pages by `wiki-schema.toml`: results carry `updated`,
+drafts come back as `unverified`, and the wiki's `purpose` tells agents how old is too old. The wiki check
+(see "Operations notes") validates the whole wiki in the background; `<wiki>_check` lists its findings.
 With a write `mode` the write tools load it from the repository (its `ignore` and the validator) and
 refuse every write without a valid one (see "Wiki write tools").
 

@@ -8,6 +8,7 @@ Adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<n
 | `<name>_search(query, limit=10)` | one hit per page: path, title, snippet of the best section, URL, `type`/`status`/`updated`/`section`, commit |
 | `<name>_read(path)` | the page without front matter, scalar front matter fields, `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`) |
 | `<name>_list(prefix="")` | path, title and `type` of every page (sorted) |
+| `<name>_check()` | every validator finding of the whole wiki at the current commit: errors, warnings, hints, errors first, at most 50 findings (see "Wiki check") |
 | `<name>_propose(title, changes, description="", base="")` | `mode = "pr_only"`, scope `<name>:write`: pull request URL, branch, commit, changed paths, validator issues |
 | `<name>_write(message, changes, base="")` | `mode = "direct_write"`, scope `<name>:write`: commit, changed paths, validator issues |
 
@@ -73,14 +74,36 @@ leading `/` are normalized away.
 ## Format v2
 
 Search, read and list use front matter (`type`, `updated`, `status` as meta fields; `status: draft` →
-`unverified`) but not `wiki-schema.toml`, and they do not judge age: the source's `purpose` tells agents how to
-read `updated`. With a write `mode` the write tools load `wiki-schema.toml` from the write clone (see "Write
-tools"). `kp validate <repo>` checks the format; its rules (`base = 1`, one function per code) are in
+`unverified`) but not `wiki-schema.toml` (only the wiki check reads it, see below), and they do not judge
+age: the source's `purpose` tells agents how to read `updated`. With a write `mode` the write tools load
+`wiki-schema.toml` from the write clone (see "Write tools"). `kp validate <repo>` checks the format; its rules (`base = 1`, one function per code) are in
 `schema/rules.py`. The validator refuses a symlinked `wiki-schema.toml` and `$ref`, `$dynamicRef` or
 `$recursiveRef` in its front matter schemas, so it never reads outside the clone or the network. Heading
 anchors are checked the way Forgejo builds them. `ignore` in `wiki-schema.toml` affects the validator and,
 with a write `mode`, the write tools (those paths are never written); for search, read and list only the
 source's own `ignore` (config) counts.
+
+## Wiki check
+
+`check.py` (spec §9.7). On a new HEAD of the read mirror `refresh()` starts one background run of
+`validate_repo` over the whole wiki (only after `start()`; `<name>_check` and `kp smoke` run it on demand). The
+run holds the mirror's lock (`WikiMirror.examine`, a worker thread) and reads the HEAD under it: no sync resets
+the working tree midway, and the result belongs to exactly that HEAD. Calls whose mirror is not due never touch
+the lock; a due sync waits at most one run (measured: 41 ms for 74 pages, 0.94 s for 3,700). A result counts only
+for its own HEAD: until the run for a new HEAD is done no answer carries the notice.
+
+- Notice `wiki_issues` on search, read and list answers whose HEAD has validator errors: "<E> errors and <W>
+  warnings in this wiki (background check, not caused by this call): list them with <name>_check; fix them with
+  <name>_propose" (`<name>_write` with `direct_write`, "tell the user" without a write mode). Warnings and hints
+  alone give none.
+- An invalid `wiki-schema.toml` gives the notice "the wiki check could not run: … (only a human may change
+  wiki-schema.toml); not caused by this call", without server paths. Any other exception is logged with its
+  traceback and reported as "unexpected error, see the server log", with no new run until the next HEAD. Without
+  `wiki-schema.toml` the wiki is not checked and gets no notice.
+- The write clone never feeds the check: after a `direct_write` the read mirror is due at once, and the next read
+  starts the run for the new commit.
+- `kp smoke` waits for the run: errors → warning "check: <E> errors, <W> warnings; list them with <name>_check",
+  an invalid schema → "check could not run: …" (exit 2).
 
 ## Write tools
 
@@ -123,7 +146,7 @@ per wiki (`asyncio.Lock`), shielded like the sync. Per call:
    push … landed; read … before calling again".
    Every confirmed push is logged with branch and commit, an unconfirmed one as a warning.
 
-Error texts carry no absolute server paths: `_local` cuts the write clone's path from schema and
+Error texts carry no absolute server paths: `schema.without_root` cuts the write clone's path from schema and
 validator errors, and why the clone could not be updated goes to the log only. Paths in messages are cut
 to 200 characters. No force push, no ref deletion; every refspec is built in `write.py`.
 
