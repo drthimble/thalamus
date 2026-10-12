@@ -4,7 +4,8 @@
 **Status:** Freigegeben (Spec-Review 2026-10-05). Plan 1 (Core, Hindsight, Deployment) ist bis auf
 die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen, ebenso Plan 2 (Wiki-Quelle,
 §9) bis auf den Container-Schritt der manuellen Prüfung (Task 13) und Plan 3 (Wiki-Format v2,
-Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-10-07).
+Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-10-07). Die Write-Tools
+(§9.6, Plan 4) sind entworfen (Brainstorming 2026-10-12), noch nicht umgesetzt.
 
 ## 1. Kontext und Ziele
 
@@ -35,7 +36,7 @@ Agents, später evtl. OpenWebUI. Schnittstelle nach außen ist **nur MCP** (Stre
   (inkl. `Authorization`) per Default upstream weiter; Upstream-Schemaänderungen kämen
   unbemerkt durch. Mit Adaptern ist die Allowlist die Konstruktion selbst.
 - **v1 ist read-only.** Config und Scopes sind aber so angelegt, dass Write-Modi ohne Umbau
-  dazukommen.
+  dazukommen (Plan 4, §9.6).
 - **Bestehende Konventionen vor neuen Formaten** (stdlib, TOML-Config wie `spine.toml`,
   Muster aus knowledge-pipeline: Protocol + Registry + ein Ordner pro Anbieter).
 
@@ -46,8 +47,10 @@ Quelle Hindsight, Quelle Wiki (lesen, hybride Suche mit optionalem TEI), Wiki-Fo
 Validator (Report-Modus, Front Matter per JSON Schema), einmaliges Migrationsskript,
 Containerfile, README mit Härtungs-Checkliste.
 
+**Plan 4:** Wiki-Write-Tools (`pr_only` per PR, `direct_write` in ein Agenten-Wiki, §9.6).
+
 **Später (Design berücksichtigt es, Bau erst mit Auslöser):** LightRAG (inkl. Explore),
-News-Radar, Write-Tools (`pr_only`, `direct_write`, Radar-Submit), Maintenance-Jobs,
+News-Radar, Radar-Submit, weitere Forges (GitHub, GitLab; §9.6), Maintenance-Jobs,
 `memory_search_all` (ab drei Quellen), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
 Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`),
 Websuche als Quelle `web` (eigene Spec: `2026-10-06-web-search-design.md`).
@@ -67,7 +70,8 @@ src/knowledge_proxy/
     registry.py             _builders() = {"hindsight": …, "wiki": …} (einzige Stelle mit
                             konkreten Quellen), build_sources, offered_scopes
     config.py               TOML + Env laden; Quell-Sektionen validiert die Quelle selbst
-    auth.py                 Clients, Token-Hashes, Scope-Prüfung (ohne FastMCP)
+    auth.py                 Clients, Token-Hashes, Scope-Prüfung (ohne FastMCP); `CLIENT` (ContextVar
+                            mit dem Client-Namen des laufenden Aufrufs, gesetzt vom Interface)
     drift.py                Lock lesen, vergleichen, Report erzeugen
     observability.py        Call-Log-Schreiber (JSONL, Rotation)
   sources/                  Eingänge: ein Ordner pro angebundenem Dienst
@@ -87,7 +91,9 @@ src/knowledge_proxy/
       index.py              SQLite FTS5 (Trigram) über die H2-Abschnitte
       semantic.py           TEI-Client (embed), Rerank-Client (llama.cpp), Embedding-Cache, Vektorsuche
       search.py             hybride Suche (FTS + Vektoren, Rerank), Snippet
-      capabilities.py       Tools search/read/list, Pfadsicherheit
+      capabilities.py       Tools search/read/list und propose bzw. write (§9.6), Pfadsicherheit
+      write.py              Schreib-Klon, Änderungs-Ops, Ablauf von propose/write (§9.6)
+      forge.py              Forge-Protocol (PR öffnen, Rechte prüfen), FORGES = {"forgejo": …}
       schema/               Validator: model.py (wiki-schema.toml), rules.py (Regeln base 1), validate.py
   interfaces/               Ausgänge
     mcp/
@@ -244,12 +250,26 @@ two years; recipes do not age) may be outdated, say so."""
 repo_url    = "https://git.example.com/tcgoellnitz/facts.git"
 web_url     = "https://git.example.com/tcgoellnitz/facts/src/branch/main/"
 branch      = "main"                            # Default
-token_file  = "/run/secrets/facts_wiki_token"   # optional (öffentliches Repo: kein Token); read:repository
+token_file  = "/run/secrets/facts_wiki_token"   # optional ohne mode (öffentliches Repo); read:repository, ab mode write:repository
 trust       = "curated"                         # Default
 pull_ttl    = "5m"                              # Default; "0s" = vor jedem Aufruf
 smoke_query = "ports"                           # Default
-ignore      = ["skill/**", "_*.md", "**/_*.md"] # nicht indexiert/gelistet, per Pfad lesbar; Default ["_*.md", "**/_*.md"]
-# mode (read | pr_only | direct_write) kommt erst mit den Write-Tools (§9.6); v1 lehnt das Feld ab
+ignore      = ["skill/**", "_*.md", "**/_*.md"] # nicht indexiert/gelistet, per Pfad lesbar, nie beschreibbar; Default ["_*.md", "**/_*.md"]
+mode        = "pr_only"                         # read (Default) | pr_only | direct_write, §9.6
+forge       = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/facts" }  # Pflicht bei pr_only
+max_changes = 20                                # Default; Änderungen pro Schreibaufruf
+max_page_kb = 100                               # Default; Größe jeder geänderten Seite danach
+
+[sources.agent_wiki]                            # von Agents geschrieben, ohne Review
+type        = "wiki"
+purpose     = """Notes written by agents without human review: observations, working notes, \
+intermediate results. Unverified: confirm in facts_wiki or with the user before relying on it."""
+repo_url    = "https://git.example.com/tcgoellnitz/agent-wiki.git"
+web_url     = "https://git.example.com/tcgoellnitz/agent-wiki/src/branch/main/"
+token_file  = "/run/secrets/agent_wiki_token"   # write:repository
+trust       = "unverified"                      # Pflicht bei direct_write (oder external)
+mode        = "direct_write"
+forge       = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/agent-wiki" }  # optional: nur für kp smoke
 ```
 
 **`purpose` ist die zentrale Routing-Logik.** Er fließt
@@ -269,9 +289,15 @@ Hermes-Memory-Skill.
   nicht für Produktion).
 - **Scopes:** `<quell-instanz>:<aktion>` mit `read` und `write`. Was `write` bedeutet, legt
   die Quelle fest: `pr_only`-Wiki = neuer Branch + PR, `direct_write`-Wiki = Commit/Push,
-  Radar = Frage/Task einreichen. Keine Wildcards, keine impliziten Scopes.
+  Radar = Frage/Task einreichen. Keine Wildcards, keine impliziten Scopes. Ein Wiki bietet
+  `<wiki>:write` nur mit `mode` `pr_only` oder `direct_write` an (§9.6).
 - **Strikte Startprüfung:** Der Server startet nicht bei unbekanntem Scope, unbekannter Quelle
-  oder einer Aktion, die die Quelle nicht anbietet (v1: jedes `:write`).
+  oder einer Aktion, die die Quelle nicht anbietet (z. B. `facts_wiki:write` ohne `mode`).
+  Schreibrecht gibt es damit nur, wenn Quelle (`mode`) **und** Client (Scope) es haben.
+- **Client-Identität für Quellen:** `_as_tool` setzt vor dem Handler die ContextVar
+  `core.auth.CLIENT` auf den Client-Namen; ein Job (Abholschein) erbt sie. Quellen lesen sie,
+  ohne FastMCP zu kennen (Write-Tools: Branch-Name, Commit-Trailer). Ohne Identität (z. B. stdio)
+  lehnen Write-Tools ab.
 - **Durchsetzung:** jede Capability deklariert ihren Scope, FastMCP-`auth=require_scopes(…)`.
   Ohne Recht ist ein Tool in `tools/list` unsichtbar und nicht aufrufbar.
 - **Rotation:** neues Token, Hash ersetzen, Neustart. **Widerruf:** Client-Eintrag löschen.
@@ -371,7 +397,9 @@ folgt keiner Umleitung). Das Token wird nur über `GIT_CONFIG_COUNT/KEY/VALUE` a
 `http.extraHeader` gesetzt (`Authorization: Basic base64("kp:" + token)`), steht also nie in
 URL, `.git/config` oder `ps`. Grund: Ohne diese Isolation griffe git bei fehlendem oder
 abgelaufenem Token still auf andere Credentials zurück (beobachtet: macOS-Keychain-Helper).
-Die genaue Header-Form gegen Forgejo wird im ersten Integrationstest bestätigt.
+Die genaue Header-Form gegen Forgejo wird im ersten Integrationstest bestätigt. Der Schreib-Klon
+(§9.6) läuft mit derselben Isolation; Commits setzen Autor und Committer per `-c user.name=…`
+`-c user.email=…`, Pushes nie mit `--force`.
 
 ### 9.3 Suche (hybrid)
 **Lexikalisch:** SQLite FTS5 im Speicher mit **Trigram-Tokenizer** und `remove_diacritics`
@@ -421,14 +449,95 @@ Umbenennung (`git log -M --diff-filter=R`) und liefert die neue Seite mit Warnun
 Alias-Dateien oder Front-Matter-Pflege. Der Validator nutzt dieselbe Suche für Fix-Hinweise
 bei kaputten Links.
 
-### 9.6 Write-Modi (später, Regeln stehen fest)
-- `pr_only`: jede Änderung auf einem **neuen** Branch `kp/<client>/<datum>-<slug>` von
-  `origin/main`; nie Push in bestehende Branches, nie `main`, kein Force, kein Löschen; danach
-  PR per API. Die Facade prüft jede Ref vor dem Push. Vor dem Commit läuft der Validator, Fehler
-  gehen strukturiert an den Agent zurück.
-- `direct_write`: Commit/Push auf `main` des Agent-Wikis, ebenfalls nach Validator.
-- Write-Tools entstehen nur, wenn `mode` es erlaubt **und** der Client `<wiki>:write` hat.
-- Schreibvorgänge nutzen eigene Worktrees, nie den Lese-Spiegel.
+### 9.6 Write-Modi (Plan 4)
+
+**Modi.** Pro Wiki-Quelle `mode` (Default `read`: keine Write-Tools, kein `<wiki>:write`):
+- `pr_only` → Tool `<wiki>_propose(title, changes, description="", base="")`: ein **neuer** Branch
+  `kp/<client>/<YYYY-MM-DD>-<slug>-<4 hex>` von `origin/<branch>`, ein Commit, danach ein PR gegen
+  `<branch>` über die Forge (unten). Nie Push in bestehende Branches, nie auf `<branch>`, kein Force,
+  kein Löschen von Refs. Braucht `forge`. Für das Facts-Wiki; gemergt wird nur von dir (§15).
+- `direct_write` → Tool `<wiki>_write(message, changes, base="")`: ein Commit, Push ohne Force auf
+  `<branch>` eines Agenten-Wikis. Nur mit `trust` `unverified` oder `external` (sonst startet der
+  Server nicht): ungeprüft Geschriebenes wird nie besser als `unverified` ausgeliefert.
+- Write-Tools entstehen nur, wenn `mode` es erlaubt **und** der Client `<wiki>:write` hat (§7). Ab
+  `mode` braucht das Token der Quelle (`token_*`) Schreibrecht; es gilt für Lese-Spiegel und
+  Schreib-Klon. Kein eigenes Schreib-Token: beide lägen im selben Prozess, die eigentliche Grenze
+  ziehen Bot-User und Branch Protection (§15).
+- Grenzen pro Wiki: `max_changes` (Default 20, 1–100) Änderungen pro Aufruf, `max_page_kb`
+  (Default 100, 1–1024; UTF-8-Bytes / 1024) pro geänderter Seite nach dem Anwenden; `title`/`message` eine Zeile mit
+  höchstens 200 Zeichen, `description` höchstens 10.000 Zeichen. Kein Ratenlimit: Das Call-Log zeigt
+  Missbrauch, der Scope ist schnell entzogen.
+
+**Änderungen (`changes`)**, eine Liste, der Reihe nach angewendet (jede auf den Stand nach der vorigen):
+
+| `op` | Felder | Wirkung |
+|---|---|---|
+| `put` | `path`, `content` | Seite anlegen oder ganz ersetzen; fehlende Ordner entstehen |
+| `edit` | `path`, `old`, `new` | `old` (nicht leer) muss genau einmal vorkommen und wird durch `new` ersetzt |
+| `move` | `path`, `to` | `git mv`; Quelle muss existieren, Ziel nicht; §9.5 findet die Seite danach über den alten Pfad |
+| `delete` | `path` | Seite löschen; sie muss existieren |
+
+Pfade (auch `to`) wie bei `<wiki>_read` (`.md`, kein `..`, kein `.git`), dazu: kein Treffer in den
+`ignore`-Globs der Quelle oder der `wiki-schema.toml` (solche Seiten prüft der Validator nicht:
+`SCHEMA.md`, Templates, `skill/`), kein Symlink auf dem Weg, Inhalt ohne NUL. `wiki-schema.toml` ist
+damit nie beschreibbar (kein `.md`): Das Schema ändert nur ein Mensch, denn ein PR würde gegen seine
+eigene Schema-Datei geprüft.
+
+**Ablauf** (pro Wiki seriell über einen Lock; per `asyncio.shield` geschützt wie der Sync: Bricht
+der Client ab, läuft der Schreibvorgang zu Ende, sein Ergebnis steht dann nur im Log bzw. in der
+Forge; der Tool-Timeout deckt einen Klon plus Fetch, Push und API, Clients mit `wait` bekommen einen
+Abholschein):
+1. Eingaben prüfen (Identität, Grenzen, Pfadsyntax), noch ohne git.
+2. Schreib-Klon `$KP_DATA_DIR/wikis/<instanz>.write`: eine zweite `WikiMirror`-Instanz mit TTL 0
+   (Clone, Übernahme und Git-Isolation wie §9.1/§9.2), nie der Lese-Spiegel. `fetch`,
+   `reset --hard origin/<branch>`, `clean -fdx` (räumt Reste eines abgebrochenen Laufs). Der erste
+   Schreibaufruf eines Prozesses klont; danach kommt pro Aufruf nur das Delta.
+3. Mit `base` (der Commit aus `meta.commit` von `_read`/`_search`, 7–40 Hex-Zeichen): Hat sich eine berührte Seite
+   (`path`, `to`) zwischen `base` und `origin/<branch>` geändert, Abbruch mit „neu lesen“; ein
+   unbekannter `base` ist ein Fehler. `edit` ist auch ohne `base` geschützt (der Text muss passen).
+4. Ops anwenden (dabei `ignore`-Globs von Quelle und `wiki-schema.toml` aus dem Klon, Symlinks),
+   Größen prüfen; ohne Unterschied zu `origin/<branch>` Abbruch („keine Änderung“).
+5. Lokaler Commit: Autor `knowledge-proxy`, Nachricht aus `title`/`message`, Trailer `Client: <client>`.
+6. Validator: `validate_repo(klon, changed_since=<origin/<branch>>)`, also geänderte Seiten plus
+   Seiten, die auf sie verlinken, mit dem Schema aus dem Klon. **Fehler blocken** (nichts wird
+   gepusht), Warnungen und Hinweise kommen mit. Ohne gültige `wiki-schema.toml` wird nie geschrieben.
+7. `pr_only`: `git ls-remote` muss für den neuen Branch leer sein, dann
+   `push origin HEAD:refs/heads/<neu>` ohne Force, dann `forge.open_pr` (Titel; Body: Beschreibung,
+   Client, geänderte Pfade, Validator-Warnungen in einem Codeblock). Die Refspecs baut die Facade
+   selbst; vom Agent stammt nur der Slug (aus `title`, ASCII-kebab, höchstens 40 Zeichen).
+   `direct_write`: `push origin HEAD:refs/heads/<branch>` ohne Force, danach ist der Lese-Spiegel
+   sofort fällig (der nächste Lesezugriff pullt). Lehnt der Remote ab, holt die Facade einmal nach:
+   Hat sich `<branch>` bewegt → „erneut aufrufen“ (kein automatischer Retry), sonst „Push
+   abgelehnt (Schreibrecht oder Branch Protection?)“.
+
+**Rückgabe:** ein Envelope mit einem Item: `ref` = PR-URL (`pr_only`) bzw. Commit (`direct_write`),
+`content` = kurzer Text samt Warnungen (für Clients, die nur Text sehen), `meta`: `branch`,
+`commit`, `changed` (Pfade), `issues` (Validator-Issues als Objekte).
+
+**Fehler** (`SourceError`, wörtlich an den Agent, ohne Secrets):
+- Validator: alle Issues in einer Antwort (`code pfad:zeile meldung — fix`, höchstens 50 Zeilen),
+  damit der Agent alles in einer Runde korrigiert. Seiten außerhalb des Change-Sets sind markiert
+  („not in your change“): Ein Fehler, der schon auf `<branch>` bestand, blockt auch, solange es
+  keine Baseline gibt (§3, „später“).
+- Ops mit Index (`changes[2]: old occurs 3 times`), `base`-Konflikt, keine Änderung, Schema fehlt
+  oder ungültig.
+- Push durch, PR gescheitert: Meldung mit dem Branch-Namen (PR von Hand öffnen; die Facade löscht
+  keine Branches).
+
+**Forge** (`forge.py`): Protocol mit `open_pr(branch, base, title, body) -> URL` und `check()`
+(Fehler und Warnungen für `kp smoke`); `FORGES = {"forgejo": ForgejoForge}`, eine weitere Forge
+(GitHub, GitLab) ist eine Klasse und ein Eintrag. Config pro Wiki als Inline-Tabelle
+`forge = { type = "forgejo", api_url = "https://<host>/api/v1/repos/<owner>/<repo>" }` mit der vollen
+API-Adresse des Repos: keine Ableitung aus `repo_url`, Wikis dürfen auf verschiedenen Hosts und unter
+Unterpfaden liegen. Pflicht bei `pr_only`, optional bei `direct_write` (nur `kp smoke`), bei `read`
+abgelehnt. `ForgejoForge` (passt auch für Gitea): `POST {api_url}/pulls`, `GET {api_url}`
+(`permissions`), Header `Authorization: token …`, `httpx2` ohne Redirects (das Token folgt keiner
+Umleitung), Timeout 15 s, generische Fehlertexte (Details ins Log). `check()`: kein `push` → Fehler,
+`admin` → Warnung (Bot-User ohne Admin, §15).
+
+**Tool-Beschreibungen** sagen: erst lesen und `base` mitgeben; Front Matter mit `updated` = heute;
+Format wie vorhandene Seiten desselben Ordners bzw. `SCHEMA.md`; alle Issues kommen in einer Antwort.
+Kein eigenes Schema-Tool: Die Fehler lehren den Rest in einer Runde.
 
 ## 10. Wiki-Format v2 und Validator
 
@@ -533,8 +642,9 @@ Revisionen mit führendem `-` werden abgelehnt, git läuft isoliert und sucht ni
 Bekannte Lücke: Wer einen Eintrag aus einer `README.md` entfernt, bekommt die `INDEX`-Warnung der
 betroffenen Seite nur im vollen Lauf; ebenso einen Link auf einen ganz gelöschten Ordner.
 Exit-Code 1 bei Fehlern, bei fehlender oder ungültiger `wiki-schema.toml` und wenn `--changed-since`
-nicht nutzbar ist, sonst 0 (Aufruffehler: 2). Dieselbe Funktion nutzen später Write-Tools (JSON an den
-Agent), die Forgejo Action und die Maintenance (Markdown-Report).
+nicht nutzbar ist, sonst 0 (Aufruffehler: 2). Dieselbe Funktion nutzen die Write-Tools (Plan 4, §9.6:
+nach dem lokalen Commit mit `changed_since=<origin/<branch>>`, Issues als Liste an den Agent) und
+später die Forgejo Action und die Maintenance (Markdown-Report).
 
 ### 10.5 Migration
 `scripts/migrate_wiki_v2.py` läuft einmal lokal (Trockenlauf, dann `--apply`): `Last updated`-Zeile
@@ -591,6 +701,8 @@ an `core/observability.py`, der eine JSONL-Zeile schreibt nach `$KP_DATA_DIR/log
 `error` (Klasse der eigentlichen Ursache, z. B. `SourceError`, nicht `ToolError`). Keine
 Ergebnis-Inhalte. Rotation ab 10 MB (`max_bytes`), es bleiben 3 alte Dateien
 (`calls.jsonl.1` … `.3`, `keep`). Ein defektes Call-Log bricht keinen Aufruf (Warnung im Log).
+Strings in `args` werden ab 200 Zeichen gekürzt (mit Angabe der Restlänge), auch in Listen und
+Objekten: Write-Tools tragen ganze Seiten in ihren Argumenten (Plan 4).
 Ein Aufruf mit Abholschein hat `outcome: "pending"` und `job`; das Ende des Jobs schreibt eine
 eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 `2026-10-06-slow-tool-tickets-design.md` §6).
@@ -600,7 +712,7 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Befehl | Zweck |
 |---|---|
 | `kp serve` | Server starten |
-| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert. Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg) |
+| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert, und bei einem Wiki mit `forge` dessen `check()` (Schreibrecht fehlt → Fehler, Admin → Warnung; schreibt nichts). Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg) |
 | `kp upstream diff/accept <quelle>` | §11 |
 | `kp validate …` | §10.4 |
 | `kp token new <client>` | Token erzeugen, Hash ausgeben |
@@ -632,10 +744,18 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
       Auth); Key nur in der Facade.
 
 **Forgejo**
-- [ ] Wiki-Repos privat; Token pro Wiki auf genau dieses Repo beschränkt (v1:
-      `read:repository`; Write-Scopes erst mit Write-Modus).
-- [ ] Bot-User ohne Adminrechte; `main` geschützt (Push gesperrt, Approval durch dich, später
-      Status-Check des Validators).
+- [ ] Wiki-Repos privat.
+- [ ] Alle Tokens des Proxys gehören einem **Bot-User ohne Adminrechte**, der nur auf den
+      Wiki-Repos Collaborator ist (Lesen; Schreiben nur bei Wikis mit `mode`). Forgejo-Tokens
+      gelten pro Kategorie (`read:repository`/`write:repository`), nicht pro Repo: Die Repo-Grenze
+      ziehen die Collaborator-Rechte des Bots. Ein Token pro Quelle (`token_*`); mehrere Quellen
+      dürfen dieselbe Token-Datei nutzen; ein Bot pro Wiki, wenn Wikis voneinander getrennt sein
+      sollen. Ein Token deines Hauptkontos liest alle deine privaten Repos: ersetzen.
+- [ ] `main` des Facts-Wikis (`pr_only`) geschützt: kein Push, Merge nur nach deiner Freigabe (kein
+      Self-Merge des Bots), später Status-Check des Validators.
+- [ ] `main` des Agenten-Wikis (`direct_write`): Push für den Bot, kein Force-Push, kein Löschen.
+      Das Repo braucht eine `wiki-schema.toml` (ohne sie lehnt `<wiki>_write` jedes Schreiben ab).
+- [ ] `kp smoke` mit `forge`: kein Schreibrecht → Fehler, Admin → Warnung.
 
 **Hermes**
 - [ ] In `ai_shared`; Hindsight-Key, LightRAG-Key und Forgejo-Token entfernen; Facade-Token
@@ -674,22 +794,33 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 8. Klartext-HTTP in LAN/VPN: bewusst akzeptiert; TLS über nginx, falls nötig.
 9. Radar lauscht im LAN (`:8765`): beim Anbinden eigenes Token nur für die Facade oder anderes
    Netz.
+10. Prompt-Injection wird zum Schreiben (Plan 4): Ein Agent, der fremde Inhalte gelesen hat, kann
+    zu einem schädlichen Schreibaufruf gebracht werden. `pr_only`: Du prüfst jeden PR vor dem Merge
+    (serverseitig erzwungen, §15). `direct_write`: Trust höchstens `unverified`, Grenzen pro Aufruf,
+    jede Änderung per git-Historie umkehrbar; der Validator blockt Formfehler, nicht falschen Inhalt.
+11. Das Token eines Wikis mit `mode` kann schreiben, auch beim Lesen: Grenze sind der Bot-User und
+    die Branch Protection (§15). Die Facade pusht nur Refspecs, die sie selbst baut, nie mit Force.
 
 **Betrieb**
-10. Upstream-Drift und Protokoll-Mix (FastMCP-4-Client gegen FastMCP-3-Server): gepinnte
+12. Upstream-Drift und Protokoll-Mix (FastMCP-4-Client gegen FastMCP-3-Server): gepinnte
     Versionen, Smoke-Test, Drift-Check.
-11. `explore` ist langsam (~5 LLM-Calls, im Test > 60 s): Timeout-Deckel, danach direkt
+13. `explore` ist langsam (~5 LLM-Calls, im Test > 60 s): Timeout-Deckel, danach direkt
     `recall` mit Warnung.
-12. Forgejo nicht erreichbar oder Clone defekt: §9.1. TEI oder Reranker nicht erreichbar: Suche fällt auf FTS
+14. Forgejo nicht erreichbar oder Clone defekt: §9.1. TEI oder Reranker nicht erreichbar: Suche fällt auf FTS
     zurück (§9.3); ein Modellwechsel in TEI macht den Embedding-Cache ungültig (Modellname im
     Schlüssel), der Neuaufbau läuft nach einem Neustart automatisch (die `model_id` wird einmal
     pro Prozess gelesen).
-13. Nur ein Prozess, kein Multi-Worker (Pull-Lock ist prozesslokal).
-14. Apple Container gibt VM-Speicher nicht an macOS zurück: Speicherlimit, gelegentlicher
+15. Nur ein Prozess, kein Multi-Worker (Pull-Lock und Schreib-Lock sind prozesslokal).
+16. Apple Container gibt VM-Speicher nicht an macOS zurück: Speicherlimit, gelegentlicher
     Neustart.
-15. Format-Migration bricht externe Verweise: abgefedert durch §9.5.
-16. Tool-Wahl der Agents hängt an `purpose` und Descriptions: Call-Log auswerten, Purpose in der
+17. Format-Migration bricht externe Verweise: abgefedert durch §9.5.
+18. Tool-Wahl der Agents hängt an `purpose` und Descriptions: Call-Log auswerten, Purpose in der
     Config nachschärfen.
+19. Write-Tools (Plan 4): Ein Wiki mit `mode` hat zwei Klone (Lese-Spiegel, Schreib-Klon). Ein
+    SIGKILL mitten im Schreiben kann wie beim Sync einen git-Lock hinterlassen; dann scheitern
+    Schreibaufrufe, bis man ihn löscht. Bricht ein Client nach dem Push ab, sieht er PR oder Commit
+    nicht (Log, Forge); ein erneuter Aufruf öffnet einen zweiten PR. Scheitert nach dem Push nur der
+    PR, bleibt ein Branch ohne PR (die Meldung nennt ihn).
 
 ## 17. Teststrategie
 
@@ -704,6 +835,12 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
   (`httpx2.MockTransport`): Rerank-Reihenfolge, Cache-Treffer, Fallback auf FTS.
 - **Validator:** je Regel eine Fixture-Seite mit erwarteten Issues; JSON-Schema-Fälle inkl.
   mehrerer Verstöße pro Seite und Datum ohne Auto-Umwandlung.
+- **Write-Tools:** echtes git gegen ein Bare-Repo als Remote, die Forge als `httpx2.MockTransport`:
+  jede Op samt Fehlerfällen, Abweisungen (ignorierter Pfad, Symlink, Grenzen, keine Änderung,
+  `base`-Konflikt, Validator-Fehler → nichts gepusht), `pr_only` (neuer Branch, PR-Payload,
+  vorhandener Branch, PR-Fehler), `direct_write` (Push, Spiegel fällig, bewegter Branch), Config
+  (`mode`, `forge`, Trust-Wache, Scope nur mit `mode`), Client-Identität auch über Jobs, gekürzte
+  Call-Log-Argumente.
 - **Gegen echte Dienste:** `kp smoke`, manuell bzw. nach Deployment.
 
 ## 18. Offene Punkte
@@ -736,5 +873,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Semantische Suche (TEI-Client, Cache, Vektorsuche, Rerank) | 120 | v1, optional per Config |
 | Validator (inkl. JSON Schema für Front Matter) | 240 (umgesetzt ~395) | v1 |
 | Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig; nach der Migration gelöscht |
-| **Summe Dienst** | **~1.300** | plus Tests |
-| `memory_search_all`, LightRAG, Radar, Write-Tools, Maintenance | – | später, mit Auslöser |
+| Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 | Plan 4 |
+| **Summe Dienst** | **~1.650** | plus Tests |
+| `memory_search_all`, LightRAG, Radar, weitere Forges, Maintenance | – | später, mit Auslöser |
