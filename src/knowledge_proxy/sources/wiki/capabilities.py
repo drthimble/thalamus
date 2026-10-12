@@ -16,19 +16,12 @@ from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, parse_page
+from knowledge_proxy.sources.wiki.pages import page_path
 from knowledge_proxy.sources.wiki.repo import FETCH_TIMEOUT, WikiMirror, follow_rename
 from knowledge_proxy.sources.wiki.search import hybrid_search, snippet
 from knowledge_proxy.sources.wiki.semantic import Semantic
 
 SYNC_FAILED = "wiki sync failed; serving the last good state"
-
-
-def page_path(path: str) -> str:
-    """Client path -> repo-relative POSIX path of a .md file; SourceError for anything else."""
-    rel = PurePosixPath(path.strip().lstrip("/"))
-    if "\0" in path or ".." in rel.parts or ".git" in rel.parts or rel.suffix != ".md":
-        raise SourceError(f"invalid page path: {path[:200]!r} (expected a .md path inside the wiki)")
-    return rel.as_posix()
 
 
 def _scalars(frontmatter: dict[str, Any]) -> dict[str, Any]:

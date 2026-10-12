@@ -1,10 +1,19 @@
+import asyncio
+import logging
 import shutil
+import tempfile
+from pathlib import Path
 
 import pytest
+from fakes import FakeForge
 
+from knowledge_proxy.core.auth import CLIENT
 from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.sources.wiki import write as write_module
+from knowledge_proxy.sources.wiki.config import WikiConfig
+from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
 from knowledge_proxy.sources.wiki.schema import validate_repo
-from knowledge_proxy.sources.wiki.write import Change, apply_changes
+from knowledge_proxy.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
 
 
 def page(title: str, body: str = "") -> str:
@@ -73,3 +82,259 @@ def test_bad_changes_are_named(tree, change, expected):
         apply_changes(tree, [put("homelab/notes.md", NOTES), change], ["skill/**"], max_kb=1)
     assert f"changes[1] ({change.op} {change.path})" in str(exc.value)
     assert expected in str(exc.value)
+
+
+WEB = "https://git.example/tc/wiki/src/branch/main/"
+FORGE = {"type": "forgejo", "api_url": "https://git.example/api/v1/repos/tc/wiki"}
+
+
+def _case_insensitive() -> bool:
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "probe").touch()
+        return (Path(folder) / "PROBE").exists()
+
+
+CASE_INSENSITIVE = _case_insensitive()
+
+
+def make_writer(remote, tmp_path, mode="pr_only", forge=None, **extra) -> WikiWriter:
+    settings = {"mode": mode, "token_env": "KP_UNUSED_TOKEN"}
+    settings |= {"forge": FORGE} if mode == "pr_only" else {"trust": "unverified"}
+    config = WikiConfig(type="wiki", purpose="Wiki.", repo_url=remote.url, web_url=WEB, **settings | extra)
+    mirror = WikiMirror("wiki", remote.url, "main", tmp_path / "mirror", Git(tmp_path / "home"), config.pull_ttl)
+    git = Git(tmp_path / "home", identity=IDENTITY)
+    clone = WikiMirror("wiki (write)", remote.url, "main", tmp_path / "wiki.write", git, 0.0)
+    return WikiWriter("wiki", config, clone, mirror, forge if forge is not None else FakeForge())
+
+
+@pytest.fixture
+def writer(v2_remote, tmp_path) -> WikiWriter:
+    return make_writer(v2_remote, tmp_path)
+
+
+@pytest.fixture
+def direct(v2_remote, tmp_path) -> WikiWriter:
+    return make_writer(v2_remote, tmp_path, mode="direct_write")
+
+
+async def propose(writer, *changes, title="Add notes", client="laptop", **kwargs):
+    CLIENT.set(client)
+    return await writer.propose(title, list(changes), **kwargs)
+
+
+async def write(writer, *changes, message="Update notes", client="laptop", **kwargs):
+    CLIENT.set(client)
+    return await writer.write(message, list(changes), **kwargs)
+
+
+def at(remote, ref, path) -> str:
+    return remote.git("show", f"{ref}:{path}", cwd=remote.bare)
+
+
+def files(remote, ref="main") -> list[str]:
+    return remote.git("ls-tree", "-r", "--name-only", ref, cwd=remote.bare).split()
+
+
+def refs(remote) -> dict[str, str]:
+    lines = remote.git("for-each-ref", "--format=%(refname) %(objectname)", cwd=remote.bare).splitlines()
+    return dict(line.split() for line in lines)
+
+
+def new_branches(remote) -> list[str]:
+    return [ref.removeprefix("refs/heads/") for ref in refs(remote) if ref != "refs/heads/main"]
+
+
+async def test_write_commits_to_main_and_the_read_mirror_follows(direct, v2_remote):
+    await direct.mirror.ensure()
+    env = await write(direct, edit("homelab/host.md", "M4", "M4 Pro"), message="Host CPU")
+    head = refs(v2_remote)["refs/heads/main"]
+    assert "- **CPU**: M4 Pro" in at(v2_remote, "main", "homelab/host.md")
+    assert new_branches(v2_remote) == []
+    assert env.items[0].ref == env.items[0].meta["commit"] == head[:10]
+    assert env.items[0].meta["issues"] == []
+    await direct.mirror.ensure()  # within its TTL, but the write made it due
+    assert direct.mirror.head == head
+
+
+async def test_move_edit_and_delete_in_one_change_set(direct, v2_remote):
+    await write(
+        direct,
+        move("homelab/host.md", "homelab/server.md"),
+        edit("README.md", "- [Ports](homelab/ports.md)\n" + HOST_LINE, "- [Server](homelab/server.md)\n"),
+        delete("homelab/ports.md"),
+    )
+    tree = files(v2_remote)
+    assert "homelab/server.md" in tree and "homelab/host.md" not in tree and "homelab/ports.md" not in tree
+    renames = parse_renames(v2_remote.git(*RENAME_LOG_ARGS, cwd=v2_remote.bare).encode())
+    assert renames == {"homelab/host.md": "homelab/server.md"}  # a read of the old path finds the page (§9.5)
+
+
+async def test_excluded_paths_write_nothing(v2_remote, tmp_path):
+    writer = make_writer(v2_remote, tmp_path, ignore=["drafts/**"])
+    before = refs(v2_remote)
+    excluded = {"drafts/idea.md": "ignore globs", "SCHEMA.md": "ignore globs", "private/x.md": "gitignore"}
+    for path, reason in excluded.items():  # by the source config, by wiki-schema.toml, by the repo's .gitignore
+        with pytest.raises(SourceError, match=reason):
+            await propose(writer, put("homelab/notes.md", NOTES), put(path, NOTES))
+    assert refs(v2_remote) == before and writer.forge.prs == []
+
+
+@pytest.mark.skipif(not CASE_INSENSITIVE, reason="needs a case-insensitive file system (macOS)")
+async def test_excluded_paths_stay_closed_in_another_spelling(direct, v2_remote):
+    for path in ("schema.md", "Skill/SKILL.md"):  # the files SCHEMA.md and skill/SKILL.md
+        with pytest.raises(SourceError, match="ignore globs"):
+            await write(direct, put(path, NOTES))
+    assert at(v2_remote, "main", "SCHEMA.md").startswith("# Schema")
+
+
+@pytest.mark.parametrize(
+    ("call", "expected"),
+    [
+        ({"client": None}, "authenticated client"),
+        ({"changes": [put("../outside.md", NOTES)]}, "invalid page path"),
+        ({"changes": [put("notes.txt", NOTES)]}, "invalid page path"),
+        ({"changes": [move("homelab/host.md", ".git/hooks.md")]}, "invalid page path"),
+        ({"changes": [put("homelab/notes.md", "a\0b")]}, "NUL"),
+        ({"changes": [put(f"p{i}.md", NOTES) for i in range(21)]}, "between 1 and 20"),
+        ({"title": "two\nlines"}, "one non-empty line"),
+        ({"title": "nul\0byte"}, "one non-empty line"),
+        ({"title": "x" * 201}, "one non-empty line"),
+        ({"description": "x" * 10_001}, "description"),
+        ({"base": "HEAD~1"}, "base must be a commit id"),
+    ],
+)
+async def test_bad_calls_are_refused_before_any_git_work(writer, call, expected):
+    call = {"client": "laptop", "title": "t", "changes": [put("homelab/notes.md", NOTES)], **call}
+    CLIENT.set(call["client"])
+    with pytest.raises(SourceError) as exc:
+        await writer.propose(call["title"], call["changes"], call.get("description", ""), call.get("base", ""))
+    assert expected in str(exc.value)
+    assert not writer.clone.directory.exists()
+
+
+async def test_unchanged_pages_are_refused(writer, v2_remote):
+    with pytest.raises(SourceError, match="nothing to change"):
+        await propose(writer, put("homelab/host.md", at(v2_remote, "main", "homelab/host.md")))
+
+
+async def test_base_guards_against_changes_since_the_read(direct, v2_remote):
+    read_at = refs(v2_remote)["refs/heads/main"][:10]
+    v2_remote.commit("someone edits the host page", {"homelab/host.md": page("Host", "## Facts\n- **CPU**: M4 Max\n")})
+    v2_remote.git("rm", "--quiet", "homelab/ports.md")
+    v2_remote.commit("someone deletes the ports page")
+    for change, path in ((edit("homelab/host.md", "M4 Max", "M4 Ultra"), "homelab/host.md"),
+                         (move("README.md", "homelab/ports.md"), "homelab/ports.md")):  # `to` counts too
+        with pytest.raises(SourceError) as exc:
+            await write(direct, change, base=read_at)
+        assert f"changed since base {read_at}: {path}" in str(exc.value)
+    await write(direct, put("homelab/notes.md", NOTES), base=read_at)  # untouched since: fine
+    with pytest.raises(SourceError, match="unknown base"):
+        await write(direct, put("homelab/other.md", NOTES), base="0" * 40)
+
+
+async def test_validator_errors_block_and_come_back_all_at_once(writer, v2_remote):
+    before = refs(v2_remote)
+    with pytest.raises(SourceError) as exc:
+        await propose(writer, put("homelab/notes.md", "# Notes\n\nNo front matter.\n"), delete("homelab/host.md"))
+    text = str(exc.value)
+    assert text.startswith("validation failed with")
+    assert "error FM homelab/notes.md" in text
+    assert "error LINK README.md" in text and "(not in your change)" in text  # README links the deleted page
+    assert "warning INDEX homelab/notes.md" in text  # warnings come along, so one round fixes everything
+    assert refs(v2_remote) == before and writer.forge.prs == []
+
+
+async def test_no_writes_without_a_valid_schema(writer, v2_remote):
+    v2_remote.git("rm", "--quiet", "wiki-schema.toml")
+    v2_remote.commit("drop the schema")
+    with pytest.raises(SourceError, match="wiki-schema.toml"):
+        await propose(writer, put("homelab/notes.md", NOTES))
+    assert new_branches(v2_remote) == []
+
+
+async def test_an_existing_branch_is_never_reused(writer, v2_remote, monkeypatch):
+    monkeypatch.setattr(write_module.secrets, "token_hex", lambda n: "beef")
+    await propose(writer, put("homelab/notes.md", NOTES), title="Notes")
+    with pytest.raises(SourceError, match="exists already"):
+        await propose(writer, put("homelab/notes.md", NOTES + "More.\n"), title="Notes")
+    assert len(writer.forge.prs) == 1 and len(new_branches(v2_remote)) == 1
+
+
+async def test_a_failed_pull_request_names_the_pushed_branch(v2_remote, tmp_path):
+    writer = make_writer(v2_remote, tmp_path, forge=FakeForge(fail=True))
+    with pytest.raises(SourceError) as exc:
+        await propose(writer, put("homelab/notes.md", NOTES))
+    [branch] = new_branches(v2_remote)
+    assert branch in str(exc.value) and "by hand" in str(exc.value)
+
+
+async def test_direct_write_reports_a_branch_that_moved_meanwhile(direct, v2_remote, monkeypatch):
+    run = direct.clone.git.run
+
+    async def racing(*args, **kwargs):
+        if args[0] == "push":
+            v2_remote.commit("someone else", {"homelab/other.md": page("Other")})
+        return await run(*args, **kwargs)
+
+    monkeypatch.setattr(direct.clone.git, "run", racing)
+    with pytest.raises(SourceError, match="moved while writing"):
+        await write(direct, edit("homelab/host.md", "M4", "M4 Pro"))
+    assert "M4 Pro" not in at(v2_remote, "main", "homelab/host.md")
+
+
+async def test_a_push_that_landed_counts_although_git_failed(direct, v2_remote, monkeypatch):
+    run = direct.clone.git.run
+
+    async def late(*args, **kwargs):  # the remote took the push, then git timed out
+        out = await run(*args, **kwargs)
+        if args[0] == "push":
+            raise GitError("git push timed out")
+        return out
+
+    monkeypatch.setattr(direct.clone.git, "run", late)
+    env = await write(direct, edit("homelab/host.md", "M4", "M4 Pro"))
+    assert env.items[0].ref == refs(v2_remote)["refs/heads/main"][:10]
+
+
+async def test_direct_write_reports_a_rejected_push(direct, v2_remote):
+    hook = v2_remote.bare / "hooks" / "pre-receive"  # stands in for branch protection
+    hook.write_text("#!/bin/sh\nexit 1\n")
+    hook.chmod(0o755)
+    with pytest.raises(SourceError, match="branch protection"):
+        await write(direct, edit("homelab/host.md", "M4", "M4 Pro"))
+
+
+async def test_each_write_starts_from_the_remote_branch(direct, v2_remote):
+    with pytest.raises(SourceError):  # leaves a local commit behind
+        await write(direct, put("homelab/broken.md", "no front matter\n"))
+    (direct.clone.directory / "homelab" / "stray.md").write_text("# Stray\n")
+    (direct.clone.directory / "homelab" / "ports.md").write_text("garbage\n")
+    await write(direct, edit("homelab/host.md", "M4", "M4 Pro"))
+    tree = files(v2_remote)
+    assert "homelab/broken.md" not in tree and "homelab/stray.md" not in tree
+    assert "garbage" not in at(v2_remote, "main", "homelab/ports.md")
+
+
+async def test_concurrent_writes_take_turns(direct, v2_remote):
+    CLIENT.set("laptop")
+    await asyncio.gather(
+        direct.write("first", [edit("homelab/host.md", "M4", "M4 Pro")]),
+        direct.write("second", [edit("homelab/ports.md", "TEI embed", "TEI")]),
+    )
+    subjects = v2_remote.git("log", "-2", "--format=%s", "main", cwd=v2_remote.bare).split()
+    assert sorted(subjects) == ["first", "second"]
+
+
+async def test_a_write_finishes_after_its_caller_gave_up(direct, v2_remote, caplog):
+    caplog.set_level(logging.INFO, logger="knowledge_proxy.sources.wiki.write")
+    CLIENT.set("laptop")
+    caller = asyncio.create_task(direct.write("late", [edit("homelab/host.md", "M4", "M4 Pro")]))
+    await asyncio.sleep(0)  # the caller starts the write task
+    caller.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await caller
+    async with direct._lock:  # the write task took the lock first and holds it until it is done
+        pass
+    await asyncio.sleep(0)  # its done callback runs next
+    assert "M4 Pro" in at(v2_remote, "main", "homelab/host.md")
+    assert "finished after its caller gave up" in caplog.text

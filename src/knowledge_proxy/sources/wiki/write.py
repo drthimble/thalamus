@@ -6,14 +6,35 @@ pushes to the configured branch. Never a force push, never a ref deletion; every
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import re
+import secrets
+import unicodedata
+from collections.abc import Coroutine
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
+from knowledge_proxy.core.auth import CLIENT
+from knowledge_proxy.core.envelope import Envelope, Item
 from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.wiki.pages import is_ignored
+from knowledge_proxy.sources.wiki.config import WikiConfig
+from knowledge_proxy.sources.wiki.forge import Forge
+from knowledge_proxy.sources.wiki.pages import is_ignored, page_path
+from knowledge_proxy.sources.wiki.repo import GitError, WikiMirror
+from knowledge_proxy.sources.wiki.schema import SCHEMA_FILE, Issue, ValidateError, load_schema, validate_repo
 
+log = logging.getLogger(__name__)
+
+MAX_LINE = 200  # title or commit message: one line
+MAX_DESCRIPTION = 10_000
+MAX_REPORT = 50  # issue lines in one answer
+IDENTITY = ("knowledge-proxy", "knowledge-proxy@localhost")  # author and committer of every write (repo.Git)
+_COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _FIELDS = {"put": {"content"}, "edit": {"old", "new"}, "move": {"to"}, "delete": set()}
 
 
@@ -37,6 +58,53 @@ class Change(BaseModel):
         if self.op == "edit" and not self.old:
             raise ValueError("op 'edit' needs a non-empty 'old'")
         return self
+
+
+def _client() -> str:
+    client = CLIENT.get()
+    if client is None:
+        raise SourceError("writing needs an authenticated client")
+    return client
+
+
+def _one_line(text: str, field: str) -> str:
+    text = text.strip()
+    if not text or len(text) > MAX_LINE or any(ord(char) < 32 for char in text):  # also NUL: git's argv
+        raise SourceError(f"{field} must be one non-empty line of at most {MAX_LINE} characters")
+    return text
+
+
+def _base(base: str) -> str:
+    base = base.strip().lower()
+    if base and not _COMMIT.fullmatch(base):
+        raise SourceError("base must be a commit id (7 to 40 hex characters), e.g. meta.commit of a read")
+    return base
+
+
+def _normalized(changes: list[Change], limit: int) -> list[Change]:
+    """Checked copies with repo-relative paths; SourceError before any git work."""
+    if not 1 <= len(changes) <= limit:
+        raise SourceError(f"between 1 and {limit} changes per call, got {len(changes)}")
+    normalized = []
+    for i, change in enumerate(changes):
+        if "\0" in (change.content or "") + (change.new or ""):
+            raise SourceError(f"changes[{i}]: text must not contain NUL characters")
+        update = {"path": page_path(change.path)}
+        if change.to is not None:
+            update["to"] = page_path(change.to)
+        normalized.append(change.model_copy(update=update))
+    return normalized
+
+
+def _paths(raw: bytes) -> list[str]:
+    """Sorted paths from git's `-z` output."""
+    return sorted(path for path in raw.decode("utf-8", errors="replace").split("\0") if path)
+
+
+def _slug(title: str) -> str:
+    """Branch-safe slug of a title: ASCII, lowercase, kebab-case, at most 40 characters."""
+    text = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()
+    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:40].strip("-") or "change"
 
 
 def _target(root: Path, rel: str, ignore: list[str], where: str) -> Path:
@@ -97,3 +165,209 @@ def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: 
                 raise SourceError(f"{where}: cannot move ({exc.strerror})") from None
         else:
             file.unlink()
+
+
+def _issue_line(issue: Issue, changed: set[str]) -> str:
+    fix = f" — fix: {issue.fix}" if issue.fix else ""
+    outside = "" if issue.path in changed else " (not in your change)"
+    return f"{issue.severity} {issue.code} {issue.path}:{issue.line}: {issue.message}{fix}{outside}"
+
+
+def _report(headline: str, issues: list[Issue], changed: set[str]) -> str:
+    ordered = sorted(issues, key=lambda issue: issue.severity != "error")  # stable: errors first, path order kept
+    lines = [headline, *(f"- {_issue_line(issue, changed)}" for issue in ordered[:MAX_REPORT])]
+    if len(ordered) > MAX_REPORT:
+        lines.append(f"- … and {len(ordered) - MAX_REPORT} more")
+    return "\n".join(lines)
+
+
+def _fenced(text: str) -> str:
+    """A Markdown code block the text cannot close."""
+    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return f"{fence}\n{text}\n{fence}"
+
+
+def _pr_body(description: str, client: str, changed: list[str], issues: list[Issue]) -> str:
+    """The facade's facts first, the agent's description last: it cannot hide or fake them."""
+    lines = [f"Proposed by client `{client}` through knowledge-proxy.", "", "Changed pages:"]
+    lines += [f"- `{path}`" for path in changed]
+    if issues:
+        report = "\n".join(_issue_line(issue, set(changed)) for issue in issues[:MAX_REPORT])
+        lines += ["", "Validator warnings and hints:", _fenced(report)]
+    if description:
+        lines += ["", "Description by the agent:", "", description]
+    return "\n".join(lines)
+
+
+@dataclass(frozen=True)
+class _Commit:
+    """A validated commit in the write clone, not pushed yet."""
+
+    sha: str
+    changed: list[str]  # paths, a move as old and new path
+    issues: list[Issue]  # warnings and hints only: errors stop before this
+
+
+class WikiWriter:
+    """Applies change sets through its own write clone (never the read mirror), one at a time per wiki."""
+
+    def __init__(self, name: str, config: WikiConfig, clone: WikiMirror, mirror: WikiMirror, forge: Forge | None):
+        self.name = name
+        self.config = config
+        self.clone = clone  # TTL 0: every ensure() fetches and resets to origin/<branch>
+        self.mirror = mirror  # the read mirror: only told to sync early after a direct write
+        self.forge = forge
+        self._lock = asyncio.Lock()
+
+    async def propose(self, title: str, changes: list[Change], description: str = "", base: str = "") -> Envelope:
+        """pr_only: the change set as one commit on a new branch plus a pull request into the configured branch."""
+        client = _client()
+        title = _one_line(title, "title")
+        if len(description) > MAX_DESCRIPTION:
+            raise SourceError(f"description is longer than {MAX_DESCRIPTION} characters")
+        changes = _normalized(changes, self.config.max_changes)
+        return await self._shielded(self._propose(client, title, description.strip(), changes, _base(base)))
+
+    async def write(self, message: str, changes: list[Change], base: str = "") -> Envelope:
+        """direct_write: the change set as one commit pushed to the configured branch."""
+        client = _client()
+        message = _one_line(message, "message")
+        changes = _normalized(changes, self.config.max_changes)
+        return await self._shielded(self._write(client, message, changes, _base(base)))
+
+    async def _shielded(self, work: Coroutine[Any, Any, Envelope]) -> Envelope:
+        """Run one write to its end even if the caller gives up: git killed midway leaves lock files behind, and a
+        branch pushed without its pull request would be lost silently. The outcome then reaches the log only."""
+        task = asyncio.create_task(self._serial(work))
+        try:
+            return await asyncio.shield(task)
+        except asyncio.CancelledError:
+            task.add_done_callback(self._log_orphan)
+            raise
+
+    async def _serial(self, work: Coroutine[Any, Any, Envelope]) -> Envelope:
+        async with self._lock:  # one write clone, one write at a time
+            return await work
+
+    def _log_orphan(self, task: asyncio.Task) -> None:
+        if task.cancelled():
+            log.warning("%s: a write was cancelled after its caller gave up", self.name)
+        elif task.exception() is not None:
+            log.warning("%s: a write failed after its caller gave up: %s", self.name, task.exception())
+        else:
+            log.info("%s: a write finished after its caller gave up: %s", self.name, task.result().items[0].ref)
+
+    async def _propose(self, client: str, title: str, description: str, changes: list[Change], base: str) -> Envelope:
+        done = await self._commit(title, client, changes, base)
+        day = datetime.now(timezone.utc).date().isoformat()
+        branch = f"kp/{client}/{day}-{_slug(title)}-{secrets.token_hex(2)}"
+        git, root = self.clone.git, self.clone.directory
+        try:
+            if await git.run("ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=root):
+                raise SourceError(f"branch {branch} exists already; nothing was written, call again")
+            await git.run("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=root)
+        except GitError as exc:
+            raise SourceError(f"{self.name}: {exc}; nothing was written") from None
+        body = _pr_body(description, client, done.changed, done.issues)
+        try:
+            url = await self.forge.open_pr(branch, self.config.branch, title, body)
+        except SourceError:
+            raise SourceError(f"pushed branch {branch}, but opening the pull request failed: open it by hand") from None
+        text = f"Opened pull request {url} (branch {branch}); it changes nothing until a human merges it."
+        return self._result(done, url, title, text, branch, url)
+
+    async def _write(self, client: str, message: str, changes: list[Change], base: str) -> Envelope:
+        done = await self._commit(message, client, changes, base)
+        git, root, branch = self.clone.git, self.clone.directory, self.config.branch
+        try:
+            await git.run("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=root)
+        except GitError:
+            problem = await self._rejected(done.sha)
+            if problem is not None:
+                raise SourceError(problem) from None
+        await self.mirror.invalidate()  # the next read pulls the new commit
+        return self._result(done, done.sha[:10], message, f"Committed {done.sha[:10]} to {branch}.", branch)
+
+    async def _commit(self, subject: str, client: str, changes: list[Change], base: str) -> _Commit:
+        """Write clone at origin/<branch> plus the change set as one local, validated commit. Pushes nothing."""
+        await self.clone.ensure()
+        if self.clone.error is not None or self.clone.head is None:
+            raise SourceError(
+                f"{self.name}: cannot update the write clone ({self.clone.error or 'no clone'}): the repository is "
+                "unreachable, or a git lock file left by an interrupted write blocks it (README)"
+            )
+        git, root, origin = self.clone.git, self.clone.directory, self.clone.head
+        try:
+            await git.run("clean", "--quiet", "-f", "-d", "-x", cwd=root)  # leftovers of an aborted write
+            if base:
+                await self._check_base(base, origin, changes)
+            ignore = self.config.ignore + self._schema_ignore(root)
+            apply_changes(root, changes, ignore, self.config.max_page_kb)
+            await git.run("add", "--all", cwd=root)
+            left_out = _paths(await git.run("ls-files", "--others", "--ignored", "--exclude-standard", "-z", cwd=root))
+            if left_out:  # validated in the tree but never committed
+                raise SourceError(f"{', '.join(left_out)}: excluded by the repository's .gitignore")
+            if not await git.run("status", "--porcelain", cwd=root):
+                raise SourceError("nothing to change: the pages already look like this")
+            await git.run("commit", "--quiet", "-m", subject, "-m", f"Client: {client}", cwd=root)
+            sha = (await git.run("rev-parse", "HEAD", cwd=root)).decode().strip()
+            changed = _paths(await git.run("diff", "--name-only", "--no-renames", "-z", origin, "HEAD", cwd=root))
+        except GitError as exc:
+            raise SourceError(f"{self.name}: {exc}; nothing was written") from None
+        # git's spelling: on a case-insensitive file system "schema.md" is SCHEMA.md
+        excluded = [path for path in changed if is_ignored(path, ignore)]
+        if excluded:
+            raise SourceError(f"{', '.join(excluded)}: excluded by the wiki's ignore globs and cannot be written")
+        return _Commit(sha, changed, await self._validate(root, origin, set(changed)))
+
+    def _schema_ignore(self, root: Path) -> list[str]:
+        try:
+            return load_schema(root / SCHEMA_FILE).ignore
+        except ValidateError as exc:
+            raise SourceError(f"{self.name}: cannot write without a valid {SCHEMA_FILE}: {exc}") from None
+
+    async def _check_base(self, base: str, origin: str, changes: list[Change]) -> None:
+        git, root = self.clone.git, self.clone.directory
+        try:
+            await git.run("rev-parse", "--quiet", "--verify", f"{base}^{{commit}}", cwd=root)
+        except GitError:
+            raise SourceError(f"unknown base commit {base}: read the pages again and pass their meta.commit") from None
+        paths = sorted({change.path for change in changes} | {change.to for change in changes if change.to})
+        pathspecs = [f":(literal){path}" for path in paths]  # no pathspec magic from page names
+        diff = ("diff", "--name-only", "--no-renames", "-z", base, origin, "--", *pathspecs)
+        moved = _paths(await git.run(*diff, cwd=root))
+        if moved:
+            raise SourceError(f"changed since base {base}: {', '.join(moved)}; read them again, then retry")
+
+    async def _validate(self, root: Path, origin: str, changed: set[str]) -> list[Issue]:
+        try:
+            issues = await asyncio.to_thread(validate_repo, root, origin)
+        except ValidateError as exc:
+            raise SourceError(f"{self.name}: validation could not run: {exc}") from None
+        errors = sum(issue.severity == "error" for issue in issues)
+        if errors:
+            raise SourceError(_report(f"validation failed with {errors} errors; nothing was written", issues, changed))
+        return issues
+
+    async def _rejected(self, sha: str) -> str | None:
+        """Why the push of `sha` to the branch failed (it moved, or the remote refused); None if it landed after all."""
+        git, root, branch = self.clone.git, self.clone.directory, self.config.branch
+        try:
+            await git.run("fetch", "--quiet", "origin", cwd=root)
+            now = (await git.run("rev-parse", f"refs/remotes/origin/{branch}", cwd=root)).decode().strip()
+        except GitError:
+            now = self.clone.head
+        if now == sha:  # e.g. git timed out after the remote had taken the push
+            return None
+        if now != self.clone.head:
+            return f"{branch} moved while writing; nothing was written, call again"
+        return f"the push to {branch} was rejected (write permission or branch protection?); nothing was written"
+
+    def _result(self, done: _Commit, ref: str, title: str, text: str, branch: str, url: str | None = None) -> Envelope:
+        if done.issues:
+            text += "\n" + _report(f"Validator: {len(done.issues)} warnings or hints.", done.issues, set(done.changed))
+        issues = [asdict(issue) for issue in done.issues]
+        meta = {"branch": branch, "commit": done.sha[:10], "changed": done.changed, "issues": issues}
+        item = Item(ref=ref, content=text, title=title, url=url, meta=meta)
+        return Envelope(source=self.name, trust=self.config.trust, items=[item])

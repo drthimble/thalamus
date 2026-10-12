@@ -90,9 +90,17 @@ class GitError(Exception):
 class Git:
     """Runs git with the isolated environment (`git_env` plus `GIT_BASE_ARGS`)."""
 
-    def __init__(self, home: Path, token: str | None = None):
+    def __init__(self, home: Path, token: str | None = None, identity: tuple[str, str] | None = None):
         self.home = home
         self._env = git_env(home, token)
+        if identity is not None:  # (name, email): author and committer of the commits this runner makes
+            name, email = identity
+            self._env |= {
+                "GIT_AUTHOR_NAME": name,
+                "GIT_AUTHOR_EMAIL": email,
+                "GIT_COMMITTER_NAME": name,
+                "GIT_COMMITTER_EMAIL": email,
+            }
 
     async def run(self, *args: str, cwd: Path | None = None, timeout: float = FETCH_TIMEOUT) -> bytes:
         command = args[0]
@@ -164,6 +172,13 @@ class WikiMirror:
 
     def _due(self) -> bool:
         return self._attempt is None or time.monotonic() - self._attempt >= self.ttl
+
+    async def invalidate(self) -> None:
+        """Make the next ensure() sync regardless of the TTL (after a write changed the remote branch).
+
+        Waits for a sync in flight: it may have fetched before the write and would then count as fresh."""
+        async with self._lock:
+            self._attempt = None
 
     async def ensure(self) -> None:
         if not self._due():

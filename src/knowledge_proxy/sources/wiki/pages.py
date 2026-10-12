@@ -5,9 +5,18 @@ from __future__ import annotations
 import logging
 from pathlib import Path, PurePosixPath
 
+from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.page import Page, parse_page
 
 log = logging.getLogger(__name__)
+
+
+def page_path(path: str) -> str:
+    """Client path -> repo-relative POSIX path of a .md file; SourceError for anything else."""
+    rel = PurePosixPath(path.strip().lstrip("/"))
+    if "\0" in path or ".." in rel.parts or ".git" in rel.parts or rel.suffix != ".md":
+        raise SourceError(f"invalid page path: {path[:200]!r} (expected a .md path inside the wiki)")
+    return rel.as_posix()
 
 
 def is_ignored(path: str, ignore: list[str]) -> bool:

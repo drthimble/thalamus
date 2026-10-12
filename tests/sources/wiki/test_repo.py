@@ -165,6 +165,20 @@ class HalfCloneGit(RecordingGit):
         raise GitError("git clone failed (exit 128)")
 
 
+class HeldGit(RecordingGit):
+    """Every fetch waits for `release` and sets `inside` first."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.inside, self.release = asyncio.Event(), asyncio.Event()
+
+    async def run(self, *args, **kwargs):
+        if args[0] == "fetch":
+            self.inside.set()
+            await self.release.wait()
+        return await super().run(*args, **kwargs)
+
+
 def mirror(tmp_path, url, ttl=60.0, token=None, directory="mirror", branch="main"):
     git = RecordingGit(tmp_path / "git-home", token)
     return WikiMirror("facts_wiki", url, branch, tmp_path / directory, git, ttl)
@@ -231,6 +245,19 @@ async def test_a_cancelled_caller_does_not_kill_the_sync(remote, tmp_path):
     assert m.head == remote.git("rev-parse", "HEAD").strip()
     assert (m.error, m.git.calls) == (None, ["clone", "rev-parse"])  # one clone: the first was not interrupted
     assert not list((m.directory / ".git").rglob("*.lock"))
+
+
+async def test_invalidate_outlasts_a_running_sync(remote, tmp_path):
+    m = WikiMirror("facts_wiki", remote.url, "main", tmp_path / "mirror", HeldGit(tmp_path / "git-home"), 60.0)
+    await m.ensure()  # the clone
+    await m.invalidate()
+    sync = asyncio.create_task(m.ensure())
+    await m.git.inside.wait()  # this sync fetched before a write pushed ...
+    invalidated = asyncio.create_task(m.invalidate())  # ... and the write ends now
+    m.git.release.set()
+    await asyncio.gather(sync, invalidated)
+    await m.ensure()
+    assert m.git.calls.count("fetch") == 2  # the sync in flight did not count as fresh
 
 
 async def test_new_commits_arrive(remote, tmp_path):
