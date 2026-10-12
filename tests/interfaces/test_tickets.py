@@ -114,8 +114,15 @@ class WhoAmISource(SlowSource):
 
 
 async def test_jobs_keep_the_calling_client(log_path):
-    async with asgi_client(server(log_path, WhoAmISource()), auth="tok-desktop") as client:
-        fetched = await fetch(client, await ticket(client, tool="alpha_whoami"))
+    async with (
+        asgi_server(server(log_path, WhoAmISource())) as srv,
+        srv.client(auth="tok-desktop") as desktop,
+        srv.client(auth="tok-hermes") as hermes,
+    ):
+        code = await ticket(desktop, tool="alpha_whoami")
+        other = await hermes.call_tool("alpha_whoami", {"text": "x"})  # runs while the desktop job still sleeps
+        fetched = await fetch(desktop, code)
+    assert other.structured_content["items"][0]["content"] == "hermes"
     assert fetched.structured_content["items"][0]["content"] == "desktop"
 
 

@@ -62,14 +62,14 @@ def _ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
 
 
-def _shorten(value):
+def _shorten(value: object) -> object:
     """Arguments for the call log: long strings cut to MAX_LOGGED_CHARS, also inside lists and objects."""
     if isinstance(value, str) and len(value) > MAX_LOGGED_CHARS:
         return f"{value[:MAX_LOGGED_CHARS]}…(+{len(value) - MAX_LOGGED_CHARS})"
     if isinstance(value, list):
         return [_shorten(v) for v in value]
     if isinstance(value, dict):
-        return {k: _shorten(v) for k, v in value.items()}
+        return {_shorten(k): _shorten(v) for k, v in value.items()}
     return value
 
 

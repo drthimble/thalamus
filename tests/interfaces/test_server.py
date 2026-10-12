@@ -10,7 +10,7 @@ from knowledge_proxy.core.config import ClientConfig
 from knowledge_proxy.core.envelope import Envelope, Item
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.interfaces.mcp.server import build_server
+from knowledge_proxy.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten, build_server
 
 
 def make_registry():
@@ -93,6 +93,18 @@ async def test_long_arguments_are_shortened_in_the_call_log(log_path):
     assert result.structured_content["items"][0]["content"] == "x" * 500  # the handler gets everything
     entry = json.loads(log_path.read_text().splitlines()[-1])
     assert entry["args"] == {"text": "x" * 200 + "…(+300)"}
+
+
+def test_shorten_cuts_long_strings_at_any_depth_and_in_keys():
+    limit = MAX_LOGGED_CHARS
+    assert _shorten("x" * limit) == "x" * limit
+    assert _shorten("x" * (limit + 1)) == "x" * limit + "…(+1)"
+    args = {"changes": [{"content": "y" * (limit + 5), "n": 3, "ok": True, "none": None}], "z" * (limit + 2): 1}
+    assert _shorten(args) == {
+        "changes": [{"content": "y" * limit + "…(+5)", "n": 3, "ok": True, "none": None}],
+        "z" * limit + "…(+2)": 1,
+    }
+    assert args["changes"][0]["content"] == "y" * (limit + 5)  # the input is not mutated
 
 
 class WhoAmISource(FakeSource):
