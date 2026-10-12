@@ -6,7 +6,7 @@ die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen, ebenso P
 §9) bis auf den Container-Schritt der manuellen Prüfung (Task 13) und Plan 3 (Wiki-Format v2,
 Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-10-07). Die Write-Tools
 (§9.6, Plan 4) sind umgesetzt und mit dem Code abgeglichen (2026-10-12); die Inbetriebnahme (Plan 4,
-Task 8) macht der User.
+Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist spezifiziert (2026-10-12).
 
 ## 1. Kontext und Ziele
 
@@ -50,6 +50,9 @@ Containerfile, README mit Härtungs-Checkliste.
 
 **Plan 4:** Wiki-Write-Tools (`pr_only` per PR, `direct_write` in ein Agenten-Wiki, §9.6).
 
+**Plan 5:** Wiki-Check (Validator über das ganze Wiki pro neuem HEAD im Hintergrund, Notice `wiki_issues`, Tool
+`<wiki>_check`, Warnung in `kp smoke`, §9.7).
+
 **Später (Design berücksichtigt es, Bau erst mit Auslöser):** LightRAG (inkl. Explore),
 News-Radar, Radar-Submit, weitere Forges (GitHub, GitLab; §9.6), Maintenance-Jobs,
 `memory_search_all` (ab drei Quellen), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
@@ -92,7 +95,8 @@ src/knowledge_proxy/
       index.py              SQLite FTS5 (Trigram) über die H2-Abschnitte
       semantic.py           TEI-Client (embed), Rerank-Client (llama.cpp), Embedding-Cache, Vektorsuche
       search.py             hybride Suche (FTS + Vektoren, Rerank), Snippet
-      capabilities.py       Tools search/read/list und propose bzw. write (§9.6), Symlinks beim Lesen
+      capabilities.py       Tools search/read/list/check und propose bzw. write (§9.6), Symlinks beim Lesen
+      check.py              Wiki-Check: Validator über das ganze Wiki pro HEAD, Notice `wiki_issues` (§9.7)
       write.py              Schreib-Klon, Änderungs-Ops, Ablauf von propose/write (§9.6)
       forge.py              Forge-Protocol (PR öffnen, Rechte prüfen), FORGES = {"forgejo": …}
       schema/               Validator: model.py (wiki-schema.toml), rules.py (Regeln base 1), validate.py
@@ -442,6 +446,7 @@ die Warnung `semantic_unavailable`. Ohne `[semantic]`: nur FTS, ohne Warnung.
 | `<wiki>_search(query, limit=10)` | Pfad, Titel, Typ, Status, `updated`, Snippet, URL |
 | `<wiki>_read(path)` | ganze Seite, Front Matter, strukturierte Fakten (`meta.facts`), URL, Commit |
 | `<wiki>_list(prefix="")` | kompakter Baum aus Pfad, Titel, Typ |
+| `<wiki>_check()` | alle Validator-Funde des ganzen Wikis zum aktuellen Commit (§9.7) |
 
 `read` normalisiert den Pfad (`./`, `//` und ein führendes `/` entfallen), erlaubt nur `.md` innerhalb des
 Repos (kein `..`, kein `.git` in irgendeiner Schreibweise: auf einem Dateisystem ohne Groß-/Kleinschreibung ist
@@ -577,6 +582,63 @@ Format wie vorhandene Seiten desselben Ordners bzw. `SCHEMA.md`; alle Issues kom
 Timeout stoppt den Schreibvorgang nicht (vor einem erneuten Aufruf lesen; vor einem zweiten PR den User fragen).
 Kein eigenes Schema-Tool: Die Fehler lehren den Rest in einer Runde.
 
+### 9.7 Wiki-Check (Plan 5)
+
+**Zweck.** Wikis werden regelmäßig geprüft, auch nach Änderungen direkt in Forgejo (die prüft sonst niemand), ohne
+Abhängigkeit von einem bestimmten Agenten. Muster wie die Drift-Erkennung (§11): Prüfung im Hintergrund, eine Notice
+an jeder Antwort der Quelle, bis der Zustand wieder sauber ist.
+
+**Lauf.** Sieht `refresh()` (§9.1) einen HEAD ohne Ergebnis, startet es einen Hintergrund-Task (nur nach `start()`,
+wie die Embedding-Füllung): `validate_repo` (§10.4) über das ganze Wiki im Lese-Spiegel, ohne `changed_since`, in
+einem Worker-Thread. Kein Aufruf wartet darauf, und es gibt keinen Timer: Der Spiegel ändert sich nur bei Nutzung,
+und ein Lauf ist billig. Gemessen (2026-10-12): Facts-Wiki mit 74 Seiten 41 ms; dasselbe Wiki vervielfacht auf 740
+Seiten 0,2 s, auf 3.700 Seiten 0,95 s. Das wächst linear und liegt beim 1,2- bis 2,5-fachen dessen, was `refresh()`
+pro HEAD ohnehin für Seiten und Index braucht.
+- **Lock.** Der Task hält den Lock des Spiegels (denselben wie der Sync) für die ganze Prüfung und liest den HEAD
+  unter diesem Lock: Kein Sync setzt den Arbeitsbaum mitten in der Prüfung um, das Ergebnis gehört genau zu diesem
+  HEAD. Aufrufe, deren Spiegel nicht fällig ist, berühren den Lock nicht. Warten können nur ein fälliger Sync (bei
+  `pull_ttl` 300 s erst Minuten nach dem Lauf, mit `pull_ttl = 0` jeder Aufruf) und `invalidate()` nach einem
+  Schreibvorgang, höchstens einen Lauf lang und nur direkt nach einem neuen HEAD. Ein Lauf, der auf den Lock wartet
+  (ein Sync läuft), prüft danach den dann aktuellen HEAD.
+- **Ergebnis pro HEAD.** Eine Antwort trägt die Notice nur, wenn das Ergebnis zu ihrem eigenen HEAD gehört (dem
+  Commit in `meta.commit`). Bis der Lauf für einen neuen HEAD fertig ist, trägt keine Antwort die Notice: Nach einer
+  Korrektur meldete sonst die nächste Antwort noch die alten Fehler.
+- **Nur der Lese-Spiegel.** Der Schreib-Klon (§9.6) liefert kein Ergebnis: Sein Lauf vor dem Push prüft nur geänderte
+  und verlinkende Seiten, und nach einem `direct_write` ist der Spiegel ohnehin sofort fällig, der nächste
+  Lesezugriff holt den neuen Commit und stößt den Lauf an. Ein `pr_only`-Branch ändert `<branch>` erst mit dem
+  Merge.
+- `stop()` bricht einen laufenden Task ab (der Thread liest zu Ende, sein Ergebnis wird verworfen).
+
+**Notice `wiki_issues`** an jeder Antwort von `<wiki>_search`, `_read` und `_list`, deren HEAD ein Ergebnis mit
+Fehlern hat; nicht an `<wiki>_check` selbst und nicht an Write-Tools. Reine Warnungen und Hinweise lösen keine Notice
+aus (im Facts-Wiki sind 16 `KEYS`-Warnungen gewollt). Text: `<E> errors and <W> warnings in this wiki (background
+check, not caused by this call): list them with <wiki>_check; fix them with <wiki>_propose` (bzw. `<wiki>_write`;
+ohne Write-Modus `tell the user`). Das Call-Log führt den Code in `warnings` (§12).
+
+**Wenn die Prüfung nicht laufen kann:**
+- Ungültige `wiki-schema.toml` (TOML, Modell, JSON Schema, Symlink): Notice `wiki_issues` mit `the wiki check could
+  not run: <Grund> (not caused by this call; only a human may change wiki-schema.toml)`, der Grund ohne absolute
+  Server-Pfade (wie bei den Write-Tools). Write-Tools lehnen dann ohnehin jedes Schreiben ab.
+- Keine `wiki-schema.toml`: Das Wiki nutzt keinen Validator. Keine Notice, `<wiki>_check` antwortet „nothing to
+  check“. Ein Wiki mit `mode` kann dann nicht schreiben; das sagt das Write-Tool beim Aufruf.
+- Jede andere Ausnahme: Server-Log mit Stacktrace, Notice mit generischem Grund (`unexpected error, see the server
+  log`), kein neuer Lauf bis zum nächsten HEAD (sonst liefe er bei jedem Aufruf erneut in denselben Fehler).
+
+**Tool `<wiki>_check()`** (Scope `<wiki>:read`, keine Parameter): holt wie `_read` den aktuellen Stand
+(`refresh()`), wartet auf den Lauf für dessen HEAD (startet ihn, falls keiner läuft; ein Abbruch des Aufrufs bricht
+den Lauf nicht ab) und liefert ein Item. `content`: Kopfzeile `Wiki check at <commit>: <E> errors, <W> warnings,
+<H> hints.`, danach eine Zeile pro Issue im Format der Write-Tools (§9.6, Fehler; ohne „(not in your change)“),
+Fehler zuerst, dann Warnungen, dann Hinweise, höchstens 50 Zeilen und „… and N more“ (sind die Fehler behoben,
+zeigt der nächste Aufruf den Rest). `meta`: `commit`, `errors`, `warnings`, `hints`. Kann die Prüfung nicht laufen,
+ein `SourceError` mit dem Grund (ohne Schema: „nothing to check“ als normale Antwort). Die Beschreibung sagt: Funde
+mit `<wiki>_propose` bzw. `<wiki>_write` beheben (im Facts-Wiki wie immer per PR), sonst dem User nennen. Wer die
+vollständige Liste als JSON braucht, nimmt `kp validate <spiegel> --format json`.
+
+**`kp smoke`** wartet nach der Suche auf den Lauf für den HEAD (ohne `start()`, im eigenen Prozess). Fehler oder eine
+nicht lauffähige Prüfung ergeben eine Warnung (`check: <E> errors, <W> warnings; list them with <wiki>_check`), also
+Exit 2. Einen festen Termin bekommt man über einen Cron auf `kp smoke` im Container; dafür gibt es keinen eigenen
+Code.
+
 ## 10. Wiki-Format v2 und Validator
 
 ### 10.1 Seitenformat
@@ -681,8 +743,9 @@ Bekannte Lücke: Wer einen Eintrag aus einer `README.md` entfernt, bekommt die `
 betroffenen Seite nur im vollen Lauf; ebenso einen Link auf einen ganz gelöschten Ordner.
 Exit-Code 1 bei Fehlern, bei fehlender oder ungültiger `wiki-schema.toml` und wenn `--changed-since`
 nicht nutzbar ist, sonst 0 (Aufruffehler: 2). Dieselbe Funktion nutzen die Write-Tools (Plan 4, §9.6:
-nach dem lokalen Commit mit `changed_since=<origin/<branch>>`, Issues als Liste an den Agent) und
-später die Forgejo Action und die Maintenance (Markdown-Report).
+nach dem lokalen Commit mit `changed_since=<origin/<branch>>`, Issues als Liste an den Agent), der Wiki-Check
+(Plan 5, §9.7: das ganze Wiki pro neuem HEAD im Hintergrund, Notice, `<wiki>_check`, `kp smoke`; er ersetzt den
+früher geplanten Maintenance-Report) und später die Forgejo Action.
 
 ### 10.5 Migration
 `scripts/migrate_wiki_v2.py` läuft einmal lokal (Trockenlauf, dann `--apply`): `Last updated`-Zeile
@@ -750,7 +813,7 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Befehl | Zweck |
 |---|---|
 | `kp serve` | Server starten |
-| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert, und bei einem Wiki mit `forge` dessen `check()` (dem Bot-User fehlt das Schreibrecht → Fehler, Admin → Warnung; nicht der Token-Scope; schreibt nichts). Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg) |
+| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert, und bei einem Wiki mit `forge` dessen `check()` (dem Bot-User fehlt das Schreibrecht → Fehler, Admin → Warnung; nicht der Token-Scope; schreibt nichts); bei einem Wiki der Wiki-Check (Validator-Fehler → Warnung, §9.7). Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg, Validator-Fehler) |
 | `kp upstream diff/accept <quelle>` | §11 |
 | `kp validate …` | §10.4 |
 | `kp token new <client>` | Token erzeugen, Hash ausgeben |
@@ -886,6 +949,9 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
   vorhandener Branch, PR-Fehler), `direct_write` (Push, Spiegel fällig, bewegter Branch), Config
   (`mode`, `forge`, Trust-Wache, Scope nur mit `mode`), Client-Identität auch über Jobs, gekürzte
   Call-Log-Argumente.
+- **Wiki-Check:** Notice nur bei Fehlern und nur für den HEAD des Ergebnisses (nicht während des Laufs für einen neuen
+  HEAD), der Lauf hält den Spiegel-Lock (ein Sync wartet, kein Ergebnis aus einem halb umgesetzten Arbeitsbaum),
+  ungültige und fehlende `wiki-schema.toml`, Tool-Ausgabe (Reihenfolge, Grenze), Warnung in `kp smoke`.
 - **Gegen echte Dienste:** `kp smoke`, manuell bzw. nach Deployment.
 
 ## 18. Offene Punkte
@@ -919,5 +985,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Validator (inkl. JSON Schema für Front Matter) | 240 (umgesetzt ~395) | v1 |
 | Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig; nach der Migration gelöscht |
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
-| **Summe Dienst** | **~1.650** | plus Tests |
-| `memory_search_all`, LightRAG, Radar, weitere Forges, Maintenance | – | später, mit Auslöser |
+| Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 | Plan 5 |
+| **Summe Dienst** | **~1.730** | plus Tests |
+| `memory_search_all`, LightRAG, Radar, weitere Forges | – | später, mit Auslöser |
