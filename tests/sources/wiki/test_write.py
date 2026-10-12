@@ -69,7 +69,7 @@ def test_edit_changes_nothing_but_the_replaced_text(tree):
     ("change", "expected"),
     [
         (edit("homelab/host.md", "nowhere", "x"), "occurs 0 times"),
-        (edit("README.md", "homelab/", "lab/"), "occurs 2 times"),
+        (edit("README.md", "homelab/", "lab/"), "more than once"),
         (edit("homelab/missing.md", "a", "b"), "no such page"),
         (move("homelab/host.md", "homelab/ports.md"), "exists already"),
         (move("homelab/missing.md", "homelab/x.md"), "no such page"),
@@ -84,20 +84,27 @@ def test_edit_changes_nothing_but_the_replaced_text(tree):
         (edit("escape.md", "Secret", "x"), "symlink"),
         (edit("homelab/host.md/x.md", "a", "b"), "no such page"),  # below a file
         (put("../x.md", NOTES), "invalid page path"),  # apply_changes guards the root itself
+        (put("/ a.md", NOTES), "invalid page path"),  # not in normalized form: page_path would turn it into "a.md"
         (put("homelab/" + "x" * 300 + ".md", NOTES), "cannot apply"),  # a name over 255 bytes: OSError, not SourceError
     ],
 )
 def test_bad_changes_are_named(tree, change, expected):
     with pytest.raises(SourceError) as exc:
         apply_changes(tree, [put("homelab/notes.md", NOTES), change], ["skill/**"], max_kb=1)
-    assert f"changes[1] ({change.op} {change.path})" in str(exc.value)
+    assert f"changes[1] ({change.op} {change.path[:200]})" in str(exc.value)
     assert expected in str(exc.value)
 
 
 def test_overlapping_occurrences_of_old_are_ambiguous(tree):
     (tree / "homelab" / "table.md").write_text("| a |---|---|---|\n", encoding="utf-8")  # `---|---` twice, overlapping
-    with pytest.raises(SourceError, match="occurs 2 times"):
+    with pytest.raises(SourceError, match="more than once"):
         apply_changes(tree, [edit("homelab/table.md", "---|---", "x")], [], max_kb=1)
+
+
+def test_a_long_path_is_shortened_in_messages(tree):
+    with pytest.raises(SourceError) as exc:
+        apply_changes(tree, [put("x" * 5000 + ".md", NOTES)], [], max_kb=1)
+    assert len(str(exc.value)) < 1000
 
 
 @pytest.mark.parametrize(

@@ -115,16 +115,18 @@ def _slug(title: str) -> str:
 def _target(root: Path, rel: str, ignore: list[str], where: str) -> Path:
     """The file of `rel` in the clone; SourceError if it leaves the wiki, is excluded from it or passes a symlink."""
     try:
-        rel = page_path(rel)  # idempotent: the tools normalize first, this keeps apply_changes inside root on its own
+        normalized = page_path(rel)  # the tools normalize first; this keeps apply_changes inside root on its own
     except SourceError as exc:
         raise SourceError(f"{where}: {exc}") from None
+    if normalized != rel:  # e.g. "/ a.md" would write "a.md", not the path the caller checked
+        raise SourceError(f"{where}: invalid page path: {rel[:200]!r} (not in normalized form)")
     if is_ignored(rel, ignore):
-        raise SourceError(f"{where}: {rel} is excluded by the wiki's ignore globs and cannot be written")
+        raise SourceError(f"{where}: {rel[:200]} is excluded by the wiki's ignore globs and cannot be written")
     current = root
     for part in PurePosixPath(rel).parts:
         current = current / part
         if current.is_symlink():
-            raise SourceError(f"{where}: {rel} passes a symlink")
+            raise SourceError(f"{where}: {rel[:200]} passes a symlink")
     return current
 
 
@@ -148,23 +150,25 @@ def _write(file: Path, text: str, where: str, max_kb: int) -> None:
 def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: int) -> None:
     """Apply a change set to the files below root, in order; SourceError names the failing change."""
     for i, change in enumerate(changes):
-        where = f"changes[{i}] ({change.op} {change.path})"
+        where = f"changes[{i}] ({change.op} {change.path[:200]})"
         try:
             file = _target(root, change.path, ignore, where)
             if change.op == "put":
                 _write(file, change.content, where, max_kb)
             elif change.op == "edit":
                 text = _read(file, where)
-                count = len(re.findall(f"(?={re.escape(change.old)})", text))  # overlapping matches count too
-                if count != 1:
-                    raise SourceError(f"{where}: 'old' occurs {count} times, it must occur exactly once")
+                first = text.find(change.old)  # two finds, linear: overlapping matches count as well
+                if first == -1:
+                    raise SourceError(f"{where}: 'old' occurs 0 times, it must occur exactly once")
+                if text.find(change.old, first + 1) != -1:
+                    raise SourceError(f"{where}: 'old' occurs more than once, it must occur exactly once")
                 _write(file, text.replace(change.old, change.new, 1), where, max_kb)
             elif not file.is_file():
                 raise SourceError(f"{where}: no such page")
             elif change.op == "move":
                 target = _target(root, change.to, ignore, where)
                 if target.exists() or target.is_symlink():
-                    raise SourceError(f"{where}: {change.to} exists already")
+                    raise SourceError(f"{where}: {change.to[:200]} exists already")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 file.rename(target)
             else:
