@@ -4,10 +4,10 @@ import pytest
 from fakes import FakeSource
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
-from knowledge_proxy.core.auth import ClientRegistry, hash_token
+from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ClientConfig
-from knowledge_proxy.core.envelope import Envelope
+from knowledge_proxy.core.envelope import Envelope, Item
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.interfaces.mcp.server import build_server
@@ -84,6 +84,31 @@ async def test_calls_are_logged(log_path):
     assert entry["items"] == 1
     assert set(entry) == {"ts", "client", "tool", "args", "outcome", "ms", "items", "warnings", "stale"}  # no results
     assert "tok-hermes" not in log_path.read_text()
+
+
+async def test_long_arguments_are_shortened_in_the_call_log(log_path):
+    mcp = server([FakeSource("alpha")], log_path)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        result = await client.call_tool("alpha_echo", {"text": "x" * 500})
+    assert result.structured_content["items"][0]["content"] == "x" * 500  # the handler gets everything
+    entry = json.loads(log_path.read_text().splitlines()[-1])
+    assert entry["args"] == {"text": "x" * 200 + "…(+300)"}
+
+
+class WhoAmISource(FakeSource):
+    def capabilities(self):
+        async def whoami(text: str) -> Envelope:
+            return Envelope(source=self.name, trust=self.trust, items=[Item(ref="who", content=str(CLIENT.get()))])
+
+        return [Capability(f"{self.name}_whoami", "Names the caller.", f"{self.name}:read", whoami)]
+
+
+async def test_handlers_see_the_calling_client(log_path):
+    mcp = server([WhoAmISource("alpha")], log_path)
+    for token, name in (("tok-hermes", "hermes"), ("tok-laptop", "laptop")):
+        async with asgi_client(mcp, auth=token) as client:
+            result = await client.call_tool("alpha_whoami", {"text": "x"})
+        assert result.structured_content["items"][0]["content"] == name
 
 
 async def test_source_error_becomes_tool_error_and_is_logged(log_path):

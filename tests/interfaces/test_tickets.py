@@ -7,7 +7,7 @@ import pytest
 from fakes import FakeSource
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
-from knowledge_proxy.core.auth import ClientRegistry, hash_token
+from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ClientConfig, ServerConfig
 from knowledge_proxy.core.envelope import Envelope, Item
@@ -102,6 +102,21 @@ def log_lines(log_path):
 def without_time(result):
     data = {k: v for k, v in result.structured_content.items() if k != "freshness"}
     return re.sub(r' as_of="[^"]*"', "", result.content[0].text), data
+
+
+class WhoAmISource(SlowSource):
+    def capabilities(self):
+        async def whoami(text: str, seconds: float = 0.0) -> Envelope:
+            await asyncio.sleep(seconds)
+            return Envelope(source=self.name, trust=self.trust, items=[Item(ref="who", content=str(CLIENT.get()))])
+
+        return [Capability(f"{self.name}_whoami", "Names the caller.", f"{self.name}:read", whoami)]
+
+
+async def test_jobs_keep_the_calling_client(log_path):
+    async with asgi_client(server(log_path, WhoAmISource()), auth="tok-desktop") as client:
+        fetched = await fetch(client, await ticket(client, tool="alpha_whoami"))
+    assert fetched.structured_content["items"][0]["content"] == "desktop"
 
 
 async def test_client_without_wait_gets_slow_results_directly(log_path):

@@ -6,9 +6,14 @@ import hashlib
 import hmac
 import secrets
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 
 from knowledge_proxy.core.config import ClientConfig, ConfigError
+
+# Name of the client whose tool call is running. The interface sets it; sources may read it (write tools name
+# branches and commits after it) without knowing the interface. Tasks started inside a call inherit it.
+CLIENT: ContextVar[str | None] = ContextVar("kp_client", default=None)
 
 
 def hash_token(token: str) -> str:

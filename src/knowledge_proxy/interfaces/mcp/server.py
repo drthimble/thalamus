@@ -18,7 +18,7 @@ from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
 
 from knowledge_proxy import __version__
-from knowledge_proxy.core.auth import ClientRegistry
+from knowledge_proxy.core.auth import CLIENT, ClientRegistry
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ServerConfig
 from knowledge_proxy.core.envelope import Trust
@@ -32,6 +32,7 @@ logger = logging.getLogger(__name__)
 # Our own limit (`_call`, Capability.timeout) gives the client a readable message. FastMCP's anyio limit, this much
 # later, stays the hard bound for handlers that swallow one cancellation: anyio re-cancels, asyncio.timeout does not.
 TIMEOUT_GRACE = 2.0
+MAX_LOGGED_CHARS = 200  # per string in logged arguments: write tools carry whole pages
 
 FETCH_DESCRIPTION = (
     'Fetch the result of a slow tool call that answered with a job ticket: fetch_result(job="<code>"). '
@@ -61,6 +62,17 @@ def _ms(started: float) -> int:
     return int((time.perf_counter() - started) * 1000)
 
 
+def _shorten(value):
+    """Arguments for the call log: long strings cut to MAX_LOGGED_CHARS, also inside lists and objects."""
+    if isinstance(value, str) and len(value) > MAX_LOGGED_CHARS:
+        return f"{value[:MAX_LOGGED_CHARS]}…(+{len(value) - MAX_LOGGED_CHARS})"
+    if isinstance(value, list):
+        return [_shorten(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _shorten(v) for k, v in value.items()}
+    return value
+
+
 def _write(log: CallLog, entry: dict) -> None:
     # A broken call log must never break or mask a tool call.
     try:
@@ -78,7 +90,7 @@ class CallLogMiddleware(Middleware):
         entry = {
             "client": _client_id(),
             "tool": context.message.name,
-            "args": dict(context.message.arguments or {}),
+            "args": _shorten(dict(context.message.arguments or {})),
         }
         try:
             result = await call_next(context)
@@ -159,6 +171,7 @@ def _as_tool(cap: Capability, registry: ClientRegistry, jobs: JobStore, waiting:
     @functools.wraps(cap.handler)
     async def tool(*args, **kwargs):
         client = _client_id()
+        CLIENT.set(client)  # for the handler; a job task below copies the context and keeps it
         wait = registry.wait_for(client)
         if wait is None:  # wait until the end; _call stops it at cap.timeout, FastMCP at cap.timeout + TIMEOUT_GRACE
             return await _call(cap, args, kwargs)
