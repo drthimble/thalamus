@@ -23,7 +23,8 @@ ist Task für Task rot/grün nachgespielt (562 → 626 passed). Entschieden: nur
 `<name>_search` (`/query/data`, Budget `max_tokens` 8.000), `<name>_ask` (`/query`, `synthesized`), `<name>_documents`
 (Live-Liste, keine lokale Kopie); Trust `selected`; eigener REST-Adapter mit Drift über drei Operationen aus
 `/openapi.json`, die Drift-Schleife zieht als `DriftWatch` in den Core; Key nur im Proxy (Hermes hatte nie
-Zugriff). Vor Task 2 klärt Probe 2 des Users zwei Punkte (Workspace-Header, Budget der Textstellen), siehe Plan.
+Zugriff). Probe 2 des Users (2026-10-13): 1.5.7 kennt keinen Workspace pro Request (ein LightRAG-Server pro
+Sammlung, kein Feld `workspace`), und LightRAGs Budget begrenzt auch die Textstellen.
 Umsetzung in einer neuen Session; Task 6 (Inbetriebnahme, Härtung) macht der User.
 
 **Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt, gemergt und gepusht (`main` = `origin/main` = `d8179d7`,

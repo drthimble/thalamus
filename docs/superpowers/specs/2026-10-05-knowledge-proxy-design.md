@@ -128,7 +128,7 @@ src/knowledge_proxy/
     lightrag/               Plan 6, §8a
       __init__.py           build(name, section, app) -> Source; Smoke, Drift
       config.py             Modell der Quell-Sektion
-      upstream.py           REST-Client (X-API-Key, Workspace), Vertrag aus /openapi.json
+      upstream.py           REST-Client (X-API-Key), Vertrag aus /openapi.json
       capabilities.py       Tools search/ask/documents, Abbildung auf Items, Budget
       contract.lock.json    eingefrorener Vertrag (drei Operationen)
       README.md             Fähigkeiten, Upgrade-Ablauf
@@ -310,14 +310,13 @@ trust       = "unverified"                      # Pflicht bei direct_write (oder
 mode        = "direct_write"
 forge       = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/agent-wiki" }  # optional: nur für kp smoke
 
-[sources.stories]                               # LightRAG, §8a; jede weitere Sammlung eine eigene Sektion
+[sources.stories]                               # LightRAG, §8a; jede weitere Sammlung: eigene Sektion, eigener LightRAG-Server
 type        = "lightrag"
 purpose     = """The user's own German-language books: a fantasy novel and a role-playing rulebook. \
 Use for questions about these stories, their characters and rules, or when another source points to \
 the user's books. Ask in German."""
 url         = "http://lightrag:8081"            # Basis der API; nativ auf dem Mini http://127.0.0.1:20005
 token_file  = "/run/secrets/lightrag_token"     # X-API-Key, nur an url; optional (ohne Key ist LightRAGs API offen)
-# workspace = "stories"                         # optional, Header LIGHTRAG-WORKSPACE (§8a)
 trust       = "selected"                        # Default
 timeout     = "30s"                             # Default; search, documents, Vertrag
 ask_timeout = "120s"                            # Default; ask (LLM-Antwort, gemessen 39 s)
@@ -438,13 +437,13 @@ käme als Abschrift des Modells an statt als treue Kopie. Der billige Weg wäre 
 (`POST /documents/scan` nach Ablage im Eingangsordner), ohne Auslöser. Ein `mode`-Feld (Default lesen) lässt sich
 ohne Bruch nachrüsten.
 
-**Instanzen.** `type = "lightrag"`, beliebig viele Instanzen, jede mit eigener `url`, eigenem Key, eigenem `purpose`
-und optional `workspace` (Header `LIGHTRAG-WORKSPACE`). Workspaces eines Servers teilen Key, Prozess,
-LLM-Warteschlange und die ganze Modell-Konfiguration (z. B. `summary_language = German`, LLM, Embedding,
-Chunking): Sammlungen verschiedener Sprache oder Art (deutsche Belletristik, englische Technik-Paper) gehören eher in
-eigene Container, Workspaces passen für gleichartige Sammlungen. Ein Key öffnet alle Workspaces eines Servers; die
-Trennung ziehen dann nur die Scopes. Ob 1.5.7 den Header pro Request beachtet, ist unbelegt (die OpenAPI deklariert
-ihn nicht, `/health` meldet `workspace_available: true`): Plan 6 prüft das zuerst und streicht sonst das Feld.
+**Instanzen.** `type = "lightrag"`, beliebig viele Instanzen, jede mit eigener `url`, eigenem Key und eigenem
+`purpose`: eine Sammlung pro LightRAG-Server. Workspaces pro Request gibt es in 1.5.7 nicht: Mit dem Header
+`LIGHTRAG-WORKSPACE: kp-probe` lieferte `/documents/paginated` dieselben Dokumente wie ohne (Probe 2026-10-13; die
+OpenAPI deklariert den Header nicht und nennt ihn nur als künftig). Ein Feld `workspace` entfällt deshalb. Eigene
+Server passen ohnehin besser zu Sammlungen verschiedener Sprache oder Art (deutsche Belletristik, englische
+Technik-Paper): Die Modell-Konfiguration (z. B. `summary_language = German`, LLM, Embedding, Chunking) gilt pro
+Server. Unterstützt eine spätere Version Workspaces pro Request, ist es ein optionales Feld und ein Header.
 
 **Routing und Bestand.** Der handgeschriebene `purpose` nennt Thema und Sprache der Sammlung (z. B. „ask in
 German“); mehr sieht ein Agent beim Sessionstart nicht von der Instanz. Keine lokale Dokumentliste und keine
@@ -457,8 +456,7 @@ LLM entstehen, denn LightRAG speichert beim Einspielen keine eigenen Metadaten (
 **Upstream-Zugriff.** REST über `httpx2`, kein MCP und kein Community-MCP-Server dazwischen (ein weiterer Prozess mit
 dem Key und dessen Tool-Schnitt statt unserem). Ein kurzlebiger Client pro Aufruf (wie bei Hindsight eine Session
 pro Call), `trust_env=False`, keine Redirects: Der Key geht nur an `url`. Header: `X-API-Key` (nur mit
-konfiguriertem Token) und `LIGHTRAG-WORKSPACE` (nur mit `workspace`); die Requests baut die Quelle selbst, kein
-Client-Header geht upstream. Genutzt werden nur `POST /query/data`, `POST /query`, `POST /documents/paginated` und
+konfiguriertem Token); die Requests baut die Quelle selbst, kein Client-Header geht upstream. Genutzt werden nur `POST /query/data`, `POST /query`, `POST /documents/paginated` und
 `GET /openapi.json` (Vertrag), nie schreibende Endpunkte. Jeder Aufruf ist ein Request; sein Limit gilt pro Request
 und zugleich als Frist (`asyncio.timeout`) für den Aufruf.
 
@@ -480,8 +478,11 @@ Alle mit Scope `<name>:read` und dem Trust der Config (Default `selected`).
   Sicherung im Proxy: höchstens `4 × max_tokens` Zeichen Inhalt über alle Items zusammen; Items, die darüber
   hinausgehen, entfallen vom Ende her (also zuerst Textstellen). Ist schon das erste Item länger als die ganze Grenze
   (sehr kleines `max_tokens`), wird es gekürzt statt verworfen, damit die Antwort nie leer ist. Notice `truncated`:
-  `<N> of <M> results left out[, the first one shortened] (size limit max_tokens=<T>)`. Der Prototyp prüft, dass
-  LightRAGs Budget auch die Textstellen begrenzt und die Sicherung nur im Ausnahmefall greift.
+  `<N> of <M> results left out[, the first one shortened] (size limit max_tokens=<T>)`. LightRAGs Budget begrenzt
+  auch die Textstellen, die Sicherung greift also nur im Ausnahmefall (Probe 2026-10-13, `mix`: 8.000 Tokens → 6
+  Entitäten, 10 Beziehungen, 2 Textstellen, 23.656 Zeichen; `naive` 8.000 → 4 Textstellen, 23.495 Zeichen). Bei
+  4.000 Tokens kam keine Textstelle mehr (6 Entitäten, 6 Beziehungen, 5.823 Zeichen): LightRAG hält einen Teil des
+  Budgets für den eigenen Prompt frei. Die Tool-Beschreibung sagt das („below about 5000 … no room for passages“).
 - **Items von `search`** in LightRAGs Reihenfolge (Entitäten, Beziehungen, Textstellen), `meta.kind` ∈ `entity` |
   `relation` | `passage`:
   - `entity`: `ref` `entity:<Name>`, `title` der Name, `content` die Beschreibung, `meta` `type`, `files`, `indexed`;
@@ -536,7 +537,9 @@ die ursprüngliche Reihenfolge zurückfällt und nur in sein eigenes Log schreib
 
 **Für `memory_search_all`** (§3, eigener Plan nach Plan 6): `search` liefert begrenzte Treffer und `indexed` an
 Entitäten und Beziehungen. Ob Textstellen das Datum ihres Dokuments brauchen (Nachschlagen in der Dokumentliste; erst
-damit hätte eine lokale Kopie einen Mehrwert), entscheidet dieser Plan.
+damit hätte eine lokale Kopie einen Mehrwert), entscheidet dieser Plan. Die Aussagekraft wäre gering: Es wäre wie
+`indexed` das Datum des Einspielens, nicht des Inhalts, und LightRAG speichert kein Erscheinungsjahr o. ä. (keine
+eigenen Metadaten beim Einspielen). Ehrlicher ist dort wohl „ohne Datum“ mit dem Trust `selected`.
 
 ## 9. Quelle Wiki
 
@@ -1019,7 +1022,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
       2026-10-13 lehnt `/api/*` ohne Key ab). Den Key haben nur die Facade und du als Admin; den
       Entwicklungs-Key aus Plan 6 danach rotieren.
 - [ ] `/openapi.json` für die Facade erreichbar lassen (mit Key genügt): Der Drift-Check braucht es (§8a).
-- [ ] Mehrere Workspaces in einem Container teilen einen Key: Die Trennung ziehen dann nur die Scopes (§8a).
 
 **Forgejo**
 - [ ] Wiki-Repos privat.
@@ -1140,8 +1142,8 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
   HEAD), der Lauf hält den Spiegel-Lock (ein Sync wartet, kein Ergebnis aus einem halb umgesetzten Arbeitsbaum),
   ungültige und fehlende `wiki-schema.toml`, Tool-Ausgabe (Reihenfolge, Grenze), Warnung in `kp smoke`.
 - **LightRAG:** Upstream als `httpx2.MockTransport`, Fixtures in der Form der echten Antworten von 1.5.7 mit
-  erfundenen Inhalten (keine Auszüge aus den Büchern): Config (Pflichtfelder, Defaults, Token optional,
-  `workspace`), Request (`mode`, Budget-Felder, `X-API-Key` und `LIGHTRAG-WORKSPACE` nur wenn gesetzt), Abbildung
+  erfundenen Inhalten (keine Auszüge aus den Büchern): Config (Pflichtfelder, Defaults, Token optional),
+  Request (`mode`, Budget-Felder, `X-API-Key` nur mit Token), Abbildung
   der drei Item-Arten (`synthesized`, `<SEP>`, `indexed`, übersprungene Einträge), Zeichengrenze mit `truncated`,
   zu kurze Query, `ask` und `documents` (mehr als 200 → `truncated`), Fehler (403, 500, `status: failure`, kaputtes
   JSON, keine Verbindung, Timeout → generischer Text ohne Upstream-Text), Vertrag (`$ref` aufgelöst, fehlende
@@ -1157,12 +1159,10 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
    bis zum Umzug der Pipeline einen LAN-Port, dann ist auf diesem Weg das Token die einzige
    Grenze.
 3. **LAN-Port der Facade** aus dem API-Band wählen (30007–30009 sind belegt).
-4. **LightRAG-Workspace pro Request** (Header `LIGHTRAG-WORKSPACE`) ist für 1.5.7 unbelegt: Plan 6 prüft ihn
-   zuerst, sonst entfällt `workspace` (ein Container pro Instanz).
-5. **LightRAG-Budget:** Ob `max_total_tokens` in `/query/data` auch die Textstellen begrenzt, prüft der Prototyp
-   von Plan 6 (§8a).
 
 **Geklärt:**
+- LightRAG 1.5.7 (Probe 2026-10-13): kein Workspace pro Request (`LIGHTRAG-WORKSPACE` wirkt nicht, ein Server pro
+  Sammlung), und `max_total_tokens` in `/query/data` begrenzt auch die Textstellen (§8a).
 - Hermes nutzt Hindsights nativen Memory-Provider nicht, weil er schreiben kann. Der Zugriff
   läuft über einen Skill, es geht also kein passiver Auto-Recall verloren.
 - Der `explore`-Ablauf entspricht der Reflect-First-Policy aus dem Hermes-Skill.
