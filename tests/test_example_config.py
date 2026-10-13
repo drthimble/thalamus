@@ -3,6 +3,7 @@ from pathlib import Path
 
 from knowledge_proxy.core.config import ClientConfig, ServerConfig
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
+from knowledge_proxy.sources.lightrag.config import LightRagConfig
 from knowledge_proxy.sources.wiki.config import SemanticConfig, WikiConfig
 
 EXAMPLE = Path(__file__).parents[1] / "config.example.toml"
@@ -14,6 +15,7 @@ def test_example_config_sections_are_valid():
     ServerConfig(**raw["server"])
     HindsightConfig(**raw["sources"]["hindsight"])
     WikiConfig(**raw["sources"]["facts_wiki"])
+    LightRagConfig(**raw["sources"]["stories"])
     SemanticConfig(**raw["semantic"])
     assert all(c["scopes"] for c in raw["clients"].values())
     for c in raw["clients"].values():

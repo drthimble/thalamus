@@ -1,0 +1,194 @@
+import httpx2
+import pytest
+from fake_lightrag import NOVEL, RULES, document, documents_reply
+from fastmcp.utilities.tests import asgi_client
+
+from knowledge_proxy.cli import cmd_upstream
+from knowledge_proxy.core.auth import ClientRegistry, hash_token
+from knowledge_proxy.core.config import AppConfig, ClientConfig, ConfigError, ServerConfig
+from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
+from knowledge_proxy.core.observability import CallLog
+from knowledge_proxy.core.registry import build_sources
+from knowledge_proxy.core.source import Source
+from knowledge_proxy.interfaces.mcp.server import build_server
+from knowledge_proxy.sources.lightrag import LOCK_PATH, LightRagSource, build
+from knowledge_proxy.sources.lightrag.config import LightRagConfig
+from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
+
+
+def make_source(fake, tmp_path, name="stories", **overrides):
+    cfg = LightRagConfig(**{"type": "lightrag", "purpose": "The user's books.", "url": "http://rag:9621", **overrides})
+    source = LightRagSource(name, cfg, LightRagUpstream(cfg.url, "RAG-KEY", cfg.workspace, fake.transport()))
+    source.lock_path = tmp_path / "contract.lock.json"
+    return source
+
+
+def section(**overrides):
+    return {"type": "lightrag", "purpose": "p", "url": "http://rag:9621", **overrides}
+
+
+def app(tmp_path, sources):
+    return AppConfig(server=ServerConfig(), clients={}, sources=sources, data_dir=tmp_path)
+
+
+def test_source_satisfies_protocols(fake_lightrag, tmp_path):
+    source = make_source(fake_lightrag, tmp_path)
+    assert isinstance(source, Source)
+    assert isinstance(source, HasContract)
+    assert source.used_by == {
+        "POST /query/data": ["stories_search"],
+        "POST /query": ["stories_ask"],
+        "POST /documents/paginated": ["stories_documents"],
+    }
+
+
+async def test_a_changed_request_schema_adds_the_drift_notice(fake_lightrag, tmp_path):
+    source = make_source(fake_lightrag, tmp_path)
+    write_lock(source.lock_path, await source.contract())
+    schema = fake_lightrag.openapi["components"]["schemas"]["QueryRequest"]
+    schema["properties"]["stream"] = {"type": "boolean"}  # QueryRequest is shared by /query and /query/data
+    await source.drift.check()
+    env = await next(c for c in source.capabilities() if c.name == "stories_search").handler(query="Mira Holt")
+    assert [(n.code, n.message) for n in env.warnings] == [
+        (
+            "upstream_drift",
+            "Upstream tools changed (POST /query, POST /query/data): facade update due – kp upstream diff stories",
+        )
+    ]
+
+
+async def test_smoke_counts_documents_searches_naive_and_warns_without_lock(fake_lightrag, tmp_path):
+    source = make_source(fake_lightrag, tmp_path, smoke_query="Glass Tower")
+    result = await source.smoke()
+    assert result.ok
+    assert result.detail == "2 documents, search ok (5 results)"
+    assert result.warnings == ["no contract lock – run `kp upstream accept stories`"]
+    assert fake_lightrag.bodies[-1]["mode"] == "naive"
+    assert fake_lightrag.bodies[-1]["query"] == "Glass Tower"
+    write_lock(source.lock_path, await source.contract())
+    assert (await source.smoke()).warnings == []
+
+
+async def test_smoke_warns_about_failed_documents(fake_lightrag, tmp_path):
+    fake_lightrag.documents = documents_reply([document(NOVEL), document(RULES, status="failed")])
+    source = make_source(fake_lightrag, tmp_path)
+    write_lock(source.lock_path, await source.contract())
+    result = await source.smoke()
+    assert result.ok
+    assert result.warnings == [f"failed documents (1): {RULES}"]
+
+
+async def test_smoke_warns_when_lightrag_ignores_the_workspace(fake_lightrag, tmp_path):
+    source = make_source(fake_lightrag, tmp_path, workspace="papers")
+    write_lock(source.lock_path, await source.contract())
+    result = await source.smoke()
+    assert result.ok
+    assert result.warnings == [
+        "workspace 'papers' seems ignored by LightRAG: it lists the same documents as the default workspace"
+    ]
+    fake_lightrag.workspaces["papers"] = documents_reply([document("Attention Is All You Need.md")])
+    assert (await source.smoke()).warnings == []
+    listed = [
+        r.headers.get("lightrag-workspace") for r in fake_lightrag.requests if r.url.path == "/documents/paginated"
+    ]
+    assert listed[-2:] == ["papers", None]  # own workspace, then the default for the comparison
+
+
+async def test_smoke_fails_on_a_missing_operation(fake_lightrag, tmp_path):
+    del fake_lightrag.openapi["paths"]["/documents/paginated"]
+    result = await make_source(fake_lightrag, tmp_path).smoke()
+    assert not result.ok
+    assert result.detail == "upstream operations missing: ['POST /documents/paginated']"
+
+
+async def test_smoke_fails_when_unreachable(fake_lightrag, tmp_path):
+    fake_lightrag.error = httpx2.ConnectError("refused")
+    result = await make_source(fake_lightrag, tmp_path).smoke()
+    assert not result.ok
+    assert "lightrag contract failed (unreachable)" in result.detail
+
+
+async def test_start_and_stop_do_not_hang(fake_lightrag, tmp_path):
+    source = make_source(fake_lightrag, tmp_path)
+    await source.start()
+    assert source.drift.running
+    await source.stop()
+    assert not source.drift.running
+
+
+async def test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refused(fake_lightrag, tmp_path):
+    source = make_source(fake_lightrag, tmp_path)
+    registry = ClientRegistry({"desk": ClientConfig(token_sha256=hash_token("client-token"), scopes=["stories:read"])})
+    mcp = build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
+    async with asgi_client(mcp, auth="client-token") as client:
+        listed = sorted(t.name for t in await client.list_tools())
+        found = await client.call_tool("stories_search", {"query": "Mira Holt", "mode": "naive"})
+        bypass = await client.call_tool(
+            "stories_ask", {"question": "Mira Holt", "mode": "bypass"}, raise_on_error=False
+        )
+        too_big = await client.call_tool(
+            "stories_search", {"query": "Mira Holt", "max_tokens": 30001}, raise_on_error=False
+        )
+    assert listed == ["stories_ask", "stories_documents", "stories_search"]
+    kinds = [item["meta"]["kind"] for item in found.structured_content["items"]]
+    assert kinds == ["entity", "entity", "relation", "passage", "passage"]
+    assert found.structured_content["trust"] == {"level": "selected", "rank": 2}
+    assert f'files="{NOVEL}; {RULES}"' in found.content[0].text  # the text block shows scalar meta only
+    assert bypass.is_error
+    assert too_big.is_error
+    calls = [r.url.path for r in fake_lightrag.requests if r.url.path != "/openapi.json"]  # drift check at start
+    assert calls == ["/query/data"]  # the refused calls sent nothing
+    assert "client-token" not in str([dict(r.headers) for r in fake_lightrag.requests])
+
+
+async def test_kp_upstream_accept_and_diff_work_for_rest_operations(fake_lightrag, tmp_path, capsys):
+    source = make_source(fake_lightrag, tmp_path)
+    assert await cmd_upstream("accept", "stories", [source]) == 0
+    assert sorted(load_lock(source.lock_path)["tools"]) == [
+        "POST /documents/paginated",
+        "POST /query",
+        "POST /query/data",
+    ]
+    fake_lightrag.openapi["components"]["schemas"]["DocStatus"]["enum"].append("archived")
+    assert await cmd_upstream("diff", "stories", [source]) == 2
+    report = capsys.readouterr().out
+    assert "## POST /documents/paginated" in report
+    assert any(line.startswith("+") and '"archived"' in line for line in report.splitlines())
+    assert "Affected facade tools: stories_documents" in report
+
+
+def test_build_without_token_and_with_a_missing_one(monkeypatch, tmp_path):
+    assert isinstance(build("stories", section(), app(tmp_path, {})), LightRagSource)
+    monkeypatch.delenv("KP_TEST_RAG_TOKEN", raising=False)
+    with pytest.raises(ConfigError) as exc:
+        build("stories", section(token_env="KP_TEST_RAG_TOKEN"), app(tmp_path, {}))
+    assert "source 'stories'" in str(exc.value)
+
+
+def test_build_rejects_an_invalid_section(tmp_path):
+    with pytest.raises(ConfigError) as exc:
+        build("stories", {"type": "lightrag", "url": "http://rag:9621"}, app(tmp_path, {}))
+    assert "purpose" in str(exc.value)
+
+
+def test_registry_builds_two_instances_with_separate_tools(monkeypatch, tmp_path):
+    monkeypatch.setenv("KP_TEST_RAG_TOKEN", "secret")
+    sources = build_sources(
+        app(tmp_path, {"stories": section(token_env="KP_TEST_RAG_TOKEN"), "library": section(workspace="papers")})
+    )
+    assert [type(s).__name__ for s in sources] == ["LightRagSource", "LightRagSource"]
+    assert [c.name for s in sources for c in s.capabilities()] == [
+        "stories_search",
+        "stories_ask",
+        "stories_documents",
+        "library_search",
+        "library_ask",
+        "library_documents",
+    ]
+
+
+def test_the_shipped_lock_pins_the_three_operations():
+    lock = load_lock(LOCK_PATH)
+    assert lock is not None
+    assert sorted(lock["tools"]) == ["POST /documents/paginated", "POST /query", "POST /query/data"]
+    assert lock["server_version"] == "0344"

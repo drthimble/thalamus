@@ -1,0 +1,1077 @@
+{
+  "server_version": "0344",
+  "tools": {
+    "POST /documents/paginated": {
+      "parameters": [],
+      "request": {
+        "description": "Request model for paginated document queries\n\nAttributes:\n    status_filter: Legacy single-status filter, ignored when status_filters is set\n    status_filters: Filter by multiple document statuses, None for all statuses\n    page: Page number (1-based)\n    page_size: Number of documents per page (10-200)\n    sort_field: Field to sort by ('created_at', 'updated_at', 'id', 'file_path')\n    sort_direction: Sort direction ('asc' or 'desc')",
+        "example": {
+          "page": 1,
+          "page_size": 50,
+          "sort_direction": "desc",
+          "sort_field": "updated_at",
+          "status_filters": [
+            "PREPROCESSED",
+            "PARSING",
+            "ANALYZING"
+          ]
+        },
+        "properties": {
+          "page": {
+            "default": 1,
+            "description": "Page number (1-based)",
+            "minimum": 1.0,
+            "title": "Page",
+            "type": "integer"
+          },
+          "page_size": {
+            "default": 50,
+            "description": "Number of documents per page (10-200)",
+            "maximum": 200.0,
+            "minimum": 10.0,
+            "title": "Page Size",
+            "type": "integer"
+          },
+          "sort_direction": {
+            "default": "desc",
+            "description": "Sort direction",
+            "enum": [
+              "asc",
+              "desc"
+            ],
+            "title": "Sort Direction",
+            "type": "string"
+          },
+          "sort_field": {
+            "default": "updated_at",
+            "description": "Field to sort by",
+            "enum": [
+              "created_at",
+              "updated_at",
+              "id",
+              "file_path"
+            ],
+            "title": "Sort Field",
+            "type": "string"
+          },
+          "status_filter": {
+            "anyOf": [
+              {
+                "description": "Document processing status.\nPipeline order: PENDING -> PARSING -> ANALYZING (optional) -> PROCESSING -> PROCESSED | FAILED.\nPREPROCESSED is deprecated, kept for backward compatibility.",
+                "enum": [
+                  "pending",
+                  "parsing",
+                  "analyzing",
+                  "processing",
+                  "preprocessed",
+                  "processed",
+                  "failed"
+                ],
+                "title": "DocStatus",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Legacy single-status filter, ignored when status_filters is set"
+          },
+          "status_filters": {
+            "anyOf": [
+              {
+                "items": {
+                  "description": "Document processing status.\nPipeline order: PENDING -> PARSING -> ANALYZING (optional) -> PROCESSING -> PROCESSED | FAILED.\nPREPROCESSED is deprecated, kept for backward compatibility.",
+                  "enum": [
+                    "pending",
+                    "parsing",
+                    "analyzing",
+                    "processing",
+                    "preprocessed",
+                    "processed",
+                    "failed"
+                  ],
+                  "title": "DocStatus",
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Filter by multiple document statuses",
+            "title": "Status Filters"
+          }
+        },
+        "title": "DocumentsRequest",
+        "type": "object"
+      },
+      "response": {
+        "description": "Response model for paginated document queries\n\nAttributes:\n    documents: List of documents for the current page\n    pagination: Pagination information\n    status_counts: Count of documents by status for all documents",
+        "example": {
+          "documents": [
+            {
+              "chunks_count": 12,
+              "content_length": 15240,
+              "content_summary": "Research paper on machine learning",
+              "created_at": "2025-03-31T12:34:56",
+              "file_path": "research_paper.pdf",
+              "id": "doc_123456",
+              "metadata": {
+                "author": "John Doe",
+                "year": 2025
+              },
+              "status": "PROCESSED",
+              "track_id": "upload_20250729_170612_abc123",
+              "updated_at": "2025-03-31T12:35:30"
+            }
+          ],
+          "pagination": {
+            "has_next": true,
+            "has_prev": false,
+            "page": 1,
+            "page_size": 50,
+            "total_count": 150,
+            "total_pages": 3
+          },
+          "status_counts": {
+            "FAILED": 5,
+            "PENDING": 10,
+            "PREPROCESSED": 5,
+            "PROCESSED": 130,
+            "PROCESSING": 5
+          }
+        },
+        "properties": {
+          "documents": {
+            "description": "List of documents for the current page",
+            "items": {
+              "example": {
+                "chunks_count": 12,
+                "content_length": 15240,
+                "content_summary": "Research paper on machine learning",
+                "created_at": "2025-03-31T12:34:56",
+                "file_path": "research_paper.pdf",
+                "id": "doc_123456",
+                "metadata": {
+                  "author": "John Doe",
+                  "year": 2025
+                },
+                "status": "processed",
+                "track_id": "upload_20250729_170612_abc123",
+                "updated_at": "2025-03-31T12:35:30"
+              },
+              "properties": {
+                "chunks_count": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Number of chunks the document was split into",
+                  "title": "Chunks Count"
+                },
+                "content_length": {
+                  "description": "Length of document content in characters",
+                  "title": "Content Length",
+                  "type": "integer"
+                },
+                "content_summary": {
+                  "description": "Summary of document content",
+                  "title": "Content Summary",
+                  "type": "string"
+                },
+                "created_at": {
+                  "description": "Creation timestamp (ISO format string)",
+                  "title": "Created At",
+                  "type": "string"
+                },
+                "error_msg": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Error message if processing failed",
+                  "title": "Error Msg"
+                },
+                "file_path": {
+                  "description": "Path to the document file",
+                  "title": "File Path",
+                  "type": "string"
+                },
+                "id": {
+                  "description": "Document identifier",
+                  "title": "Id",
+                  "type": "string"
+                },
+                "metadata": {
+                  "anyOf": [
+                    {
+                      "additionalProperties": true,
+                      "type": "object"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Additional metadata about the document",
+                  "title": "Metadata"
+                },
+                "status": {
+                  "description": "Current processing status",
+                  "enum": [
+                    "pending",
+                    "parsing",
+                    "analyzing",
+                    "processing",
+                    "preprocessed",
+                    "processed",
+                    "failed"
+                  ],
+                  "title": "DocStatus",
+                  "type": "string"
+                },
+                "track_id": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "Tracking ID for monitoring progress",
+                  "title": "Track Id"
+                },
+                "updated_at": {
+                  "description": "Last update timestamp (ISO format string)",
+                  "title": "Updated At",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "content_summary",
+                "content_length",
+                "status",
+                "created_at",
+                "updated_at",
+                "file_path"
+              ],
+              "title": "DocStatusResponse",
+              "type": "object"
+            },
+            "title": "Documents",
+            "type": "array"
+          },
+          "pagination": {
+            "description": "Pagination information",
+            "example": {
+              "has_next": true,
+              "has_prev": false,
+              "page": 1,
+              "page_size": 50,
+              "total_count": 150,
+              "total_pages": 3
+            },
+            "properties": {
+              "has_next": {
+                "description": "Whether there is a next page",
+                "title": "Has Next",
+                "type": "boolean"
+              },
+              "has_prev": {
+                "description": "Whether there is a previous page",
+                "title": "Has Prev",
+                "type": "boolean"
+              },
+              "page": {
+                "description": "Current page number",
+                "title": "Page",
+                "type": "integer"
+              },
+              "page_size": {
+                "description": "Number of items per page",
+                "title": "Page Size",
+                "type": "integer"
+              },
+              "total_count": {
+                "description": "Total number of items",
+                "title": "Total Count",
+                "type": "integer"
+              },
+              "total_pages": {
+                "description": "Total number of pages",
+                "title": "Total Pages",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "page",
+              "page_size",
+              "total_count",
+              "total_pages",
+              "has_next",
+              "has_prev"
+            ],
+            "title": "PaginationInfo",
+            "type": "object"
+          },
+          "status_counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Count of documents by status for all documents",
+            "title": "Status Counts",
+            "type": "object"
+          }
+        },
+        "required": [
+          "documents",
+          "pagination",
+          "status_counts"
+        ],
+        "title": "PaginatedDocsResponse",
+        "type": "object"
+      }
+    },
+    "POST /query": {
+      "parameters": [],
+      "request": {
+        "properties": {
+          "chunk_top_k": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of text chunks to retrieve initially from vector search and keep after reranking.",
+            "title": "Chunk Top K"
+          },
+          "conversation_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "History messages are only sent to LLM for context, not used for retrieval. Format: [{'role': 'user/assistant', 'content': 'message'}].",
+            "title": "Conversation History"
+          },
+          "disable_user_prompt_prefix": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If True, the server-side global prompt prefix is not prepended to user_prompt, leaving the client in full control of the final instruction text. This is the only way to suppress the prefix -- sending an empty user_prompt does not, it makes the prefix the whole instruction. The prefix itself is server configuration and cannot be read or replaced by a request. Default is False.",
+            "title": "Disable User Prompt Prefix"
+          },
+          "enable_rerank": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Enable reranking for retrieved text chunks. If True but no rerank model is configured, a warning will be issued. Default is True.",
+            "title": "Enable Rerank"
+          },
+          "hl_keywords": {
+            "description": "List of high-level keywords to prioritize in retrieval. Leave empty to use the LLM to generate the keywords.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Hl Keywords",
+            "type": "array"
+          },
+          "include_chunk_content": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "description": "If True, includes actual chunk text content in references. Only applies when include_references=True. Useful for evaluation and debugging.",
+            "title": "Include Chunk Content"
+          },
+          "include_progress": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "description": "If True, emits retrieval pipeline progress events (e.g. 'extracting_keywords') before the response chunks and appends a final response_time metadata line. Only applies to /query/stream. When False (default), the stream preserves the original protocol order: references first, then response chunks — ensuring backward compatibility for existing clients.",
+            "title": "Include Progress"
+          },
+          "include_references": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": true,
+            "description": "If True, includes reference list in responses. Affects /query and /query/stream endpoints. /query/data always includes references.",
+            "title": "Include References"
+          },
+          "ll_keywords": {
+            "description": "List of low-level keywords to refine retrieval focus. Leave empty to use the LLM to generate the keywords.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Ll Keywords",
+            "type": "array"
+          },
+          "max_entity_tokens": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum number of tokens allocated for entity context in unified token control system.",
+            "title": "Max Entity Tokens"
+          },
+          "max_relation_tokens": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum number of tokens allocated for relationship context in unified token control system.",
+            "title": "Max Relation Tokens"
+          },
+          "max_total_tokens": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum total tokens budget for the entire query context (entities + relations + chunks + system prompt).",
+            "title": "Max Total Tokens"
+          },
+          "mode": {
+            "default": "mix",
+            "description": "Query mode",
+            "enum": [
+              "local",
+              "global",
+              "hybrid",
+              "naive",
+              "mix",
+              "bypass"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "only_need_context": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If True, only returns the retrieved context without generating a response.",
+            "title": "Only Need Context"
+          },
+          "only_need_prompt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If True, only returns the generated prompt without producing a response.",
+            "title": "Only Need Prompt"
+          },
+          "query": {
+            "description": "The query text. Must not be empty. RAG modes additionally require an English-equivalent length of at least 3; each Chinese, Japanese or Korean character counts as 2.",
+            "maxLength": 65536,
+            "title": "Query",
+            "type": "string"
+          },
+          "response_type": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Defines the response format. Examples: 'Multiple Paragraphs', 'Single Paragraph', 'Bullet Points'.",
+            "title": "Response Type"
+          },
+          "stream": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If True, enables streaming output. Defaults to False for /query, True for /query/stream.",
+            "title": "Stream"
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of top items to retrieve. Represents entities in 'local' mode and relationships in 'global' mode.",
+            "title": "Top K"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "maxLength": 65536,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Additional instructions for the LLM, injected into the 'Additional Instructions' section of the answer prompt. It does not affect retrieval. The server may prepend a global prefix to this value; if this field is empty the prefix alone becomes the instructions sent to the LLM. Set disable_user_prompt_prefix to opt out of the prefix.",
+            "title": "User Prompt"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "QueryRequest",
+        "type": "object"
+      },
+      "response": {
+        "properties": {
+          "references": {
+            "description": "Reference list (only included when include_references=True)",
+            "items": {
+              "properties": {
+                "content": {
+                  "description": "List of chunk contents from this file (only included when include_chunk_content=True)",
+                  "items": {
+                    "type": "string"
+                  },
+                  "type": "array"
+                },
+                "file_path": {
+                  "type": "string"
+                },
+                "reference_id": {
+                  "type": "string"
+                }
+              },
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "response": {
+            "description": "The generated response from the RAG system",
+            "type": "string"
+          }
+        },
+        "required": [
+          "response"
+        ],
+        "title": "QueryResponse",
+        "type": "object"
+      }
+    },
+    "POST /query/data": {
+      "parameters": [],
+      "request": {
+        "properties": {
+          "chunk_top_k": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of text chunks to retrieve initially from vector search and keep after reranking.",
+            "title": "Chunk Top K"
+          },
+          "conversation_history": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "History messages are only sent to LLM for context, not used for retrieval. Format: [{'role': 'user/assistant', 'content': 'message'}].",
+            "title": "Conversation History"
+          },
+          "disable_user_prompt_prefix": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If True, the server-side global prompt prefix is not prepended to user_prompt, leaving the client in full control of the final instruction text. This is the only way to suppress the prefix -- sending an empty user_prompt does not, it makes the prefix the whole instruction. The prefix itself is server configuration and cannot be read or replaced by a request. Default is False.",
+            "title": "Disable User Prompt Prefix"
+          },
+          "enable_rerank": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Enable reranking for retrieved text chunks. If True but no rerank model is configured, a warning will be issued. Default is True.",
+            "title": "Enable Rerank"
+          },
+          "hl_keywords": {
+            "description": "List of high-level keywords to prioritize in retrieval. Leave empty to use the LLM to generate the keywords.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Hl Keywords",
+            "type": "array"
+          },
+          "include_chunk_content": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "description": "If True, includes actual chunk text content in references. Only applies when include_references=True. Useful for evaluation and debugging.",
+            "title": "Include Chunk Content"
+          },
+          "include_progress": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "description": "If True, emits retrieval pipeline progress events (e.g. 'extracting_keywords') before the response chunks and appends a final response_time metadata line. Only applies to /query/stream. When False (default), the stream preserves the original protocol order: references first, then response chunks — ensuring backward compatibility for existing clients.",
+            "title": "Include Progress"
+          },
+          "include_references": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": true,
+            "description": "If True, includes reference list in responses. Affects /query and /query/stream endpoints. /query/data always includes references.",
+            "title": "Include References"
+          },
+          "ll_keywords": {
+            "description": "List of low-level keywords to refine retrieval focus. Leave empty to use the LLM to generate the keywords.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "title": "Ll Keywords",
+            "type": "array"
+          },
+          "max_entity_tokens": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum number of tokens allocated for entity context in unified token control system.",
+            "title": "Max Entity Tokens"
+          },
+          "max_relation_tokens": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum number of tokens allocated for relationship context in unified token control system.",
+            "title": "Max Relation Tokens"
+          },
+          "max_total_tokens": {
+            "anyOf": [
+              {
+                "maximum": 1000000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Maximum total tokens budget for the entire query context (entities + relations + chunks + system prompt).",
+            "title": "Max Total Tokens"
+          },
+          "mode": {
+            "default": "mix",
+            "description": "Query mode",
+            "enum": [
+              "local",
+              "global",
+              "hybrid",
+              "naive",
+              "mix",
+              "bypass"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "only_need_context": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If True, only returns the retrieved context without generating a response.",
+            "title": "Only Need Context"
+          },
+          "only_need_prompt": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If True, only returns the generated prompt without producing a response.",
+            "title": "Only Need Prompt"
+          },
+          "query": {
+            "description": "The query text. Must not be empty. RAG modes additionally require an English-equivalent length of at least 3; each Chinese, Japanese or Korean character counts as 2.",
+            "maxLength": 65536,
+            "title": "Query",
+            "type": "string"
+          },
+          "response_type": {
+            "anyOf": [
+              {
+                "maxLength": 256,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Defines the response format. Examples: 'Multiple Paragraphs', 'Single Paragraph', 'Bullet Points'.",
+            "title": "Response Type"
+          },
+          "stream": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "If True, enables streaming output. Defaults to False for /query, True for /query/stream.",
+            "title": "Stream"
+          },
+          "top_k": {
+            "anyOf": [
+              {
+                "maximum": 1000.0,
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Number of top items to retrieve. Represents entities in 'local' mode and relationships in 'global' mode.",
+            "title": "Top K"
+          },
+          "user_prompt": {
+            "anyOf": [
+              {
+                "maxLength": 65536,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Additional instructions for the LLM, injected into the 'Additional Instructions' section of the answer prompt. It does not affect retrieval. The server may prepend a global prefix to this value; if this field is empty the prefix alone becomes the instructions sent to the LLM. Set disable_user_prompt_prefix to opt out of the prefix.",
+            "title": "User Prompt"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "title": "QueryRequest",
+        "type": "object"
+      },
+      "response": {
+        "properties": {
+          "data": {
+            "description": "Structured retrieval data containing entities, relationships, chunks, and references",
+            "properties": {
+              "chunks": {
+                "description": "Retrieved text chunks from vector database",
+                "items": {
+                  "properties": {
+                    "chunk_id": {
+                      "type": "string"
+                    },
+                    "content": {
+                      "type": "string"
+                    },
+                    "file_path": {
+                      "type": "string"
+                    },
+                    "reference_id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "entities": {
+                "description": "Retrieved entities from knowledge graph",
+                "items": {
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    },
+                    "entity_name": {
+                      "type": "string"
+                    },
+                    "entity_type": {
+                      "type": "string"
+                    },
+                    "file_path": {
+                      "type": "string"
+                    },
+                    "reference_id": {
+                      "type": "string"
+                    },
+                    "source_id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "references": {
+                "description": "Reference list for citation purposes",
+                "items": {
+                  "properties": {
+                    "file_path": {
+                      "type": "string"
+                    },
+                    "reference_id": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "relationships": {
+                "description": "Retrieved relationships from knowledge graph",
+                "items": {
+                  "properties": {
+                    "description": {
+                      "type": "string"
+                    },
+                    "file_path": {
+                      "type": "string"
+                    },
+                    "keywords": {
+                      "type": "string"
+                    },
+                    "reference_id": {
+                      "type": "string"
+                    },
+                    "source_id": {
+                      "type": "string"
+                    },
+                    "src_id": {
+                      "type": "string"
+                    },
+                    "tgt_id": {
+                      "type": "string"
+                    },
+                    "weight": {
+                      "type": "number"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          },
+          "message": {
+            "description": "Status message describing the result",
+            "type": "string"
+          },
+          "metadata": {
+            "description": "Query metadata including mode, keywords, and processing information",
+            "properties": {
+              "keywords": {
+                "properties": {
+                  "high_level": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "low_level": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "type": "object"
+              },
+              "processing_info": {
+                "properties": {
+                  "entities_after_truncation": {
+                    "type": "integer"
+                  },
+                  "final_chunks_count": {
+                    "type": "integer"
+                  },
+                  "relations_after_truncation": {
+                    "type": "integer"
+                  },
+                  "total_entities_found": {
+                    "type": "integer"
+                  },
+                  "total_relations_found": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "query_mode": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "status": {
+            "description": "Query execution status",
+            "enum": [
+              "success",
+              "failure"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "message",
+          "data",
+          "metadata"
+        ],
+        "title": "QueryDataResponse",
+        "type": "object"
+      }
+    }
+  }
+}

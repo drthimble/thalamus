@@ -95,3 +95,20 @@ ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed, never 
 # trust = "unverified"                          # direct_write needs unverified or external
 # mode = "direct_write"
 # forge = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/agent-wiki" }  # optional: kp smoke checks the token's rights
+
+# LightRAG (spec §8a): read-only, one section per collection (instance). You load documents yourself
+# (LightRAG's WebUI or REST); the proxy only searches, asks and lists. Clients need "<name>:read".
+[sources.stories]
+type = "lightrag"
+purpose = """The user's own German-language books: a fantasy novel and a role-playing rulebook. \
+Use for questions about these stories, their characters and rules, or when another source points to \
+the user's books. Ask in German."""
+url = "http://lightrag:8081"                   # API base (the container port; natively e.g. http://127.0.0.1:20005)
+token_file = "/run/secrets/lightrag_token"     # LIGHTRAG_API_KEY, sent as X-API-Key to url only; optional
+# workspace = "stories"                        # optional: header LIGHTRAG-WORKSPACE; kp smoke warns if LightRAG ignores it
+trust = "selected"
+timeout = "30s"                                # search, documents, contract
+ask_timeout = "120s"                           # ask: LightRAG's own LLM answers (about 40 s measured)
+max_tokens = 8000                              # default size budget of <name>_search
+smoke_query = "overview"                       # kp smoke runs it as mode naive (no LLM)
+drift_check_interval = "1h"
