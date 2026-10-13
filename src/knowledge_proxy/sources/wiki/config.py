@@ -24,10 +24,12 @@ def _no_credentials(value: str) -> str:
 
 
 class SemanticConfig(StrictModel):
-    """The `[semantic]` section: TEI embeddings plus the llama.cpp reranker."""
+    """The `[semantic]` section: TEI embeddings plus a Cohere/Jina reranker (llama.cpp, or vLLM behind LiteLLM)."""
 
     embed_url: str = Field(pattern=r"^https?://\S+$")  # TEI: /embed and /info
-    rerank_url: str = Field(pattern=r"^https?://\S+$")  # llama-server (llama.cpp): POST /v1/rerank, Cohere/Jina API
+    rerank_url: str = Field(pattern=r"^https?://\S+$")  # llama-server or LiteLLM: POST /v1/rerank, Cohere/Jina API
+    # Sent as `model` in every rerank request: LiteLLM/vLLM route by it; unset for a single-model llama-server.
+    rerank_model: str | None = Field(None, min_length=1)
     # API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to embed_url.
     rerank_token_env: str | None = Field(None, min_length=1)
     rerank_token_file: str | None = Field(None, min_length=1)

@@ -119,6 +119,11 @@ async def test_rerank_and_embed_send_their_own_request_shapes(make_semantic, fak
     assert fake_tei.bodies == [{"inputs": ["a"], "truncate": True}, {"query": "q", "documents": ["a", "b"]}]
 
 
+async def test_rerank_names_the_model_when_configured(make_semantic, fake_tei):
+    await make_semantic(rerank_model="bge-reranker-v2-m3").tei.rerank("q", ["a"], 5)  # LiteLLM routes by model
+    assert fake_tei.bodies == [{"model": "bge-reranker-v2-m3", "query": "q", "documents": ["a"]}]
+
+
 async def test_the_rerank_key_goes_only_to_rerank_requests(make_semantic, fake_tei):
     fake_tei.api_key = "rr-key"  # the reranker only answers with this key; embed and info are open
     tei = make_semantic(rerank_token="rr-key").tei

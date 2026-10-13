@@ -1,4 +1,4 @@
-"""Semantic part of the wiki search: TEI/llama.cpp client, on-disk embedding cache, section vectors.
+"""Semantic part of the wiki search: TEI/reranker client, on-disk embedding cache, section vectors.
 
 Only active with a `[semantic]` section. Embedding never blocks a query: vectors are filled in one
 background task per index; a search uses the vectors that exist right now.
@@ -55,7 +55,7 @@ def _scores(data: Any, count: int) -> list[float]:
 
 
 class TeiClient:
-    """TEI embeddings and llama.cpp rerank scores: batches of `batch_size`, `max_concurrent` requests per endpoint."""
+    """TEI embeddings and rerank scores: batches of `batch_size`, `max_concurrent` requests per endpoint."""
 
     def __init__(
         self,
@@ -89,14 +89,15 @@ class TeiClient:
         )
 
     async def rerank(self, query: str, texts: list[str], timeout: float) -> list[float]:
-        """One score per text, aligned to `texts` (higher = more relevant); llama.cpp's Cohere/Jina rerank API.
+        """One score per text, aligned to `texts` (higher = more relevant); the Cohere/Jina rerank API.
 
         The API key goes into this request's header only: not into the client defaults, the URL or any message.
         """
         url = f"{self.config.rerank_url.rstrip('/')}/v1/rerank"
         headers = {"Authorization": f"Bearer {self._rerank_token}"} if self._rerank_token else None
+        model = {"model": self.config.rerank_model} if self.config.rerank_model else {}
         return await self._run(
-            "rerank", url, lambda batch: {"query": query, "documents": batch}, texts, _scores, timeout, headers
+            "rerank", url, lambda batch: {**model, "query": query, "documents": batch}, texts, _scores, timeout, headers
         )
 
     async def _run(
