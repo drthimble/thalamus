@@ -18,16 +18,9 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from knowledge_proxy.core.drift import Contract
-from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.core.source import SourceError, one_line
 
 log = logging.getLogger(__name__)
-
-MAX_ERROR = 300
-
-
-def _short(text: str) -> str:
-    text = " ".join(str(text).split())
-    return text if len(text) <= MAX_ERROR else text[: MAX_ERROR - 1] + "…"
 
 
 def _http_client(
@@ -67,12 +60,12 @@ class HindsightUpstream:
             log.warning("hindsight %s call failed: %r", tool, exc)
             raise SourceError(f"hindsight {tool} call failed ({type(exc).__name__})") from exc
         if result.is_error:
-            text = _short(_text(result))
+            text = one_line(_text(result))
             log.warning("hindsight %s returned an error: %s", tool, text)
             raise SourceError(f"hindsight {tool} failed (upstream error)")  # detail stays in the log
         payload = _payload(result)
         if payload.get("error"):
-            log.warning("hindsight %s reported an error: %s", tool, _short(payload["error"]))
+            log.warning("hindsight %s reported an error: %s", tool, one_line(payload["error"]))
             raise SourceError(f"hindsight {tool} failed (upstream error)")
         return payload
 
@@ -113,7 +106,7 @@ def _payload(result: Any) -> dict[str, Any]:
         try:
             data = json.loads(data)
         except json.JSONDecodeError as exc:
-            log.warning("hindsight returned non-JSON text: %s", _short(data))
+            log.warning("hindsight returned non-JSON text: %s", one_line(data))
             raise SourceError("hindsight returned a non-JSON result") from exc
     if not isinstance(data, dict):
         raise SourceError("hindsight returned an unexpected result shape")

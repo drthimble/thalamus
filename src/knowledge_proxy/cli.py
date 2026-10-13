@@ -14,7 +14,7 @@ from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_
 from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources, offered_scopes
-from knowledge_proxy.core.source import SmokeResult, Source
+from knowledge_proxy.core.source import SmokeResult, Source, describe
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -123,7 +123,7 @@ async def cmd_smoke(sources: list[Source]) -> int:
         try:
             result = await source.smoke()
         except Exception as exc:  # smoke() must not raise; report it as a failure anyway
-            result = SmokeResult(source.name, False, f"smoke raised {type(exc).__name__}: {exc}")
+            result = SmokeResult(source.name, False, f"smoke raised {describe(exc)}")
         if not result.ok:
             status, failed = "FAIL", True
         elif result.warnings:
@@ -144,8 +144,7 @@ async def cmd_upstream(action: str, name: str, sources: list[Source]) -> int:
     try:
         current = await source.contract()
     except Exception as exc:
-        reason = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
-        print(f"cannot read the upstream contract of {name!r}: {reason}", file=sys.stderr)
+        print(f"cannot read the upstream contract of {name!r}: {describe(exc)}", file=sys.stderr)
         return 1
     if action == "accept":
         try:

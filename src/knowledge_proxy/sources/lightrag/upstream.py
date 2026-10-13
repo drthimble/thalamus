@@ -15,17 +15,11 @@ from typing import Any
 import httpx2
 
 from knowledge_proxy.core.drift import Contract
-from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.core.source import SourceError, one_line
 
 log = logging.getLogger(__name__)
 
-MAX_ERROR = 300
 REF = "#/components/schemas/"
-
-
-def _short(text: str) -> str:
-    text = " ".join(str(text).split())
-    return text if len(text) <= MAX_ERROR else text[: MAX_ERROR - 1] + "…"
 
 
 class LightRagUpstream:
@@ -76,15 +70,15 @@ class LightRagUpstream:
             raise SourceError(f"lightrag {op} failed (unreachable)") from exc
         status = response.status_code
         if status in (401, 403):
-            log.warning("lightrag %s answered HTTP %s: %s", op, status, _short(response.text))
+            log.warning("lightrag %s answered HTTP %s: %s", op, status, one_line(response.text))
             raise SourceError(f"lightrag {op} failed (HTTP {status}, check the API key)")
         if not response.is_success:
-            log.warning("lightrag %s answered HTTP %s: %s", op, status, _short(response.text))
+            log.warning("lightrag %s answered HTTP %s: %s", op, status, one_line(response.text))
             raise SourceError(f"lightrag {op} failed (upstream error)")
         try:
             data = response.json()
         except ValueError as exc:
-            log.warning("lightrag %s returned non-JSON: %s", op, _short(response.text))
+            log.warning("lightrag %s returned non-JSON: %s", op, one_line(response.text))
             raise SourceError(f"lightrag {op} failed (upstream error)") from exc
         if not isinstance(data, dict):
             log.warning("lightrag %s returned %s instead of an object", op, type(data).__name__)

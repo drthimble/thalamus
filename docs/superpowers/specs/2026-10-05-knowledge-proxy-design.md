@@ -93,11 +93,12 @@ selbst erst bei Bedarf; der `purpose` in jeder Tool-Description hilft deren Such
 src/knowledge_proxy/
   core/                     zentral, kennt keine konkrete Quelle
     capability.py           Capability: Name, Beschreibung, Scope, Handler (async fn), Timeout
-    source.py               SourceError, SmokeResult, Source-Protocol
+    source.py               SourceError, SmokeResult, Source-Protocol; Helfer elapsed_ms, describe, one_line
     envelope.py             Trust, Notice, Item, Envelope
     registry.py             _builders() = {"hindsight": …, "wiki": …, "lightrag": …} (einzige Stelle mit
                             konkreten Quellen), build_sources, offered_scopes
-    config.py               TOML + Env laden; Quell-Sektionen validiert die Quelle selbst
+    config.py               TOML + Env laden; Quell-Sektionen validiert die Quelle selbst (parse_section,
+                            section_secret)
     auth.py                 Clients, Token-Hashes, Scope-Prüfung (ohne FastMCP); `CLIENT` (ContextVar
                             mit dem Client-Namen des laufenden Aufrufs, gesetzt vom Interface)
     drift.py                Lock lesen, vergleichen, Report erzeugen; Drift-Schleife und Notice für jede

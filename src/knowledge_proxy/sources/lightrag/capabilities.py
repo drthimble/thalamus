@@ -13,9 +13,9 @@ from pydantic import Field
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Notice
-from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.core.source import SourceError, one_line
 from knowledge_proxy.sources.lightrag.config import LightRagConfig
-from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream, _short
+from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
 
 log = logging.getLogger(__name__)
 
@@ -183,7 +183,7 @@ class LightRagTools:
             meta = data.get("metadata")
             if isinstance(meta, dict) and meta.get("failure_reason") == "no_results":
                 return self._envelope([])  # LightRAG reports a search without hits as a failure
-            log.warning("lightrag search reported a failure: %s", _short(data.get("message")))
+            log.warning("lightrag search reported a failure: %s", one_line(data.get("message")))
             raise SourceError("lightrag search failed (upstream error)")
         found = data.get("data")
         items = [
@@ -222,7 +222,7 @@ class LightRagTools:
             "documents", "POST", "/documents/paginated", self.config.timeout, body, default_workspace=default_workspace
         )
         if not isinstance(data.get("documents"), list):
-            log.warning("lightrag documents returned no document list: %s", _short(data))
+            log.warning("lightrag documents returned no document list: %s", one_line(data))
             raise SourceError("lightrag documents failed (upstream error)")
         items = [item for item in map(document_item, data["documents"]) if item is not None]
         extra = []

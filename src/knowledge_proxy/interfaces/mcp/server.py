@@ -23,7 +23,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ServerConfig
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.source import Source, SourceError
+from knowledge_proxy.core.source import Source, SourceError, elapsed_ms
 from knowledge_proxy.interfaces.mcp.jobs import Job, JobStore
 from knowledge_proxy.interfaces.mcp.render import jobs_result, ticket_result, to_tool_result
 
@@ -56,10 +56,6 @@ class RegistryTokenVerifier(TokenVerifier):
 def _client_id() -> str | None:
     token = get_access_token()
     return token.client_id if token else None
-
-
-def _ms(started: float) -> int:
-    return int((time.perf_counter() - started) * 1000)
 
 
 def _shorten(value: object) -> object:
@@ -97,16 +93,16 @@ class CallLogMiddleware(Middleware):
         except BaseException as exc:
             cause = exc.__cause__ or exc  # ToolError wraps the real failure (e.g. SourceError)
             outcome = "cancelled" if isinstance(exc, asyncio.CancelledError) else "error"
-            entry.update(outcome=outcome, error=type(cause).__name__, ms=_ms(started))
+            entry.update(outcome=outcome, error=type(cause).__name__, ms=elapsed_ms(started))
             _write(self._log, entry)
             raise
         data = result.structured_content if isinstance(result.structured_content, dict) else {}
         if data.get("status") == "pending":  # a job ticket; the job writes its own line when it ends
-            entry.update(outcome="pending", job=data.get("job"), ms=_ms(started))
+            entry.update(outcome="pending", job=data.get("job"), ms=elapsed_ms(started))
         else:
             entry.update(
                 outcome="ok",
-                ms=_ms(started),
+                ms=elapsed_ms(started),
                 items=len(data.get("items", [])),
                 warnings=[w["code"] for w in data.get("warnings", [])],
                 stale=data.get("freshness", {}).get("stale"),

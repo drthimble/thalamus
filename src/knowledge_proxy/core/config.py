@@ -91,7 +91,8 @@ def _table(value: Any, where: str) -> dict[str, Any]:
     return value
 
 
-def _model(model: type[StrictModel], section: Any, where: str) -> Any:
+def parse_section(model: type[StrictModel], section: Any, where: str) -> Any:
+    """A config section as its model; errors start with `where` ("[server]", "source 'stories'")."""
     try:
         return model.model_validate(_table(section, where))
     except ValidationError as exc:
@@ -112,12 +113,12 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
     unknown = set(raw) - _TOP_LEVEL
     if unknown:
         raise ConfigError(f"unknown top-level sections: {sorted(unknown)}")
-    server = _model(ServerConfig, raw.get("server", {}), "[server]")
+    server = parse_section(ServerConfig, raw.get("server", {}), "[server]")
     clients = {}
     for name, section in _table(raw.get("clients", {}), "[clients]").items():
         if not valid_name(name):
             raise ConfigError(f"invalid client name {name!r}: {NAME_RULE}")
-        clients[name] = _model(ClientConfig, section, f"client {name!r}")
+        clients[name] = parse_section(ClientConfig, section, f"client {name!r}")
     sources = _table(raw.get("sources", {}), "[sources]")
     for name, section in sources.items():
         if not valid_name(name):
@@ -161,3 +162,11 @@ def resolve_secret(section: Mapping[str, Any], key: str, env: Mapping[str, str] 
     if not value.strip():
         raise ConfigError(f"{key}_file {file_name} is empty")
     return _printable(value.strip(), f"{key}_file {file_name}")
+
+
+def section_secret(section: Mapping[str, Any], key: str, where: str) -> str:
+    """`resolve_secret` for a config section; errors start with `where`, like those of `parse_section`."""
+    try:
+        return resolve_secret(section, key)
+    except ConfigError as exc:
+        raise ConfigError(f"{where}: {exc}") from None

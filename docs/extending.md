@@ -8,12 +8,15 @@ source, `interfaces/`, or FastMCP server APIs (an upstream `fastmcp.Client` is f
 1. Create `sources/<type>/` with:
    - `config.py`: a `StrictModel` for the `[sources.<name>]` section (`type: Literal["<type>"]`,
      `purpose: str`, `trust: Trust`, secret references as `<key>_env` / `<key>_file`). Declare both
-     secret fields (`StrictModel` forbids extras) and read them with `core.config.resolve_secret`.
+     secret fields (`StrictModel` forbids extras). In `build`, `core.config.parse_section` validates the
+     section and `core.config.section_secret` reads a secret; both name the source in their errors.
    - `__init__.py`: a class implementing `core.source.Source` (`name`, `trust`, `purpose`,
      `capabilities()`, `start()`, `stop()`, `smoke()`) and
      `build(name, section, app) -> Source`. `source.name` must equal the config instance name
      (enforced at startup).
    - Capabilities return `core.envelope.Envelope`; expected failures raise `SourceError`.
+   - `core.source` has the small shared helpers: `elapsed_ms` (smoke latency), `describe` (an exception
+     as `Type: message` for the smoke detail) and `one_line` (upstream text for the log, never for clients).
    - Follow the rules in the `Source` docstring (`core/source.py`): no I/O while building,
      `start()` returns quickly, `capabilities()` is pure, `smoke()` never raises and works without
      `start()`, `SourceError` texts reach the client verbatim (no secrets, no internal URLs).

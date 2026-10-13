@@ -6,21 +6,15 @@ import time
 from pathlib import Path
 from typing import Any
 
-from pydantic import ValidationError
-
 from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import AppConfig, ConfigError, resolve_secret
+from knowledge_proxy.core.config import AppConfig, parse_section, section_secret
 from knowledge_proxy.core.drift import Contract, DriftWatch, smoke_warnings
-from knowledge_proxy.core.source import SmokeResult
+from knowledge_proxy.core.source import SmokeResult, describe, elapsed_ms
 from knowledge_proxy.sources.hindsight.capabilities import USED_BY, HindsightTools
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 
 LOCK_PATH = Path(__file__).with_name("contract.lock.json")
-
-
-def _ms(started: float) -> int:
-    return int((time.perf_counter() - started) * 1000)
 
 
 class HindsightSource:
@@ -53,24 +47,17 @@ class HindsightSource:
         try:
             report = await self.drift.current()
             if report.missing:
-                return SmokeResult(
-                    self.name, False, f"upstream tools missing: {sorted(report.missing)}", _ms(started)
-                )
+                detail = f"upstream tools missing: {sorted(report.missing)}"
+                return SmokeResult(self.name, False, detail, elapsed_ms(started))
             items = await self._tools._recall(self.config.smoke_query, "low")
         except Exception as exc:
-            reason = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
-            return SmokeResult(self.name, False, reason, _ms(started))
+            return SmokeResult(self.name, False, describe(exc), elapsed_ms(started))
         warnings = smoke_warnings(self.name, report)
-        return SmokeResult(self.name, True, f"recall ok ({len(items)} results)", _ms(started), warnings)
+        return SmokeResult(self.name, True, f"recall ok ({len(items)} results)", elapsed_ms(started), warnings)
 
 
 def build(name: str, section: dict[str, Any], app: AppConfig) -> HindsightSource:
-    try:
-        config = HindsightConfig(**section)
-    except ValidationError as exc:
-        raise ConfigError(f"source {name!r}: {exc}") from None
-    try:
-        token = resolve_secret(section, "token")
-    except ConfigError as exc:
-        raise ConfigError(f"source {name!r}: {exc}") from None
+    where = f"source {name!r}"
+    config = parse_section(HindsightConfig, section, where)
+    token = section_secret(section, "token", where)
     return HindsightSource(name, config, HindsightUpstream(config.url, token, config.timeout))

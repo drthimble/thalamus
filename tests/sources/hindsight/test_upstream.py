@@ -7,7 +7,7 @@ from pydantic import ValidationError
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.hindsight.upstream import MAX_ERROR, HindsightUpstream, _http_client, _payload, _short
+from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream, _http_client, _payload
 
 
 def test_config_defaults_and_durations():
@@ -118,13 +118,6 @@ def test_payload_shapes(result, expected):
 def test_payload_rejects_bad_shapes(result):
     with pytest.raises(SourceError):
         _payload(result)
-
-
-def test_short_flattens_and_caps():
-    assert _short("a\n  b") == "a b"
-    capped = _short("x" * 1000)
-    assert len(capped) == MAX_ERROR
-    assert capped.endswith("…")
 
 
 async def test_slow_call_within_its_own_limit_succeeds(hindsight_server):
