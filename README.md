@@ -142,6 +142,21 @@ container run -d --init --name knowledge-proxy \
 > If `kp smoke` cannot reach `hindsight`, take the container's IP from `container inspect hindsight`
 > and put it into `url` (`http://<ip>:8888/mcp/knowledge/`).
 
+**Local test with Docker.** The same image and mounts; a fresh named volume takes the owner of `/data`
+from the image, so the `chown` above is not needed. Without the custom networks every `url` in the config
+must be reachable from the container (a LAN address instead of `hindsight`).
+
+```bash
+docker build -t knowledge-proxy:dev .
+docker run -d --init --name knowledge-proxy \
+  -p 127.0.0.1:8000:8000 -m 512m \
+  -v kp-data:/data \
+  -v /path/to/config:/config:ro \
+  -v /path/to/secrets:/run/secrets:ro \
+  knowledge-proxy:dev
+docker exec knowledge-proxy kp smoke
+```
+
 ## Hardening and migration checklist
 
 Do the items of every source you use, then Hermes, Clients, Rotation and Verify.

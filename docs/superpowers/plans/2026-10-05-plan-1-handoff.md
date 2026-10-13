@@ -243,7 +243,16 @@ User zurückgestellt).
    (laut `homelab/ports.md`); Suche mit Rerank ~0,35 s; sprachübergreifende Suche, Fragezeichen-Query,
    Rename-Folgen (`moved`), Pfad-Ablehnung und Call-Log über Claude Code geprüft. **Offen:** der Container
    (Schritt 7: `kp smoke` im Image, SQLite-Version, FTS5-Trigram im Alpine-SQLite) — der User baut ihn erst
-   nach LightRAG und Websuche, er läuft dann auf einem anderen System. Erst danach: Config-Feintuning
+   nach LightRAG und Websuche, er läuft dann auf einem anderen System. **Image lokal geprüft (2026-10-13,
+   Docker 29 / Rancher Desktop, arm64):** `Containerfile` heißt jetzt `Dockerfile`; Build ok (158 MB),
+   uid 10001, git 2.54, Python 3.13.16, **SQLite 3.53.4 mit FTS5-Trigram**, beide `contract.lock.json` im
+   Paket, `.pyc` vorhanden, Paket nicht beschreibbar. `kp serve` mit Wegwerf-Config: 401 ohne Token,
+   MCP-Handshake mit Token; Wiki über `file://` aus einem Volume geklont und indexiert, `_search`/`_read`
+   und `direct_write` (Commit + Push als `kp`) ok, Call-Log in `/data/logs`, `docker exec … kp smoke`
+   Exit 0, ~80 MB RAM, Neustart nutzt den Klon weiter, `stop` in 0,5 s mit Exit 0, keine Zombies (`--init`).
+   Ein frisches Docker-Volume übernimmt den Besitzer `kp` von `/data`. **Weiter offen:** `kp smoke` gegen
+   die echten Upstreams und der Betrieb unter Apple Container (Volume-Besitz, Netze) auf dem Zielsystem.
+   Erst danach: Config-Feintuning
    (`rerank_candidates`/`rerank_max_chars` sind für den alten CPU-TEI bemessen; mit llama.cpp ist Luft,
    größere Texte brauchen aber größeres `-ub`/`-b` am llama-server — vorher kurz messen).
 2. ~~Plan 3~~ erledigt, siehe Punkt 0 und „Stand Plan 3“.
