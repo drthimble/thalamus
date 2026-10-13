@@ -52,7 +52,7 @@ auf `399536d`, keine umgeschriebenen SHAs), danach 637 passed auf `main`.
   wie im Plan (Task 2: 1 failed, Task 3: 2 failed). Das Opus-Review von Task 5 verglich alten und neuen Code direkt: 284
   `build()`-Fälle ohne Unterschied in Fehlertyp, Text und Verkettung. Abschluss-Review des ganzen Branches (Opus): „mit
   Korrekturen“, kein Critical, ein Important (die Übergabe war gegenüber `main` veraltet und mehrdeutig), behoben in der
-  Fix-Welle (`a0d376d` und dieser Commit): `parse_section` generisch, die Token-im-Log-Tests prüfen ab INFO, §9.3 und §8
+  Fix-Welle (`a0d376d` und `01263f0`): `parse_section` generisch, die Token-im-Log-Tests prüfen ab INFO, §9.3 und §8
   genauer.
 - Abweichungen vom Plan-Text (drei; Details im Plan unter „Abweichungen nach Review“, dort als vierter Eintrag die
   Fix-Welle): der zusätzliche Commit `3d67d18` (Quellen-README der Wiki), ein Prüfbefehl in Task 5, der nicht leer sein
@@ -82,8 +82,8 @@ auf `399536d`, keine umgeschriebenen SHAs), danach 637 passed auf `main`.
     gibt jetzt `ConfigError „… must be a table“` statt `TypeError` (in Betrieb unerreichbar).
   - ~~Für später gemerkt: `sources/wiki/forge.py` hat ein eigenes privates `_describe` (Repr plus `response.text[:300]`,
     nicht einzeilig) und `sources/wiki/repo.py` mit `MAX_STDERR` eine Fast-Kopie von `one_line`; beides änderte sichtbaren
-    Text, deshalb nicht in Plan 7.~~ (behoben nach dem Merge, `c5a0ef7`: beide nutzen `one_line`; die Logzeilen von Forge
-    und git sind jetzt einzeilig, ein Test pinnt die der Forge.)
+    Text, deshalb nicht in Plan 7.~~ (behoben nach dem Merge, `c5a0ef7`: beide nutzen `one_line`; die Forge-Zeile ist jetzt
+    einzeilig, ein Test pinnt sie, die git-Zeile endet bei Kürzung auf „…“.)
   - Umgebung: `ruff` ist im venv nicht installiert, der Lint lief nicht (keine Abhängigkeit ergänzt).
 - **Bewusst offen** (vom User nicht beauftragt oder ohne Auslöser; IDs aus den Review-Berichten, Berichte nicht
   eingecheckt): M-1 Zugangsdaten in Hindsight-, LightRAG- und TEI-URLs ablehnen (wie bei den Wiki-URLs, ~10 Zeilen); M-3
