@@ -248,10 +248,22 @@ async def test_unreadable_lock_fails_the_check_and_the_loop_retries(monkeypatch,
     assert watch.notices() == []
 
 
-async def test_watch_start_and_stop_do_not_hang(tmp_path):
+async def test_watch_checks_at_start_and_stops(tmp_path):
+    watch = DriftWatch(Contracted(tmp_path), interval=3600.0)
+    watch.start()
+    await asyncio.sleep(0)  # the loop's first step: the check at start
+    assert watch.report.no_lock
+    assert watch.running
+    await watch.stop()
+    assert not watch.running
+
+
+async def test_watch_keeps_running_without_an_upstream_and_stops(tmp_path, caplog):
     watch = DriftWatch(Contracted(tmp_path, contract=RuntimeError("down")), interval=3600.0)
     watch.start()
-    assert watch.running
+    await asyncio.sleep(0)
+    assert "up: drift check failed" in caplog.text
+    assert watch.running  # waits for the next try
     await watch.stop()
     assert not watch.running
 

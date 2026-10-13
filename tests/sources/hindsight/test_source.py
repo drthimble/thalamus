@@ -5,12 +5,13 @@ from fastmcp.utilities.tests import asgi_client
 
 from knowledge_proxy.core.auth import ClientRegistry, hash_token
 from knowledge_proxy.core.config import AppConfig, ClientConfig, ConfigError, ServerConfig
-from knowledge_proxy.core.drift import HasContract, write_lock
+from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources
 from knowledge_proxy.core.source import Source
 from knowledge_proxy.interfaces.mcp.server import build_server
-from knowledge_proxy.sources.hindsight import HindsightSource, build
+from knowledge_proxy.sources.hindsight import LOCK_PATH, HindsightSource, build
+from knowledge_proxy.sources.hindsight.capabilities import USED_BY
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 
@@ -34,14 +35,6 @@ def test_source_satisfies_protocols(tmp_path):
         "recall": ["hindsight_recall", "hindsight_explore"],
         "reflect": ["hindsight_reflect", "hindsight_explore"],
     }
-
-
-async def test_drift_without_lock_adds_no_warning(hindsight_server, tmp_path):
-    url, _ = await hindsight_server()
-    source = make_source(url, tmp_path)
-    report = await source.drift.check()
-    assert report.no_lock
-    assert source.drift.notices() == []
 
 
 async def test_changed_upstream_adds_a_warning(hindsight_server, tmp_path):
@@ -149,3 +142,10 @@ def test_build_token_error_names_the_source(monkeypatch, tmp_path):
     with pytest.raises(ConfigError) as exc:
         build("hindsight", section, app(tmp_path, {}))
     assert "source 'hindsight'" in str(exc.value)
+
+
+def test_the_shipped_lock_pins_the_used_tools():
+    lock = load_lock(LOCK_PATH)
+    assert lock is not None
+    assert sorted(lock["tools"]) == sorted(USED_BY)
+    assert isinstance(lock["server_version"], str) and lock["server_version"]  # any version: accept may change it

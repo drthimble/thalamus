@@ -12,6 +12,7 @@ from knowledge_proxy.core.registry import build_sources
 from knowledge_proxy.core.source import Source
 from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.lightrag import LOCK_PATH, LightRagSource, build
+from knowledge_proxy.sources.lightrag.capabilities import USED_BY
 from knowledge_proxy.sources.lightrag.config import LightRagConfig
 from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
 
@@ -190,5 +191,5 @@ def test_registry_builds_two_instances_with_separate_tools(monkeypatch, tmp_path
 def test_the_shipped_lock_pins_the_three_operations():
     lock = load_lock(LOCK_PATH)
     assert lock is not None
-    assert sorted(lock["tools"]) == ["POST /documents/paginated", "POST /query", "POST /query/data"]
-    assert lock["server_version"] == "0344"
+    assert sorted(lock["tools"]) == sorted(USED_BY) == ["POST /documents/paginated", "POST /query", "POST /query/data"]
+    assert isinstance(lock["server_version"], str) and lock["server_version"]  # any version: accept may change it
