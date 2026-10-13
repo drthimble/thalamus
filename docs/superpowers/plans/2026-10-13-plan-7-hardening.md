@@ -1464,3 +1464,8 @@ also keinen weiteren Test: **637 passed** (40,3 s; vorher 628 passed, 41,9 s).
    „smoke raised X: “ (`describe` in `cli.py`). Bewusst so gelassen: Der Pfad greift nur, wenn eine Quelle gegen die Regel
    „`smoke()` wirft nie“ verstößt, und kein Test prüft die Zeile. Alle anderen Texte (Smoke-Details, `ConfigError`, Logs)
    sind zeichengleich.
+4. **Fix-Welle nach dem Abschluss-Review** (Opus, „mit Korrekturen“; Commit `a0d376d`): `parse_section` ist generisch
+   (`def parse_section[M: StrictModel](…) -> M` statt `-> Any`, `build` behält die typisierte Config), die
+   Token-im-Log-Tests setzen `caplog` auf INFO (wie der Server loggt), Spec §9.3 nennt das lineare Wachstum des
+   schlimmsten Falls der Suche (Messung des Reviews), Spec §8 und der Docstring von `_http_client` nennen alle
+   Proxy-Variablen (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`). Grund: der Abschluss-Review des ganzen Branches.
