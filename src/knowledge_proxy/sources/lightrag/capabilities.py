@@ -180,6 +180,9 @@ class LightRagTools:
         body = {"query": query, "mode": mode, **budget(tokens)}
         data = await self.upstream.request("search", "POST", "/query/data", self.config.timeout, body)
         if data.get("status") == "failure":
+            meta = data.get("metadata")
+            if isinstance(meta, dict) and meta.get("failure_reason") == "no_results":
+                return self._envelope([])  # LightRAG reports a search without hits as a failure
             log.warning("lightrag search reported a failure: %s", _short(data.get("message")))
             raise SourceError("lightrag search failed (upstream error)")
         found = data.get("data")

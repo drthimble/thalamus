@@ -105,6 +105,20 @@ async def test_search_without_data_is_empty(fake_lightrag):
     assert (await tools(fake_lightrag).search("Mira Holt")).items == []
 
 
+async def test_search_without_hits_is_empty_not_an_error(fake_lightrag, caplog):
+    # LightRAG 1.5.7 answers a query that finds no context with HTTP 200 and status "failure".
+    fake_lightrag.data = {
+        "status": "failure",
+        "message": "Query returned no results",
+        "data": {},
+        "metadata": {"failure_reason": "no_results", "mode": "mix"},
+    }
+    env = await tools(fake_lightrag).search("Mira Holt")
+    assert env.items == []
+    assert env.warnings == []
+    assert "reported a failure" not in caplog.text
+
+
 async def test_search_failure_status_is_an_upstream_error(fake_lightrag, caplog):
     fake_lightrag.data = {"status": "failure", "message": "storage at http://10.0.0.5 is down", "data": {}}
     with pytest.raises(SourceError) as exc:
