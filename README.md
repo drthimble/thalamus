@@ -23,7 +23,7 @@ cp config.example.toml knowledge-proxy.local.toml
 uv run kp token new laptop
 ```
 
-Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a Forgejo token with `read:repository`; with a write `mode` it needs `write:repository`); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`.
+Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a Forgejo token with `read:repository`; with a write `mode` it needs `write:repository`); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`. `[sources.stories]` is the LightRAG example: delete it (or comment it out) unless you run LightRAG; otherwise set `url` (natively e.g. `http://127.0.0.1:20005`) and replace `token_file` with `token_env = "KP_LIGHTRAG_TOKEN"` (export it with the others).
 
 ```bash
 export KP_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token> KP_FACTS_WIKI_TOKEN=<forgejo token> KP_RERANK_TOKEN=<llama-server api key>
@@ -122,19 +122,21 @@ container run -d --init --name knowledge-proxy \
 - **Mounted files.** `/path/to/config/knowledge-proxy.toml` (a copy of `config.example.toml` with
   real hashes and `url`), `/path/to/secrets/hindsight_token` (the Hindsight API key),
   `/path/to/secrets/facts_wiki_token` (Forgejo token: `read:repository`, `write:repository` with a
-  write `mode`) and
-  `/path/to/secrets/reranker_token` (llama-server API key). All must be readable by uid 10001
+  write `mode`),
+  `/path/to/secrets/reranker_token` (llama-server API key) and
+  `/path/to/secrets/lightrag_token` (LightRAG API key, only with a LightRAG source). All must be readable by uid 10001
   (`kp`, the user the image runs as); secrets must be printable ASCII (no BOM, no line break
   inside). Alternative to the secrets mount: pass a token with
   `-e KP_HINDSIGHT_TOKEN=…` and use `token_env = "KP_HINDSIGHT_TOKEN"` instead of `token_file`
-  (likewise for the wiki and the reranker).
+  (likewise for the wiki, the reranker and LightRAG).
 - **Data volume.** A fresh named volume may be root-owned. If `kp serve` reports "cannot create the
   call log directory", fix it once (untested):
   `container run --rm -u 0 --entrypoint chown -v kp-data:/data knowledge-proxy:0.1.0 10001 /data`
 - **After start:** `container logs knowledge-proxy`; once the log shows `facts_wiki: indexed …`,
   `container exec knowledge-proxy kp smoke` (a smoke run during the server's first clone disturbs it).
-- **Networks.** The first network (`ai_shared`) carries the published port and egress; Hindsight is
-  reached via `ai_internal`.
+- **Networks.** The first network (`ai_shared`) carries the published port and egress; Hindsight and
+  LightRAG are reached via `ai_internal` (a LightRAG bound to `127.0.0.1` natively is not reachable from
+  inside a container).
 
 > **DNS fallback.** Bare hostnames may not resolve across custom networks (apple/container#1809).
 > If `kp smoke` cannot reach `hindsight`, take the container's IP from `container inspect hindsight`

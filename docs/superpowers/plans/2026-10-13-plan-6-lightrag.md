@@ -2367,10 +2367,21 @@ hinzugefügt: **627 passed** (~40–43 s; vorher 562 passed, ~42 s).
    `error_msg=None`, und die Abbildung schreibt nie Schlüsselnamen in die Items, die Prüfung bestand also auch dann, wenn
    `error_msg` durchgereicht würde. Die neue Prüfung fällt, sobald der Text eines `error_msg` in die Items gelangt (Spec §8a:
    „Kein `error_msg`, kann Interna enthalten“).
-2. **Spec §8a, Items von `documents`** (dieser Commit, Task 5): Ein Halbsatz sagt, dass `indexed` dort aus `updated_at`
+2. **Spec §8a, Items von `documents`** (Commit `0ebf444`, Task 5): Ein Halbsatz sagt, dass `indexed` dort aus `updated_at`
    (Ende der Verarbeitung) kommt. Grund: `document_item` in `sources/lightrag/capabilities.py` macht es so (wie der Plan-Code),
    §8a nannte `created_at` aber nur für die Items von `search`. Die Spec folgt dem Code (Entscheidung während der Umsetzung:
    das Ende der Verarbeitung gilt als `indexed`); ein Tausch des Feldes wäre eine Zeile Code.
-3. **README, Abschnitt „Upgrading an upstream deliberately“** (dieser Commit, Task 5): Der „Alt“-Text des Plans ist nur der
+3. **README, Abschnitt „Upgrading an upstream deliberately“** (Commit `0ebf444`, Task 5): Der „Alt“-Text des Plans ist nur der
    Anfang der Zeile; der Satz „Adding a source: `docs/extending.md`.“ bleibt dahinter stehen. Grund: Der Plan ändert nur
    die Hindsight-spezifische Formulierung, den Verweis auf die Anleitung zu streichen wäre eine ungewollte Löschung.
+4. **README, Abschnitte „Development“ und „Deployment (Apple Container)“** (Task 5, Fix): Der Plan-Text fasste diese Abschnitte
+   nicht an. Aber `config.example.toml` hat seit Task 4 die aktive Sektion `[sources.stories]` (`token_file =
+   "/run/secrets/lightrag_token"`, `url = "http://lightrag:8081"`): Wer die Anleitung befolgt, kopiert das Beispiel und
+   bekommt beim Start `ConfigError: source 'stories': cannot read token_file …`, mit einem Token danach einen
+   `kp smoke` gegen das unerreichbare `lightrag:8081`. Jetzt sagt „Development“, dass `[sources.stories]` das
+   LightRAG-Beispiel ist (löschen oder auskommentieren, sonst `url` und `token_env` setzen); „Deployment“ nennt
+   `lightrag_token` unter „Mounted files“ und in „Networks“ LightRAG neben Hindsight in `ai_internal` (ein nativ an
+   `127.0.0.1` gebundenes LightRAG ist aus dem Container nicht erreichbar).
+5. **Quellen-README (`sources/lightrag/README.md`), „Result shape“** (Task 5, Fix): Der Plan-Text sagte, `search`-Items
+   trügen `files`. Das stimmt nur für Entitäten und Beziehungen; Textstellen tragen `file` (Einzahl, die eine Datei,
+   `passage_item` in `capabilities.py`, Spec §8a) und kein Datum. Der Satz sagt das jetzt so.

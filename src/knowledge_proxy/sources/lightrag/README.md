@@ -15,8 +15,9 @@ key (`X-API-Key`) goes to `url` only, no client header goes upstream. `workspace
 
 ## Result shape
 
-- `search` items carry `meta.kind` (`entity`, `relation`, `passage`) and `files` (one string, `; ` between
-  files). Entities and relations also carry `indexed` (the ingestion date, not the date of the content).
+- `search` items carry `meta.kind` (`entity`, `relation`, `passage`). Entities and relations carry `files` (one
+  string, `; ` between files) and `indexed` (the ingestion date, not the date of the content); passages carry
+  `file`, the one file they come from, and no date.
 - LightRAG's own budget (`max_total_tokens` and its entity and relation shares) keeps answers small (measured
   with `mix`: 8000 tokens gave 6 entities, 10 relations, 2 passages, 24,000 characters; 4000 tokens no passage at
   all, because LightRAG keeps part of the budget for its own prompt). The proxy also caps the content at 4
