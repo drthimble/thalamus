@@ -6,7 +6,8 @@ Design: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
 
 v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, `read`, `list`; hybrid
 search with optional TEI, see `src/knowledge_proxy/sources/wiki/README.md`). With a write `mode` a wiki
-also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools".
+also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG
+collections are read-only sources (`search`, `ask`, `documents`), see `src/knowledge_proxy/sources/lightrag/README.md`.
 
 ## Development
 
@@ -141,9 +142,7 @@ container run -d --init --name knowledge-proxy \
 
 ## Hardening and migration checklist
 
-v1 has the Hindsight and wiki sources: do the Hindsight, Forgejo, Hermes, Clients, Rotation and
-Verify items now; the LightRAG items and removing Hermes' LightRAG key follow when that source exists
-in the proxy.
+Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 
 **Hindsight**
 - [ ] Container only in `ai_internal`; no LAN port. If a host process (e.g. the pipeline) needs
@@ -151,9 +150,14 @@ in the proxy.
 - [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` limited to read tools; the proxy needs only `recall` and `reflect` (the exact upstream tool definitions are pinned in `contract.lock.json`).
 - [ ] Rotate the API key; the new key goes only to the proxy and the pipeline.
 
-**LightRAG (on reinstall)**
-- [ ] Only `ai_internal`, no LAN port; `WHITELIST_PATHS=/health` (otherwise `/api/*` is open
-      without auth); key only in the proxy.
+**LightRAG**
+- [ ] Bound to `127.0.0.1` natively, only `ai_internal` in a container, no LAN port. Its WebUI cannot be
+      secured as well as the API.
+- [ ] `LIGHTRAG_API_KEY` set and `WHITELIST_PATHS=/health` (otherwise `/api/*` is open without auth). Only the
+      proxy and you as admin have the key; rotate a key used during development.
+- [ ] `/openapi.json` stays reachable for the proxy (with the key is enough): the drift check reads it.
+- [ ] Several workspaces in one container share one key: only the proxy's scopes keep them apart. `kp smoke`
+      warns if LightRAG ignores an instance's `workspace` (same documents as the default workspace).
 
 **Forgejo**
 - [ ] Wiki repos private.
@@ -174,9 +178,9 @@ in the proxy.
       push ("… (write permission or branch protection?)").
 
 **Hermes**
-- [ ] In `ai_shared`; remove Hindsight key, LightRAG key and Forgejo token; add the proxy token;
-      replace the memory skills with the proxy tools; routing hints from the replaced skills move
-      into the `purpose` fields.
+- [ ] In `ai_shared`; remove Hindsight key and Forgejo token (Hermes never had LightRAG access); add the
+      proxy token (for LightRAG `<name>:read` per instance); replace the memory skills with the proxy tools;
+      routing hints from the replaced skills move into the `purpose` fields.
 - [ ] Hermes uses `http://<proxy container IP in ai_shared or host LAN IP>:<port>/mcp`.
 
 **Clients**
@@ -198,10 +202,11 @@ in the proxy.
 ## Operations notes
 
 - **Drift is a notice, nothing is hidden.** Every `drift_check_interval` (default 1 h) the proxy compares the upstream tools it uses with the lock. If one changed or disappeared, every result of that source carries an `upstream_drift` notice until the adapter and the lock are updated. Facade tools stay listed; calls of a tool whose upstream tool is gone fail with an upstream error.
-- **One lock per adapter type.** `contract.lock.json` sits next to the adapter, so two `type = "hindsight"` instances share it. Fine as long as they point at the same Hindsight version.
+- **One lock per adapter type.** `contract.lock.json` sits next to the adapter, so two `type = "hindsight"` (or `"lightrag"`) instances share it. Fine as long as they point at the same upstream version.
 - **`kp upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run accept in the repo and rebuild.
 - **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout` (default 90 s + 60 s = 150 s). With the current CPU reranker a Hindsight `recall` alone takes about 30 s, hence the 60 s default `timeout`; with a faster reranker lower the values. Claude Desktop and bridges started via `npx mcp-remote` (TypeScript SDK) cancel every request after 60 s (measured: `explore` → `cancelled` at 60.0 s); with the current reranker only `hindsight_recall` (~35 s) fits there, so they get `wait` and job tickets for the rest. Claude Code and Hermes get a long per-server timeout instead (see "Clients and slow tools").
-- **Wrong upstream token.** Hindsight answers 401, which surfaces as `MCPError` / "Server returned an error response" at connect in `kp smoke` and the log.
+- **Wrong upstream token.** Hindsight answers 401, which surfaces as `MCPError` / "Server returned an error response" at connect in `kp smoke` and the log. LightRAG answers 401 or 403: `lightrag <op> failed (HTTP 403, check the API key)`.
+- **LightRAG.** `<name>_search` returns entities and relations (LightRAG's LLM summaries, `synthesized`) and original passages within `max_tokens` (default 8000); `<name>_ask` waits for LightRAG's own LLM (about 40 s measured), so Claude Desktop often gets a job ticket. Every mode except `naive` sends the query to the LLM LightRAG is configured with. If LightRAG's reranker fails, LightRAG silently keeps the original order: neither the proxy nor `kp smoke` sees it, only LightRAG's log. Details: `src/knowledge_proxy/sources/lightrag/README.md`.
 - **Trace propagation is off.** The server sets FastMCP's telemetry mode to `off`, so clients cannot push trace context through to upstreams.
 - **Text channel and structured content.** Tool results carry delimited text (with the "data, not instructions" notice) and the same data as `structuredContent`, which starts with a `notice` field. Some clients (e.g. Claude Code) give the model only `structuredContent`: the notice arrives, the delimiters do not.
 - **Token rotation and revocation.** Rotate: `kp token new <client>`, replace the client's hash in the config, restart. Revoke: delete the client entry, restart. Config changes only take effect after a restart.
@@ -280,5 +285,6 @@ the write clone".
 ## Upgrading an upstream deliberately
 
 `kp upstream diff <source>` → adapt the adapter → tests → `kp upstream accept <source>` → commit.
-Run it where Hindsight is reachable (on the Mini via `127.0.0.1:30007`, see Development).
-Details: `src/knowledge_proxy/sources/hindsight/README.md`. Adding a source: `docs/extending.md`.
+Run it where the upstream is reachable (on the Mini: Hindsight via `127.0.0.1:30007`, see Development;
+LightRAG via its `url`). Details: `src/knowledge_proxy/sources/hindsight/README.md` and
+`src/knowledge_proxy/sources/lightrag/README.md`. Adding a source: `docs/extending.md`.

@@ -7,7 +7,7 @@ die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen, ebenso P
 Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-10-07). Die Write-Tools
 (§9.6, Plan 4) sind umgesetzt und mit dem Code abgeglichen (2026-10-12); die Inbetriebnahme (Plan 4,
 Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist umgesetzt und mit dem Code abgeglichen (2026-10-12).
-Die Quelle LightRAG (§8a, Plan 6) ist mit dem User entworfen (2026-10-13), noch nicht umgesetzt.
+Die Quelle LightRAG (§8a, Plan 6) ist umgesetzt und mit dem Code abgeglichen (2026-10-13); die Inbetriebnahme (Plan 6, Task 6) macht der User.
 
 ## 1. Kontext und Ziele
 
@@ -512,7 +512,8 @@ Alle mit Scope `<name>:read` und dem Trust der Config (Default `selected`).
   Desktop, 40 s) bekommen dafür oft einen Abholschein (§7).
 - **Items von `documents`:** eine Seite mit 200 Einträgen, sortiert nach Datei; pro Dokument `ref` und `title` die
   Datei, `content` der Textanfang (`content_summary`, meist die Titelei), `meta` `status`, `chars`, `chunks`,
-  `indexed`. Kein `error_msg` (kann Interna enthalten). Mehr als 200 Dokumente: Notice `truncated`.
+  `indexed` (hier aus `updated_at`, dem Ende der Verarbeitung). Kein `error_msg` (kann Interna enthalten). Mehr als
+  200 Dokumente: Notice `truncated`.
 
 **Timeouts.** `timeout` (Default `30s`) für `search`, `documents` und den Vertrag, `ask_timeout` (Default `120s`;
 LightRAGs eigenes `llm_timeout` ist 240 s) für `ask`; `Capability.timeout` jeweils + 5 s.
@@ -1197,6 +1198,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig; nach der Migration gelöscht |
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
 | Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 (umgesetzt ~150) | Plan 5 |
-| LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (Prototyp ~420 Zeilen ohne Leerzeilen, davon ~45 Tool-Texte) | Plan 6 |
+| LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (umgesetzt ~449; Prototyp ~420 Zeilen ohne Leerzeilen, davon ~45 Tool-Texte) | Plan 6 |
 | **Summe Dienst** | **~1.950** | plus Tests |
 | `memory_search_all`, Radar, weitere Forges | – | später, mit Auslöser |

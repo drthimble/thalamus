@@ -1,35 +1,80 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-12, nach Plan 4: Wiki-Write-Tools umgesetzt und in Betrieb)
+# Übergabe: knowledge-proxy (Stand 2026-10-13, nach Plan 6: LightRAG-Quelle umgesetzt, Inbetriebnahme offen)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
 `docs/superpowers/plans/2026-10-06-plan-1b-slow-tool-tickets.md`, dann
 `2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`, dann
 `2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`, dann
-`2026-10-13-plan-6-lightrag.md` (geschrieben, noch nicht umgesetzt).
+`2026-10-13-plan-6-lightrag.md` (umgesetzt auf dem Branch `claude/compassionate-banach-404c08`, noch nicht gemergt;
+„Stand Plan 6“ unten).
 
 ## Nächste Schritte
 
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
-1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. LightRAG als Quelle (Spec und Plan 6 geschrieben, unten) →
-2b. `memory_search_all` (eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche als Quelle → 4. Container (Plan 2,
+1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt, Plan 6; Inbetriebnahme durch den
+User offen, unten „Stand Plan 6“) →
+2b. `memory_search_all` (**nächster Schritt**, eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche als Quelle → 4. Container (Plan 2,
 Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem Container. Jede neue Etappe startet in einer
 neuen Session; vor dem ersten Task fragen.
 
+**Stand Plan 6 (2026-10-13):** Etappe 2 ist umgesetzt, aber weder gemergt noch gepusht: Branch
+`claude/compassionate-banach-404c08` (Basis `main` = `c321387`; fünf Commits der Tasks 1 bis 4 samt einem Test-Fix, dazu
+der Doku-Commit von Task 5). Spec §8a ist dem Code nachgezogen (Status „umgesetzt“; §19: ~449 Zeilen statt der
+geschätzten 220, so viel wie der Prototyp mit ~420), der Plan `2026-10-13-plan-6-lightrag.md` hat am Ende
+„Abweichungen nach Review“. **627 passed**, ~40–43 s (vorher 562 passed, ~42 s). Gegen die echte LightRAG-Instanz lief
+nichts: Die Tests nutzen nur den Fake, die erste echte Probe ist Task 6.
+- Reviews: Task 1 bis 4 je Spec-Review (Sonnet) und Code-Review (Opus), keine kritischen Funde. Ein Fund zählte als
+  wichtig und ist behoben (Task 3, `8746556`): Der geplante Test, dass `error_msg` nie in die Items gelangt, prüfte
+  nichts (die Fixture hatte `error_msg=None`, das Mapping schreibt nie Schlüsselnamen); er setzt jetzt einen eindeutigen
+  Text und prüft dessen Abwesenheit. Task 5 (diese Doku) bekommt Reviews mit Sonnet.
+- **Abschluss-Review des ganzen Branches (Opus) steht aus** und kann die Liste „Abweichungen nach Review“ im Plan
+  ergänzen. Task 6 (Inbetriebnahme, Härtung) macht der User, ebenso Merge und Push.
+- Beschlüsse während der Umsetzung: Der README-Abschnitt „Upgrading an upstream deliberately“ behält den Satz zu
+  `docs/extending.md`. `_ms`, der Smoke-Fehlergrund und der Fehlerumschlag in `build` stehen in beiden Quellen
+  doppelt (planbedingt: Quellen importieren einander nicht, kein Core-Helfer). `indexed` an `documents`-Items kommt
+  aus `updated_at` (Ende der Verarbeitung), §8a sagt das jetzt. Die 626 in dieser Übergabe war veraltet, richtig
+  sind 627.
+- **Bewusst offen:** 20 Funde der Reviews, alle „Minor“, keiner behoben (das Ledger der Session ist nicht
+  eingecheckt, deshalb hier nach Thema):
+  - Drift-Schleife (`core/drift.py`, Tests in `tests/core/test_drift.py` und `tests/sources/hindsight/test_source.py`):
+    `DriftWatch.start()` zweimal verwaist die erste Schleife (Guard wie beim Wiki-Check; der Lifespan ruft es einmal);
+    die Start/Stop-Tests lassen den Schleifenkörper nie laufen (`await asyncio.sleep(0)` nach `start()`); `check()` ohne
+    Docstring.
+  - REST-Client (`sources/lightrag/upstream.py`): `httpx2.DecodingError` (kaputter gzip-Body) entkommt als
+    Nicht-`SourceError`, der Client sieht dann den maskierten Text; `contract_from_openapi` nimmt verschachtelte Dicts an
+    (`{'info': 'v'}` wirft `AttributeError`); Geschwisterschlüssel neben `$ref` überschreiben nur auf oberster Ebene
+    (Änderungen in referenzierten Properties wären bei FastAPIs `responses=`-Merge nicht gepinnt, ein Fix änderte das
+    Lock-Format); `_short` ohne eigenen Test; die Dokument-IDs im Fake kollidieren (harmlos).
+  - Abbildung (`sources/lightrag/capabilities.py`): `bool` passt als `chars`/`chunks`; `str(value or '')` rendert
+    Nicht-Strings als Python-Repr; die Notice sagt „0 of 1 results left out, the first one shortened“, wenn nur gekürzt
+    wurde; `max_tokens or default` macht 0 zum Default, negative Werte laufen in `budget()` (der MCP-Weg lehnt beide ab,
+    `ge=1`); `day()` nimmt jedes `dddd-dd-dd`-Präfix, `has_next='false'` als String ist truthy; Tests für den Grenzfall
+    „passt genau“, Drift plus `truncated` und übersprungene `documents`-Einträge fehlen (Proben zeigen richtiges
+    Verhalten).
+  - Smoke und Tests (`sources/lightrag/__init__.py`, `tests/sources/lightrag/test_source.py`, `config.example.toml`):
+    Bei über 200 Dokumenten sagt der Smoke „200 documents“ und prüft nur Seite 1 auf `failed`; ein Fehler der
+    Default-Workspace-Liste lässt den Smoke mit demselben Text scheitern wie die eigene Liste; ein `workspace`, der
+    LightRAGs serverseitiger Default-Workspace ist (`WORKSPACE`), warnt dauerhaft zu Unrecht; kein Test, dass `build()`
+    Token und Workspace an `LightRagUpstream` reicht; der Lock-Test pinnt `server_version == '0344'` (ein berechtigtes
+    `accept` nach einem Upgrade macht die Suite rot); der Kommentar „(no LLM)“ zur `smoke_query` in
+    `config.example.toml` stimmt nicht ganz (`naive` braucht das Embedding-Modell).
+  - Aus der Spec: Ein Datum pro Textstelle (für `memory_search_all`) entscheidet der Plan dazu (§8a).
+
 **Stand Etappe 2, LightRAG (2026-10-13):** Mit dem User entworfen (Brainstorming 2026-10-12/13), Spec §8a (dazu §3,
 §4, §5, §6, §11, §13, §15, §16.20–22, §17, §18.4–5, §19) und Plan 6
-(`docs/superpowers/plans/2026-10-13-plan-6-lightrag.md`, Beilage `2026-10-13-plan-6-contract.lock.json`) auf dem
-Branch `claude/competent-wright-f5ead1`, noch nicht umgesetzt. Der Plan-Code stammt aus einem grünen Prototyp und
-ist Task für Task rot/grün nachgespielt (562 → 626 passed). Entschieden: nur lesen, kein `mode`; pro Instanz
+(`docs/superpowers/plans/2026-10-13-plan-6-lightrag.md`, Beilage `2026-10-13-plan-6-contract.lock.json`) seit
+`c321387` auf `main`, umgesetzt siehe „Stand Plan 6“. Der Plan-Code stammt aus einem grünen Prototyp und
+ist Task für Task rot/grün nachgespielt (562 → 627 passed). Entschieden: nur lesen, kein `mode`; pro Instanz
 `<name>_search` (`/query/data`, Budget `max_tokens` 8.000), `<name>_ask` (`/query`, `synthesized`), `<name>_documents`
 (Live-Liste, keine lokale Kopie); Trust `selected`; eigener REST-Adapter mit Drift über drei Operationen aus
 `/openapi.json`, die Drift-Schleife zieht als `DriftWatch` in den Core; Key nur im Proxy (Hermes hatte nie
 Zugriff). Probe 2 des Users (2026-10-13): LightRAGs Budget begrenzt auch die Textstellen; der Workspace-Header
 lieferte mit einem nicht eingerichteten Namen den Default-Workspace. `workspace` bleibt (Entscheidung des Users),
 `kp smoke` warnt, wenn LightRAG ihn ignoriert.
-Der User hat den Plan freigegeben (2026-10-13). **Nächster Schritt:** Plan 6 umsetzen, Subagent-driven
-(`superpowers:subagent-driven-development`, Entscheidung des Users) in einer neuen Session auf Basis von `main` mit
-den Spec- und Plan-Commits dieses Branches; vor dem ersten Task fragen. Arbeitsweise wie im Plan (Implementer
-Sonnet, Spec-Review Sonnet, Code-Review Opus für Task 1–4). Task 6 (Inbetriebnahme, Härtung) macht der User.
+Der User hat den Plan freigegeben (2026-10-13) und die Umsetzung Subagent-driven beauftragt
+(`superpowers:subagent-driven-development`; Implementer Sonnet, Spec-Review Sonnet, Code-Review Opus für Task 1–4).
+**Nächster Schritt:** Etappe 2b, `memory_search_all` (eigener Plan, Skizze in Spec §3; erst Brainstorming mit dem User,
+vor dem ersten Schritt fragen). Task 6 (Inbetriebnahme, Härtung) macht der User.
 
 **Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt, gemergt und gepusht (`main` = `origin/main` = `d8179d7`,
 **562 passed**, ~38 s). Spec §9.7, Plan `2026-10-12-plan-5-wiki-check.md` mit „Abweichungen
@@ -69,7 +114,8 @@ Code nachgezogen. Plan: `docs/superpowers/plans/2026-10-12-plan-4-wiki-write-too
 - Forge austauschbar (`forge = { type, api_url }` mit voller API-Adresse pro Wiki).
 - Ein Token pro Quelle (kein eigenes Schreib-Token; die Grenze ziehen Bot-User und Branch Protection).
 
-**Nächster Schritt:** Etappe 1b (Wiki-Check) ist umgesetzt und gepusht (oben, „Stand Plan 5“). Parallel
+**Nächster Schritt (damals, überholt: LightRAG ist entworfen und umgesetzt, siehe oben „Stand Plan 6“):** Etappe 1b
+(Wiki-Check) ist umgesetzt und gepusht (oben, „Stand Plan 5“). Parallel
 läuft das Brainstorming zu Etappe 2, **LightRAG als Quelle** (eigene Session; vor dem ersten Schritt fragen). Für
 LightRAG gab es vorher noch keine Spec und keinen Plan: Spec §3 führt LightRAG nur unter „Später“, Trust `selected` (§5), die
 Härtung bei Neuinstallation steht in §15 bzw. README. Also erst Brainstorming mit dem User, dann Spec-Abschnitt

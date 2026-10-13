@@ -1,5 +1,7 @@
 # knowledge-proxy Plan 6: Quelle LightRAG
 
+> **Umgesetzt 2026-10-13:** Was der Code anders macht als der Plan-Text, steht am Ende unter „Abweichungen nach Review“.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** LightRAG wird eine Quelle des Proxys, nur lesend: pro Instanz (`type = "lightrag"`) die Tools `<name>_search` (Kontext ohne LLM-Antwort, begrenzt), `<name>_ask` (Antwort von LightRAGs LLM) und `<name>_documents` (Bestand), Trust `selected`, mit Drift-Check gegen die drei genutzten Operationen aus `/openapi.json`.
@@ -2345,3 +2347,30 @@ Nach dem Merge im Haupt-Checkout; `kp serve` in Terminal.app, nicht aus einem Wo
 - [ ] **Step 3: Smoke.** `KP_CONFIG=knowledge-proxy.local.toml uv run kp smoke` → `stories: ok … 2 documents, search ok (… results)`, ohne Warnung. Später für jede weitere Sammlung im selben Container: `workspace` setzen, in LightRAG den Workspace einrichten und `kp smoke` laufen lassen; die Warnung `workspace '<w>' seems ignored by LightRAG …` heißt, dass der Header nicht wirkt (dann eigener Container).
 - [ ] **Step 4: Proben aus Claude** (nach Neustart von `kp serve` und Claude, die Tool-Liste wird beim Start geladen): `stories_documents`; `stories_search` mit „Wie sieht Karl Mahudi aus?“ (Entitäten, Beziehungen, Textstellen mit Dateien; Größe im Rahmen); `stories_ask` mit derselben Frage (in Claude Desktop nach 40 s ein Abholschein, `fetch_result` holt ab); `stories_search` mit `mode = "naive"`. Call-Log: drei Zeilen mit Client `desktop`.
 - [ ] **Step 5: Härtung** (§15): LightRAG wieder nur an `127.0.0.1` binden; den in der Entwicklung genutzten Key rotieren und nur in die Token-Datei des Proxys legen; `WHITELIST_PATHS=/health`; danach `kp smoke` erneut.
+
+---
+
+## Abweichungen nach Review (Umsetzung 2026-10-13)
+
+Umgesetzt auf `claude/compassionate-banach-404c08` (Worktree, Basis `main` = `c321387`, 562 passed) wie unter „Arbeitsweise“:
+Implementer Sonnet; Spec-Review Sonnet und Code-Review Opus parallel für Task 1 bis 4, ein Review mit Sonnet für Task 5;
+Abschluss-Review des ganzen Branches Opus (steht aus). Task 6 macht der User. Der Code im Branch ist maßgeblich, nicht der
+Plan-Text oben; Spec und READMEs folgen dem Code. Die Liste ist offen: Einträge des Abschluss-Reviews kommen darunter.
+
+**Testzahlen:** Task 1 567, Task 2 589, Task 3 613, Task 4 627, jeweils wie geplant; die Review-Fixes haben keinen Test
+hinzugefügt: **627 passed** (~40–43 s; vorher 562 passed, ~42 s).
+
+**Abweichungen vom Plan-Text:**
+1. **Task 3, Test `test_documents_lists_file_status_size_and_title_page`** (Commit `8746556`): Das fehlgeschlagene Dokument
+   bekommt `error_msg="internal at 10.0.0.5"`, und der Test prüft `assert "10.0.0.5" not in str(env.items)` statt des
+   geplanten `assert "error_msg" not in str(env.items)`. Grund: Die geplante Prüfung bewies nichts. Die Fixture hatte
+   `error_msg=None`, und die Abbildung schreibt nie Schlüsselnamen in die Items, die Prüfung bestand also auch dann, wenn
+   `error_msg` durchgereicht würde. Die neue Prüfung fällt, sobald der Text eines `error_msg` in die Items gelangt (Spec §8a:
+   „Kein `error_msg`, kann Interna enthalten“).
+2. **Spec §8a, Items von `documents`** (dieser Commit, Task 5): Ein Halbsatz sagt, dass `indexed` dort aus `updated_at`
+   (Ende der Verarbeitung) kommt. Grund: `document_item` in `sources/lightrag/capabilities.py` macht es so (wie der Plan-Code),
+   §8a nannte `created_at` aber nur für die Items von `search`. Die Spec folgt dem Code (Entscheidung während der Umsetzung:
+   das Ende der Verarbeitung gilt als `indexed`); ein Tausch des Feldes wäre eine Zeile Code.
+3. **README, Abschnitt „Upgrading an upstream deliberately“** (dieser Commit, Task 5): Der „Alt“-Text des Plans ist nur der
+   Anfang der Zeile; der Satz „Adding a source: `docs/extending.md`.“ bleibt dahinter stehen. Grund: Der Plan ändert nur
+   die Hindsight-spezifische Formulierung, den Verweis auf die Anleitung zu streichen wäre eine ungewollte Löschung.
