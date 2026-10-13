@@ -7,6 +7,7 @@ die manuelle Prüfung (Task 15) umgesetzt und mit dem Code abgeglichen, ebenso P
 Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-10-07). Die Write-Tools
 (§9.6, Plan 4) sind umgesetzt und mit dem Code abgeglichen (2026-10-12); die Inbetriebnahme (Plan 4,
 Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist umgesetzt und mit dem Code abgeglichen (2026-10-12).
+Die Quelle LightRAG (§8a, Plan 6) ist mit dem User entworfen (2026-10-13), noch nicht umgesetzt.
 
 ## 1. Kontext und Ziele
 
@@ -53,24 +54,30 @@ Containerfile, README mit Härtungs-Checkliste.
 **Plan 5:** Wiki-Check (Validator über das ganze Wiki pro neuem HEAD im Hintergrund, Notice `wiki_issues`, Tool
 `<wiki>_check`, Warnung in `kp smoke`, §9.7).
 
-**Später (Design berücksichtigt es, Bau erst mit Auslöser):** LightRAG (inkl. Explore),
+**Plan 6:** Quelle LightRAG, nur lesen (Tools `search`, `ask`, `documents` pro Instanz, Drift über `/openapi.json`,
+§8a).
+
+**Später (Design berücksichtigt es, Bau erst mit Auslöser):**
 News-Radar, Radar-Submit, weitere Forges (GitHub, GitLab; §9.6), Maintenance-Jobs,
-`memory_search_all` (ab drei Quellen, Skizze unten), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
+`memory_search_all` (ab drei Quellen, Skizze unten; eigener Plan nach Plan 6), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
 Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`),
-Websuche als Quelle `web` (eigene Spec: `2026-10-06-web-search-design.md`).
+Websuche als Quelle `web` (eigene Spec: `2026-10-06-web-search-design.md`), Dokumente in LightRAG einspielen
+(eher über die knowledge-pipeline als über MCP, §8a). Lokale Kopien selten geänderter Upstream-Daten (z. B. eine
+Dokumentliste mit Beschreibungen für LightRAG) nur mit belegtem Mehrwert; Auslöser wäre ein Call-Log, das falsches
+Routing oder häufige `<name>_documents`-Aufrufe zeigt, oder ein Datum pro Textstelle für `memory_search_all` (§8a).
 
 **Skizze `memory_search_all` (Brainstorming 2026-10-12):** Auslöser ist die dritte Quelle (LightRAG).
 Ein zusätzliches Tool, kein Router: Die Tools pro Quelle bleiben für das Nachbohren, der Agent entscheidet.
 - Fan-out: alle Quellen, für die der Client `<quelle>:read` hat, parallel; Filter `max_trust` (Stufe 1–5).
 - Gemeinsames Reranking mit dem `[semantic]`-Reranker: Er bewertet alle Treffer gegen dieselbe Frage und
   macht damit Scores verschiedener Systeme vergleichbar. Jeder Treffer trägt Quelle, Trust und **Datum**
-  (Wiki `updated`, Hindsight Datum der Erinnerung). Ziel ist nicht Stimmigkeit, sondern Sichtbarkeit: Ein
+  (Wiki `updated`, Hindsight Datum der Erinnerung, LightRAG `indexed` an Entitäten und Beziehungen, §8a). Ziel ist nicht Stimmigkeit, sondern Sichtbarkeit: Ein
   veraltetes Wiki neben einer neueren Hindsight-Erinnerung fällt dem Agenten auf.
 - Timeout pro Quelle: Was rechtzeitig kommt, geht zurück, fehlende Quellen als Warnung.
 - Option Anreicherung: zu Treffern einer Quelle passende Treffer der anderen (Wiki-Fakt plus Vorgeschichte
   aus Hindsight). Ausgestaltung beim Bau.
 - Voraussetzung: Quellen liefern kurze, begrenzte Textabschnitte pro Treffer. Für LightRAG heißt das:
-  `<name>_search` begrenzt seine Antwort (`/query/data` liefert ungebremst ~146 KB).
+  `<name>_search` begrenzt seine Antwort (`/query/data` liefert ungebremst ~146 KB; Budget `max_tokens`, §8a).
 
 **Bewusst nicht geplant:** Aliases für umbenannte Wiki-Seiten (stören das Browsen in Forgejo;
 Ersatz siehe §9.5), automatisch generierte README-Indizes, REST-Schnittstelle, OAuth/JWT,
@@ -88,12 +95,13 @@ src/knowledge_proxy/
     capability.py           Capability: Name, Beschreibung, Scope, Handler (async fn), Timeout
     source.py               SourceError, SmokeResult, Source-Protocol
     envelope.py             Trust, Notice, Item, Envelope
-    registry.py             _builders() = {"hindsight": …, "wiki": …} (einzige Stelle mit
+    registry.py             _builders() = {"hindsight": …, "wiki": …, "lightrag": …} (einzige Stelle mit
                             konkreten Quellen), build_sources, offered_scopes
     config.py               TOML + Env laden; Quell-Sektionen validiert die Quelle selbst
     auth.py                 Clients, Token-Hashes, Scope-Prüfung (ohne FastMCP); `CLIENT` (ContextVar
                             mit dem Client-Namen des laufenden Aufrufs, gesetzt vom Interface)
-    drift.py                Lock lesen, vergleichen, Report erzeugen
+    drift.py                Lock lesen, vergleichen, Report erzeugen; Drift-Schleife und Notice für jede
+                            Quelle mit Vertrag (Plan 6, vorher in der Hindsight-Quelle)
     observability.py        Call-Log-Schreiber (JSONL, Rotation)
   sources/                  Eingänge: ein Ordner pro angebundenem Dienst
     hindsight/
@@ -117,6 +125,13 @@ src/knowledge_proxy/
       write.py              Schreib-Klon, Änderungs-Ops, Ablauf von propose/write (§9.6)
       forge.py              Forge-Protocol (PR öffnen, Rechte prüfen), FORGES = {"forgejo": …}
       schema/               Validator: model.py (wiki-schema.toml), rules.py (Regeln base 1), validate.py
+    lightrag/               Plan 6, §8a
+      __init__.py           build(name, section, app) -> Source; Smoke, Drift
+      config.py             Modell der Quell-Sektion
+      upstream.py           REST-Client (X-API-Key, Workspace), Vertrag aus /openapi.json
+      capabilities.py       Tools search/ask/documents, Abbildung auf Items, Budget
+      contract.lock.json    eingefrorener Vertrag (drei Operationen)
+      README.md             Fähigkeiten, Upgrade-Ablauf
   interfaces/               Ausgänge
     mcp/
       server.py             FastMCP-App: TokenVerifier-Adapter, Logging-Middleware,
@@ -153,8 +168,8 @@ class Source(Protocol):
     async def smoke(self) -> SmokeResult        # wirft nie, läuft auch ohne start()
 ```
 Drift-Unterstützung ist optional über `core.drift.HasContract` (`name`, `lock_path`, `used_by`,
-`async contract()`; `used_by` bildet Upstream-Tool → Facade-Tools ab und legt zugleich fest, welche
-Tools der Lock pinnt, §11); Quellen ohne Upstream-MCP implementieren sie nicht. Regeln aus dem
+`async contract()`; `used_by` bildet Upstream-Tool bzw. -Operation → Facade-Tools ab und legt zugleich fest,
+was der Lock pinnt, §11); Quellen ohne Upstream-Vertrag (Wiki) implementieren sie nicht. Regeln aus dem
 Docstring in `core/source.py`: Bauen macht kein I/O, `start()` kehrt zügig zurück (Hintergrund-Tasks
 statt langem Warten), `SourceError`-Texte erreichen den Client wörtlich und enthalten keine Secrets
 (jede andere Exception wird maskiert).
@@ -170,7 +185,7 @@ beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
 
 **Abhängigkeiten:** Plan 1 deklariert `fastmcp>=4.0.11,<4.1` und `pydantic>=2.12`
 (`pyproject.toml`; pydantic kommt mit FastMCP, `core/config.py` importiert es direkt). Plan 2
-deklariert `httpx2>=2.13` (TEI, llama.cpp-Reranker, später LightRAG; FastMCP 4 bringt httpx2 mit,
+deklariert `httpx2>=2.13` (TEI, llama.cpp-Reranker, LightRAG ab Plan 6; FastMCP 4 bringt httpx2 mit,
 `httpx` ist nicht im Lock) und `pyyaml>=6.0` (Front Matter), Plan 3 `jsonschema` (über das
 MCP-SDK). Alle drei kommen ohnehin mit FastMCP und werden nur explizit deklariert. Kein
 `markdown-it-py`: der Seitenparser ist zeilenbasiert. Rest stdlib (`tomllib`, `sqlite3`,
@@ -188,7 +203,9 @@ MCP-SDK). Alle drei kommen ohnehin mit FastMCP und werden nur explizit deklarier
 
 Jede Quelle hat einen Trust-Level aus der Config. Ein Item darf schlechter eingestuft werden,
 nie besser: Eine Seite mit `status: draft` wird mindestens als `unverified` ausgeliefert, mit
-`trust_reason: "draft"`. Ergebnisse aus `reflect`/`explore` tragen `synthesized: true`.
+`trust_reason: "draft"`. Ergebnisse aus `reflect`/`explore` tragen `synthesized: true`, ebenso die Antwort von
+`<lightrag>_ask` und Entitäten und Beziehungen aus `<lightrag>_search` (LLM-Zusammenfassungen, §8a); deren
+Textstellen sind Originaltext.
 
 **Envelope** (Rückgabe jedes Tools):
 ```json
@@ -292,6 +309,21 @@ token_file  = "/run/secrets/agent_wiki_token"   # write:repository
 trust       = "unverified"                      # Pflicht bei direct_write (oder external)
 mode        = "direct_write"
 forge       = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/agent-wiki" }  # optional: nur für kp smoke
+
+[sources.stories]                               # LightRAG, §8a; jede weitere Sammlung eine eigene Sektion
+type        = "lightrag"
+purpose     = """The user's own German-language books: a fantasy novel and a role-playing rulebook. \
+Use for questions about these stories, their characters and rules, or when another source points to \
+the user's books. Ask in German."""
+url         = "http://lightrag:8081"            # Basis der API; nativ auf dem Mini http://127.0.0.1:20005
+token_file  = "/run/secrets/lightrag_token"     # X-API-Key, nur an url; optional (ohne Key ist LightRAGs API offen)
+# workspace = "stories"                         # optional, Header LIGHTRAG-WORKSPACE (§8a)
+trust       = "selected"                        # Default
+timeout     = "30s"                             # Default; search, documents, Vertrag
+ask_timeout = "120s"                            # Default; ask (LLM-Antwort, gemessen 39 s)
+max_tokens  = 8000                              # Default-Budget von search
+smoke_query = "overview"                        # Default; läuft als naive, ohne LLM
+drift_check_interval = "1h"                     # Default
 ```
 
 **`purpose` ist die zentrale Routing-Logik.** Er fließt
@@ -390,6 +422,116 @@ Knowledge Base der Bank `knowledge` ist derzeit leer (Stand 2026-10-05).
 
 Für Analysen statt Fakten ruft der Agent danach `hindsight_reflect(…, budget=mid)` selbst auf.
 Parameter stehen in der Config, der Ablauf liegt komplett in `capabilities.py`.
+
+## 8a. Quelle LightRAG (Plan 6)
+
+**Zweck.** Dokumente, die du auswählst und selbst einspielst (Stand 2026-10-13: zwei eigene deutsche Bücher, ein
+Fantasy-Roman und ein Rollenspiel-Regelwerk; LightRAG 1.5.7, API `0344`). Agents fragen dort, wenn sich eine Frage
+ausdrücklich auf Dokumente bezieht oder eine andere Quelle auf deine Dokumente verweist (Hindsight weiß, dass du
+Bücher geschrieben hast). Die Wikis folgen dem Wiki-Format (§10); in LightRAG liegen fertige Dokumente, wie sie sind.
+Trust `selected` (§5). Kein `explore` wie bei Hindsight: `ask` ist schon die Synthese mit Quellen.
+
+**Nur lesen, kein `mode`.** Einspielen und Löschen machst du (WebUI auf `127.0.0.1` oder REST; später evtl. die
+knowledge-pipeline mit eigener Oberfläche). Über MCP ginge nur ein Verweis auf eine Datei, nie ihr Inhalt:
+Tool-Argumente schreibt das Modell, ein Buch wären Hunderttausende Tokens, ein PDF Base64, und selbst ein kurzer Text
+käme als Abschrift des Modells an statt als treue Kopie. Der billige Weg wäre ein Scan-Trigger
+(`POST /documents/scan` nach Ablage im Eingangsordner), ohne Auslöser. Ein `mode`-Feld (Default lesen) lässt sich
+ohne Bruch nachrüsten.
+
+**Instanzen.** `type = "lightrag"`, beliebig viele Instanzen, jede mit eigener `url`, eigenem Key, eigenem `purpose`
+und optional `workspace` (Header `LIGHTRAG-WORKSPACE`). Workspaces eines Servers teilen Key, Prozess,
+LLM-Warteschlange und die ganze Modell-Konfiguration (z. B. `summary_language = German`, LLM, Embedding,
+Chunking): Sammlungen verschiedener Sprache oder Art (deutsche Belletristik, englische Technik-Paper) gehören eher in
+eigene Container, Workspaces passen für gleichartige Sammlungen. Ein Key öffnet alle Workspaces eines Servers; die
+Trennung ziehen dann nur die Scopes. Ob 1.5.7 den Header pro Request beachtet, ist unbelegt (die OpenAPI deklariert
+ihn nicht, `/health` meldet `workspace_available: true`): Plan 6 prüft das zuerst und streicht sonst das Feld.
+
+**Routing und Bestand.** Der handgeschriebene `purpose` nennt Thema und Sprache der Sammlung (z. B. „ask in
+German“); mehr sieht ein Agent beim Sessionstart nicht von der Instanz. Keine lokale Dokumentliste und keine
+Beschreibungen pro Dokument (abgewogen 2026-10-12): Das Routing leistet der `purpose`; eine Suche lässt sich in 1.5.7
+nicht auf ein Dokument eingrenzen (kein Filter in `QueryRequest`); die Herkunft trägt jeder Treffer selbst
+(`file_path`); Fragen nach dem Bestand beantwortet die Live-Liste ohne LLM. Beschreibungen müssten von Hand oder per
+LLM entstehen, denn LightRAG speichert beim Einspielen keine eigenen Metadaten (`/documents/text` kennt nur `text`,
+`file_source`, `chunking`). Auslöser für später: §3.
+
+**Upstream-Zugriff.** REST über `httpx2`, kein MCP und kein Community-MCP-Server dazwischen (ein weiterer Prozess mit
+dem Key und dessen Tool-Schnitt statt unserem). Ein kurzlebiger Client pro Aufruf (wie bei Hindsight eine Session
+pro Call), `trust_env=False`, keine Redirects: Der Key geht nur an `url`. Header: `X-API-Key` (nur mit
+konfiguriertem Token) und `LIGHTRAG-WORKSPACE` (nur mit `workspace`); die Requests baut die Quelle selbst, kein
+Client-Header geht upstream. Genutzt werden nur `POST /query/data`, `POST /query`, `POST /documents/paginated` und
+`GET /openapi.json` (Vertrag), nie schreibende Endpunkte. Jeder Aufruf ist ein Request; sein Limit gilt pro Request
+und zugleich als Frist (`asyncio.timeout`) für den Aufruf.
+
+| Facade-Tool | Upstream | Zweck |
+|---|---|---|
+| `<name>_search(query, mode="mix", max_tokens=None)` | `POST /query/data` | Kontext ohne LLM-Antwort: Entitäten und Beziehungen aus dem Graphen, Original-Textstellen; schnell (gemessen 0,7–5,6 s) |
+| `<name>_ask(question, mode="mix")` | `POST /query` | Antwort von LightRAGs LLM mit Quellen; langsam (gemessen 39 s) |
+| `<name>_documents()` | `POST /documents/paginated` | Bestand: Datei, Status, Größe, Datum, Textanfang |
+
+Alle mit Scope `<name>:read` und dem Trust der Config (Default `selected`).
+- **`mode`** ∈ `local` (Entitäten), `global` (Beziehungen), `hybrid`, `naive` (nur Textstellen, ohne LLM), `mix`
+  (Graph und Textstellen; mit Reranker LightRAGs Empfehlung). Kein `bypass` (reicht nur das LLM durch). Jeder Modus
+  außer `naive` ruft LightRAGs LLM einmal für Schlüsselwörter. `query` bzw. `question` braucht mindestens 3 Zeichen
+  (LightRAG lehnt kürzere ab, der Proxy sagt das lesbar).
+- **Budget von `search`.** Ungebremst liefert `/query/data` ~146 KB pro Frage (gemessen: 25 Entitäten, 68
+  Beziehungen, 9 Textstellen à ~5.700 Zeichen). `max_tokens` (1–30.000; Default `max_tokens` der Config, 8.000) geht
+  als LightRAGs eigenes Budget mit: `max_total_tokens` = `max_tokens`, `max_entity_tokens` und `max_relation_tokens`
+  im Verhältnis von LightRAGs Defaults (6.000 bzw. 8.000 von 30.000); LightRAG kürzt dann selbst nach Rang.
+  Sicherung im Proxy: höchstens `4 × max_tokens` Zeichen Inhalt über alle Items zusammen; Items, die darüber hinausgehen,
+  entfallen vom Ende her (also zuerst Textstellen), mit Notice `truncated`. Der Prototyp prüft, dass LightRAGs Budget auch die Textstellen begrenzt und die
+  Sicherung nur im Ausnahmefall greift.
+- **Items von `search`** in LightRAGs Reihenfolge (Entitäten, Beziehungen, Textstellen), `meta.kind` ∈ `entity` |
+  `relation` | `passage`:
+  - `entity`: `ref` `entity:<Name>`, `title` der Name, `content` die Beschreibung, `meta` `type`, `files`, `indexed`;
+    `synthesized: true`.
+  - `relation`: `ref` `relation:<A>→<B>`, `title` „A → B“, `content` die Beschreibung, `meta` `keywords`, `files`,
+    `indexed`; `synthesized: true`.
+  - `passage`: `ref` die `chunk_id`, `title` die Datei, `content` der Originaltext, `meta` `file`; `synthesized:
+    false`.
+  - Entitäten und Beziehungen sind `synthesized`, weil ihre Beschreibungen LightRAGs LLM beim Einspielen
+    zusammengefasst hat; original sind nur die Textstellen. Der Trust bleibt `selected` (die Auswahl ist deine),
+    `synthesized` sagt dem Agenten, was Zitat ist und was Zusammenfassung.
+  - `<SEP>` (LightRAGs Trenner für zusammengeführte Werte) wird in `files` zur Liste, in Beschreibungen zum
+    Zeilenumbruch. `indexed` ist das Datum (UTC) aus `created_at`, also der Zeitpunkt des Einspielens, nicht des
+    Inhalts; bewusst nicht `updated` (im Wiki: zuletzt geprüft). Textstellen haben kein Datum. Einträge ohne die
+    nötigen Felder werden übersprungen.
+- **Item von `ask`:** `ref` `answer`, `content` die Antwort, `synthesized: true`, `meta` `files` (aus `references`)
+  und `mode`. Ohne `conversation_history`, `user_prompt`, `response_type`. Die Beschreibung sagt: langsam, und
+  `<name>_search` vorziehen, wenn der Agent aus den Textstellen selbst antworten kann. Clients mit `wait` (Claude
+  Desktop, 40 s) bekommen dafür oft einen Abholschein (§7).
+- **Items von `documents`:** eine Seite mit 200 Einträgen, sortiert nach Datei; pro Dokument `ref` und `title` die
+  Datei, `content` der Textanfang (`content_summary`, meist die Titelei), `meta` `status`, `chars`, `chunks`,
+  `indexed`. Kein `error_msg` (kann Interna enthalten). Mehr als 200 Dokumente: Notice `truncated`.
+
+**Timeouts.** `timeout` (Default `30s`) für `search`, `documents` und den Vertrag, `ask_timeout` (Default `120s`;
+LightRAGs eigenes `llm_timeout` ist 240 s) für `ask`; `Capability.timeout` jeweils + 5 s.
+
+**Fehler.** `SourceError` mit generischem Text; der Upstream-Text geht nur einzeilig gekürzt ins Log, weil er
+Interna oder fremde Anweisungen enthalten kann. `<op>` ist `search`, `ask`, `documents` oder `contract`.
+
+| Fall | Text |
+|---|---|
+| keine Verbindung | `lightrag <op> failed (unreachable)` |
+| Timeout | `lightrag <op> failed (timeout after <N>s)` |
+| HTTP 401/403 | `lightrag <op> failed (HTTP <code>, check the API key)` |
+| andere HTTP-Fehler, `status: failure`, unlesbare Antwort | `lightrag <op> failed (upstream error)` |
+
+**Drift (§11).** Vertrag: `server_version` (`info.version` der OpenAPI, heute `0344`) und die drei genutzten
+Operationen unter den Schlüsseln `POST /query/data`, `POST /query` und `POST /documents/paginated`, je mit
+Request-Schema und Response-Schema (200), `$ref`s aufgelöst. `used_by` bildet sie auf `_search`, `_ask` und
+`_documents` ab. Ein Lock pro Adaptertyp für alle Instanzen (wie bei Hindsight): passt, solange sie auf dieselbe
+Version zeigen. Die Drift-Schleife (Prüfung beim Start, dann alle `drift_check_interval`, Notice `upstream_drift`)
+wandert aus der Hindsight-Quelle nach `core/drift.py` und gilt für beide Quellen unverändert. `/openapi.json` wird mit
+Key geholt, damit der Check auch funktioniert, wenn die API-Doku hinter Auth liegt.
+
+**Smoke (§13).** Vertrag wie bei Hindsight (fehlende Operation → Fehler; kein Lock oder geändert → Warnung), dann
+`documents` (Auth, Anzahl; Dokumente mit Status `failed` → Warnung), dann `smoke_query` (Default `overview`) mit
+`mode = "naive"`: Embedding und Rerank, ohne LLM. Ein Rerank-Fehler bleibt dabei unsichtbar, weil LightRAG still auf
+die ursprüngliche Reihenfolge zurückfällt und nur in sein eigenes Log schreibt.
+
+**Für `memory_search_all`** (§3, eigener Plan nach Plan 6): `search` liefert begrenzte Treffer und `indexed` an
+Entitäten und Beziehungen. Ob Textstellen das Datum ihres Dokuments brauchen (Nachschlagen in der Dokumentliste; erst
+damit hätte eine lokale Kopie einen Mehrwert), entscheidet dieser Plan.
 
 ## 9. Quelle Wiki
 
@@ -788,16 +930,17 @@ noch in der git-Historie (zuletzt in `8ca236f`).
 
 ## 11. Drift-Erkennung
 
-- Pro Upstream-MCP-Quelle eine eingecheckte `contract.lock.json` (neben dem Adapter): `server_version`
-  und nur die **genutzten** Upstream-Tools (`used_by`) mit `description`, `input_schema`,
-  `output_schema` und `annotations`. Es gibt keinen Hash: Verglichen wird pro Tool das kanonische
-  JSON (`drift.py` `_canon`, `compare`).
+- Pro Quelle mit Upstream-Vertrag eine eingecheckte `contract.lock.json` (neben dem Adapter): `server_version`
+  und nur die **genutzten** Upstream-Tools (`used_by`), bei Hindsight (MCP) mit `description`, `input_schema`,
+  `output_schema` und `annotations`, bei LightRAG (REST, Plan 6) die genutzten Operationen aus `/openapi.json`
+  mit Request- und Response-Schema (§8a); im Lock stehen beide unter `tools`. Es gibt keinen Hash: Verglichen
+  wird pro Eintrag das kanonische JSON (`drift.py` `_canon`, `compare`).
 - Nur genutzte Tools zählen als `missing` (fehlt upstream) oder `changed` (weicht vom Lock ab; ein
   genutztes Tool, das im Lock fehlt, ist `changed`). Neue Upstream-Tools, Änderungen an ungenutzten
   Tools und eine neue Server-Version bleiben unbeachtet; die Version steht nur als Info im Report
   von `kp upstream diff`.
 - Prüfung beim Start und danach alle `drift_check_interval` (Default `1h`) im Hintergrund (Task aus
-  `Source.start`, im Lifespan); kein Call wartet darauf. Nach einem Fehlschlag (z. B. Upstream nicht
+  `Source.start`, im Lifespan; die Schleife liegt ab Plan 6 in `core/drift.py` und dient beiden Quellen); kein Call wartet darauf. Nach einem Fehlschlag (z. B. Upstream nicht
   erreichbar) folgt der nächste Versuch nach höchstens 60 s (`RETRY_AFTER_FAILURE`).
 - **Genutztes Tool fehlt oder geändert:** jeder Envelope der Quelle trägt die Notice
   `upstream_drift`: `Upstream tools changed (<tools>): facade update due – kp upstream diff
@@ -814,7 +957,7 @@ noch in der git-Historie (zuletzt in `8ca236f`).
   Ein bewusstes Upgrade ist damit ein sichtbarer Commit.
 - `accept` schreibt in das Paketverzeichnis; im Image ist es read-only (site-packages), dort schlägt
   `accept` fehl (Exit 1). `accept` ist eine Repo-Aktion, danach neu bauen.
-- Später gleich für LightRAG (relevanter Ausschnitt aus `/openapi.json`) und Radar.
+- LightRAG ab Plan 6 (drei Operationen aus `/openapi.json`, §8a). Später gleich für Radar.
 
 ## 12. Observability
 
@@ -837,7 +980,7 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Befehl | Zweck |
 |---|---|
 | `kp serve` | Server starten |
-| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert, und bei einem Wiki mit `forge` dessen `check()` (dem Bot-User fehlt das Schreibrecht → Fehler, Admin → Warnung; nicht der Token-Scope; schreibt nichts); bei einem Wiki der Wiki-Check (Validator-Fehler → Warnung, §9.7). Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg, Validator-Fehler) |
+| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert, und bei einem Wiki mit `forge` dessen `check()` (dem Bot-User fehlt das Schreibrecht → Fehler, Admin → Warnung; nicht der Token-Scope; schreibt nichts); bei einem Wiki der Wiki-Check (Validator-Fehler → Warnung, §9.7); bei LightRAG die Dokumentliste (Status `failed` → Warnung) und `smoke_query` als `naive`-Suche (§8a). Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg, Validator-Fehler) |
 | `kp upstream diff/accept <quelle>` | §11 |
 | `kp validate …` | §10.4 |
 | `kp token new <client>` | Token erzeugen, Hash ausgeben |
@@ -864,9 +1007,14 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
       `recall` und `reflect`.
 - [ ] API-Key rotieren; neuer Key nur in Facade und Pipeline.
 
-**LightRAG (bei Neuinstallation)**
-- [ ] Nur `ai_internal`, kein LAN-Port; `WHITELIST_PATHS=/health` (sonst ist `/api/*` ohne
-      Auth); Key nur in der Facade.
+**LightRAG**
+- [ ] Nativ nur an `127.0.0.1` gebunden, im Container nur `ai_internal`, kein LAN-Port (zur Entwicklung von
+      Plan 6 vorübergehend im LAN). Die WebUI lässt sich nicht so gut absichern wie die API.
+- [ ] `LIGHTRAG_API_KEY` gesetzt und `WHITELIST_PATHS=/health` (sonst ist `/api/*` ohne Auth; Stand
+      2026-10-13 lehnt `/api/*` ohne Key ab). Den Key haben nur die Facade und du als Admin; den
+      Entwicklungs-Key aus Plan 6 danach rotieren.
+- [ ] `/openapi.json` für die Facade erreichbar lassen (mit Key genügt): Der Drift-Check braucht es (§8a).
+- [ ] Mehrere Workspaces in einem Container teilen einen Key: Die Trennung ziehen dann nur die Scopes (§8a).
 
 **Forgejo**
 - [ ] Wiki-Repos privat.
@@ -888,9 +1036,10 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
       erst der erste PR bzw. Commit („… (write permission or branch protection?)“).
 
 **Hermes**
-- [ ] In `ai_shared`; Hindsight-Key, LightRAG-Key und Forgejo-Token entfernen; Facade-Token
-      eintragen; die Memory-Skills (Hindsight-Zugriff, Wiki-Lookup) durch die Facade-Tools
-      ersetzen. Die Routing-Hinweise daraus wandern in die `purpose`-Felder.
+- [ ] In `ai_shared`; Hindsight-Key und Forgejo-Token entfernen (einen LightRAG-Zugang hatte Hermes nie);
+      Facade-Token eintragen, für LightRAG `<name>:read` pro Instanz; die Memory-Skills (Hindsight-Zugriff,
+      Wiki-Lookup) durch die Facade-Tools ersetzen. Die Routing-Hinweise daraus wandern in die
+      `purpose`-Felder.
 
 **Clients**
 - [ ] Laptop (Claude Desktop) und Handy: Facade-URL mit eigenem Token; alten Hindsight-Token
@@ -954,6 +1103,15 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
     nicht (Server-Log, Forge); ein erneuter Aufruf öffnet einen zweiten PR. Scheitert nach dem Push nur
     der PR, bleibt ein Branch ohne PR (Meldung und Server-Log nennen ihn).
 
+**LightRAG (Plan 6)**
+20. Fragen an `<name>_ask` und `<name>_search` (außer `mode = "naive"`) gehen an das LLM, das LightRAG nutzt (Stand
+    2026-10-13 ein externer LiteLLM): Was ein Agent in die Query schreibt, verlässt damit gegebenenfalls das
+    Heimnetz. Das liegt an LightRAGs Konfiguration, nicht an der Facade.
+21. Prompt-Injection über Dokumente: `selected` heißt „von dir ausgewählt“, nicht „von dir geschrieben“
+    (fremde Bücher, Paper). Wie §16.3; Entitäten und Beziehungen sind zudem LLM-Zusammenfassungen (`synthesized`).
+22. LightRAG fällt bei einem Rerank-Fehler still auf die ursprüngliche Reihenfolge zurück: Die Suche wird
+    schlechter, ohne Fehler; weder Facade noch `kp smoke` sehen es (nur LightRAGs Log).
+
 ## 17. Teststrategie
 
 - **Core:** Config-Validierung (unbekannte Scopes → Start verweigert), Token-Prüfung,
@@ -976,6 +1134,14 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 - **Wiki-Check:** Notice nur bei Fehlern und nur für den HEAD des Ergebnisses (nicht während des Laufs für einen neuen
   HEAD), der Lauf hält den Spiegel-Lock (ein Sync wartet, kein Ergebnis aus einem halb umgesetzten Arbeitsbaum),
   ungültige und fehlende `wiki-schema.toml`, Tool-Ausgabe (Reihenfolge, Grenze), Warnung in `kp smoke`.
+- **LightRAG:** Upstream als `httpx2.MockTransport`, Fixtures in der Form der echten Antworten von 1.5.7 mit
+  erfundenen Inhalten (keine Auszüge aus den Büchern): Config (Pflichtfelder, Defaults, Token optional,
+  `workspace`), Request (`mode`, Budget-Felder, `X-API-Key` und `LIGHTRAG-WORKSPACE` nur wenn gesetzt), Abbildung
+  der drei Item-Arten (`synthesized`, `<SEP>`, `indexed`, übersprungene Einträge), Zeichengrenze mit `truncated`,
+  zu kurze Query, `ask` und `documents` (mehr als 200 → `truncated`), Fehler (403, 500, `status: failure`, kaputtes
+  JSON, keine Verbindung, Timeout → generischer Text ohne Upstream-Text), Vertrag (`$ref` aufgelöst, fehlende
+  Operation, geändertes Schema), Drift-Notice über die Schleife im Core (Hindsights Drift-Tests bleiben grün), Smoke
+  (ok, `failed`-Dokumente, fehlende Operation, kein Lock), zwei Instanzen mit getrennten Tool-Namen.
 - **Gegen echte Dienste:** `kp smoke`, manuell bzw. nach Deployment.
 
 ## 18. Offene Punkte
@@ -986,6 +1152,10 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
    bis zum Umzug der Pipeline einen LAN-Port, dann ist auf diesem Weg das Token die einzige
    Grenze.
 3. **LAN-Port der Facade** aus dem API-Band wählen (30007–30009 sind belegt).
+4. **LightRAG-Workspace pro Request** (Header `LIGHTRAG-WORKSPACE`) ist für 1.5.7 unbelegt: Plan 6 prüft ihn
+   zuerst, sonst entfällt `workspace` (ein Container pro Instanz).
+5. **LightRAG-Budget:** Ob `max_total_tokens` in `/query/data` auch die Textstellen begrenzt, prüft der Prototyp
+   von Plan 6 (§8a).
 
 **Geklärt:**
 - Hermes nutzt Hindsights nativen Memory-Provider nicht, weil er schreiben kann. Der Zugriff
@@ -1010,5 +1180,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig; nach der Migration gelöscht |
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
 | Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 (umgesetzt ~150) | Plan 5 |
-| **Summe Dienst** | **~1.730** | plus Tests |
-| `memory_search_all`, LightRAG, Radar, weitere Forges | – | später, mit Auslöser |
+| LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (realistisch ~300) | Plan 6 |
+| **Summe Dienst** | **~1.950** | plus Tests |
+| `memory_search_all`, Radar, weitere Forges | – | später, mit Auslöser |
