@@ -5,7 +5,8 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 `docs/superpowers/plans/2026-10-06-plan-1b-slow-tool-tickets.md`, dann
 `2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`, dann
 `2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`, dann
-`2026-10-13-plan-6-lightrag.md` (umgesetzt, gemergt und gepusht; „Stand Plan 6“ unten).
+`2026-10-13-plan-6-lightrag.md` (umgesetzt, gemergt und gepusht; „Stand Plan 6“ unten), dann
+`2026-10-13-plan-7-hardening.md` (geschrieben und freigegeben, noch nicht umgesetzt).
 
 ## Nächste Schritte
 
@@ -18,6 +19,16 @@ Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
 **Reihenfolge jetzt:** Task 6 (Inbetriebnahme und Härtung, User) → Etappe 2b `memory_search_all` in einer neuen
 Session auf `main`.
+
+**Plan 7, Härtung nach dem Projekt-Review (2026-10-13):** Drei Reviewer (Komplexität, Bugs/Sicherheit, Tests/Doku)
+haben das ganze Projekt geprüft: Code dem Zweck angemessen (3.764 logische Zeilen gegen ~2.100 geplant, gleichmäßig
+verteilt), kein kritischer Sicherheitsfund, ein wichtiger: `<wiki>_search` begrenzt die Zahl der Wörter, nicht ihre
+Länge (ein Agent mit `:read` blockiert mit überlangen Wörtern die Event-Loop). Der User hat Paket 1 (Härtung, Testlücken,
+Beispiel-Config) und Paket 3 (gemeinsame Helfer im Core) beauftragt; daraus ist Plan 7
+(`docs/superpowers/plans/2026-10-13-plan-7-hardening.md`, aus einem Prototyp rot/grün nachgespielt: 628 → 637 passed)
+geworden, vom User freigegeben. **Nächster Schritt:** Plan 7 Subagent-driven in einer neuen Session umsetzen
+(Entscheidung des Users), vor dem ersten Task fragen. `pytest-xdist`: nein (User). Offen beim User: die Doku-Diät aus
+dem Review (Pläne archivieren, Übergabe kürzen, Spec entschlacken).
 
 **Stand Plan 6 (2026-10-13):** Etappe 2 ist umgesetzt, im Abschluss-Review geprüft, per Fast-forward gemergt und
 gepusht: `main` = `origin/main` = `c20b504` (vorher `c321387`), im Haupt-Checkout nach dem Merge erneut 628 passed. Spec §8a ist dem Code nachgezogen (Status
