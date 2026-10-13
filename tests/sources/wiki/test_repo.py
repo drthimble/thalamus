@@ -67,6 +67,7 @@ def http_401():
 
 
 async def test_token_arrives_as_basic_header_and_no_credential_helper_runs(http_401, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
     url, seen = http_401
     marker = tmp_path / "helper-ran"
     git = Git(tmp_path / "git-home", TOKEN)

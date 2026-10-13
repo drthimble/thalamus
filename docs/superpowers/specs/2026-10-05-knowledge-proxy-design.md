@@ -367,8 +367,8 @@ Hermes-Memory-Skill.
 **Upstream-Zugriff:** schlichter `fastmcp.Client` mit `StreamableHttpTransport(url,
 auth=<token>)`, kein `ProxyClient`, damit kein eingehender Header weitergereicht wird. Sein HTTP-Client
 (`upstream.py` `_http_client`) übernimmt keine Proxy-Einstellungen aus der Umgebung (`trust_env=False`, ein
-`HTTPS_PROXY` bekäme sonst den Token) und folgt selbst keinen Redirects (der Transport folgt ihnen nur innerhalb
-des Origins). Eine neue
+Proxy aus der Umgebung (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) bekäme sonst den Token) und folgt selbst keinen
+Redirects (der Transport folgt ihnen nur innerhalb des Origins). Eine neue
 Session pro Call (einfach, robust gegen Hindsight-Neustarts); persistente Session erst, wenn das
 Call-Log Latenzprobleme zeigt. Die Facade ruft nie die REST-API auf. Hindsight meldet Fehler
 nicht als MCP-Fehler, sondern als normales Ergebnis mit Feld `error`
@@ -599,8 +599,10 @@ Query wird bereinigt (Wörter ab 3 Zeichen, Satzzeichen am Rand entfernt, jedes 
 höchstens 32 verschiedene, gequotet, mit OR verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt.
 Ein Wort ist eine Phrase aus all seinen Trigrammen, und die Abfrage läuft auf der Event-Loop: Ungekürzt kostete
 ein Wort mit 30.000 Zeichen 3 s und 300 MB, 32 solche Wörter mehrere GB (Projekt-Review 2026-10-13); gekürzt
-bleibt der schlimmste Fall unter einer halben Sekunde, und ein langes Wort findet seine Seite über die ersten 64
-Zeichen. Bei einem neuen
+kostet der schlimmste Fall (32 Groß-/Kleinschreibungsvarianten eines 64-Zeichen-Worts) auf einem dichten Index mit
+800 Abschnitten rund 0,6 s und wächst linear mit dem Index (3.700 Seiten × 4 Abschnitte × 10 Zeilen: 3,2 s; eine
+gewöhnliche Query 0,04 s; das Facts-Wiki hat heute 236 Abschnitte), und ein langes Wort findet seine Seite über
+die ersten 64 Zeichen. Bei einem neuen
 HEAD wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
 
 **Semantisch (nur mit `[semantic]`):** Gewinn sind Treffer über Sprachgrenzen („apple tree pruning“ →

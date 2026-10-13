@@ -1,3 +1,4 @@
+import logging
 import time
 from types import SimpleNamespace
 
@@ -57,6 +58,7 @@ def test_http_client_follows_no_redirects_and_ignores_the_environment():
     ids=["error-field", "is-error"],
 )
 async def test_upstream_errors_become_generic_source_errors(hindsight_server, caplog, options, detail):
+    caplog.set_level(logging.INFO)
     url, _ = await hindsight_server(**options)
     with pytest.raises(SourceError) as exc:
         await HindsightUpstream(url, "UPSTREAM-SECRET", 5.0).call("recall", {"query": "q"})
@@ -67,6 +69,7 @@ async def test_upstream_errors_become_generic_source_errors(hindsight_server, ca
 
 
 async def test_unreachable_upstream_raises_source_error(caplog):
+    caplog.set_level(logging.INFO)
     with pytest.raises(SourceError) as exc:
         await HindsightUpstream("http://127.0.0.1:9/mcp", "UPSTREAM-SECRET", 2.0).call("recall", {"query": "q"})
     assert str(exc.value) == "hindsight recall call failed (RuntimeError)"  # the exception type, not its text

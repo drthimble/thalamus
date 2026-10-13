@@ -91,7 +91,7 @@ def _table(value: Any, where: str) -> dict[str, Any]:
     return value
 
 
-def parse_section(model: type[StrictModel], section: Any, where: str) -> Any:
+def parse_section[M: StrictModel](model: type[M], section: Any, where: str) -> M:
     """A config section as its model; errors start with `where` ("[server]", "source 'stories'")."""
     try:
         return model.model_validate(_table(section, where))
