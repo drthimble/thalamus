@@ -2354,11 +2354,11 @@ Nach dem Merge im Haupt-Checkout; `kp serve` in Terminal.app, nicht aus einem Wo
 
 Umgesetzt auf `claude/compassionate-banach-404c08` (Worktree, Basis `main` = `c321387`, 562 passed) wie unter „Arbeitsweise“:
 Implementer Sonnet; Spec-Review Sonnet und Code-Review Opus parallel für Task 1 bis 4, ein Review mit Sonnet für Task 5;
-Abschluss-Review des ganzen Branches Opus (steht aus). Task 6 macht der User. Der Code im Branch ist maßgeblich, nicht der
-Plan-Text oben; Spec und READMEs folgen dem Code. Die Liste ist offen: Einträge des Abschluss-Reviews kommen darunter.
+Abschluss-Review des ganzen Branches Opus (erledigt, Eintrag 6). Task 6 macht der User. Der Code im Branch ist maßgeblich,
+nicht der Plan-Text oben; Spec und READMEs folgen dem Code.
 
-**Testzahlen:** Task 1 567, Task 2 589, Task 3 613, Task 4 627, jeweils wie geplant; die Review-Fixes haben keinen Test
-hinzugefügt: **627 passed** (~40–43 s; vorher 562 passed, ~42 s).
+**Testzahlen:** Task 1 567, Task 2 589, Task 3 613, Task 4 627, jeweils wie geplant; die Review-Fixes der Tasks haben
+keinen Test hinzugefügt, der Fix des Abschluss-Reviews einen: **628 passed** (~40–43 s; vorher 562 passed, ~42 s).
 
 **Abweichungen vom Plan-Text:**
 1. **Task 3, Test `test_documents_lists_file_status_size_and_title_page`** (Commit `8746556`): Das fehlgeschlagene Dokument
@@ -2374,7 +2374,7 @@ hinzugefügt: **627 passed** (~40–43 s; vorher 562 passed, ~42 s).
 3. **README, Abschnitt „Upgrading an upstream deliberately“** (Commit `0ebf444`, Task 5): Der „Alt“-Text des Plans ist nur der
    Anfang der Zeile; der Satz „Adding a source: `docs/extending.md`.“ bleibt dahinter stehen. Grund: Der Plan ändert nur
    die Hindsight-spezifische Formulierung, den Verweis auf die Anleitung zu streichen wäre eine ungewollte Löschung.
-4. **README, Abschnitte „Development“ und „Deployment (Apple Container)“** (Task 5, Fix): Der Plan-Text fasste diese Abschnitte
+4. **README, Abschnitte „Development“ und „Deployment (Apple Container)“** (Commit `d386bd1`, Task 5, Fix): Der Plan-Text fasste diese Abschnitte
    nicht an. Aber `config.example.toml` hat seit Task 4 die aktive Sektion `[sources.stories]` (`token_file =
    "/run/secrets/lightrag_token"`, `url = "http://lightrag:8081"`): Wer die Anleitung befolgt, kopiert das Beispiel und
    bekommt beim Start `ConfigError: source 'stories': cannot read token_file …`, mit einem Token danach einen
@@ -2382,6 +2382,14 @@ hinzugefügt: **627 passed** (~40–43 s; vorher 562 passed, ~42 s).
    LightRAG-Beispiel ist (löschen oder auskommentieren, sonst `url` und `token_env` setzen); „Deployment“ nennt
    `lightrag_token` unter „Mounted files“ und in „Networks“ LightRAG neben Hindsight in `ai_internal` (ein nativ an
    `127.0.0.1` gebundenes LightRAG ist aus dem Container nicht erreichbar).
-5. **Quellen-README (`sources/lightrag/README.md`), „Result shape“** (Task 5, Fix): Der Plan-Text sagte, `search`-Items
+5. **Quellen-README (`sources/lightrag/README.md`), „Result shape“** (Commit `d386bd1`, Task 5, Fix): Der Plan-Text sagte, `search`-Items
    trügen `files`. Das stimmt nur für Entitäten und Beziehungen; Textstellen tragen `file` (Einzahl, die eine Datei,
    `passage_item` in `capabilities.py`, Spec §8a) und kein Datum. Der Satz sagt das jetzt so.
+6. **Task 3, `LightRagTools.search`: eine Suche ohne Treffer ist ein leeres Ergebnis** (Abschluss-Review, Commit `84fb722`):
+   LightRAG 1.5.7 beantwortet eine Anfrage ohne Kontext mit HTTP 200 und `{"status": "failure", "message": "Query returned
+   no results", "data": {}, "metadata": {"failure_reason": "no_results", …}}`. Der Plan-Code machte aus jedem
+   `status: failure` einen `SourceError` („upstream error“). Agenten hielten die Quelle dann für kaputt, und `kp smoke`
+   scheiterte an einem frisch eingerichteten, noch leeren Workspace. Jetzt gibt `search` bei `status: failure` mit
+   `metadata.failure_reason == "no_results"` ein leeres Ergebnis zurück (ohne Treffer, ohne Log-Warnung, Drift-Notices
+   bleiben); jeder andere Fehler bleibt ein Fehler. Neuer Test `test_search_without_hits_is_empty_not_an_error`; Spec §8a,
+   Tabelle „Fehler“, nennt die Ausnahme. Gefunden im Abschluss-Review des ganzen Branches (Opus, „mit Korrekturen“).

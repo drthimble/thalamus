@@ -11,31 +11,43 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 ## Nächste Schritte
 
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
-1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt, Plan 6; Inbetriebnahme durch den
-User offen, unten „Stand Plan 6“) →
-2b. `memory_search_all` (**nächster Schritt**, eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche als Quelle → 4. Container (Plan 2,
-Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem Container. Jede neue Etappe startet in einer
-neuen Session; vor dem ersten Task fragen.
+1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt und im Abschluss-Review geprüft,
+Plan 6; Merge, Push und Inbetriebnahme durch den User offen, unten „Stand Plan 6“) →
+2b. `memory_search_all` (**nächster Schritt nach dem Merge**, eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche
+als Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem Container.
+Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Stand Plan 6 (2026-10-13):** Etappe 2 ist umgesetzt, aber weder gemergt noch gepusht: Branch
-`claude/compassionate-banach-404c08` (Basis `main` = `c321387`; fünf Commits der Tasks 1 bis 4 samt einem Test-Fix, dazu
-der Doku-Commit von Task 5). Spec §8a ist dem Code nachgezogen (Status „umgesetzt“; §19: ~449 Zeilen statt der
-geschätzten 220, so viel wie der Prototyp mit ~420), der Plan `2026-10-13-plan-6-lightrag.md` hat am Ende
-„Abweichungen nach Review“. **627 passed**, ~40–43 s (vorher 562 passed, ~42 s). Gegen die echte LightRAG-Instanz lief
-nichts: Die Tests nutzen nur den Fake, die erste echte Probe ist Task 6.
-- Reviews: Task 1 bis 4 je Spec-Review (Sonnet) und Code-Review (Opus), keine kritischen Funde. Ein Fund zählte als
-  wichtig und ist behoben (Task 3, `8746556`): Der geplante Test, dass `error_msg` nie in die Items gelangt, prüfte
-  nichts (die Fixture hatte `error_msg=None`, das Mapping schreibt nie Schlüsselnamen); er setzt jetzt einen eindeutigen
-  Text und prüft dessen Abwesenheit. Task 5 (diese Doku) bekommt Reviews mit Sonnet.
-- **Abschluss-Review des ganzen Branches (Opus) steht aus** und kann die Liste „Abweichungen nach Review“ im Plan
-  ergänzen. Task 6 (Inbetriebnahme, Härtung) macht der User, ebenso Merge und Push.
+**Reihenfolge jetzt:** Merge in `main` und Push nach Forgejo (User, im Haupt-Checkout) → Task 6 (Inbetriebnahme und
+Härtung, User) → Etappe 2b `memory_search_all` in einer neuen Session auf dem gemergten `main`. 2b startet erst nach dem
+Merge.
+
+**Stand Plan 6 (2026-10-13):** Etappe 2 ist umgesetzt und im Abschluss-Review geprüft, aber weder gemergt noch gepusht:
+Branch `claude/compassionate-banach-404c08` (Basis `main` = `c321387`). Spec §8a ist dem Code nachgezogen (Status
+„umgesetzt“; §19: ~449 Zeilen statt der geschätzten 220, etwa so viel wie der Prototyp (~420)), der Plan
+`2026-10-13-plan-6-lightrag.md` hat am Ende „Abweichungen nach Review“ (sechs Einträge). **628 passed**, 41,7 s
+(vorher 562 passed, ~42 s). Gegen die echte LightRAG-Instanz lief nichts: Die Tests nutzen nur den Fake, die erste echte
+Probe ist Task 6.
+- Commits: Tasks 1 bis 4 (`7106277`, `4e6159a`, `2314ef3`, dazu `8746556` als Test-Fix zu Task 3, `4cd54c1`), die zwei
+  Doku-Commits von Task 5 (`0ebf444`, `d386bd1`) und die zwei Commits der Fix-Welle nach dem Abschluss-Review (`84fb722`,
+  der Code-Fix, danach `docs: plan 6 deviations and handoff after the final review`).
+- Reviews: Jeder Task 1 bis 5 hatte Spec-Review und Code-Review (Opus für Task 1 bis 4, Sonnet für Task 5). Der
+  Abschluss-Review des ganzen Branches (Opus) ist erledigt: „mit Korrekturen“. Ein Fund in Task 3 zählte als
+  wichtig und ist behoben (`8746556`): Der geplante Test, dass `error_msg` nie in die Items gelangt, prüfte nichts (die
+  Fixture hatte `error_msg=None`, das Mapping schreibt nie Schlüsselnamen); er setzt jetzt einen eindeutigen Text und
+  prüft dessen Abwesenheit. Ein Fund des Abschluss-Reviews zählte als wichtig und ist behoben (`84fb722`): LightRAG 1.5.7
+  meldet eine Suche ohne Treffer als HTTP 200 mit `status: failure` und `metadata.failure_reason: no_results`. Der Proxy
+  machte daraus einen Upstream-Fehler, Agenten hielten die Quelle für kaputt, und `kp smoke` scheiterte an einem frischen,
+  noch leeren Workspace. Jetzt ist es ein leeres Ergebnis (Spec §8a, Plan „Abweichungen nach Review“ Eintrag 6). Alle
+  zurückgestellten Funde sind eingestuft: Sie bleiben offen (unten).
+- Task 6 (Inbetriebnahme, Härtung) macht der User, ebenso Merge und Push. Reihenfolge: Merge in `main` und Push nach
+  Forgejo (User, im Haupt-Checkout) → Task 6 → Etappe 2b `memory_search_all` in einer neuen Session auf dem gemergten
+  `main`.
 - Beschlüsse während der Umsetzung: Der README-Abschnitt „Upgrading an upstream deliberately“ behält den Satz zu
   `docs/extending.md`. `_ms`, der Smoke-Fehlergrund und der Fehlerumschlag in `build` stehen in beiden Quellen
   doppelt (planbedingt: Quellen importieren einander nicht, kein Core-Helfer). `indexed` an `documents`-Items kommt
-  aus `updated_at` (Ende der Verarbeitung), §8a sagt das jetzt. Die 626 in dieser Übergabe war veraltet, richtig
-  sind 627.
-- **Bewusst offen:** 20 Funde der Reviews, alle „Minor“, keiner behoben (das Ledger der Session ist nicht
-  eingecheckt, deshalb hier nach Thema):
+  aus `updated_at` (Ende der Verarbeitung), §8a sagt das jetzt.
+- **Bewusst offen:** Funde der Reviews, alle „Minor“, keiner behoben, nach Thema gebündelt (das Ledger der Session ist
+  nicht eingecheckt, deshalb hier):
   - Drift-Schleife (`core/drift.py`, Tests in `tests/core/test_drift.py` und `tests/sources/hindsight/test_source.py`):
     `DriftWatch.start()` zweimal verwaist die erste Schleife (Guard wie beim Wiki-Check; der Lifespan ruft es einmal);
     die Start/Stop-Tests lassen den Schleifenkörper nie laufen (`await asyncio.sleep(0)` nach `start()`); `check()` ohne
@@ -59,6 +71,12 @@ nichts: Die Tests nutzen nur den Fake, die erste echte Probe ist Task 6.
     `accept` nach einem Upgrade macht die Suite rot); der Kommentar „(no LLM)“ zur `smoke_query` in
     `config.example.toml` stimmt nicht ganz (`naive` braucht das Embedding-Modell).
   - Aus der Spec: Ein Datum pro Textstelle (für `memory_search_all`) entscheidet der Plan dazu (§8a).
+  - Doku und Kommentare (Task 5), je eine Zeile:
+    - `config.py`: Der Kommentar zur `url` nennt `:9621` (LightRAGs Default), `config.example.toml` und Spec §6 `:8081`.
+    - Quellen-README: „tested with 1.5.7“ wird erst mit Task 6 wahr.
+    - README: Die Härtung hat keine Prüfzeile (`/api/*` ohne Key → 403); der Abschnitt zu den Clients nennt nur
+      Hindsights langsame Tools (`desktop` braucht `stories:read`, Task 6 Schritt 1).
+    - README „Development“: Der Satz gilt nur für ein LightRAG mit Key (ohne Key beide Token-Zeilen streichen).
 
 **Stand Etappe 2, LightRAG (2026-10-13):** Mit dem User entworfen (Brainstorming 2026-10-12/13), Spec §8a (dazu §3,
 §4, §5, §6, §11, §13, §15, §16.20–22, §17, §18.4–5, §19) und Plan 6
@@ -74,7 +92,8 @@ lieferte mit einem nicht eingerichteten Namen den Default-Workspace. `workspace`
 Der User hat den Plan freigegeben (2026-10-13) und die Umsetzung Subagent-driven beauftragt
 (`superpowers:subagent-driven-development`; Implementer Sonnet, Spec-Review Sonnet, Code-Review Opus für Task 1–4).
 **Nächster Schritt:** Etappe 2b, `memory_search_all` (eigener Plan, Skizze in Spec §3; erst Brainstorming mit dem User,
-vor dem ersten Schritt fragen). Task 6 (Inbetriebnahme, Härtung) macht der User.
+vor dem ersten Schritt fragen), und zwar erst nach dem Merge von Plan 6 in `main`. Merge, Push und Task 6
+(Inbetriebnahme, Härtung) macht der User.
 
 **Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt, gemergt und gepusht (`main` = `origin/main` = `d8179d7`,
 **562 passed**, ~38 s). Spec §9.7, Plan `2026-10-12-plan-5-wiki-check.md` mit „Abweichungen
