@@ -110,8 +110,8 @@ src/knowledge_proxy/
     drift.py                Lock lesen, vergleichen, Report erzeugen; Drift-Schleife und Notice für jede
                             Quelle mit Vertrag (Plan 6, vorher in der Hindsight-Quelle)
     observability.py        Call-Log-Schreiber (JSONL, Rotation)
-    semantic.py             [semantic]: SemanticConfig, TeiClient (TEI-Embeddings, llama.cpp-Rerank); Plan 8, vorher
-                            in der Wiki-Quelle
+    semantic.py             [semantic]: SemanticConfig, TeiClient (TEI-Embeddings, llama.cpp-Rerank), semantic_client
+                            (Client samt Rerank-Key aus der rohen Sektion); Plan 8, vorher in der Wiki-Quelle
     search_all.py           memory_search_all (§11a): Protokoll Searchable, Config [search_all], Fan-out, Fenster,
                             gemeinsamer Rerank
   sources/                  Eingänge: ein Ordner pro angebundenem Dienst
@@ -1117,8 +1117,10 @@ Scheitern alle Quellen: keine Treffer, nur Warnungen (`(no results)`), kein Fehl
 
 **Verdrahtung.** `SemanticConfig` und `TeiClient` (TEI-Embeddings, llama.cpp-Rerank) ziehen aus `sources/wiki/` nach
 `core/semantic.py` um (reiner Umzug); die Wiki behält Embedding-Cache, Vektoren und `hybrid_search` und importiert den
-Client aus dem Core. `core/search_all.py` liefert aus Config und Quellen ein `SearchAll` (ohne `[search_all]` keines)
-mit eigenem `TeiClient` samt `rerank_token`. `kp serve` gibt es an `build_server`: Der registriert das Tool, nimmt den
+Client aus dem Core. Neu ist dort nur `semantic_client(section)`: der Client samt Rerank-Key aus der rohen Sektion,
+genutzt von jeder Wiki und von `memory_search_all` (jeder Nutzer hat seinen eigenen Client, eigene Verbindungen, eigene
+Slots). `core/search_all.py` liefert aus Config und Quellen ein `SearchAll` (`build_search_all`, ohne `[search_all]`
+keines) mit eigenem Client. `kp serve` gibt es an `build_server`: Der registriert das Tool, nimmt den
 `purpose` in die `instructions` und schließt den Client im Lifespan; die Startprüfung der Scopes bekommt `memory:read`
 dazu. `SearchAll` ist keine Quelle (kein eigener Trust, kein Smoke).
 
