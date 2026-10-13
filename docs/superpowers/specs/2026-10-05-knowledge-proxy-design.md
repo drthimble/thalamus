@@ -128,7 +128,7 @@ src/knowledge_proxy/
     lightrag/               Plan 6, §8a
       __init__.py           build(name, section, app) -> Source; Smoke, Drift
       config.py             Modell der Quell-Sektion
-      upstream.py           REST-Client (X-API-Key), Vertrag aus /openapi.json
+      upstream.py           REST-Client (X-API-Key, Workspace), Vertrag aus /openapi.json
       capabilities.py       Tools search/ask/documents, Abbildung auf Items, Budget
       contract.lock.json    eingefrorener Vertrag (drei Operationen)
       README.md             Fähigkeiten, Upgrade-Ablauf
@@ -310,13 +310,14 @@ trust       = "unverified"                      # Pflicht bei direct_write (oder
 mode        = "direct_write"
 forge       = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/agent-wiki" }  # optional: nur für kp smoke
 
-[sources.stories]                               # LightRAG, §8a; jede weitere Sammlung: eigene Sektion, eigener LightRAG-Server
+[sources.stories]                               # LightRAG, §8a; jede weitere Sammlung eine eigene Sektion
 type        = "lightrag"
 purpose     = """The user's own German-language books: a fantasy novel and a role-playing rulebook. \
 Use for questions about these stories, their characters and rules, or when another source points to \
 the user's books. Ask in German."""
 url         = "http://lightrag:8081"            # Basis der API; nativ auf dem Mini http://127.0.0.1:20005
 token_file  = "/run/secrets/lightrag_token"     # X-API-Key, nur an url; optional (ohne Key ist LightRAGs API offen)
+# workspace = "stories"                         # optional, Header LIGHTRAG-WORKSPACE (§8a)
 trust       = "selected"                        # Default
 timeout     = "30s"                             # Default; search, documents, Vertrag
 ask_timeout = "120s"                            # Default; ask (LLM-Antwort, gemessen 39 s)
@@ -437,13 +438,17 @@ käme als Abschrift des Modells an statt als treue Kopie. Der billige Weg wäre 
 (`POST /documents/scan` nach Ablage im Eingangsordner), ohne Auslöser. Ein `mode`-Feld (Default lesen) lässt sich
 ohne Bruch nachrüsten.
 
-**Instanzen.** `type = "lightrag"`, beliebig viele Instanzen, jede mit eigener `url`, eigenem Key und eigenem
-`purpose`: eine Sammlung pro LightRAG-Server. Workspaces pro Request gibt es in 1.5.7 nicht: Mit dem Header
-`LIGHTRAG-WORKSPACE: kp-probe` lieferte `/documents/paginated` dieselben Dokumente wie ohne (Probe 2026-10-13; die
-OpenAPI deklariert den Header nicht und nennt ihn nur als künftig). Ein Feld `workspace` entfällt deshalb. Eigene
-Server passen ohnehin besser zu Sammlungen verschiedener Sprache oder Art (deutsche Belletristik, englische
-Technik-Paper): Die Modell-Konfiguration (z. B. `summary_language = German`, LLM, Embedding, Chunking) gilt pro
-Server. Unterstützt eine spätere Version Workspaces pro Request, ist es ein optionales Feld und ein Header.
+**Instanzen.** `type = "lightrag"`, beliebig viele Instanzen, jede mit eigener `url`, eigenem Key, eigenem `purpose`
+und optional `workspace` (Header `LIGHTRAG-WORKSPACE`): mehrere Sammlungen auf einem Server oder je ein Server.
+Workspaces eines Servers teilen Key, Prozess, LLM-Warteschlange und die ganze Modell-Konfiguration (z. B.
+`summary_language = German`, LLM, Embedding, Chunking): Sammlungen verschiedener Sprache oder Art (deutsche
+Belletristik, englische Technik-Paper) gehören eher in eigene Container, Workspaces passen für gleichartige
+Sammlungen. Ein Key öffnet alle Workspaces eines Servers; die Trennung ziehen dann nur die Scopes. Probe 2026-10-13:
+Mit dem nicht eingerichteten Namen `kp-probe` lieferte `/documents/paginated` die Dokumente des Default-Workspace
+(die OpenAPI deklariert den Header nicht). Vermutlich wirkt er nur für eingerichtete Workspaces; der User nutzt
+bisher nur den Default. Weil eine Instanz bei ignoriertem Header still eine fremde Sammlung unter ihrem eigenen
+Scope zeigen würde, vergleicht `kp smoke` bei gesetztem `workspace` die Dokumentliste mit der des Default-Workspace
+(Smoke, unten).
 
 **Routing und Bestand.** Der handgeschriebene `purpose` nennt Thema und Sprache der Sammlung (z. B. „ask in
 German“); mehr sieht ein Agent beim Sessionstart nicht von der Instanz. Keine lokale Dokumentliste und keine
@@ -456,7 +461,8 @@ LLM entstehen, denn LightRAG speichert beim Einspielen keine eigenen Metadaten (
 **Upstream-Zugriff.** REST über `httpx2`, kein MCP und kein Community-MCP-Server dazwischen (ein weiterer Prozess mit
 dem Key und dessen Tool-Schnitt statt unserem). Ein kurzlebiger Client pro Aufruf (wie bei Hindsight eine Session
 pro Call), `trust_env=False`, keine Redirects: Der Key geht nur an `url`. Header: `X-API-Key` (nur mit
-konfiguriertem Token); die Requests baut die Quelle selbst, kein Client-Header geht upstream. Genutzt werden nur `POST /query/data`, `POST /query`, `POST /documents/paginated` und
+konfiguriertem Token) und `LIGHTRAG-WORKSPACE` (nur mit `workspace`; der Smoke fragt zum Vergleich einmal ohne); die
+Requests baut die Quelle selbst, kein Client-Header geht upstream. Genutzt werden nur `POST /query/data`, `POST /query`, `POST /documents/paginated` und
 `GET /openapi.json` (Vertrag), nie schreibende Endpunkte. Jeder Aufruf ist ein Request; sein Limit gilt pro Request
 und zugleich als Frist (`asyncio.timeout`) für den Aufruf.
 
@@ -532,7 +538,9 @@ Key geholt, damit der Check auch funktioniert, wenn die API-Doku hinter Auth lie
 **Smoke (§13).** Vertrag wie bei Hindsight (fehlende Operation → Fehler `upstream operations missing: [...]`; kein
 Lock oder geändert → Warnung), dann `documents` (Auth, Anzahl; Dokumente mit Status `failed` → Warnung `failed
 documents (<N>): <Dateien>`, höchstens fünf genannt), dann `smoke_query` (Default `overview`) mit `mode = "naive"`:
-Embedding und Rerank, ohne LLM. Ergebnis `<N> documents, search ok (<M> results)`. Ein Rerank-Fehler bleibt dabei unsichtbar, weil LightRAG still auf
+Embedding und Rerank, ohne LLM. Ergebnis `<N> documents, search ok (<M> results)`. Mit `workspace` zusätzlich die
+Dokumentliste ohne Header: Ist sie nicht leer und gleich der eigenen, Warnung `workspace '<w>' seems ignored by
+LightRAG: it lists the same documents as the default workspace`. Ein Rerank-Fehler bleibt dabei unsichtbar, weil LightRAG still auf
 die ursprüngliche Reihenfolge zurückfällt und nur in sein eigenes Log schreibt.
 
 **Für `memory_search_all`** (§3, eigener Plan nach Plan 6): `search` liefert begrenzte Treffer und `indexed` an
@@ -988,7 +996,7 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Befehl | Zweck |
 |---|---|
 | `kp serve` | Server starten |
-| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert, und bei einem Wiki mit `forge` dessen `check()` (dem Bot-User fehlt das Schreibrecht → Fehler, Admin → Warnung; nicht der Token-Scope; schreibt nichts); bei einem Wiki der Wiki-Check (Validator-Fehler → Warnung, §9.7); bei LightRAG die Dokumentliste (Status `failed` → Warnung) und `smoke_query` als `naive`-Suche (§8a). Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg, Validator-Fehler) |
+| `kp smoke` | pro Quelle die `smoke_query`: erreichbar, Auth ok, Vertrag ok, Ergebnis ohne Fehler, Latenz; dazu TEI, falls konfiguriert, und bei einem Wiki mit `forge` dessen `check()` (dem Bot-User fehlt das Schreibrecht → Fehler, Admin → Warnung; nicht der Token-Scope; schreibt nichts); bei einem Wiki der Wiki-Check (Validator-Fehler → Warnung, §9.7); bei LightRAG die Dokumentliste (Status `failed` → Warnung; mit `workspace` der Vergleich mit dem Default-Workspace) und `smoke_query` als `naive`-Suche (§8a). Exit 0 ok, 1 Fehler, 2 Warnungen (z. B. Drift, TEI weg, Validator-Fehler) |
 | `kp upstream diff/accept <quelle>` | §11 |
 | `kp validate …` | §10.4 |
 | `kp token new <client>` | Token erzeugen, Hash ausgeben |
@@ -1022,6 +1030,8 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
       2026-10-13 lehnt `/api/*` ohne Key ab). Den Key haben nur die Facade und du als Admin; den
       Entwicklungs-Key aus Plan 6 danach rotieren.
 - [ ] `/openapi.json` für die Facade erreichbar lassen (mit Key genügt): Der Drift-Check braucht es (§8a).
+- [ ] Mehrere Workspaces in einem Container teilen einen Key: Die Trennung ziehen dann nur die Scopes; `kp smoke`
+      warnt, wenn LightRAG den Workspace einer Instanz ignoriert (§8a).
 
 **Forgejo**
 - [ ] Wiki-Repos privat.
@@ -1142,13 +1152,13 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
   HEAD), der Lauf hält den Spiegel-Lock (ein Sync wartet, kein Ergebnis aus einem halb umgesetzten Arbeitsbaum),
   ungültige und fehlende `wiki-schema.toml`, Tool-Ausgabe (Reihenfolge, Grenze), Warnung in `kp smoke`.
 - **LightRAG:** Upstream als `httpx2.MockTransport`, Fixtures in der Form der echten Antworten von 1.5.7 mit
-  erfundenen Inhalten (keine Auszüge aus den Büchern): Config (Pflichtfelder, Defaults, Token optional),
-  Request (`mode`, Budget-Felder, `X-API-Key` nur mit Token), Abbildung
+  erfundenen Inhalten (keine Auszüge aus den Büchern): Config (Pflichtfelder, Defaults, Token optional,
+  `workspace`), Request (`mode`, Budget-Felder, `X-API-Key` und `LIGHTRAG-WORKSPACE` nur wenn gesetzt), Abbildung
   der drei Item-Arten (`synthesized`, `<SEP>`, `indexed`, übersprungene Einträge), Zeichengrenze mit `truncated`,
   zu kurze Query, `ask` und `documents` (mehr als 200 → `truncated`), Fehler (403, 500, `status: failure`, kaputtes
   JSON, keine Verbindung, Timeout → generischer Text ohne Upstream-Text), Vertrag (`$ref` aufgelöst, fehlende
   Operation, geändertes Schema), Drift-Notice über die Schleife im Core (Hindsights Drift-Tests bleiben grün), Smoke
-  (ok, `failed`-Dokumente, fehlende Operation, kein Lock), zwei Instanzen mit getrennten Tool-Namen.
+  (ok, `failed`-Dokumente, ignorierter Workspace, fehlende Operation, kein Lock), zwei Instanzen mit getrennten Tool-Namen.
 - **Gegen echte Dienste:** `kp smoke`, manuell bzw. nach Deployment.
 
 ## 18. Offene Punkte
@@ -1159,10 +1169,12 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
    bis zum Umzug der Pipeline einen LAN-Port, dann ist auf diesem Weg das Token die einzige
    Grenze.
 3. **LAN-Port der Facade** aus dem API-Band wählen (30007–30009 sind belegt).
+4. **LightRAG-Workspace pro Request:** Mit einem nicht eingerichteten Namen lieferte 1.5.7 den Default-Workspace
+   (Probe 2026-10-13). Ob der Header für eingerichtete Workspaces wirkt, zeigt die erste zweite Sammlung; `kp smoke`
+   warnt, wenn nicht (§8a).
 
 **Geklärt:**
-- LightRAG 1.5.7 (Probe 2026-10-13): kein Workspace pro Request (`LIGHTRAG-WORKSPACE` wirkt nicht, ein Server pro
-  Sammlung), und `max_total_tokens` in `/query/data` begrenzt auch die Textstellen (§8a).
+- LightRAG 1.5.7 (Probe 2026-10-13): `max_total_tokens` in `/query/data` begrenzt auch die Textstellen (§8a).
 - Hermes nutzt Hindsights nativen Memory-Provider nicht, weil er schreiben kann. Der Zugriff
   läuft über einen Skill, es geht also kein passiver Auto-Recall verloren.
 - Der `explore`-Ablauf entspricht der Reflect-First-Policy aus dem Hermes-Skill.

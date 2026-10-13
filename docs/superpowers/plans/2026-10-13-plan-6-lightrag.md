@@ -14,20 +14,20 @@
 
 **Umgebung (für jeden Task):** nur im Worktree arbeiten; git immer als `/usr/bin/git …` (der RTK-Hook schreibt `git` zu `rtk git` um, das blockt der Worktree-Schutz); echte pytest-Ausgabe mit `rtk proxy uv run pytest -q …`; ein Befehl pro Shell-Aufruf; Dateien mit dem Write- oder Edit-Tool. Commit-Trailer: der des eigenen Modells. Keine Proben, die einen Key oder Token ausgeben; Tests nur gegen den Fake (`tests/fake_lightrag.py`), nie gegen die echte LightRAG-Instanz.
 
-**Verifizierte Fakten (Prototyp auf einer Kopie des Branches, danach Task für Task rot/grün auf einer frischen Kopie nachgespielt: rot ist jeweils der Importfehler beim Sammeln, grün Task 1 → 567, Task 2 → 588, Task 3 → 612, Task 4 → 625 passed, ~40–44 s; das Ergebnis ist Datei für Datei gleich dem Prototyp):**
+**Verifizierte Fakten (Prototyp auf einer Kopie des Branches, danach Task für Task rot/grün auf einer frischen Kopie nachgespielt: rot ist jeweils der Importfehler beim Sammeln, grün Task 1 → 567, Task 2 → 589, Task 3 → 613, Task 4 → 627 passed, ~40–44 s; das Ergebnis ist Datei für Datei gleich dem Prototyp):**
 - Gemessen gegen LightRAG 1.5.7 (API `0344`) am 2026-10-12 mit Key (Probe des Users): `/query/data` `mix` 5,6 s und 146 KB (25 Entitäten, 68 Beziehungen, 9 Textstellen), `local` 3,8 s, `naive` 0,74 s (20 Textstellen), `/query` `mix` 39,0 s, `/documents/paginated` 16 ms. `created_at` an Entitäten und Beziehungen sind Unix-Sekunden, `updated_at` an Dokumenten ISO-Text; Textstellen haben kein Datum.
 - `/openapi.json` und `/health` antworten ohne Key, `/api/*` ohne Key mit 403. `contract_from_openapi` auf die echte OpenAPI: drei Operationen, kein `$ref` übrig, 20,7 KB kompakt; der Lock (eingerückt) hat 36 KB und liegt diesem Plan bei: `docs/superpowers/plans/2026-10-13-plan-6-contract.lock.json` (erzeugt am 2026-10-13 mit `contract_from_openapi` + `pin` aus der laufenden Instanz).
 - `render.py` schreibt nur skalare `meta`-Werte in den Textblock für LLM-Clients; Listen stehen nur im `structured_content`. Deshalb ist `files` eine Zeichenkette (`"a.md; b.md"`), wie Hindsights `tags`.
 - Beim Start eines Servers mit LightRAG-Quelle holt die Drift-Schleife sofort `/openapi.json` (sichtbar in den Requests des Fakes, `test_through_mcp_…` filtert sie heraus).
 - `httpx2` 2.13: `TimeoutException` und `ConnectError` sind `TransportError`; ein Timeout von `asyncio.timeout` ist das eingebaute `TimeoutError`. Mit `follow_redirects=False` endet eine 307-Antwort ohne zweiten Request.
-- Mutationsproben (jede einzeln, auf der nachgespielten Kopie): Redirects folgen, `bypass` erlauben, das erste Item nicht kürzen, `files` als Liste, den Key-Header auch ohne Token senden, Upstream-Text in der Meldung, Wiederholung nach Fehlschlag im normalen Abstand: jede lässt mindestens einen Test fallen.
+- Mutationsproben (jede einzeln, auf der nachgespielten Kopie): Redirects folgen, `bypass` erlauben, das erste Item nicht kürzen, `files` als Liste, den Key-Header auch ohne Token senden, den Workspace-Header auch beim Vergleich mit dem Default senden, den Workspace-Vergleich im Smoke weglassen, Upstream-Text in der Meldung, Wiederholung nach Fehlschlag im normalen Abstand: jede lässt mindestens einen Test fallen.
 - Shared Helfer liegen in `tests/` und werden über `pythonpath` importiert (`from fake_lightrag import …`, wie `from fakes import …`), nicht aus einer `conftest.py`.
 
-**Probe 2 (User, 2026-10-13, mit Key):** Gemessen gegen die laufende Instanz, nur Zahlen ausgegeben. **Workspace:** `POST /documents/paginated` lieferte ohne und mit `LIGHTRAG-WORKSPACE: kp-probe` dieselben 2 Dokumente: 1.5.7 beachtet den Header nicht, deshalb gibt es kein Feld `workspace` (eine Sammlung pro LightRAG-Server, Spec §8a). **Budget:** `/query/data` `mix` mit `max_total_tokens` 8.000 (Anteile 1.600/2.133): 6 Entitäten, 10 Beziehungen, 2 Textstellen, 23.656 Zeichen, 31,6 KB, 3,1 s; mit 4.000: 6 Entitäten, 6 Beziehungen, **keine** Textstelle, 5.823 Zeichen; `naive` mit 8.000: 4 Textstellen, 23.495 Zeichen. LightRAGs Budget begrenzt also auch die Textstellen (die Sicherung im Proxy, `4 × max_tokens` Zeichen, greift nur im Ausnahmefall), hält aber einen Teil für den eigenen Prompt frei: Unter etwa 5.000 Tokens bleiben keine Textstellen, das sagt die Tool-Beschreibung von `<name>_search`.
+**Probe 2 (User, 2026-10-13, mit Key):** Gemessen gegen die laufende Instanz, nur Zahlen ausgegeben. **Workspace:** `POST /documents/paginated` lieferte ohne und mit `LIGHTRAG-WORKSPACE: kp-probe` dieselben 2 Dokumente. Der Name war nicht eingerichtet, und der User nutzt bisher nur den Default-Workspace; vermutlich wirkt der Header nur für eingerichtete Workspaces. `workspace` bleibt deshalb (Entscheidung des Users), und `kp smoke` vergleicht bei gesetztem `workspace` die Dokumentliste mit der des Default-Workspace (Spec §8a, §18.4). **Budget:** `/query/data` `mix` mit `max_total_tokens` 8.000 (Anteile 1.600/2.133): 6 Entitäten, 10 Beziehungen, 2 Textstellen, 23.656 Zeichen, 31,6 KB, 3,1 s; mit 4.000: 6 Entitäten, 6 Beziehungen, **keine** Textstelle, 5.823 Zeichen; `naive` mit 8.000: 4 Textstellen, 23.495 Zeichen. LightRAGs Budget begrenzt also auch die Textstellen (die Sicherung im Proxy, `4 × max_tokens` Zeichen, greift nur im Ausnahmefall), hält aber einen Teil für den eigenen Prompt frei: Unter etwa 5.000 Tokens bleiben keine Textstellen, das sagt die Tool-Beschreibung von `<name>_search`.
 
-**Abweichungen von der Spec:** keine. Befunde des Prototyps und der Probe 2 sind schon in §8a, §6, §15, §17 und §18 eingeflossen: `files` als Zeichenkette, ein überlanges erstes Item wird gekürzt statt verworfen, die genauen Texte von `truncated`, Smoke und `ask` ohne Antwort, kein Feld `workspace`, das gemessene Budget samt Hinweis in der Tool-Beschreibung, §19 mit der Zeilenzahl des Prototyps.
+**Abweichungen von der Spec:** keine. Befunde des Prototyps und der Probe 2 sind schon in §8a, §6, §15, §17 und §18 eingeflossen: `files` als Zeichenkette, ein überlanges erstes Item wird gekürzt statt verworfen, die genauen Texte von `truncated`, Smoke und `ask` ohne Antwort, der Smoke-Vergleich bei gesetztem `workspace`, das gemessene Budget samt Hinweis in der Tool-Beschreibung, §19 mit der Zeilenzahl des Prototyps.
 
-**Bewusst nicht im Plan** (geprüft, Ertrag zu klein oder ohne Auslöser): ein dauerhafter `httpx2`-Client (ein Request pro Aufruf, Lebenszyklus ohne `close`); eigene Timeouts für den Vertrag; `chunk_top_k`/`top_k` als Parameter; `conversation_history`, `user_prompt`, `response_type`; eine lokale Dokumentliste; ein Scan-Trigger; ein Feld `workspace` (1.5.7 beachtet den Header nicht, Probe 2); ein Datum für Textstellen (wäre nur das Datum des Einspielens; entscheidet der Plan zu `memory_search_all`, §8a); eine eigene Hilfsfunktion im Core für `_short` (drei Zeilen, Quellen importieren einander nicht).
+**Bewusst nicht im Plan** (geprüft, Ertrag zu klein oder ohne Auslöser): ein dauerhafter `httpx2`-Client (ein Request pro Aufruf, Lebenszyklus ohne `close`); eigene Timeouts für den Vertrag; `chunk_top_k`/`top_k` als Parameter; `conversation_history`, `user_prompt`, `response_type`; eine lokale Dokumentliste; ein Scan-Trigger; eine Prüfung des Workspace zur Laufzeit (der Smoke-Vergleich genügt: eine neue Sammlung richtet man mit `kp smoke` ein); ein Datum für Textstellen (wäre nur das Datum des Einspielens; entscheidet der Plan zu `memory_search_all`, §8a); eine eigene Hilfsfunktion im Core für `_short` (drei Zeilen, Quellen importieren einander nicht).
 
 **Arbeitsweise (aus der Übergabe, mit Freigabe des Users für stärkere Modelle):** pro Task Implementer (Sonnet) → Spec-Review (Sonnet) und Code-Review parallel (Opus für Task 1–4: Umbau der getesteten Drift-Schleife, Key und Fehlertexte, Abbildung fremder Daten, Smoke; für Task 5 genügt ein Review mit Sonnet) → Fixes per `SendMessage` an denselben Implementer → Re-Review nur der Fixes. Review-Funde als Folge-Commits; was vom Plan-Text abweicht, kommt am Ende in „Abweichungen nach Review“ (Task 5). Task 6 macht der User.
 
@@ -37,7 +37,7 @@
 - Quellen importieren keine anderen Quellen und kein FastMCP-Server-API; der Core nennt Quellen nur in `_builders()` (§4).
 - Tools genau `<name>_search(query, mode="mix", max_tokens=None)`, `<name>_ask(question, mode="mix")`, `<name>_documents()`, alle mit Scope `<name>:read`; Trust aus der Config, Default `selected`.
 - `mode` ∈ `local`, `global`, `hybrid`, `naive`, `mix` (kein `bypass`); `max_tokens` 1–30.000, Default der Config 8.000; Query mindestens 3 Zeichen.
-- Der Key geht nur als `X-API-Key` an `url`, und nur wenn ein Token konfiguriert ist: keine Redirects, `trust_env=False`, kein Client-Header upstream.
+- Der Key geht nur als `X-API-Key` an `url`, und nur wenn ein Token konfiguriert ist: keine Redirects, `trust_env=False`, kein Client-Header upstream; `LIGHTRAG-WORKSPACE` nur mit `workspace` (der Smoke fragt zum Vergleich einmal ohne).
 - `SourceError`-Texte generisch (`lightrag <op> failed (unreachable | timeout after <N>s | HTTP <code>, check the API key | upstream error)`), Upstream-Text nur einzeilig gekürzt ins Log; nie ein Secret.
 - Notice-Codes `upstream_drift` (Text unverändert) und `truncated`.
 - Lock-Schlüssel genau `POST /query/data`, `POST /query`, `POST /documents/paginated`.
@@ -48,7 +48,7 @@
 1. **Sehr kleines `max_tokens` oder ein riesiges erstes Item:** Die Antwort darf nie leer sein; das erste Item wird gekürzt, die Notice sagt es (`test_search_cuts_a_first_result_longer_than_the_whole_budget`, Task 3).
 2. **Clients, die nur den Textblock sehen:** Die Herkunft (`files`) muss dort stehen, nicht nur im `structured_content` (`test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refused`, Task 4).
 3. **Ein Agent schickt `mode="bypass"` oder `max_tokens=30001`:** abgelehnt, bevor LightRAG etwas sieht (gleicher Test, Task 4).
-4. **LightRAG antwortet mit einem Redirect** (etwa nach einem Umzug hinter nginx): Der Key darf nie an eine andere Adresse gehen (`test_redirects_are_not_followed`, Task 2).
+4. **LightRAG ignoriert den Workspace einer Instanz** (Probe 2: ein nicht eingerichteter Name lieferte den Default): Die Instanz zeigt dann still eine fremde Sammlung unter ihrem eigenen Scope. Nur `kp smoke` merkt es (`test_smoke_warns_when_lightrag_ignores_the_workspace`, Task 4); bewusst keine Prüfung zur Laufzeit. Dazu ein Redirect (etwa nach einem Umzug hinter nginx): Der Key darf nie an eine andere Adresse gehen (`test_redirects_are_not_followed`, Task 2).
 5. **Hindsight nach dem Umzug der Drift-Schleife:** gleicher Notice-Text, gleiche Wiederholung nach 60 s, Server startet auch ohne erreichbaren Upstream (`test_missing_upstream_tool_adds_a_warning_and_hides_no_tool`, `test_watch_loop_…`, `test_watch_start_and_stop_do_not_hang`, Task 1). Im Code-Review prüfen, dass `HindsightSource` kein eigenes `asyncio`-Hantieren mehr hat.
 
 ---
@@ -76,9 +76,9 @@ tests/
   core/test_drift.py          + 8 Tests (DriftWatch, smoke_warnings)
   sources/hindsight/test_source.py   drift.check/notices/running; zwei Schleifen-Tests wandern in den Core
   sources/lightrag/conftest.py      Fixture fake_lightrag
-  sources/lightrag/test_upstream.py      neu (21)
+  sources/lightrag/test_upstream.py      neu (22)
   sources/lightrag/test_capabilities.py  neu (24)
-  sources/lightrag/test_source.py        neu (13)
+  sources/lightrag/test_source.py        neu (14)
   test_example_config.py      + LightRagConfig
 ```
 
@@ -615,10 +615,10 @@ Expected: PASS, `567 passed` (562 + 8 neue Core-Tests − 3 entfallene Hindsight
 **Interfaces:**
 - Consumes: `StrictModel`, `PositiveDuration`, `Trust`, `SourceError`, `Contract`.
 - Produces (für Task 3 und 4):
-  - `LightRagConfig` mit `type`, `purpose`, `url`, `token_env`, `token_file`, `trust` (Default `selected`), `timeout` (30 s), `ask_timeout` (120 s), `max_tokens` (8000, 1–30000), `smoke_query` (`"overview"`, ≥ 3 Zeichen), `drift_check_interval` (1 h)
-  - `LightRagUpstream(url: str, token: str | None, transport: httpx2.AsyncBaseTransport | None = None)` mit `async request(op, method, path, timeout, body=None) -> dict` und `async contract(operations: Iterable[str], timeout: float) -> Contract`
+  - `LightRagConfig` mit `type`, `purpose`, `url`, `token_env`, `token_file`, `workspace` (`^[A-Za-z0-9_]{1,64}$`), `trust` (Default `selected`), `timeout` (30 s), `ask_timeout` (120 s), `max_tokens` (8000, 1–30000), `smoke_query` (`"overview"`, ≥ 3 Zeichen), `drift_check_interval` (1 h)
+  - `LightRagUpstream(url: str, token: str | None, workspace: str | None, transport: httpx2.AsyncBaseTransport | None = None)` mit `async request(op, method, path, timeout, body=None, *, default_workspace=False) -> dict` und `async contract(operations: Iterable[str], timeout: float) -> Contract`
   - `contract_from_openapi(spec: dict, operations: Iterable[str]) -> Contract`; `_short(text) -> str` (einzeilig, höchstens 300 Zeichen)
-  - Test-Helfer `fake_lightrag.FakeLightRag` (Attribute `requests`, `bodies`, `data`, `ask`, `documents`, `openapi`, `status`, `raw`, `error`, `delay`; `transport()`), `NOVEL`, `RULES`, `document(file_path, **overrides)`, `documents_reply(docs=None, has_next=False)`; Fixture `fake_lightrag`
+  - Test-Helfer `fake_lightrag.FakeLightRag` (Attribute `requests`, `bodies`, `data`, `ask`, `documents`, `openapi`, `workspaces`, `status`, `raw`, `error`, `delay`; `transport()`), `NOVEL`, `RULES`, `document(file_path, **overrides)`, `documents_reply(docs=None, has_next=False)`; Fixture `fake_lightrag`
 
 - [ ] **Step 1: Fake und Tests schreiben**
 
@@ -809,13 +809,16 @@ ROUTES = {
 
 class FakeLightRag:
     """Answers like LightRAG 1.5.7 and records every request. Change `data`, `ask`, `documents` or `openapi` to
-    answer differently; `status` (path -> HTTP status), `raw` (path -> body bytes), `error` (raised by the
-    transport) and `delay` (seconds) simulate failures."""
+    answer differently; `workspaces` (name -> documents reply) answers /documents/paginated for a
+    LIGHTRAG-WORKSPACE header, any other workspace gets `documents` (the header is ignored, as in the probe of
+    2026-10-13). `status` (path -> HTTP status), `raw` (path -> body bytes), `error` (raised by the transport)
+    and `delay` (seconds) simulate failures."""
 
     def __init__(self):
         self.requests: list[httpx2.Request] = []
         self.bodies: list[dict[str, Any]] = []
         self.data, self.ask, self.documents, self.openapi = data_reply(), ask_reply(), documents_reply(), openapi()
+        self.workspaces: dict[str, dict[str, Any]] = {}
         self.status: dict[str, int] = {}
         self.raw: dict[str, bytes] = {}
         self.error: Exception | None = None
@@ -834,6 +837,9 @@ class FakeLightRag:
             return httpx2.Response(self.status[path], json=detail)
         if path in self.raw:
             return httpx2.Response(200, content=self.raw[path])
+        workspace = request.headers.get("lightrag-workspace")
+        if path == "/documents/paginated" and workspace in self.workspaces:
+            return httpx2.Response(200, json=copy.deepcopy(self.workspaces[workspace]))
         route = ROUTES.get((request.method, path))
         if route is None:
             return httpx2.Response(404, json={"detail": "Not Found"})
@@ -877,48 +883,57 @@ def config(**overrides):
     return LightRagConfig(**{"type": "lightrag", "purpose": "p", "url": "http://rag:9621", **overrides})
 
 
-def upstream(fake, token="RAG-KEY"):
-    return LightRagUpstream("http://rag:9621/", token, transport=fake.transport())
+def upstream(fake, token="RAG-KEY", workspace=None):
+    return LightRagUpstream("http://rag:9621/", token, workspace, transport=fake.transport())
 
 
 def test_config_defaults():
     cfg = config(timeout="10s")
     assert cfg.trust is Trust.SELECTED
     assert (cfg.timeout, cfg.ask_timeout, cfg.drift_check_interval) == (10.0, 120.0, 3600.0)
-    assert (cfg.max_tokens, cfg.smoke_query) == (8000, "overview")
+    assert (cfg.max_tokens, cfg.smoke_query, cfg.workspace) == (8000, "overview", None)
 
 
 @pytest.mark.parametrize(
     "overrides",
     [
         {"url": "rag:9621"},
+        {"workspace": "two words"},
         {"max_tokens": 0},
         {"max_tokens": 30001},
         {"smoke_query": "ab"},
         {"tokn_file": "/run/secrets/x"},
     ],
-    ids=["url", "max-tokens-0", "max-tokens-high", "smoke-query", "unknown-key"],
+    ids=["url", "workspace", "max-tokens-0", "max-tokens-high", "smoke-query", "unknown-key"],
 )
 def test_config_rejects(overrides):
     with pytest.raises(ValidationError):
         config(**overrides)
 
 
-async def test_request_returns_the_json_and_sends_the_key(fake_lightrag):
-    data = await upstream(fake_lightrag).request(
+async def test_request_returns_the_json_and_sends_key_and_workspace(fake_lightrag):
+    data = await upstream(fake_lightrag, workspace="stories").request(
         "search", "POST", "/query/data", 5.0, {"query": "q", "mode": "mix"}
     )
     assert data["status"] == "success"
     request = fake_lightrag.requests[-1]
     assert str(request.url) == "http://rag:9621/query/data"
     assert request.headers["x-api-key"] == "RAG-KEY"
+    assert request.headers["lightrag-workspace"] == "stories"
     assert "authorization" not in request.headers
     assert fake_lightrag.bodies[-1] == {"query": "q", "mode": "mix"}
+    await upstream(fake_lightrag, workspace="stories").request(
+        "documents", "POST", "/documents/paginated", 5.0, {}, default_workspace=True
+    )
+    assert "lightrag-workspace" not in fake_lightrag.requests[-1].headers
+    assert fake_lightrag.requests[-1].headers["x-api-key"] == "RAG-KEY"
 
 
-async def test_without_a_token_no_key_header(fake_lightrag):
+async def test_without_token_and_workspace_no_such_headers(fake_lightrag):
     await upstream(fake_lightrag, token=None).request("documents", "POST", "/documents/paginated", 5.0, {})
-    assert "x-api-key" not in fake_lightrag.requests[-1].headers
+    headers = fake_lightrag.requests[-1].headers
+    assert "x-api-key" not in headers
+    assert "lightrag-workspace" not in headers
 
 
 @pytest.mark.parametrize(
@@ -964,7 +979,7 @@ async def test_redirects_are_not_followed():
         seen.append(str(request.url))
         return httpx2.Response(307, headers={"location": "http://elsewhere/collect"})
 
-    client = LightRagUpstream("http://rag:9621", "RAG-KEY", transport=httpx2.MockTransport(handler))
+    client = LightRagUpstream("http://rag:9621", "RAG-KEY", None, transport=httpx2.MockTransport(handler))
     with pytest.raises(SourceError):
         await client.request("search", "POST", "/query/data", 5.0, {"query": "q"})
     assert seen == ["http://rag:9621/query/data"]
@@ -1038,6 +1053,7 @@ class LightRagConfig(StrictModel):
     url: str = Field(pattern=r"^https?://")  # API base, e.g. http://lightrag:9621
     token_env: str | None = None  # X-API-Key; optional: a LightRAG without LIGHTRAG_API_KEY is open
     token_file: str | None = None
+    workspace: str | None = Field(None, pattern=r"^[A-Za-z0-9_]{1,64}$")  # header LIGHTRAG-WORKSPACE
     trust: Trust = Trust.SELECTED
     timeout: PositiveDuration = 30.0  # search, documents, contract (measured 0.7-5.6 s)
     ask_timeout: PositiveDuration = 120.0  # ask: LightRAG's own LLM answers (measured 39 s)
@@ -1080,22 +1096,44 @@ def _short(text: str) -> str:
 
 
 class LightRagUpstream:
-    def __init__(self, url: str, token: str | None, transport: httpx2.AsyncBaseTransport | None = None):
+    def __init__(
+        self,
+        url: str,
+        token: str | None,
+        workspace: str | None,
+        transport: httpx2.AsyncBaseTransport | None = None,
+    ):
         self._url = url.rstrip("/")
-        self._headers = {"X-API-Key": token} if token else {}  # never logged or echoed
+        self._token = token  # never logged or echoed
+        self._workspace = workspace
         self._transport = transport
 
+    def _headers(self, default_workspace: bool) -> dict[str, str]:
+        headers = {"X-API-Key": self._token} if self._token else {}
+        if self._workspace and not default_workspace:
+            headers["LIGHTRAG-WORKSPACE"] = self._workspace
+        return headers
+
     async def request(
-        self, op: str, method: str, path: str, timeout: float, body: dict[str, Any] | None = None
+        self,
+        op: str,
+        method: str,
+        path: str,
+        timeout: float,
+        body: dict[str, Any] | None = None,
+        *,
+        default_workspace: bool = False,
     ) -> dict[str, Any]:
-        """One request; `timeout` caps every read and the whole call. `op` names the tool in messages."""
+        """One request; `timeout` caps every read and the whole call. `op` names the tool in messages;
+        `default_workspace` leaves out the workspace header (kp smoke compares both)."""
+        headers = self._headers(default_workspace)
         try:
             async with asyncio.timeout(timeout):
                 async with httpx2.AsyncClient(
                     trust_env=False, follow_redirects=False, transport=self._transport
                 ) as client:
                     response = await client.request(
-                        method, self._url + path, json=body, headers=self._headers, timeout=timeout
+                        method, self._url + path, json=body, headers=headers, timeout=timeout
                     )
         except (TimeoutError, httpx2.TimeoutException) as exc:
             log.warning("lightrag %s timed out after %gs: %r", op, timeout, exc)
@@ -1170,10 +1208,10 @@ def _resolve(node: Any, schemas: dict[str, Any], seen: tuple[str, ...] = ()) -> 
 - [ ] **Step 4: Grün prüfen**
 
 Run: `rtk proxy uv run pytest -q tests/sources/lightrag/test_upstream.py`
-Expected: PASS, `21 passed`.
+Expected: PASS, `22 passed`.
 
 Run: `rtk proxy uv run pytest -q`
-Expected: PASS, `588 passed`.
+Expected: PASS, `589 passed`.
 
 - [ ] **Step 5: Commit**
 
@@ -1195,7 +1233,7 @@ Expected: PASS, `588 passed`.
 - Produces (für Task 4):
   - `USED_BY: dict[str, tuple[str, ...]]` = `{"POST /query/data": ("search",), "POST /query": ("ask",), "POST /documents/paginated": ("documents",)}`
   - `Mode` (Literal der fünf Modi), `budget(max_tokens: int) -> dict[str, int]`, `day(value) -> str | None`
-  - `LightRagTools(name: str, config: LightRagConfig, upstream: LightRagUpstream, warnings: Callable[[], list[Notice]])` mit `async search(query, mode="mix", max_tokens=None) -> Envelope`, `async ask(question, mode="mix") -> Envelope`, `async documents() -> Envelope`, `capabilities() -> list[Capability]` (Reihenfolge search, ask, documents)
+  - `LightRagTools(name: str, config: LightRagConfig, upstream: LightRagUpstream, warnings: Callable[[], list[Notice]])` mit `async search(query, mode="mix", max_tokens=None) -> Envelope`, `async ask(question, mode="mix") -> Envelope`, `async documents(default_workspace=False) -> Envelope`, `capabilities() -> list[Capability]` (Reihenfolge search, ask, documents)
 
 - [ ] **Step 1: Die fehlschlagenden Tests schreiben**
 
@@ -1216,7 +1254,7 @@ from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
 
 def tools(fake, warnings=list, **overrides):
     cfg = LightRagConfig(**{"type": "lightrag", "purpose": "p", "url": "http://rag:9621", **overrides})
-    return LightRagTools("stories", cfg, LightRagUpstream(cfg.url, "RAG-KEY", fake.transport()), warnings)
+    return LightRagTools("stories", cfg, LightRagUpstream(cfg.url, "RAG-KEY", None, fake.transport()), warnings)
 
 
 def as_rows(env):
@@ -1650,9 +1688,11 @@ class LightRagTools:
         )
         return self._envelope([item])
 
-    async def documents(self) -> Envelope:
+    async def documents(self, default_workspace: bool = False) -> Envelope:
         body = {"page": 1, "page_size": PAGE_SIZE, "sort_field": "file_path", "sort_direction": "asc"}
-        data = await self.upstream.request("documents", "POST", "/documents/paginated", self.config.timeout, body)
+        data = await self.upstream.request(
+            "documents", "POST", "/documents/paginated", self.config.timeout, body, default_workspace=default_workspace
+        )
         if not isinstance(data.get("documents"), list):
             log.warning("lightrag documents returned no document list: %s", _short(data))
             raise SourceError("lightrag documents failed (upstream error)")
@@ -1719,7 +1759,7 @@ Run: `rtk proxy uv run pytest -q tests/sources/lightrag/test_capabilities.py`
 Expected: PASS, `24 passed`.
 
 Run: `rtk proxy uv run pytest -q`
-Expected: PASS, `612 passed`.
+Expected: PASS, `613 passed`.
 
 - [ ] **Step 5: Commit**
 
@@ -1766,7 +1806,7 @@ from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
 
 def make_source(fake, tmp_path, name="stories", **overrides):
     cfg = LightRagConfig(**{"type": "lightrag", "purpose": "The user's books.", "url": "http://rag:9621", **overrides})
-    source = LightRagSource(name, cfg, LightRagUpstream(cfg.url, "RAG-KEY", fake.transport()))
+    source = LightRagSource(name, cfg, LightRagUpstream(cfg.url, "RAG-KEY", cfg.workspace, fake.transport()))
     source.lock_path = tmp_path / "contract.lock.json"
     return source
 
@@ -1824,6 +1864,22 @@ async def test_smoke_warns_about_failed_documents(fake_lightrag, tmp_path):
     result = await source.smoke()
     assert result.ok
     assert result.warnings == [f"failed documents (1): {RULES}"]
+
+
+async def test_smoke_warns_when_lightrag_ignores_the_workspace(fake_lightrag, tmp_path):
+    source = make_source(fake_lightrag, tmp_path, workspace="papers")
+    write_lock(source.lock_path, await source.contract())
+    result = await source.smoke()
+    assert result.ok
+    assert result.warnings == [
+        "workspace 'papers' seems ignored by LightRAG: it lists the same documents as the default workspace"
+    ]
+    fake_lightrag.workspaces["papers"] = documents_reply([document("Attention Is All You Need.md")])
+    assert (await source.smoke()).warnings == []
+    listed = [
+        r.headers.get("lightrag-workspace") for r in fake_lightrag.requests if r.url.path == "/documents/paginated"
+    ]
+    assert listed[-2:] == ["papers", None]  # own workspace, then the default for the comparison
 
 
 async def test_smoke_fails_on_a_missing_operation(fake_lightrag, tmp_path):
@@ -1906,7 +1962,7 @@ def test_build_rejects_an_invalid_section(tmp_path):
 def test_registry_builds_two_instances_with_separate_tools(monkeypatch, tmp_path):
     monkeypatch.setenv("KP_TEST_RAG_TOKEN", "secret")
     sources = build_sources(
-        app(tmp_path, {"stories": section(token_env="KP_TEST_RAG_TOKEN"), "library": section(url="http://rag-papers:9621")})
+        app(tmp_path, {"stories": section(token_env="KP_TEST_RAG_TOKEN"), "library": section(workspace="papers")})
     )
     assert [type(s).__name__ for s in sources] == ["LightRagSource", "LightRagSource"]
     assert [c.name for s in sources for c in s.capabilities()] == [
@@ -1971,6 +2027,7 @@ from pydantic import ValidationError
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ConfigError, resolve_secret
 from knowledge_proxy.core.drift import Contract, DriftWatch, smoke_warnings
+from knowledge_proxy.core.envelope import Envelope
 from knowledge_proxy.core.source import SmokeResult
 from knowledge_proxy.sources.lightrag.capabilities import USED_BY, LightRagTools
 from knowledge_proxy.sources.lightrag.config import LightRagConfig
@@ -2018,16 +2075,29 @@ class LightRagSource:
                 return SmokeResult(self.name, False, detail, _ms(started))
             documents = await self._tools.documents()
             found = await self._tools.search(self.config.smoke_query, "naive")
+            ignored = self.config.workspace is not None and await self._same_as_default(documents)
         except Exception as exc:
             reason = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
             return SmokeResult(self.name, False, reason, _ms(started))
         warnings = smoke_warnings(self.name, report)
+        if ignored:
+            warnings.append(
+                f"workspace {self.config.workspace!r} seems ignored by LightRAG: it lists the same documents as the "
+                "default workspace"
+            )
         failed = [item.ref for item in documents.items if item.meta.get("status") == "failed"]
         if failed:
             more = " …" if len(failed) > MAX_LISTED else ""
             warnings.append(f"failed documents ({len(failed)}): {', '.join(failed[:MAX_LISTED])}{more}")
         detail = f"{len(documents.items)} documents, search ok ({len(found.items)} results)"
         return SmokeResult(self.name, True, detail, _ms(started), warnings)
+
+    async def _same_as_default(self, documents: Envelope) -> bool:
+        """True if the workspace lists exactly the documents of the default workspace: LightRAG then ignores the
+        header, and this instance would show another collection."""
+        default = await self._tools.documents(default_workspace=True)
+        own = {item.ref for item in documents.items}
+        return bool(own) and own == {item.ref for item in default.items}
 
 
 def build(name: str, section: dict[str, Any], app: AppConfig) -> LightRagSource:
@@ -2041,7 +2111,7 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> LightRagSource:
             token = resolve_secret(section, "token")
         except ConfigError as exc:
             raise ConfigError(f"source {name!r}: {exc}") from None
-    return LightRagSource(name, config, LightRagUpstream(config.url, token))
+    return LightRagSource(name, config, LightRagUpstream(config.url, token, config.workspace))
 ```
 
 - [ ] **Step 4: Registry, Lock und Beispiel-Config**
@@ -2070,9 +2140,8 @@ cp docs/superpowers/plans/2026-10-13-plan-6-contract.lock.json src/knowledge_pro
 An `config.example.toml` anhängen (eine Leerzeile davor):
 
 ```toml
-# LightRAG (spec §8a): read-only, one section per collection, each its own LightRAG server (LightRAG 1.5.7
-# ignores a per-request workspace). You load documents yourself (LightRAG's WebUI or REST); the proxy only
-# searches, asks and lists. Clients need "<name>:read".
+# LightRAG (spec §8a): read-only, one section per collection (instance). You load documents yourself
+# (LightRAG's WebUI or REST); the proxy only searches, asks and lists. Clients need "<name>:read".
 [sources.stories]
 type = "lightrag"
 purpose = """The user's own German-language books: a fantasy novel and a role-playing rulebook. \
@@ -2080,6 +2149,7 @@ Use for questions about these stories, their characters and rules, or when anoth
 the user's books. Ask in German."""
 url = "http://lightrag:8081"                   # API base (the container port; natively e.g. http://127.0.0.1:20005)
 token_file = "/run/secrets/lightrag_token"     # LIGHTRAG_API_KEY, sent as X-API-Key to url only; optional
+# workspace = "stories"                        # optional: header LIGHTRAG-WORKSPACE; kp smoke warns if LightRAG ignores it
 trust = "selected"
 timeout = "30s"                                # search, documents, contract
 ask_timeout = "120s"                           # ask: LightRAG's own LLM answers (about 40 s measured)
@@ -2091,10 +2161,10 @@ drift_check_interval = "1h"
 - [ ] **Step 5: Grün prüfen**
 
 Run: `rtk proxy uv run pytest -q tests/sources/lightrag tests/test_example_config.py`
-Expected: PASS, `59 passed`.
+Expected: PASS, `61 passed`.
 
 Run: `rtk proxy uv run pytest -q`
-Expected: PASS, `625 passed`.
+Expected: PASS, `627 passed`.
 
 - [ ] **Step 6: Commit**
 
@@ -2126,9 +2196,8 @@ section per collection. Design: spec §8a.
 | `<name>_documents` | `POST /documents/paginated` | first 200 documents by file name: status, size, chunks, indexed date, first lines |
 
 REST over `httpx2`, a short-lived client per call, no redirects and no proxy settings from the environment: the
-key (`X-API-Key`) goes to `url` only, no client header goes upstream. Upstream error texts go to the log only;
-clients get `lightrag <op> failed (...)`. Several collections need one LightRAG server each: 1.5.7 ignores the
-header `LIGHTRAG-WORKSPACE` (probe 2026-10-13).
+key (`X-API-Key`) goes to `url` only, no client header goes upstream. `workspace` adds the header
+`LIGHTRAG-WORKSPACE`. Upstream error texts go to the log only; clients get `lightrag <op> failed (...)`.
 
 ## Result shape
 
@@ -2195,6 +2264,8 @@ Neu:
 - [ ] `LIGHTRAG_API_KEY` set and `WHITELIST_PATHS=/health` (otherwise `/api/*` is open without auth). Only the
       proxy and you as admin have the key; rotate a key used during development.
 - [ ] `/openapi.json` stays reachable for the proxy (with the key is enough): the drift check reads it.
+- [ ] Several workspaces in one container share one key: only the proxy's scopes keep them apart. `kp smoke`
+      warns if LightRAG ignores an instance's `workspace` (same documents as the default workspace).
 ```
 
 Hermes:
@@ -2256,7 +2327,7 @@ LightRAG via its `url`). Details: `src/knowledge_proxy/sources/hindsight/README.
 - [ ] **Step 4: Prüfen und Commit**
 
 Run: `rtk proxy uv run pytest -q`
-Expected: PASS (625 plus die Tests aus Review-Fixes).
+Expected: PASS (627 plus die Tests aus Review-Fixes).
 
 ```bash
 /usr/bin/git add README.md src/knowledge_proxy/sources/lightrag/README.md docs/superpowers
@@ -2271,6 +2342,6 @@ Nach dem Merge im Haupt-Checkout; `kp serve` in Terminal.app, nicht aus einem Wo
 
 - [ ] **Step 1: Config.** In `knowledge-proxy.local.toml` eine Sektion `[sources.stories]` wie in `config.example.toml`, mit `url = "http://127.0.0.1:20005"` (nativ auf dem Mini) und `token_file` auf eine Datei mit LightRAGs API-Key (z. B. `~/.config/knowledge-proxy/lightrag_token`, Rechte 0600); einen `purpose`, der Thema und Sprache nennt. Dem Client `desktop` den Scope `stories:read` geben.
 - [ ] **Step 2: Vertrag.** `KP_CONFIG=knowledge-proxy.local.toml uv run kp upstream diff stories` → Exit 0 (der Lock passt zur laufenden Instanz). Exit 2 mit Änderungen: Report lesen; passt der Adapter weiter, `kp upstream accept stories` und den Lock committen.
-- [ ] **Step 3: Smoke.** `KP_CONFIG=knowledge-proxy.local.toml uv run kp smoke` → `stories: ok … 2 documents, search ok (… results)`, ohne Warnung.
+- [ ] **Step 3: Smoke.** `KP_CONFIG=knowledge-proxy.local.toml uv run kp smoke` → `stories: ok … 2 documents, search ok (… results)`, ohne Warnung. Später für jede weitere Sammlung im selben Container: `workspace` setzen, in LightRAG den Workspace einrichten und `kp smoke` laufen lassen; die Warnung `workspace '<w>' seems ignored by LightRAG …` heißt, dass der Header nicht wirkt (dann eigener Container).
 - [ ] **Step 4: Proben aus Claude** (nach Neustart von `kp serve` und Claude, die Tool-Liste wird beim Start geladen): `stories_documents`; `stories_search` mit „Wie sieht Karl Mahudi aus?“ (Entitäten, Beziehungen, Textstellen mit Dateien; Größe im Rahmen); `stories_ask` mit derselben Frage (in Claude Desktop nach 40 s ein Abholschein, `fetch_result` holt ab); `stories_search` mit `mode = "naive"`. Call-Log: drei Zeilen mit Client `desktop`.
 - [ ] **Step 5: Härtung** (§15): LightRAG wieder nur an `127.0.0.1` binden; den in der Entwicklung genutzten Key rotieren und nur in die Token-Datei des Proxys legen; `WHITELIST_PATHS=/health`; danach `kp smoke` erneut.
