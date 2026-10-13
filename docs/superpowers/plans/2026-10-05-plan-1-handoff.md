@@ -26,7 +26,10 @@ ist Task für Task rot/grün nachgespielt (562 → 626 passed). Entschieden: nur
 Zugriff). Probe 2 des Users (2026-10-13): LightRAGs Budget begrenzt auch die Textstellen; der Workspace-Header
 lieferte mit einem nicht eingerichteten Namen den Default-Workspace. `workspace` bleibt (Entscheidung des Users),
 `kp smoke` warnt, wenn LightRAG ihn ignoriert.
-Umsetzung in einer neuen Session; Task 6 (Inbetriebnahme, Härtung) macht der User.
+Der User hat den Plan freigegeben (2026-10-13). **Nächster Schritt:** Plan 6 umsetzen, Subagent-driven
+(`superpowers:subagent-driven-development`, Entscheidung des Users) in einer neuen Session auf Basis von `main` mit
+den Spec- und Plan-Commits dieses Branches; vor dem ersten Task fragen. Arbeitsweise wie im Plan (Implementer
+Sonnet, Spec-Review Sonnet, Code-Review Opus für Task 1–4). Task 6 (Inbetriebnahme, Härtung) macht der User.
 
 **Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt, gemergt und gepusht (`main` = `origin/main` = `d8179d7`,
 **562 passed**, ~38 s). Spec §9.7, Plan `2026-10-12-plan-5-wiki-check.md` mit „Abweichungen
