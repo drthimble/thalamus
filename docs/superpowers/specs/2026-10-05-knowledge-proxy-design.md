@@ -477,9 +477,11 @@ Alle mit Scope `<name>:read` und dem Trust der Config (Default `selected`).
   Beziehungen, 9 Textstellen à ~5.700 Zeichen). `max_tokens` (1–30.000; Default `max_tokens` der Config, 8.000) geht
   als LightRAGs eigenes Budget mit: `max_total_tokens` = `max_tokens`, `max_entity_tokens` und `max_relation_tokens`
   im Verhältnis von LightRAGs Defaults (6.000 bzw. 8.000 von 30.000); LightRAG kürzt dann selbst nach Rang.
-  Sicherung im Proxy: höchstens `4 × max_tokens` Zeichen Inhalt über alle Items zusammen; Items, die darüber hinausgehen,
-  entfallen vom Ende her (also zuerst Textstellen), mit Notice `truncated`. Der Prototyp prüft, dass LightRAGs Budget auch die Textstellen begrenzt und die
-  Sicherung nur im Ausnahmefall greift.
+  Sicherung im Proxy: höchstens `4 × max_tokens` Zeichen Inhalt über alle Items zusammen; Items, die darüber
+  hinausgehen, entfallen vom Ende her (also zuerst Textstellen). Ist schon das erste Item länger als die ganze Grenze
+  (sehr kleines `max_tokens`), wird es gekürzt statt verworfen, damit die Antwort nie leer ist. Notice `truncated`:
+  `<N> of <M> results left out[, the first one shortened] (size limit max_tokens=<T>)`. Der Prototyp prüft, dass
+  LightRAGs Budget auch die Textstellen begrenzt und die Sicherung nur im Ausnahmefall greift.
 - **Items von `search`** in LightRAGs Reihenfolge (Entitäten, Beziehungen, Textstellen), `meta.kind` ∈ `entity` |
   `relation` | `passage`:
   - `entity`: `ref` `entity:<Name>`, `title` der Name, `content` die Beschreibung, `meta` `type`, `files`, `indexed`;
@@ -491,12 +493,14 @@ Alle mit Scope `<name>:read` und dem Trust der Config (Default `selected`).
   - Entitäten und Beziehungen sind `synthesized`, weil ihre Beschreibungen LightRAGs LLM beim Einspielen
     zusammengefasst hat; original sind nur die Textstellen. Der Trust bleibt `selected` (die Auswahl ist deine),
     `synthesized` sagt dem Agenten, was Zitat ist und was Zusammenfassung.
-  - `<SEP>` (LightRAGs Trenner für zusammengeführte Werte) wird in `files` zur Liste, in Beschreibungen zum
-    Zeilenumbruch. `indexed` ist das Datum (UTC) aus `created_at`, also der Zeitpunkt des Einspielens, nicht des
+  - `<SEP>` (LightRAGs Trenner für zusammengeführte Werte) trennt in `files` die Dateien (`files` ist eine mit `; `
+    verbundene Zeichenkette wie Hindsights `tags`, weil der Textblock für LLM-Clients nur skalare `meta`-Werte zeigt,
+    §5) und wird in Beschreibungen zum Zeilenumbruch. `indexed` ist das Datum (UTC) aus `created_at`, also der Zeitpunkt des Einspielens, nicht des
     Inhalts; bewusst nicht `updated` (im Wiki: zuletzt geprüft). Textstellen haben kein Datum. Einträge ohne die
     nötigen Felder werden übersprungen.
-- **Item von `ask`:** `ref` `answer`, `content` die Antwort, `synthesized: true`, `meta` `files` (aus `references`)
-  und `mode`. Ohne `conversation_history`, `user_prompt`, `response_type`. Die Beschreibung sagt: langsam, und
+- **Item von `ask`:** `ref` `answer`, `title` `Answer`, `content` die Antwort, `synthesized: true`, `meta` `files`
+  (aus `references`, wie oben eine Zeichenkette) und `mode`; eine leere Antwort ist ein `SourceError` (`lightrag ask
+  returned an empty answer`). Ohne `conversation_history`, `user_prompt`, `response_type`. Die Beschreibung sagt: langsam, und
   `<name>_search` vorziehen, wenn der Agent aus den Textstellen selbst antworten kann. Clients mit `wait` (Claude
   Desktop, 40 s) bekommen dafür oft einen Abholschein (§7).
 - **Items von `documents`:** eine Seite mit 200 Einträgen, sortiert nach Datei; pro Dokument `ref` und `title` die
@@ -524,9 +528,10 @@ Version zeigen. Die Drift-Schleife (Prüfung beim Start, dann alle `drift_check_
 wandert aus der Hindsight-Quelle nach `core/drift.py` und gilt für beide Quellen unverändert. `/openapi.json` wird mit
 Key geholt, damit der Check auch funktioniert, wenn die API-Doku hinter Auth liegt.
 
-**Smoke (§13).** Vertrag wie bei Hindsight (fehlende Operation → Fehler; kein Lock oder geändert → Warnung), dann
-`documents` (Auth, Anzahl; Dokumente mit Status `failed` → Warnung), dann `smoke_query` (Default `overview`) mit
-`mode = "naive"`: Embedding und Rerank, ohne LLM. Ein Rerank-Fehler bleibt dabei unsichtbar, weil LightRAG still auf
+**Smoke (§13).** Vertrag wie bei Hindsight (fehlende Operation → Fehler `upstream operations missing: [...]`; kein
+Lock oder geändert → Warnung), dann `documents` (Auth, Anzahl; Dokumente mit Status `failed` → Warnung `failed
+documents (<N>): <Dateien>`, höchstens fünf genannt), dann `smoke_query` (Default `overview`) mit `mode = "naive"`:
+Embedding und Rerank, ohne LLM. Ergebnis `<N> documents, search ok (<M> results)`. Ein Rerank-Fehler bleibt dabei unsichtbar, weil LightRAG still auf
 die ursprüngliche Reihenfolge zurückfällt und nur in sein eigenes Log schreibt.
 
 **Für `memory_search_all`** (§3, eigener Plan nach Plan 6): `search` liefert begrenzte Treffer und `indexed` an
@@ -1180,6 +1185,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Migrationsskript (außerhalb des Pakets) | 120 (umgesetzt ~175) | v1, einmalig; nach der Migration gelöscht |
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
 | Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 (umgesetzt ~150) | Plan 5 |
-| LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (realistisch ~300) | Plan 6 |
+| LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (Prototyp ~420 Zeilen ohne Leerzeilen, davon ~45 Tool-Texte) | Plan 6 |
 | **Summe Dienst** | **~1.950** | plus Tests |
 | `memory_search_all`, Radar, weitere Forges | – | später, mit Auslöser |

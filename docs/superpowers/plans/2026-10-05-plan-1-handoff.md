@@ -4,15 +4,27 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
 `docs/superpowers/plans/2026-10-06-plan-1b-slow-tool-tickets.md`, dann
 `2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`, dann
-`2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`.
+`2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`, dann
+`2026-10-13-plan-6-lightrag.md` (geschrieben, noch nicht umgesetzt).
 
 ## Nächste Schritte
 
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
-1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. LightRAG als Quelle (Brainstorming läuft seit 2026-10-12
-in einer eigenen Session) → 3. Websuche als Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5.
-Config-Feintuning `[semantic]` erst nach dem Container. Jede neue Etappe startet in einer neuen Session; vor dem
-ersten Task fragen.
+1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. LightRAG als Quelle (Spec und Plan 6 geschrieben, unten) →
+2b. `memory_search_all` (eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche als Quelle → 4. Container (Plan 2,
+Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem Container. Jede neue Etappe startet in einer
+neuen Session; vor dem ersten Task fragen.
+
+**Stand Etappe 2, LightRAG (2026-10-13):** Mit dem User entworfen (Brainstorming 2026-10-12/13), Spec §8a (dazu §3,
+§4, §5, §6, §11, §13, §15, §16.20–22, §17, §18.4–5, §19) und Plan 6
+(`docs/superpowers/plans/2026-10-13-plan-6-lightrag.md`, Beilage `2026-10-13-plan-6-contract.lock.json`) auf dem
+Branch `claude/competent-wright-f5ead1`, noch nicht umgesetzt. Der Plan-Code stammt aus einem grünen Prototyp und
+ist Task für Task rot/grün nachgespielt (562 → 626 passed). Entschieden: nur lesen, kein `mode`; pro Instanz
+`<name>_search` (`/query/data`, Budget `max_tokens` 8.000), `<name>_ask` (`/query`, `synthesized`), `<name>_documents`
+(Live-Liste, keine lokale Kopie); Trust `selected`; eigener REST-Adapter mit Drift über drei Operationen aus
+`/openapi.json`, die Drift-Schleife zieht als `DriftWatch` in den Core; Key nur im Proxy (Hermes hatte nie
+Zugriff). Vor Task 2 klärt Probe 2 des Users zwei Punkte (Workspace-Header, Budget der Textstellen), siehe Plan.
+Umsetzung in einer neuen Session; Task 6 (Inbetriebnahme, Härtung) macht der User.
 
 **Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt, gemergt und gepusht (`main` = `origin/main` = `d8179d7`,
 **562 passed**, ~38 s). Spec §9.7, Plan `2026-10-12-plan-5-wiki-check.md` mit „Abweichungen
