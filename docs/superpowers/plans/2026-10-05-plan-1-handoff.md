@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-13, nach Plan 7: Härtung umgesetzt und gemergt; LightRAG in Betrieb)
+# Übergabe: knowledge-proxy (Stand 2026-10-13, nach dem Entwurf von Etappe 2b: Spec §11a und Plan 8 geschrieben)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -6,21 +6,48 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 `2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`, dann
 `2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`, dann
 `2026-10-13-plan-6-lightrag.md` (umgesetzt, gemergt und gepusht; „Stand Plan 6“ unten), dann
-`2026-10-13-plan-7-hardening.md` (umgesetzt und gemergt; „Stand Plan 7“ unten).
+`2026-10-13-plan-7-hardening.md` (umgesetzt und gemergt; „Stand Plan 7“ unten), dann
+`2026-10-13-plan-8-search-all.md` (geschrieben, noch nicht umgesetzt; „Stand Etappe 2b“ unten).
 
 ## Nächste Schritte
 
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
 1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt und im Abschluss-Review geprüft,
 Plan 6, gemergt und gepusht; in Betrieb seit 2026-10-13, die Härtung folgt mit dem Container, unten „Stand Plan 6“) →
-2b. `memory_search_all` (**nächster Schritt**, eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche, ausgelagert
+2b. `memory_search_all` (**entworfen, Plan 8 geschrieben; nächster Schritt ist die Umsetzung**, „Stand Etappe 2b“
+unten) → 3. Websuche, ausgelagert
 ins eigene Projekt `knowledge-radar` (User, 2026-10-13; Entwurf und Übergabe dort in `docs/`), im Proxy bleibt nur die
 Anbindung als Upstream → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem
 Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Reihenfolge jetzt:** Etappe 2b `memory_search_all` in einer neuen Session auf `main` (Plan 7 ist gemergt, „Stand
-Plan 7“ unten; Task 6 von Plan 6 ist bis auf die Härtung erledigt, „Stand Plan 6“ unten).
+**Reihenfolge jetzt:** Der User liest Plan 8 (`docs/superpowers/plans/2026-10-13-plan-8-search-all.md`, angekündigt
+für den 2026-10-14) und gibt ihn frei; danach die Umsetzung in einer neuen Session auf `main` (Arbeitsweise im Plan,
+Vorschlag Subagent-driven wie Plan 7; der User wählt). Task 7 (Inbetriebnahme, Messung, Feineinstellung) macht der
+User nach dem Merge.
+
+**Stand Etappe 2b, `memory_search_all` (2026-10-13):** Mit dem User entworfen (Brainstorming 2026-10-13), Spec §11a
+(dazu §3, §4, §5, §6, §7, §8a, §16.23–25, §17, §19) und Plan 8 (`docs/superpowers/plans/2026-10-13-plan-8-search-all.md`).
+Der Plan-Code stammt aus einem grünen Prototyp; der Plan-Text ist Task für Task rot/grün auf einer frischen Kopie
+nachgespielt (638 → 638 → 641 → 665 → 668 → 683 → 683 passed), das Ergebnis ist Datei für Datei gleich dem Prototyp.
+Entschieden:
+- **Rolle:** Einstieg, wenn nicht erkennbar ist, welche Quelle eine Frage beantwortet; passt eine Frage erkennbar zum
+  `purpose` einer Quelle (Bücher → LightRAG, ausdrücklich Langzeitgedächtnis → Hindsight, harter aktueller Fakt →
+  Facts-Wiki), geht der Agent direkt dorthin. Kein Router, die Tools der Quellen bleiben.
+- **Ansatz A:** optionales Protokoll `Searchable` (`search_hits`) pro Quelle, Logik in `core/search_all.py`; der
+  Reranker-Client zieht nach `core/semantic.py` (mit `semantic_client`). „Nicht alle User dürfen alles“: eigener Scope
+  `memory:read`; gefragt werden nur Quellen mit `<quelle>:read` des Clients; Treffer, Warnungen und Log nennen nur
+  diese.
+- **Config:** optionale Sektion `[search_all]` mit handgepflegtem `purpose` (wie die Quellen), `timeout` (20 s pro
+  Quelle), `rerank_timeout` (15 s) und `rerank_texts` (64), alles konfigurierbar für einen langsamen Reranker; braucht
+  `[semantic]`. Mehr als 40 s sind für den User in Ordnung, wenn die Treffer dadurch besser werden.
+- **LightRAG im Modus `mix`** (Wunsch des Users; Entitätsbeschreibungen beantworten Überblicksfragen zu Büchern besser
+  als Prosa): Budget der Config (8.000), gekürzt im Proxy. Preis: jede Frage über `memory_search_all` erreicht
+  LightRAGs LLM (§16.25). Textstellen ohne Datum.
+- **Fenster per Reranker** mit Deckel `rerank_texts` (die längsten Treffer verlieren zuerst ihre hinteren Fenster),
+  `meta.score` sichtbar, Fallback in Trust-Reihenfolge; Daten unter ihren eigenen Schlüsseln (`updated`, `date`,
+  `indexed`).
+- **Nicht in v1:** Anreicherung (Auslöser: Call-Log), `score`-Schwelle (nach der Live-Probe), `mode` pro Instanz.
 
 **Plan 7, Härtung nach dem Projekt-Review (2026-10-13):** Drei Reviewer (Komplexität, Bugs/Sicherheit, Tests/Doku)
 haben das ganze Projekt geprüft: Code dem Zweck angemessen (3.764 logische Zeilen gegen ~2.100 geplant, gleichmäßig
@@ -119,7 +146,8 @@ Probe ist Task 6.
   Call-Log mit Client `desktop`. Schritt 5 (Härtung: LightRAG nur an `127.0.0.1`, Key rotieren, `WHITELIST_PATHS=/health`)
   macht der User mit dem Umzug in den Container auf einem anderen System; bis dahin ist LightRAG im LAN erreichbar.
   Beobachtung für Etappe 2b: `stories_search` liefert im Modus `naive` mit `max_tokens` unter etwa 5.000 still eine
-  leere Liste (LightRAG lässt dann keinen Platz für Textstellen); für das Fan-out von `memory_search_all` zu klären.
+  leere Liste (LightRAG lässt dann keinen Platz für Textstellen); für das Fan-out von `memory_search_all` zu klären
+  (entschieden 2026-10-13: Budget der Config, gekürzt wird im Proxy, §11a).
 - Beschlüsse während der Umsetzung: Der README-Abschnitt „Upgrading an upstream deliberately“ behält den Satz zu
   `docs/extending.md`. `_ms`, der Smoke-Fehlergrund und der Fehlerumschlag in `build` stehen in beiden Quellen
   doppelt (planbedingt: Quellen importieren einander nicht, kein Core-Helfer); seit Plan 7 gemeinsame Helfer im Core.
@@ -148,7 +176,8 @@ Probe ist Task 6.
     Token und Workspace an `LightRagUpstream` reicht; ~~der Lock-Test pinnt `server_version == '0344'` (ein berechtigtes
     `accept` nach einem Upgrade macht die Suite rot)~~ (erledigt in Plan 7); der Kommentar „(no LLM)“ zur `smoke_query` in
     `config.example.toml` stimmt nicht ganz (`naive` braucht das Embedding-Modell).
-  - Aus der Spec: Ein Datum pro Textstelle (für `memory_search_all`) entscheidet der Plan dazu (§8a).
+  - ~~Aus der Spec: Ein Datum pro Textstelle (für `memory_search_all`) entscheidet der Plan dazu (§8a).~~ (entschieden
+    2026-10-13: Textstellen bleiben ohne Datum, §8a, §11a)
   - Doku und Kommentare (Task 5), je eine Zeile:
     - `config.py`: Der Kommentar zur `url` nennt `:9621` (LightRAGs Default), `config.example.toml` und Spec §6 `:8081`.
     - ~~Quellen-README: „tested with 1.5.7“ wird erst mit Task 6 wahr.~~ (erledigt, Task 6 am 2026-10-13)
