@@ -1,8 +1,9 @@
 """MCP client to Hindsight.
 
 A plain `fastmcp.Client` (not `ProxyClient`): FastMCP proxies forward inbound request headers
-upstream by default; a plain client sends only its own token. Hindsight reports errors as a normal
-result with an `error` field, which is turned into SourceError here.
+upstream by default; a plain client sends only its own token. Its HTTP client takes no proxy settings
+from the environment. Hindsight reports errors as a normal result with an `error` field, which is turned
+into SourceError here.
 """
 
 from __future__ import annotations
@@ -12,20 +13,28 @@ import json
 import logging
 from typing import Any
 
+import httpx2
 from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from knowledge_proxy.core.drift import Contract
-from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.core.source import SourceError, one_line
 
 log = logging.getLogger(__name__)
 
-MAX_ERROR = 300
 
-
-def _short(text: str) -> str:
-    text = " ".join(str(text).split())
-    return text if len(text) <= MAX_ERROR else text[: MAX_ERROR - 1] + "…"
+def _http_client(
+    headers: dict[str, str] | None = None,
+    timeout: httpx2.Timeout | None = None,
+    auth: httpx2.Auth | None = None,
+    **_: Any,
+) -> httpx2.AsyncClient:
+    """The MCP SDK's default client (same timeouts), but without proxy settings from the environment: a proxy
+    there (HTTP_PROXY, HTTPS_PROXY, ALL_PROXY) would get the token. FastMCP passes `follow_redirects=True` to
+    every factory; it is dropped, the transport follows redirects within the origin itself."""
+    return httpx2.AsyncClient(
+        headers=headers, timeout=timeout or httpx2.Timeout(30.0, read=300.0), auth=auth, trust_env=False
+    )
 
 
 class HindsightUpstream:
@@ -36,7 +45,8 @@ class HindsightUpstream:
 
     def _client(self, timeout: float) -> Client:
         # mode="legacy": Hindsight runs FastMCP 3 (classic initialize handshake); saves a round trip.
-        return Client(StreamableHttpTransport(self._url, auth=self._token), timeout=timeout, mode="legacy")
+        transport = StreamableHttpTransport(self._url, auth=self._token, httpx_client_factory=_http_client)
+        return Client(transport, timeout=timeout, mode="legacy")
 
     async def call(self, tool: str, arguments: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
         limit = timeout or self._timeout
@@ -50,12 +60,12 @@ class HindsightUpstream:
             log.warning("hindsight %s call failed: %r", tool, exc)
             raise SourceError(f"hindsight {tool} call failed ({type(exc).__name__})") from exc
         if result.is_error:
-            text = _short(_text(result))
+            text = one_line(_text(result))
             log.warning("hindsight %s returned an error: %s", tool, text)
             raise SourceError(f"hindsight {tool} failed (upstream error)")  # detail stays in the log
         payload = _payload(result)
         if payload.get("error"):
-            log.warning("hindsight %s reported an error: %s", tool, _short(payload["error"]))
+            log.warning("hindsight %s reported an error: %s", tool, one_line(payload["error"]))
             raise SourceError(f"hindsight {tool} failed (upstream error)")
         return payload
 
@@ -96,7 +106,7 @@ def _payload(result: Any) -> dict[str, Any]:
         try:
             data = json.loads(data)
         except json.JSONDecodeError as exc:
-            log.warning("hindsight returned non-JSON text: %s", _short(data))
+            log.warning("hindsight returned non-JSON text: %s", one_line(data))
             raise SourceError("hindsight returned a non-JSON result") from exc
     if not isinstance(data, dict):
         raise SourceError("hindsight returned an unexpected result shape")

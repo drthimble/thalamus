@@ -8,11 +8,9 @@ import logging
 import time
 from typing import Any
 
-from pydantic import ValidationError
-
 from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import AppConfig, ConfigError, resolve_secret
-from knowledge_proxy.core.source import SmokeResult, SourceError
+from knowledge_proxy.core.config import AppConfig, parse_section, section_secret
+from knowledge_proxy.core.source import SmokeResult, SourceError, describe, elapsed_ms
 from knowledge_proxy.sources.wiki.capabilities import WikiTools
 from knowledge_proxy.sources.wiki.check import WikiCheck
 from knowledge_proxy.sources.wiki.config import SemanticConfig, WikiConfig
@@ -28,10 +26,6 @@ from knowledge_proxy.sources.wiki.write import IDENTITY, WikiWriter
 log = logging.getLogger(__name__)
 
 MIN_FILL_INTERVAL = 60.0
-
-
-def _ms(started: float) -> int:
-    return int((time.perf_counter() - started) * 1000)
 
 
 class WikiSource:
@@ -110,10 +104,10 @@ class WikiSource:
             index = await self.refresh()
             hits, notices = await hybrid_search(self.config.smoke_query, 10, index, self.semantic)
         except Exception as exc:
-            reason = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+            reason = describe(exc)
             if self.mirror.error:
                 reason += f" ({self.mirror.error})"
-            return SmokeResult(self.name, False, reason, _ms(started))
+            return SmokeResult(self.name, False, reason, elapsed_ms(started))
         warnings = []
         if self.mirror.error:
             warnings.append(f"sync failed ({self.mirror.error}); serving the last good state")
@@ -122,7 +116,7 @@ class WikiSource:
         if self.forge is not None:
             errors, forge_warnings = await self.forge.check()
             if errors:
-                return SmokeResult(self.name, False, "forge: " + "; ".join(errors), _ms(started), warnings)
+                return SmokeResult(self.name, False, "forge: " + "; ".join(errors), elapsed_ms(started), warnings)
             warnings += [f"forge: {warning}" for warning in forge_warnings]
         check = await self.check.current()
         if check is not None and check.problem:
@@ -131,30 +125,17 @@ class WikiSource:
             errors, others = check.count("error"), check.count("warning")
             warnings.append(f"check: {errors} errors, {others} warnings; list them with {self.name}_check")
         detail = f"search ok ({len(hits)} hits) at {self.mirror.head[:10]}"
-        return SmokeResult(self.name, True, detail, _ms(started), warnings)
+        return SmokeResult(self.name, True, detail, elapsed_ms(started), warnings)
 
 
 def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
-    try:
-        config = WikiConfig(**section)
-    except ValidationError as exc:
-        raise ConfigError(f"source {name!r}: {exc}") from None
-    try:
-        semantic_config = SemanticConfig(**app.semantic) if app.semantic is not None else None
-    except ValidationError as exc:
-        raise ConfigError(f"[semantic]: {exc}") from None
+    where = f"source {name!r}"
+    config = parse_section(WikiConfig, section, where)
+    semantic_config = parse_section(SemanticConfig, app.semantic, "[semantic]") if app.semantic is not None else None
     rerank_token = None
     if semantic_config is not None and (semantic_config.rerank_token_env or semantic_config.rerank_token_file):
-        try:
-            rerank_token = resolve_secret(app.semantic, "rerank_token")
-        except ConfigError as exc:
-            raise ConfigError(f"[semantic]: {exc}") from None
-    token = None
-    if config.token_env or config.token_file:
-        try:
-            token = resolve_secret(section, "token")
-        except ConfigError as exc:
-            raise ConfigError(f"source {name!r}: {exc}") from None
+        rerank_token = section_secret(app.semantic, "rerank_token", "[semantic]")
+    token = section_secret(section, "token", where) if config.token_env or config.token_file else None  # optional
     data = app.data_dir.absolute()
     git = Git(data / "git-home", token)
     mirror = WikiMirror(name, config.repo_url, config.branch, data / "wikis" / name, git, config.pull_ttl)

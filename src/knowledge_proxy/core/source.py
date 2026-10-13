@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
@@ -11,6 +12,22 @@ from knowledge_proxy.core.envelope import Trust
 
 class SourceError(Exception):
     """A source failed in an expected way (upstream down, upstream error). Shown to the client."""
+
+
+def elapsed_ms(started: float) -> int:
+    """Milliseconds since `started`, a `time.perf_counter()` value (smoke latency, call log)."""
+    return int((time.perf_counter() - started) * 1000)
+
+
+def describe(exc: BaseException) -> str:
+    """An exception for `kp smoke` and CLI output: `Type: message`, the bare type without a message."""
+    return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+
+
+def one_line(text: object, limit: int = 300) -> str:
+    """Upstream text for the log, never for a client (it may hold internals): one line, at most `limit` chars."""
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
 @dataclass

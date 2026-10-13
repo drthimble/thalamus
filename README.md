@@ -4,7 +4,7 @@ One MCP endpoint for all memory sources of my agents. Only the proxy holds upstr
 clients get their own tokens and scopes. Every result is labeled with its source and a trust level.
 Design: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
 
-v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, `read`, `list`; hybrid
+v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, `read`, `list`, `check`; hybrid
 search with optional TEI, see `src/knowledge_proxy/sources/wiki/README.md`). With a write `mode` a wiki
 also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG
 collections are read-only sources (`search`, `ask`, `documents`), see `src/knowledge_proxy/sources/lightrag/README.md`.
@@ -23,7 +23,7 @@ cp config.example.toml knowledge-proxy.local.toml
 uv run kp token new laptop
 ```
 
-Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a Forgejo token with `read:repository`; with a write `mode` it needs `write:repository`); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`. `[sources.stories]` is the LightRAG example: delete it (or comment it out) unless you run LightRAG; otherwise set `url` (natively e.g. `http://127.0.0.1:20005`) and replace `token_file` with `token_env = "KP_LIGHTRAG_TOKEN"` (export it with the others).
+Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a Forgejo token with `read:repository`; with a write `mode` it needs `write:repository`); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`. `[sources.stories]` is the LightRAG example: delete it (or comment it out) together with the `stories:read` scopes unless you run LightRAG (an unknown scope stops the server); otherwise set `url` (natively e.g. `http://127.0.0.1:20005`) and replace `token_file` with `token_env = "KP_LIGHTRAG_TOKEN"` (export it with the others).
 
 ```bash
 export KP_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token> KP_FACTS_WIKI_TOKEN=<forgejo token> KP_RERANK_TOKEN=<llama-server api key>

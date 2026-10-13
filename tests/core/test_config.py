@@ -1,6 +1,14 @@
 import pytest
 
-from knowledge_proxy.core.config import ConfigError, load_config, parse_duration, resolve_secret
+from knowledge_proxy.core.config import (
+    ConfigError,
+    ServerConfig,
+    load_config,
+    parse_duration,
+    parse_section,
+    resolve_secret,
+    section_secret,
+)
 
 HASH = "a" * 64
 
@@ -191,3 +199,19 @@ def test_resolve_secret_errors(section, env, needle):
     with pytest.raises(ConfigError) as exc:
         resolve_secret(section, "token", env=env)
     assert needle in str(exc.value)
+
+
+def test_parse_section_errors_start_with_the_section():
+    assert parse_section(ServerConfig, {"port": 8080}, "[server]").port == 8080
+    with pytest.raises(ConfigError) as exc:
+        parse_section(ServerConfig, {"port": 0}, "[server]")
+    assert str(exc.value).startswith("[server]: ")
+
+
+def test_section_secret_errors_start_with_the_section(monkeypatch):
+    monkeypatch.setenv("KP_TEST_SECTION_TOKEN", "s3cret")
+    monkeypatch.delenv("KP_TEST_SECTION_UNSET", raising=False)
+    assert section_secret({"token_env": "KP_TEST_SECTION_TOKEN"}, "token", "source 'x'") == "s3cret"
+    with pytest.raises(ConfigError) as exc:
+        section_secret({"token_env": "KP_TEST_SECTION_UNSET"}, "token", "source 'x'")
+    assert str(exc.value) == "source 'x': environment variable KP_TEST_SECTION_UNSET (from 'token_env') is unset or empty"

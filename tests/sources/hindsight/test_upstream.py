@@ -1,3 +1,4 @@
+import logging
 import time
 from types import SimpleNamespace
 
@@ -7,7 +8,7 @@ from pydantic import ValidationError
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.hindsight.upstream import MAX_ERROR, HindsightUpstream, _payload, _short
+from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream, _http_client, _payload
 
 
 def test_config_defaults_and_durations():
@@ -34,23 +35,46 @@ async def test_call_returns_payload_and_sends_only_own_token(hindsight_server):
     assert state["headers"][-1]["authorization"] == "Bearer UPSTREAM-SECRET"
 
 
+async def test_proxy_settings_from_the_environment_are_ignored(hindsight_server, monkeypatch):
+    url, state = await hindsight_server()
+    for var in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy"):
+        monkeypatch.setenv(var, "http://127.0.0.1:9")  # nothing listens there: a call through it would fail
+    for var in ("NO_PROXY", "no_proxy"):
+        monkeypatch.delenv(var, raising=False)
+    data = await HindsightUpstream(url, "UPSTREAM-SECRET", 5.0).call("recall", {"query": "q"})
+    assert data["results"][0]["id"] == "m-q"
+    assert state["headers"][-1]["authorization"] == "Bearer UPSTREAM-SECRET"
+
+
+def test_http_client_follows_no_redirects_and_ignores_the_environment():
+    client = _http_client(headers={}, auth=None, follow_redirects=True)  # FastMCP asks every factory for redirects
+    assert client.follow_redirects is False
+    assert client.trust_env is False
+
+
 @pytest.mark.parametrize(
     "options,detail",
     [({"fail_recall": True}, "recall exploded"), ({"raise_recall": True}, "postgres://")],
     ids=["error-field", "is-error"],
 )
-async def test_upstream_errors_become_generic_source_errors(hindsight_server, options, detail):
+async def test_upstream_errors_become_generic_source_errors(hindsight_server, caplog, options, detail):
+    caplog.set_level(logging.INFO)
     url, _ = await hindsight_server(**options)
     with pytest.raises(SourceError) as exc:
-        await HindsightUpstream(url, "t", 5.0).call("recall", {"query": "q"})
+        await HindsightUpstream(url, "UPSTREAM-SECRET", 5.0).call("recall", {"query": "q"})
     assert str(exc.value) == "hindsight recall failed (upstream error)"
     assert detail not in str(exc.value)
+    assert detail in caplog.text  # the upstream text goes to the log ...
+    assert "UPSTREAM-SECRET" not in caplog.text  # ... the token never
 
 
-async def test_unreachable_upstream_raises_source_error():
+async def test_unreachable_upstream_raises_source_error(caplog):
+    caplog.set_level(logging.INFO)
     with pytest.raises(SourceError) as exc:
-        await HindsightUpstream("http://127.0.0.1:9/mcp", "t", 2.0).call("recall", {"query": "q"})
+        await HindsightUpstream("http://127.0.0.1:9/mcp", "UPSTREAM-SECRET", 2.0).call("recall", {"query": "q"})
     assert str(exc.value) == "hindsight recall call failed (RuntimeError)"  # the exception type, not its text
+    assert "recall call failed" in caplog.text
+    assert "UPSTREAM-SECRET" not in caplog.text
 
 
 async def test_contract_lists_tools_and_version(hindsight_server):
@@ -97,13 +121,6 @@ def test_payload_shapes(result, expected):
 def test_payload_rejects_bad_shapes(result):
     with pytest.raises(SourceError):
         _payload(result)
-
-
-def test_short_flattens_and_caps():
-    assert _short("a\n  b") == "a b"
-    capped = _short("x" * 1000)
-    assert len(capped) == MAX_ERROR
-    assert capped.endswith("…")
 
 
 async def test_slow_call_within_its_own_limit_succeeds(hindsight_server):

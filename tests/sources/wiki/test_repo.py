@@ -66,7 +66,8 @@ def http_401():
     server.server_close()
 
 
-async def test_token_arrives_as_basic_header_and_no_credential_helper_runs(http_401, tmp_path):
+async def test_token_arrives_as_basic_header_and_no_credential_helper_runs(http_401, tmp_path, caplog):
+    caplog.set_level(logging.INFO)
     url, seen = http_401
     marker = tmp_path / "helper-ran"
     git = Git(tmp_path / "git-home", TOKEN)
@@ -80,6 +81,8 @@ async def test_token_arrives_as_basic_header_and_no_credential_helper_runs(http_
     assert str(exc.value) == "git ls-remote failed (exit 128)"
     assert seen[0] == ("/tc/facts.git/info/refs?service=git-upload-pack", BASIC)
     assert not marker.exists()
+    assert "ls-remote failed" in caplog.text  # git's stderr is logged ...
+    assert TOKEN not in caplog.text and BASIC.split()[1] not in caplog.text  # ... never the token or the header
 
 
 async def test_git_never_searches_above_the_mirror(tmp_path):

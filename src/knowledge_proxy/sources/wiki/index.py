@@ -9,15 +9,17 @@ from knowledge_proxy.sources.wiki.page import Page, Section
 
 _EDGE_PUNCTUATION = "\"'.,;:!?()[]{}<>“”‘’„«»"  # stripped around a word, kept inside ("192.0.2.10")
 _MAX_WORDS = 32  # every word is an OR term; thousands of them would block the event loop for seconds
+_MAX_WORD = 64  # a word is a phrase of all its trigrams: a 30,000-character word took seconds and 300 MB
 
 
 def query_words(text: str) -> list[str]:
-    """The first 32 distinct words of user text (>= 3 chars, the trigram minimum), edge punctuation stripped.
+    """The first 32 distinct words of user text (>= 3 chars, the trigram minimum), edge punctuation stripped,
+    each cut to 64 characters (its first 64 still find it).
 
     One list for the FTS query and the snippet, so both look at the same words.
     """
     text = text.replace("\x00", " ").encode("utf-8", "ignore").decode()  # NUL and lone surrogates break SQLite
-    words = (w.strip(_EDGE_PUNCTUATION) for w in text.split())
+    words = (w.strip(_EDGE_PUNCTUATION)[:_MAX_WORD] for w in text.split())
     return list(dict.fromkeys(w for w in words if len(w) >= 3))[:_MAX_WORDS]
 
 

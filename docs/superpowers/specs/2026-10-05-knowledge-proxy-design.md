@@ -8,6 +8,7 @@ Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-
 (§9.6, Plan 4) sind umgesetzt und mit dem Code abgeglichen (2026-10-12); die Inbetriebnahme (Plan 4,
 Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist umgesetzt und mit dem Code abgeglichen (2026-10-12).
 Die Quelle LightRAG (§8a, Plan 6) ist umgesetzt und mit dem Code abgeglichen (2026-10-13); die Inbetriebnahme (Plan 6, Task 6) macht der User.
+Plan 7 (Härtung nach dem Projekt-Review vom 2026-10-13: Wiki-Suche §9.3, Hindsight-Client §8, Core-Helfer §4) ist umgesetzt (2026-10-13).
 
 ## 1. Kontext und Ziele
 
@@ -93,11 +94,12 @@ selbst erst bei Bedarf; der `purpose` in jeder Tool-Description hilft deren Such
 src/knowledge_proxy/
   core/                     zentral, kennt keine konkrete Quelle
     capability.py           Capability: Name, Beschreibung, Scope, Handler (async fn), Timeout
-    source.py               SourceError, SmokeResult, Source-Protocol
+    source.py               SourceError, SmokeResult, Source-Protocol; Helfer elapsed_ms, describe, one_line
     envelope.py             Trust, Notice, Item, Envelope
     registry.py             _builders() = {"hindsight": …, "wiki": …, "lightrag": …} (einzige Stelle mit
                             konkreten Quellen), build_sources, offered_scopes
-    config.py               TOML + Env laden; Quell-Sektionen validiert die Quelle selbst
+    config.py               TOML + Env laden; Quell-Sektionen validiert die Quelle selbst (parse_section,
+                            section_secret)
     auth.py                 Clients, Token-Hashes, Scope-Prüfung (ohne FastMCP); `CLIENT` (ContextVar
                             mit dem Client-Namen des laufenden Aufrufs, gesetzt vom Interface)
     drift.py                Lock lesen, vergleichen, Report erzeugen; Drift-Schleife und Notice für jede
@@ -363,7 +365,10 @@ Hermes-Memory-Skill.
 ## 8. Quelle Hindsight
 
 **Upstream-Zugriff:** schlichter `fastmcp.Client` mit `StreamableHttpTransport(url,
-auth=<token>)`, kein `ProxyClient`, damit kein eingehender Header weitergereicht wird. Eine neue
+auth=<token>)`, kein `ProxyClient`, damit kein eingehender Header weitergereicht wird. Sein HTTP-Client
+(`upstream.py` `_http_client`) übernimmt keine Proxy-Einstellungen aus der Umgebung (`trust_env=False`, ein
+Proxy aus der Umgebung (`HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`) bekäme sonst den Token) und folgt selbst keinen
+Redirects (der Transport folgt ihnen nur innerhalb des Origins). Eine neue
 Session pro Call (einfach, robust gegen Hindsight-Neustarts); persistente Session erst, wenn das
 Call-Log Latenzprobleme zeigt. Die Facade ruft nie die REST-API auf. Hindsight meldet Fehler
 nicht als MCP-Fehler, sondern als normales Ergebnis mit Feld `error`
@@ -590,8 +595,14 @@ Der Schreib-Klon
 (Teilwörter: „teig“ findet „Sauerteig“, „parmane“ findet „Goldparmäne“). Einheit ist der
 H2-Abschnitt; indexiert: Pfad, Titel, Überschrift, Tags, Text; BM25-Gewichte 1, 5, 3, 2, 1.
 Ausschnitte per eigener Funktion (Fenster um das erste Query-Wort, gleich für Vektor-Treffer). Die
-Query wird bereinigt (Wörter ab 3 Zeichen, Satzzeichen am Rand entfernt, höchstens 32 verschiedene,
-gequotet, mit OR verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt. Bei einem neuen
+Query wird bereinigt (Wörter ab 3 Zeichen, Satzzeichen am Rand entfernt, jedes auf 64 Zeichen gekürzt,
+höchstens 32 verschiedene, gequotet, mit OR verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt.
+Ein Wort ist eine Phrase aus all seinen Trigrammen, und die Abfrage läuft auf der Event-Loop: Ungekürzt kostete
+ein Wort mit 30.000 Zeichen 3 s und 300 MB, 32 solche Wörter mehrere GB (Projekt-Review 2026-10-13); gekürzt
+kostet der schlimmste Fall (32 Groß-/Kleinschreibungsvarianten eines 64-Zeichen-Worts) auf einem dichten Index mit
+800 Abschnitten rund 0,6 s und wächst linear mit dem Index (3.700 Seiten × 4 Abschnitte × 10 Zeilen: 3,2 s; eine
+gewöhnliche Query 0,04 s; das Facts-Wiki hat heute 236 Abschnitte), und ein langes Wort findet seine Seite über
+die ersten 64 Zeichen. Bei einem neuen
 HEAD wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
 
 **Semantisch (nur mit `[semantic]`):** Gewinn sind Treffer über Sprachgrenzen („apple tree pruning“ →
