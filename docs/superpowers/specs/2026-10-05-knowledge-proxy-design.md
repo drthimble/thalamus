@@ -590,8 +590,12 @@ Der Schreib-Klon
 (Teilwörter: „teig“ findet „Sauerteig“, „parmane“ findet „Goldparmäne“). Einheit ist der
 H2-Abschnitt; indexiert: Pfad, Titel, Überschrift, Tags, Text; BM25-Gewichte 1, 5, 3, 2, 1.
 Ausschnitte per eigener Funktion (Fenster um das erste Query-Wort, gleich für Vektor-Treffer). Die
-Query wird bereinigt (Wörter ab 3 Zeichen, Satzzeichen am Rand entfernt, höchstens 32 verschiedene,
-gequotet, mit OR verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt. Bei einem neuen
+Query wird bereinigt (Wörter ab 3 Zeichen, Satzzeichen am Rand entfernt, jedes auf 64 Zeichen gekürzt,
+höchstens 32 verschiedene, gequotet, mit OR verknüpft), damit FTS-Syntax weder Fehler noch Injection erzeugt.
+Ein Wort ist eine Phrase aus all seinen Trigrammen, und die Abfrage läuft auf der Event-Loop: Ungekürzt kostete
+ein Wort mit 30.000 Zeichen 3 s und 300 MB, 32 solche Wörter mehrere GB (Projekt-Review 2026-10-13); gekürzt
+bleibt der schlimmste Fall unter einer halben Sekunde, und ein langes Wort findet seine Seite über die ersten 64
+Zeichen. Bei einem neuen
 HEAD wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
 
 **Semantisch (nur mit `[semantic]`):** Gewinn sind Treffer über Sprachgrenzen („apple tree pruning“ →

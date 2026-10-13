@@ -68,6 +68,18 @@ def test_fts_query_caps_and_dedupes_words():
     assert fts_query("ports ports teig ports") == '"ports" OR "teig"'
 
 
+def test_fts_query_cuts_long_words():
+    long = "erv" * 10_000  # every trigram of it occurs in "server": uncut, one such word took seconds and 300 MB
+    assert fts_query(long) == f'"{long[:64]}"'
+    assert fts_query(f"{long}a {long}b") == f'"{long[:64]}"'  # the same after cutting: one term
+
+
+def test_a_word_longer_than_the_cut_still_finds_its_page():
+    token = "".join(f"n{i:02d}" for i in range(30))  # one word of 90 characters
+    index = build({**PAGES, "homelab/token.md": f"# Token\n\n## Value\n{token}\n"})
+    assert paths(index, index.search(f"{token}-tail", 10)) == ["homelab/token.md"]  # found by its first 64
+
+
 @pytest.mark.parametrize("query", ["por\x00ts ports", "ab\ud800cd ports"])
 def test_unencodable_input_does_not_raise(index, query):
     assert {*paths(index, index.search(query, 5))} == {"homelab/ports.md"}
