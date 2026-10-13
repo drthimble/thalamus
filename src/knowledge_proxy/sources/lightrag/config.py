@@ -1,0 +1,25 @@
+"""Config model of a `[sources.<name>]` section with `type = "lightrag"`."""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import Field
+
+from knowledge_proxy.core.config import PositiveDuration, StrictModel
+from knowledge_proxy.core.envelope import Trust
+
+
+class LightRagConfig(StrictModel):
+    type: Literal["lightrag"]
+    purpose: str
+    url: str = Field(pattern=r"^https?://")  # API base, e.g. http://lightrag:9621
+    token_env: str | None = None  # X-API-Key; optional: a LightRAG without LIGHTRAG_API_KEY is open
+    token_file: str | None = None
+    workspace: str | None = Field(None, pattern=r"^[A-Za-z0-9_]{1,64}$")  # header LIGHTRAG-WORKSPACE
+    trust: Trust = Trust.SELECTED
+    timeout: PositiveDuration = 30.0  # search, documents, contract (measured 0.7-5.6 s)
+    ask_timeout: PositiveDuration = 120.0  # ask: LightRAG's own LLM answers (measured 39 s)
+    max_tokens: int = Field(8000, ge=1, le=30000)  # default budget of <name>_search
+    smoke_query: str = Field("overview", min_length=3)  # runs as mode naive: no LLM
+    drift_check_interval: PositiveDuration = 3600.0
