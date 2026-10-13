@@ -11,11 +11,12 @@ job_ttl = "1h"          # a finished result stays fetchable this long
 max_running_jobs = 3    # calls running at once per client with `wait`; more fail until one has ended
 max_jobs = 20           # stored jobs per client; above it the oldest finished job is dropped
 
-# Optional: semantic wiki search. Embeddings from TEI, reranking by llama-server (llama.cpp).
+# Optional: semantic wiki search. Embeddings from TEI, reranking by llama-server (llama.cpp) or LiteLLM/vLLM.
 # Without this section the wiki search is lexical only.
 [semantic]
 embed_url = "http://192.0.2.10:30008"          # TEI, BAAI/bge-m3 (/embed, /info)
 rerank_url = "http://192.0.2.10:30009"         # llama-server --rerank, bge-reranker-v2-m3 (POST /v1/rerank)
+# rerank_model = "bge-reranker-v2-m3"              # sent as `model`; needed by LiteLLM/vLLM serving several models
 rerank_token_file = "/run/secrets/reranker_token"   # llama-server --api-key; sent as Bearer to rerank_url only
 batch_size = 32                                     # = max_client_batch_size of TEI; the reranker gets the same chunks
 max_concurrent = 2                                  # per endpoint and per wiki; TEI is shared with Hindsight

@@ -264,6 +264,7 @@ port = 8000                               # Default 8000, erlaubt 1–65535
 embed_url      = "http://192.0.2.10:30008"   # BAAI/bge-m3, 1024 Dim., mehrsprachig
 rerank_url     = "http://192.0.2.10:30009"   # llama-server --rerank (bge-reranker-v2-m3), POST /v1/rerank (Cohere/Jina-API)
 rerank_token_file = "/run/secrets/reranker_token"     # llama-server --api-key; Bearer nur an rerank_url
+# rerank_model = "bge-reranker-v2-m3"   # optional; als `model` im Rerank-Request (LiteLLM/vLLM mit mehreren Modellen)
 batch_size     = 32                       # = max_client_batch_size von TEI (embed); der Reranker bekommt dieselben Stücke
 max_concurrent = 2                        # pro Endpunkt und Wiki-Quelle; TEI wird mit Hindsight geteilt
 query_timeout  = "10s"                    # Live-Suche; danach FTS-Reihenfolge
@@ -646,8 +647,8 @@ HEAD wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
 
 **Ablauf einer Suche:** FTS-Top `rerank_candidates/2` (je Seite der beste Abschnitt) ∪ Vektor-Top
 `rerank_candidates/2` (Default 10 + 10; Query und Texte auf `rerank_max_chars` gekürzt) → Reranker
-(llama-server `POST /v1/rerank`, Cohere/Jina-API, optionaler Bearer-Key aus
-`rerank_token_env`/`rerank_token_file`) bestimmt die Reihenfolge → `limit` Treffer, pro Seite der
+(llama-server oder LiteLLM `POST /v1/rerank`, Cohere/Jina-API, optionaler Bearer-Key aus
+`rerank_token_env`/`rerank_token_file`, optional `model` aus `rerank_model`) bestimmt die Reihenfolge → `limit` Treffer, pro Seite der
 beste Abschnitt. Der Reranker ist die Zusammenführung; es gibt keine Gewichte zu tunen. Scheitern
 Embedding oder Rerank (Fehler oder `query_timeout`): FTS-Reihenfolge, nach einem Rerank-Fehler
 gefolgt von reinen Vektor-Treffern; ein gescheitertes Query-Embedding überspringt den Rerank. Dazu
