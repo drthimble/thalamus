@@ -12,8 +12,10 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
 1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt und im Abschluss-Review geprüft,
 Plan 6, gemergt und gepusht; Inbetriebnahme durch den User offen, unten „Stand Plan 6“) →
-2b. `memory_search_all` (**nächster Schritt**, eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche
-als Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem Container.
+2b. `memory_search_all` (**nächster Schritt**, eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche, ausgelagert
+ins eigene Projekt `knowledge-radar` (User, 2026-10-13; Entwurf und Übergabe dort in `docs/`), im Proxy bleibt nur die
+Anbindung als Upstream → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem
+Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
 **Reihenfolge jetzt:** Task 6 (Inbetriebnahme und Härtung, User) → Etappe 2b `memory_search_all` in einer neuen

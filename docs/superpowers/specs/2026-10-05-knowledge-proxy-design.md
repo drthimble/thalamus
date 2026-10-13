@@ -61,7 +61,7 @@ Containerfile, README mit Härtungs-Checkliste.
 News-Radar, Radar-Submit, weitere Forges (GitHub, GitLab; §9.6), Maintenance-Jobs,
 `memory_search_all` (ab drei Quellen, Skizze unten; eigener Plan nach Plan 6), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
 Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`),
-Websuche als Quelle `web` (eigene Spec: `2026-10-06-web-search-design.md`), Dokumente in LightRAG einspielen
+Anbindung der Websuche als Upstream (ausgelagert ins eigene Projekt `knowledge-radar`), Dokumente in LightRAG einspielen
 (eher über die knowledge-pipeline als über MCP, §8a). Lokale Kopien selten geänderter Upstream-Daten (z. B. eine
 Dokumentliste mit Beschreibungen für LightRAG) nur mit belegtem Mehrwert; Auslöser wäre ein Call-Log, das falsches
 Routing oder häufige `<name>_documents`-Aufrufe zeigt, oder ein Datum pro Textstelle für `memory_search_all` (§8a).
@@ -199,7 +199,7 @@ MCP-SDK). Alle drei kommen ohnehin mit FastMCP und werden nur explizit deklarier
 | 2 | `selected` | LightRAG | von dir ausgewählte Dokumente, nicht zeilenweise geprüft |
 | 3 | `conversational` | Hindsight | per LLM aus AI-Chats extrahiert, Aussagen von dir und Agents gemischt |
 | 4 | `unverified` | Agent-Wiki, Draft-Seiten | von Agents geschrieben oder unfertig |
-| 5 | `external` | News-Radar | Web-Inhalt, fremder Autor |
+| 5 | `external` | News-Radar, Websuche (`knowledge-radar`) | Web-Inhalt, fremder Autor |
 
 Jede Quelle hat einen Trust-Level aus der Config. Ein Item darf schlechter eingestuft werden,
 nie besser: Eine Seite mit `status: draft` wird mindestens als `unverified` ausgeliefert, mit
