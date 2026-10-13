@@ -144,7 +144,8 @@ async def test_ask_without_an_answer_fails(fake_lightrag):
 
 
 async def test_documents_lists_file_status_size_and_title_page(fake_lightrag):
-    fake_lightrag.documents = documents_reply([document(NOVEL), document(RULES, status="failed", chunks_count=None)])
+    failed = document(RULES, status="failed", chunks_count=None, error_msg="internal at 10.0.0.5")
+    fake_lightrag.documents = documents_reply([document(NOVEL), failed])
     env = await tools(fake_lightrag).documents()
     assert fake_lightrag.bodies[-1] == {"page": 1, "page_size": 200, "sort_field": "file_path", "sort_direction": "asc"}
     assert as_rows(env) == [
@@ -163,7 +164,7 @@ async def test_documents_lists_file_status_size_and_title_page(fake_lightrag):
             {"status": "failed", "chars": 433543, "indexed": "2026-10-08"},
         ),
     ]
-    assert "error_msg" not in str(env.items)
+    assert "10.0.0.5" not in str(env.items)  # an upstream error_msg may carry internals and never reaches the items
 
 
 async def test_documents_beyond_one_page_add_a_notice(fake_lightrag):
