@@ -363,7 +363,10 @@ Hermes-Memory-Skill.
 ## 8. Quelle Hindsight
 
 **Upstream-Zugriff:** schlichter `fastmcp.Client` mit `StreamableHttpTransport(url,
-auth=<token>)`, kein `ProxyClient`, damit kein eingehender Header weitergereicht wird. Eine neue
+auth=<token>)`, kein `ProxyClient`, damit kein eingehender Header weitergereicht wird. Sein HTTP-Client
+(`upstream.py` `_http_client`) übernimmt keine Proxy-Einstellungen aus der Umgebung (`trust_env=False`, ein
+`HTTPS_PROXY` bekäme sonst den Token) und folgt selbst keinen Redirects (der Transport folgt ihnen nur innerhalb
+des Origins). Eine neue
 Session pro Call (einfach, robust gegen Hindsight-Neustarts); persistente Session erst, wenn das
 Call-Log Latenzprobleme zeigt. Die Facade ruft nie die REST-API auf. Hindsight meldet Fehler
 nicht als MCP-Fehler, sondern als normales Ergebnis mit Feld `error`
