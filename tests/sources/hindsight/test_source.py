@@ -1,11 +1,8 @@
-import asyncio
 import copy
-from types import SimpleNamespace
 
 import pytest
 from fastmcp.utilities.tests import asgi_client
 
-import knowledge_proxy.sources.hindsight as hindsight
 from knowledge_proxy.core.auth import ClientRegistry, hash_token
 from knowledge_proxy.core.config import AppConfig, ClientConfig, ConfigError, ServerConfig
 from knowledge_proxy.core.drift import HasContract, write_lock
@@ -42,9 +39,9 @@ def test_source_satisfies_protocols(tmp_path):
 async def test_drift_without_lock_adds_no_warning(hindsight_server, tmp_path):
     url, _ = await hindsight_server()
     source = make_source(url, tmp_path)
-    report = await source.check_drift()
+    report = await source.drift.check()
     assert report.no_lock
-    assert source.warnings() == []
+    assert source.drift.notices() == []
 
 
 async def test_changed_upstream_adds_a_warning(hindsight_server, tmp_path):
@@ -53,8 +50,8 @@ async def test_changed_upstream_adds_a_warning(hindsight_server, tmp_path):
     lock = copy.deepcopy(await source.contract())
     lock["tools"]["recall"]["description"] = "old description"
     write_lock(source.lock_path, lock)
-    await source.check_drift()
-    assert [n.code for n in source.warnings()] == ["upstream_drift"]
+    await source.drift.check()
+    assert [n.code for n in source.drift.notices()] == ["upstream_drift"]
     recall = next(c for c in source.capabilities() if c.name == "hindsight_recall")
     env = await recall.handler(query="q")
     assert env.warnings[0].code == "upstream_drift"
@@ -64,7 +61,7 @@ async def test_changed_upstream_adds_a_warning(hindsight_server, tmp_path):
 async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_server, tmp_path):
     url, _ = await hindsight_server(include_reflect=False)
     source = make_source(url, tmp_path)
-    await source.check_drift()
+    await source.drift.check()
     registry = ClientRegistry(
         {"hermes": ClientConfig(token_sha256=hash_token("client-token"), scopes=["hindsight:read"])}
     )
@@ -106,53 +103,9 @@ async def test_start_and_stop_do_not_hang(hindsight_server, tmp_path):
     url, _ = await hindsight_server()
     source = make_source(url, tmp_path)
     await source.start()
+    assert source.drift.running
     await source.stop()
-    assert source._task is None
-
-
-@pytest.mark.parametrize("interval,retry", [("10m", 60.0), ("5s", 5.0)])
-async def test_drift_loop_waits_the_interval_after_success_and_retries_sooner_after_failure(
-    monkeypatch, tmp_path, interval, retry
-):
-    source = make_source("http://unused/mcp", tmp_path, drift_check_interval=interval)
-    outcomes = iter([None, RuntimeError("down"), None])
-
-    async def check_drift():
-        if (outcome := next(outcomes)) is not None:
-            raise outcome
-
-    delays = []
-
-    async def sleep(delay):
-        delays.append(delay)
-        if len(delays) == 3:
-            raise asyncio.CancelledError  # stops the endless loop
-
-    monkeypatch.setattr(source, "check_drift", check_drift)
-    monkeypatch.setattr(hindsight, "asyncio", SimpleNamespace(sleep=sleep))  # not asyncio.sleep itself
-    with pytest.raises(asyncio.CancelledError):
-        await source._drift_loop()
-    assert delays == [source.config.drift_check_interval, retry, source.config.drift_check_interval]
-
-
-async def test_unreadable_lock_fails_the_check_and_the_loop_retries(hindsight_server, monkeypatch, tmp_path, caplog):
-    url, _ = await hindsight_server()
-    source = make_source(url, tmp_path)
-    source.lock_path.write_text("{broken")
-    with pytest.raises(ConfigError):
-        await source.check_drift()
-    delays = []
-
-    async def sleep(delay):
-        delays.append(delay)
-        raise asyncio.CancelledError
-
-    monkeypatch.setattr(hindsight, "asyncio", SimpleNamespace(sleep=sleep))
-    with pytest.raises(asyncio.CancelledError):
-        await source._drift_loop()
-    assert delays == [hindsight.RETRY_AFTER_FAILURE]
-    assert "drift check failed" in caplog.text
-    assert source.warnings() == []
+    assert not source.drift.running
 
 
 def test_build_reads_token_from_env(monkeypatch, tmp_path):

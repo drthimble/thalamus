@@ -2,17 +2,26 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import difflib
 import json
+import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from knowledge_proxy.core.config import ConfigError
+from knowledge_proxy.core.envelope import Notice
 
-# {"server_version": str | None, "tools": {name: {"description", "input_schema", "output_schema", "annotations"}}}
+log = logging.getLogger(__name__)
+
+# {"server_version": str | None, "tools": {name: definition}}; a definition is whatever the source pins
+# (MCP tool: description, schemas, annotations; REST operation: request and response schema).
 Contract = dict[str, Any]
+
+RETRY_AFTER_FAILURE = 60.0  # seconds to the next try after a failed check (upstream down, unusable lock)
 
 
 @dataclass
@@ -33,6 +42,76 @@ class HasContract(Protocol):
     used_by: dict[str, list[str]]  # upstream tool -> facade tools depending on it
 
     async def contract(self) -> Contract: ...
+
+
+class DriftWatch:
+    """The drift check of one source: at start and then every `interval` in the background, and the
+    `upstream_drift` notice for every envelope of the source while a used upstream tool is missing or changed."""
+
+    def __init__(self, source: HasContract, interval: float):
+        self._source = source
+        self._interval = interval
+        self.report = DriftReport()
+        self._task: asyncio.Task | None = None
+
+    async def current(self) -> DriftReport:
+        """Lock against the live contract, without keeping the result (for `kp smoke`)."""
+        source = self._source
+        return compare(load_lock(source.lock_path), await source.contract(), set(source.used_by))
+
+    async def check(self) -> DriftReport:
+        report = await self.current()
+        self.report = report
+        name = self._source.name
+        if report.missing:
+            log.error("%s: upstream tools missing %s; run `kp upstream diff %s`", name, sorted(report.missing), name)
+        if report.changed:
+            log.warning("%s: upstream changed %s; run `kp upstream diff %s`", name, sorted(report.changed), name)
+        if report.no_lock:
+            log.warning("%s: no contract lock; run `kp upstream accept %s`", name, name)
+        return report
+
+    def notices(self) -> list[Notice]:
+        stale = self.report.missing | self.report.changed
+        if not stale:
+            return []
+        names = ", ".join(sorted(stale))
+        message = f"Upstream tools changed ({names}): facade update due – kp upstream diff {self._source.name}"
+        return [Notice("upstream_drift", message)]
+
+    @property
+    def running(self) -> bool:
+        return self._task is not None
+
+    def start(self) -> None:
+        self._task = asyncio.create_task(self._loop())
+
+    async def stop(self) -> None:
+        if self._task is not None:
+            self._task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self._task
+            self._task = None
+
+    async def _loop(self) -> None:
+        while True:
+            try:
+                await self.check()
+                delay = self._interval
+            except Exception as exc:
+                log.warning("%s: drift check failed: %r", self._source.name, exc)
+                delay = min(RETRY_AFTER_FAILURE, self._interval)
+            await asyncio.sleep(delay)
+
+
+def smoke_warnings(name: str, report: DriftReport) -> list[str]:
+    """`kp smoke` warnings of a usable contract (nothing missing) that is not pinned yet or changed."""
+    warnings = []
+    if report.no_lock:
+        warnings.append(f"no contract lock – run `kp upstream accept {name}`")
+    if report.changed:
+        warnings.append(f"upstream changed {sorted(report.changed)} – run `kp upstream diff {name}`")
+    return warnings
 
 
 def _canon(tool: Any) -> str:

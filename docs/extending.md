@@ -20,9 +20,10 @@ source, `interfaces/`, or FastMCP server APIs (an upstream `fastmcp.Client` is f
    - Tool names must be unique across all sources; startup fails on a collision. Name tools
      `<name>_<verb>`.
    - Optional: `core.drift.HasContract` (`lock_path`, `used_by`, `contract()`) gives you
-     `kp upstream diff/accept`. The runtime drift check (periodic compare, `upstream_drift`
-     notice) is the source's own job: see `HindsightSource.check_drift`, using
-     `core.drift.compare/load_lock`.
+     `kp upstream diff/accept`. For the runtime drift check (at start and every interval, the
+     `upstream_drift` notice) give the source a `core.drift.DriftWatch(self, interval)`: start and
+     stop it with the source, pass `watch.notices` to the envelopes, and use `watch.current()`
+     with `smoke_warnings()` in `smoke()` (see `HindsightSource`).
 2. Register it in `core/registry.py` → `_builders()`: two lines (a local import and a dict entry).
 3. Add a config section and grant clients `<name>:read`.
 4. Tests next to the others under `tests/sources/<type>/`.

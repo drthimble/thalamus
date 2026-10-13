@@ -1,10 +1,22 @@
+import asyncio
 import copy
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
+from knowledge_proxy.core import drift
 from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.drift import compare, diff_markdown, load_lock, pin, write_lock
+from knowledge_proxy.core.drift import (
+    DriftReport,
+    DriftWatch,
+    compare,
+    diff_markdown,
+    load_lock,
+    pin,
+    smoke_warnings,
+    write_lock,
+)
 
 
 def tool(description="d", props=None):
@@ -146,3 +158,107 @@ def test_lock_roundtrip_is_atomic_and_leaves_no_temp_file(tmp_path):
     assert load_lock(path) == LOCK
     assert [p.name for p in tmp_path.iterdir()] == ["lock.json"]
     assert load_lock(tmp_path / "none.json") is None
+
+
+class Contracted:
+    """Minimal HasContract for DriftWatch: a lock path and a contract that can fail."""
+
+    def __init__(self, tmp_path: Path, contract=LOCK):
+        self.name = "up"
+        self.lock_path = tmp_path / "contract.lock.json"
+        self.used_by = {"recall": ["up_recall"], "reflect": ["up_reflect"]}
+        self.result = contract
+
+    async def contract(self):
+        if isinstance(self.result, Exception):
+            raise self.result
+        return copy.deepcopy(self.result)
+
+
+async def test_watch_without_lock_has_no_notice(tmp_path):
+    watch = DriftWatch(Contracted(tmp_path), interval=3600.0)
+    report = await watch.check()
+    assert report.no_lock
+    assert watch.notices() == []
+
+
+async def test_watch_notice_names_changed_and_missing_tools(tmp_path):
+    source = Contracted(tmp_path)
+    write_lock(source.lock_path, LOCK)
+    current = copy.deepcopy(LOCK)
+    current["tools"]["recall"]["description"] = "new"
+    del current["tools"]["reflect"]
+    source.result = current
+    watch = DriftWatch(source, interval=3600.0)
+    await watch.check()
+    assert [(n.code, n.message) for n in watch.notices()] == [
+        ("upstream_drift", "Upstream tools changed (recall, reflect): facade update due – kp upstream diff up")
+    ]
+
+
+async def test_watch_current_compares_without_keeping_the_result(tmp_path):
+    source = Contracted(tmp_path, contract={"server_version": None, "tools": {}})
+    watch = DriftWatch(source, interval=3600.0)
+    assert (await watch.current()).missing == {"recall", "reflect"}
+    assert watch.notices() == []
+
+
+@pytest.mark.parametrize("interval,retry", [(600.0, 60.0), (5.0, 5.0)])
+async def test_watch_loop_waits_the_interval_after_success_and_retries_sooner_after_failure(
+    monkeypatch, tmp_path, interval, retry
+):
+    watch = DriftWatch(Contracted(tmp_path), interval=interval)
+    outcomes = iter([None, RuntimeError("down"), None])
+
+    async def check():
+        if (outcome := next(outcomes)) is not None:
+            raise outcome
+
+    delays = []
+
+    async def sleep(delay):
+        delays.append(delay)
+        if len(delays) == 3:
+            raise asyncio.CancelledError  # stops the endless loop
+
+    monkeypatch.setattr(watch, "check", check)
+    monkeypatch.setattr(drift, "asyncio", SimpleNamespace(sleep=sleep))  # not asyncio.sleep itself
+    with pytest.raises(asyncio.CancelledError):
+        await watch._loop()
+    assert delays == [interval, retry, interval]
+
+
+async def test_unreadable_lock_fails_the_check_and_the_loop_retries(monkeypatch, tmp_path, caplog):
+    source = Contracted(tmp_path)
+    source.lock_path.write_text("{broken")
+    watch = DriftWatch(source, interval=3600.0)
+    with pytest.raises(ConfigError):
+        await watch.check()
+    delays = []
+
+    async def sleep(delay):
+        delays.append(delay)
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(drift, "asyncio", SimpleNamespace(sleep=sleep))
+    with pytest.raises(asyncio.CancelledError):
+        await watch._loop()
+    assert delays == [drift.RETRY_AFTER_FAILURE]
+    assert "up: drift check failed" in caplog.text
+    assert watch.notices() == []
+
+
+async def test_watch_start_and_stop_do_not_hang(tmp_path):
+    watch = DriftWatch(Contracted(tmp_path, contract=RuntimeError("down")), interval=3600.0)
+    watch.start()
+    assert watch.running
+    await watch.stop()
+    assert not watch.running
+
+
+def test_smoke_warnings_for_a_missing_lock_and_changed_tools():
+    assert smoke_warnings("up", DriftReport(no_lock=True)) == ["no contract lock – run `kp upstream accept up`"]
+    assert smoke_warnings("up", DriftReport(changed={"reflect", "recall"})) == [
+        "upstream changed ['recall', 'reflect'] – run `kp upstream diff up`"
+    ]
+    assert smoke_warnings("up", DriftReport()) == []
