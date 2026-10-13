@@ -18,6 +18,8 @@ def test_example_config_sections_are_valid():
     LightRagConfig(**raw["sources"]["stories"])
     SemanticConfig(**raw["semantic"])
     assert all(c["scopes"] for c in raw["clients"].values())
+    readers = {scope for c in raw["clients"].values() for scope in c["scopes"]}
+    assert {f"{name}:read" for name in raw["sources"]} <= readers  # no example source without a client
     for c in raw["clients"].values():
         # the placeholder hash is rejected on purpose; check the rest of the section
         ClientConfig(**{**c, "token_sha256": "0" * 64})

@@ -32,15 +32,15 @@ scopes = ["hindsight:read", "facts_wiki:read"]
 
 [clients.laptop]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
-scopes = ["hindsight:read", "facts_wiki:read"]
+scopes = ["hindsight:read", "facts_wiki:read", "stories:read"]
 # With a write mode in [sources.facts_wiki] (and the agent wiki below):
-# scopes = ["hindsight:read", "facts_wiki:read", "facts_wiki:write", "agent_wiki:read", "agent_wiki:write"]
+# scopes = ["hindsight:read", "facts_wiki:read", "facts_wiki:write", "agent_wiki:read", "agent_wiki:write", "stories:read"]
 
 # Claude Desktop cancels every request after 60 s: give it its own token and a `wait` below that.
 # Claude Code and Hermes get a long per-server timeout instead (README) and need no `wait`.
 [clients.desktop]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
-scopes = ["hindsight:read", "facts_wiki:read"]
+scopes = ["hindsight:read", "facts_wiki:read", "stories:read"]
 wait = "40s"            # calls still running after 40 s return a job ticket for fetch_result
 
 [sources.hindsight]
