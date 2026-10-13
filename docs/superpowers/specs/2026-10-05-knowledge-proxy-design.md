@@ -9,6 +9,7 @@ Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-
 Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist umgesetzt und mit dem Code abgeglichen (2026-10-12).
 Die Quelle LightRAG (§8a, Plan 6) ist umgesetzt und mit dem Code abgeglichen (2026-10-13); die Inbetriebnahme (Plan 6, Task 6) macht der User.
 Plan 7 (Härtung nach dem Projekt-Review vom 2026-10-13: Wiki-Suche §9.3, Hindsight-Client §8, Core-Helfer §4) ist umgesetzt (2026-10-13).
+`memory_search_all` (§11a, Plan 8) ist mit dem User entworfen (2026-10-13), noch nicht umgesetzt.
 
 ## 1. Kontext und Ziele
 
@@ -58,16 +59,20 @@ Containerfile, README mit Härtungs-Checkliste.
 **Plan 6:** Quelle LightRAG, nur lesen (Tools `search`, `ask`, `documents` pro Instanz, Drift über `/openapi.json`,
 §8a).
 
+**Plan 8:** `memory_search_all`, eine Suche über alle Quellen, die der Client lesen darf, gemeinsam gerankt (§11a;
+entworfen 2026-10-13 aus der Skizze unten).
+
 **Später (Design berücksichtigt es, Bau erst mit Auslöser):**
 News-Radar, Radar-Submit, weitere Forges (GitHub, GitLab; §9.6), Maintenance-Jobs,
-`memory_search_all` (ab drei Quellen, Skizze unten; eigener Plan nach Plan 6), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
+Anreicherung in `memory_search_all` (§11a), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
 Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`),
 Anbindung der Websuche als Upstream (ausgelagert ins eigene Projekt `knowledge-radar`), Dokumente in LightRAG einspielen
 (eher über die knowledge-pipeline als über MCP, §8a). Lokale Kopien selten geänderter Upstream-Daten (z. B. eine
 Dokumentliste mit Beschreibungen für LightRAG) nur mit belegtem Mehrwert; Auslöser wäre ein Call-Log, das falsches
 Routing oder häufige `<name>_documents`-Aufrufe zeigt, oder ein Datum pro Textstelle für `memory_search_all` (§8a).
 
-**Skizze `memory_search_all` (Brainstorming 2026-10-12):** Auslöser ist die dritte Quelle (LightRAG).
+**Skizze `memory_search_all` (Brainstorming 2026-10-12; das Design steht seit 2026-10-13 in §11a, dort entschieden:
+LightRAG `mix` mit Kürzung im Proxy, Fenster per Reranker, keine Anreicherung in v1):** Auslöser ist die dritte Quelle (LightRAG).
 Ein zusätzliches Tool, kein Router: Die Tools pro Quelle bleiben für das Nachbohren, der Agent entscheidet.
 - Fan-out: alle Quellen, für die der Client `<quelle>:read` hat, parallel; Filter `max_trust` (Stufe 1–5).
 - Gemeinsames Reranking mit dem `[semantic]`-Reranker: Er bewertet alle Treffer gegen dieselbe Frage und
@@ -105,6 +110,10 @@ src/knowledge_proxy/
     drift.py                Lock lesen, vergleichen, Report erzeugen; Drift-Schleife und Notice für jede
                             Quelle mit Vertrag (Plan 6, vorher in der Hindsight-Quelle)
     observability.py        Call-Log-Schreiber (JSONL, Rotation)
+    semantic.py             [semantic]: SemanticConfig, TeiClient (TEI-Embeddings, llama.cpp-Rerank); Plan 8, vorher
+                            in der Wiki-Quelle
+    search_all.py           memory_search_all (§11a): Protokoll Searchable, Config [search_all], Fan-out, Fenster,
+                            gemeinsamer Rerank
   sources/                  Eingänge: ein Ordner pro angebundenem Dienst
     hindsight/
       __init__.py           build(name, section, app) -> Source
@@ -115,12 +124,12 @@ src/knowledge_proxy/
       README.md             Fähigkeiten, Upgrade-Ablauf
     wiki/
       __init__.py           build(name, section, app) -> Source; Seiten und Index pro HEAD, Warm-up, Smoke
-      config.py             Modelle der Quell-Sektion und von [semantic]
+      config.py             Modell der Quell-Sektion
       repo.py               Git-Isolation, Lese-Spiegel (Clone/Fetch, Lock, TTL), Renames
       page.py               Seitenmodell (Parse einmal, nutzen für Index + Validator)
       pages.py              alle Seiten eines Checkouts laden (ignore-Globs), Pfadsicherheit (page_path)
       index.py              SQLite FTS5 (Trigram) über die H2-Abschnitte
-      semantic.py           TEI-Client (embed), Rerank-Client (llama.cpp), Embedding-Cache, Vektorsuche
+      semantic.py           Embedding-Cache, Vektoren pro Index, Vektorsuche (der Client liegt in core/semantic.py)
       search.py             hybride Suche (FTS + Vektoren, Rerank), Snippet
       capabilities.py       Tools search/read/list/check und propose bzw. write (§9.6), Symlinks beim Lesen
       check.py              Wiki-Check: Validator über das ganze Wiki pro HEAD, Notice `wiki_issues` (§9.7)
@@ -150,7 +159,8 @@ docs/extending.md           Quelle hinzufügen/entfernen
   nutzen. Quellen liefern `Envelope`s aus einfachen async-Funktionen und sind ohne MCP-Server
   testbar.
 - Quellen importieren keine anderen Quellen. Der Core importiert keine konkrete Quelle; nur
-  `_builders()` in `registry.py` nennt sie beim Namen. Ausnahme: `kp validate` in `cli.py` importiert
+  `_builders()` in `registry.py` nennt sie beim Namen. `memory_search_all` (§11a) kennt die Quellen nur über das
+  Protokoll `Searchable`. Ausnahme: `kp validate` in `cli.py` importiert
   den Validator (`sources.wiki.schema`) in der Funktion, weil er ohne Config und ohne Quelle läuft.
 - Quelle hinzufügen: neuer Ordner, zwei Zeilen in `_builders()` (Import, Dict-Eintrag), eine Config-Sektion. Entfernen
   umgekehrt. Ersetzt etwas Hindsight, entsteht `sources/<neu>/` mit eigenen Tools.
@@ -171,7 +181,9 @@ class Source(Protocol):
 ```
 Drift-Unterstützung ist optional über `core.drift.HasContract` (`name`, `lock_path`, `used_by`,
 `async contract()`; `used_by` bildet Upstream-Tool bzw. -Operation → Facade-Tools ab und legt zugleich fest,
-was der Lock pinnt, §11); Quellen ohne Upstream-Vertrag (Wiki) implementieren sie nicht. Regeln aus dem
+was der Lock pinnt, §11); Quellen ohne Upstream-Vertrag (Wiki) implementieren sie nicht. Ebenso optional ist die
+Teilnahme an `memory_search_all` über `core.search_all.Searchable` (`name`, `trust`, `async search_hits(query)`, §11a);
+heute implementieren sie alle drei Quellentypen. Regeln aus dem
 Docstring in `core/source.py`: Bauen macht kein I/O, `start()` kehrt zügig zurück (Hintergrund-Tasks
 statt langem Warten), `SourceError`-Texte erreichen den Client wörtlich und enthalten keine Secrets
 (jede andere Exception wird maskiert).
@@ -224,7 +236,9 @@ Textstellen sind Originaltext.
 }
 ```
 Der Item-`trust` ist immer gesetzt: der Quell-Trust oder, bei Herabstufung, der schlechtere der
-beiden; `trust_reason` steht nur bei Herabstufung. Ein Feld `review_overdue` gibt es nicht (Kürzung
+beiden; `trust_reason` steht nur bei Herabstufung. Ausnahme `memory_search_all` (§11a): Sein Envelope mischt Quellen
+und hat `trust` `null`; jedes Item trägt dann den wirksamen Trust seiner Quelle samt `trust_reason`, dazu
+`meta.source`, und der Textblock zeigt den Kopf ohne `trust`/`rank` und an jedem Item `trust`. Ein Feld `review_overdue` gibt es nicht (Kürzung
 in Plan 3): Für search, read und list liest die Quelle `wiki-schema.toml` nicht (es lesen nur der Wiki-Check im
 Hintergrund, §9.7, und mit `mode` die Write-Tools, §9.6); Items tragen `updated`, und der `purpose` der Quelle sagt, wie alt eine Seite sein darf. `max_age_days` (§10.2) nutzt nur der Validator (`FRESH`).
 
@@ -257,21 +271,29 @@ index_timeout  = "120s"                   # Hintergrund-Embedding, pro Stück au
 rerank_candidates = 20                    # FTS-Top-10 (bester Abschnitt je Seite) ∪ Vektor-Top-10 (für einen CPU-Reranker)
 rerank_max_chars  = 1000                  # Kandidaten-Text gekürzt; mit schnellerem Reranker beide erhöhen
 
+[search_all]                              # optional, braucht [semantic]; ohne diese Sektion kein memory_search_all (§11a)
+purpose        = """For open questions across all memory sources: one search, hits reranked together, \
+each with source, trust and date. Follow up with the source tools; for a hard current fact use \
+facts_wiki directly."""
+timeout        = "20s"                    # pro Quelle (Default)
+rerank_timeout = "15s"                    # gemeinsamer Rerank (Default)
+rerank_texts   = 64                       # Texte pro Rerank (Default; Fenstergröße = rerank_max_chars)
+
 [clients.hermes]
 token_sha256 = "…"
 scopes = ["hindsight:read", "facts_wiki:read"]
 
 [clients.laptop]
 token_sha256 = "…"
-scopes = ["hindsight:read", "facts_wiki:read"]
+scopes = ["hindsight:read", "facts_wiki:read", "memory:read"]   # memory:read: memory_search_all über diese Quellen
 
 [sources.hindsight]
 type        = "hindsight"
 purpose     = """Long-term memory distilled from all AI chats (user and agents): past decisions, \
 design discussions, experience, preferences. Experience, not current truth: older design-phase \
 discussions may be outdated, so cross-check the current state in facts_wiki. For past context and \
-decisions Hindsight wins over the wiki. Start with hindsight_explore; use hindsight_recall for \
-specifics and hindsight_reflect for analysis."""
+decisions Hindsight wins over the wiki. For Hindsight alone, start with hindsight_explore; use \
+hindsight_recall for specifics and hindsight_reflect for analysis."""
 url         = "http://hindsight:8888/mcp/knowledge/"
 token_file  = "/run/secrets/hindsight_token"
 trust       = "conversational"
@@ -331,7 +353,7 @@ drift_check_interval = "1h"                     # Default
 **`purpose` ist die zentrale Routing-Logik.** Er fließt
 (a) als erster Satz in jede Tool-Description der Quelle und
 (b) in die `instructions` des MCP-Servers, die alle Quellen mit Purpose und Trust-Leiter
-auflisten. Querverweise und Konfliktregeln („für aktuelle Fakten gilt das Wiki“) stehen im
+auflisten. Ebenso der `purpose` von `[search_all]` für `memory_search_all` (§11a). Querverweise und Konfliktregeln („für aktuelle Fakten gilt das Wiki“) stehen im
 Purpose und sind ohne Code-Änderung anpassbar. Startwerte stammen aus dem bisherigen
 Hermes-Memory-Skill.
 
@@ -346,7 +368,9 @@ Hermes-Memory-Skill.
 - **Scopes:** `<quell-instanz>:<aktion>` mit `read` und `write`. Was `write` bedeutet, legt
   die Quelle fest: `pr_only`-Wiki = neuer Branch + PR, `direct_write`-Wiki = Commit/Push,
   Radar = Frage/Task einreichen. Keine Wildcards, keine impliziten Scopes. Ein Wiki bietet
-  `<wiki>:write` nur mit `mode` `pr_only` oder `direct_write` an (§9.6).
+  `<wiki>:write` nur mit `mode` `pr_only` oder `direct_write` an (§9.6). Einziger Scope ohne Quelle:
+  `memory:read` für `memory_search_all`, angeboten nur mit `[search_all]`; er öffnet keine Quelle, gefragt werden nur
+  die Quellen, die der Client ohnehin lesen darf (§11a).
 - **Strikte Startprüfung:** Der Server startet nicht bei unbekanntem Scope, unbekannter Quelle
   oder einer Aktion, die die Quelle nicht anbietet (z. B. `facts_wiki:write` ohne `mode`).
   Schreibrecht gibt es damit nur, wenn Quelle (`mode`) **und** Client (Scope) es haben.
@@ -550,11 +574,11 @@ Dokumentliste ohne Header: Ist sie nicht leer und gleich der eigenen, Warnung `w
 LightRAG: it lists the same documents as the default workspace`. Ein Rerank-Fehler bleibt dabei unsichtbar, weil LightRAG still auf
 die ursprüngliche Reihenfolge zurückfällt und nur in sein eigenes Log schreibt.
 
-**Für `memory_search_all`** (§3, eigener Plan nach Plan 6): `search` liefert begrenzte Treffer und `indexed` an
-Entitäten und Beziehungen. Ob Textstellen das Datum ihres Dokuments brauchen (Nachschlagen in der Dokumentliste; erst
-damit hätte eine lokale Kopie einen Mehrwert), entscheidet dieser Plan. Die Aussagekraft wäre gering: Es wäre wie
-`indexed` das Datum des Einspielens, nicht des Inhalts, und LightRAG speichert kein Erscheinungsjahr o. ä. (keine
-eigenen Metadaten beim Einspielen). Ehrlicher ist dort wohl „ohne Datum“ mit dem Trust `selected`.
+**Für `memory_search_all`** (§11a, Plan 8): Die Quelle liefert dieselbe Suche wie `search` (`mix`, Budget der Config,
+Zeichensicherung); `memory_search_all` kürzt jeden Treffer selbst auf sein bestes Fenster. Textstellen bleiben ohne
+Datum (entschieden 2026-10-13): Das Datum ihres Dokuments wäre wie `indexed` das des Einspielens, nicht des Inhalts,
+und LightRAG speichert kein Erscheinungsjahr o. ä. (keine eigenen Metadaten beim Einspielen); ehrlicher ist „ohne
+Datum“ mit dem Trust `selected`.
 
 ## 9. Quelle Wiki
 
@@ -988,6 +1012,130 @@ noch in der git-Historie (zuletzt in `8ca236f`).
   `accept` fehl (Exit 1). `accept` ist eine Repo-Aktion, danach neu bauen.
 - LightRAG ab Plan 6 (drei Operationen aus `/openapi.json`, §8a). Später gleich für Radar.
 
+## 11a. `memory_search_all` (Plan 8)
+
+**Zweck.** Einstieg für offene Fragen über alle Quellen („was weiß ich über X?“): eine Suche, alle Treffer gemeinsam
+gerankt, jeder mit Quelle, Trust und Datum. Ziel ist Sichtbarkeit, nicht Stimmigkeit: Ein veraltetes Wiki neben einer
+neueren Hindsight-Erinnerung fällt dem Agenten auf. Kein Router (§2): Die Tools pro Quelle bleiben zum Nachbohren, für
+einen harten aktuellen Fakt geht der Agent direkt ins Facts-Wiki. Mit dem User entworfen am 2026-10-13 (Auslöser: die
+dritte Quelle LightRAG; Skizze vom 2026-10-12 in §3).
+
+**Config.** Optionale Sektion `[search_all]`; ohne sie gibt es weder das Tool noch den Scope, und nichts ändert sich.
+```toml
+[search_all]
+purpose = """For open questions across all memory sources: one search, hits reranked together, \
+each with source, trust and date. Follow up with the source tools; for a hard current fact use \
+facts_wiki directly."""
+timeout        = "20s"   # pro Quelle (Default); mit langsamem Reranker erhöhen, Hindsight und LightRAG reranken intern
+rerank_timeout = "15s"   # gemeinsamer Rerank (Default); ~64 Texte statt 20 wie bei der Wiki-Suche
+rerank_texts   = 64      # höchstens so viele Texte pro Rerank (Default 64, 1–256); für einen langsamen Reranker senken
+```
+- `purpose` ist handgepflegt wie bei den Quellen (§6): erster Absatz der Tool-Beschreibung und eine Zeile in den
+  Server-`instructions` (`- memory_search_all (all sources you may read): <purpose>`). Der `purpose` von Hindsight sagt
+  dazu „For Hindsight alone, start with hindsight_explore“ (Config und Beispiel-Config, kein Code; §6).
+- `[search_all]` braucht `[semantic]` (sonst `ConfigError` `[search_all] needs [semantic] (the common reranker)`):
+  Ohne Reranker wäre das Tool nur eine Aneinanderreihung von Treffern.
+- Keine Quelle darf `memory` heißen (sonst `ConfigError`): Tool `memory_search_all` und Scope `memory:read` wären
+  nicht mehr eindeutig.
+
+**Tool.** `memory_search_all(query, limit=10, max_trust=4)`: `query` mindestens 3 Zeichen (LightRAG lehnt kürzere ab;
+so entsteht dort keine Warnung), `limit` 1–30, `max_trust` Rang 1–5. Der Default 4 lässt `external` weg (Websuche und
+Radar nur auf ausdrücklichen Wunsch, Entscheidung vom 2026-10-05; heute gibt es keine externe Quelle). Scope
+`memory:read`. `Capability.timeout` = `timeout` + `rerank_timeout` + 5 s (mit den Defaults 40 s); länger ist kein
+Fehler, Clients mit `wait` bekommen einen Abholschein (§7). Die Tool-Beschreibung ist für alle Clients gleich und nennt
+deshalb keine Quellen; sie erklärt die drei Datumsschlüssel, `score` und `synthesized`.
+
+**Rechte.** Kein Client sieht über `memory_search_all` etwas, das er über die Tools der Quellen nicht sehen dürfte,
+auch nicht, welche Quellen es gibt.
+- Das Tool sieht nur ein Client mit `memory:read` (ausdrücklich wie jeder Scope, §7). Der Scope wird angeboten, sobald
+  `[search_all]` gesetzt ist; die strenge Startprüfung kennt ihn damit.
+- Gefragt werden pro Aufruf nur Quellen, die (a) `Searchable` implementieren (unten), (b) für die der Client
+  `<quelle>:read` hat und (c) deren Trust-Rang höchstens `max_trust` ist. Den Client liefert `core.auth.CLIENT` (§7),
+  seine Scopes `ClientRegistry.scopes_for`. Ohne Identität (stdio) lehnt das Tool ab (`SourceError` `memory_search_all
+  needs a client identity`).
+- Treffer, Warnungen und Server-Log nennen nur Quellen aus dieser Menge; eine Quelle ohne Leserecht erscheint nirgends,
+  auch nicht als „übersprungen“. Ist die Menge leer: `SourceError` `no sources to search (check max_trust and this
+  client's scopes)`.
+
+**Was jede Quelle beisteuert.** Optionales Protokoll `Searchable` (`name`, `trust`, `async search_hits(query) ->
+Envelope`) in `core/search_all.py`, wie `HasContract` in `core/drift.py`: eine begrenzte Liste von Kandidaten mit
+ungekürztem Text in der Reihenfolge der Quelle, mit ihren eigenen Warnungen (`sync_failed`, `upstream_drift`,
+`semantic_unavailable`, `wiki_issues`) und `stale` wie bei ihren Tools. Jede Quelle nutzt dafür ihre eigenen Helfer;
+keine importiert eine andere (§4).
+
+| Quelle | Aufruf | Kandidaten | Datum |
+|---|---|---|---|
+| Wiki | `hybrid_search(query, 10, …)` wie `<wiki>_search`, mit eigenem Rerank | bester Abschnitt je Seite, als Inhalt der ganze Abschnitt statt des Ausschnitts; `meta` und URL wie `<wiki>_search`, Drafts herabgestuft | `updated` (zuletzt geprüft) |
+| Hindsight | `recall(query, budget="mid", max_tokens=2000)` | Erinnerungen, Abbildung wie `hindsight_recall` (gemessen: `mid` mit 4.096 Tokens 31 Treffer in ~2 s) | `date` (Ereignis oder Erwähnung) |
+| LightRAG | `POST /query/data` mit `mode="mix"` und dem Budget `max_tokens` der Config (8.000) wie `<name>_search`, samt dessen Zeichensicherung | Entitäten und Beziehungen (`synthesized`), Textstellen | `indexed` an Entitäten und Beziehungen (eingespielt); Textstellen ohne Datum |
+
+- Die Daten bleiben unter ihren eigenen Schlüsseln: Ein gemeinsames `date` würde den Unterschied verwischen, den der
+  Agent zum Abwägen braucht.
+- LightRAG im Modus `mix` (Entscheidung des Users): Bei Büchern beantwortet eine Entitätsbeschreibung eine
+  Überblicksfrage meist besser als ein Prosa-Abschnitt, und `indexed` kommt mit. Preis: ein LLM-Aufruf pro Frage (~3 s,
+  LightRAGs LLM-Warteschlange), auch für Fragen ohne Bezug zu den Büchern, und die Query geht an LightRAGs LLM (§16.20).
+  Ein kleineres Budget statt der Kürzung im Proxy geht nicht: Unter ~5.000 Tokens liefert LightRAG keine Textstellen
+  mehr (§8a). Der Modus ist eine Konstante der Quelle; ein Config-Feld ginge ohne Bruch.
+
+**Ablauf** (`core/search_all.py`):
+1. **Fan-out.** Pro Quelle ein Task; nach `timeout` werden die übrigen abgebrochen, ohne auf ihr Aufräumen zu warten
+   (Hindsights Session-Abbau kann nach einem Abbruch noch laufen, §8). Eine fehlende Quelle wird eine Warnung mit ihrem
+   Namen vorneweg: `source_timeout` (`stories: no answer within 20 s`) oder `source_failed` (der Text des
+   `SourceError`, laut Vertrag für Clients bestimmt; jede andere Exception als `<name>: failed`, Details ins Log). Die
+   Warnungen der Quellen gehen mit Präfix durch (`stories: …`); `stale`, sobald eine Quelle stale ist.
+2. **Fenster.** Jeder Kandidatentext wird in Fenster zerlegt, sodass Titel (als Kontext vorangestellt, höchstens 100
+   Zeichen und höchstens ein Viertel von `rerank_max_chars`) plus Fenster höchstens `rerank_max_chars` (`[semantic]`,
+   heute 1.000, mindestens 20) lang sind, geschnitten möglichst an einer Wortgrenze. Höchstens `rerank_texts` Texte: Sind es mehr, verlieren zuerst die längsten Kandidaten ihre hinteren
+   Fenster; reicht es nicht einmal für ein Fenster pro Kandidat, kommen die Kandidaten in der Reihenfolge des Fallbacks
+   (Schritt 4) dran, der Rest entfällt.
+3. **Rerank.** Ein Aufruf des `[semantic]`-Rerankers mit der Query (auf `rerank_max_chars` gekürzt) und allen Fenstern,
+   unter `rerank_timeout`. Die Punktzahl eines Kandidaten ist die seines besten Fensters; gezeigt wird dieses Fenster
+   (mit `…` an den Schnitten). Sortierung nach Punktzahl, dann `limit`. `meta.score` (zwei Nachkommastellen) zeigt dem
+   Agenten, wo die Relevanz abbricht (die Wiki-Suche füllt `limit` auch mit Treffern ohne Bezug); eine Schwelle gibt es
+   in v1 nicht.
+4. **Fallback.** Scheitert der Rerank oder läuft `rerank_timeout` ab: abwechselnd je Quelle, die Quellen nach Trust-Rang
+   (Rang 1 zuerst, bei gleichem Rang in Config-Reihenfolge), jede in ihrer eigenen Reihenfolge; jeder Treffer mit seinem
+   ersten Fenster, ohne `score`, dazu die Warnung `semantic_unavailable`.
+
+Schlimmster Fall: `timeout` + `rerank_timeout`.
+
+**Ergebnis.** Ein Envelope mit `source` `memory_search_all` und `trust` `None` („gemischt“, §5): Jedes Item trägt den
+wirksamen Trust seiner Quelle (herabgestuft mit `trust_reason`, z. B. Draft-Seiten), `meta.source` und `meta.score`. Im
+Textblock steht der Kopf ohne Trust, jedes Item mit Quelle, Datum, Score und Trust:
+```
+<source name="memory_search_all" as_of="2026-10-13T12:00:00+00:00">
+<item ref="homelab/ports.md" title="Ports used on myhost" url="…" source="facts_wiki" type="fact" updated="2026-09-03" section="Assigned Ports" commit="d75caf397f" score="0.91" trust="curated">
+…
+</item>
+```
+Scheitern alle Quellen: keine Treffer, nur Warnungen (`(no results)`), kein Fehler. Das Call-Log bleibt, wie es ist
+(§12).
+
+**Verdrahtung.** `SemanticConfig` und `TeiClient` (TEI-Embeddings, llama.cpp-Rerank) ziehen aus `sources/wiki/` nach
+`core/semantic.py` um (reiner Umzug); die Wiki behält Embedding-Cache, Vektoren und `hybrid_search` und importiert den
+Client aus dem Core. `core/search_all.py` liefert aus Config und Quellen ein `SearchAll` (ohne `[search_all]` keines)
+mit eigenem `TeiClient` samt `rerank_token`. `kp serve` gibt es an `build_server`: Der registriert das Tool, nimmt den
+`purpose` in die `instructions` und schließt den Client im Lifespan; die Startprüfung der Scopes bekommt `memory:read`
+dazu. `SearchAll` ist keine Quelle (kein eigener Trust, kein Smoke).
+
+**Reranker-Last und Messung.** Geschätzt ~55–60 Texte pro Aufruf (Wiki ~10–15, Hindsight ~15, LightRAG ~28, davon die
+zwei Textstellen ~12), also zwei Batches; die Wiki-Suche rerankt 20 Texte in 0,2–1 s insgesamt (Call-Log 2026-10-13).
+Hindsight, LightRAG (mit Reranker) und die Wiki reranken intern über denselben llama-server auf einer GPU, die Anfragen
+seriell abarbeitet; das Fan-out stößt sie gleichzeitig an. Knöpfe für einen langsamen Reranker: `rerank_max_chars`
+(`[semantic]`), `rerank_texts`, `timeout`, `rerank_timeout`. Pro Aufruf eine Info-Zeile im Server-Log: Zeit und
+Trefferzahl je gefragter Quelle (oder `timeout`/`failed`), Zahl und Dauer der Rerank-Texte; ohne Query und Inhalte.
+Damit stellt die Live-Probe (Plan 8, letzter Task) die Defaults ein und entscheidet über eine `score`-Schwelle; mehr als
+40 s sind für den User in Ordnung, wenn die Treffer dadurch besser werden.
+
+**Bewusst nicht in v1.**
+- Anreicherung (zu Treffern einer Quelle passende Treffer der anderen, z. B. Wiki-Fakt plus Vorgeschichte aus
+  Hindsight): bräuchte eine zweite Runde Abfragen und mehr Reranker-Last; die gemischte Liste stellt beides schon
+  nebeneinander, wenn beides zur Frage passt. Auslöser: Das Call-Log zeigt, dass Agenten nach `memory_search_all` oft
+  zum selben Thema nachfragen.
+- Eine `score`-Schwelle (erst nach der Live-Probe), ein `mode` pro LightRAG-Instanz, eine eigene Zeile in `kp smoke`
+  (Quellen und Reranker prüft der Smoke schon), `hindsight_explore` im Fan-out (ein `reflect` wäre zu langsam), eine
+  Wasserfall-Kaskade nach Trust (§3).
+
 ## 12. Observability
 
 Eine Middleware in `interfaces/mcp/server.py` (`on_call_tool`) übergibt pro Call einen Eintrag
@@ -1142,6 +1290,16 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 22. LightRAG fällt bei einem Rerank-Fehler still auf die ursprüngliche Reihenfolge zurück: Die Suche wird
     schlechter, ohne Fehler; weder Facade noch `kp smoke` sehen es (nur LightRAGs Log).
 
+**`memory_search_all` (Plan 8)**
+23. Leck über das Sammel-Tool: Ein Client könnte Treffer oder Namen von Quellen sehen, die er nicht lesen darf. Das
+    Fan-out fragt nur Quellen mit `<quelle>:read` des Clients, und Treffer, Warnungen und Log nennen nur diese; Tests
+    prüfen beides (§11a, §17).
+24. Last auf dem Reranker: Ein Aufruf stößt die internen Reranks von Hindsight, LightRAG und Wiki gleichzeitig an, dazu
+    den gemeinsamen Rerank, alles auf einer GPU. Deckel `rerank_texts`, Fristen `timeout`/`rerank_timeout`, Fallback
+    ohne Rerank; die Info-Zeile im Server-Log zeigt, wo die Zeit bleibt.
+25. Weil `memory_search_all` der Einstieg ist, geht jede offene Frage auch an LightRAGs LLM (`mix`, §16.20), auch ohne
+    Bezug zu den Dokumenten.
+
 ## 17. Teststrategie
 
 - **Core:** Config-Validierung (unbekannte Scopes → Start verweigert), Token-Prüfung,
@@ -1172,6 +1330,15 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
   JSON, keine Verbindung, Timeout → generischer Text ohne Upstream-Text), Vertrag (`$ref` aufgelöst, fehlende
   Operation, geändertes Schema), Drift-Notice über die Schleife im Core (Hindsights Drift-Tests bleiben grün), Smoke
   (ok, `failed`-Dokumente, ignorierter Workspace, fehlende Operation, kein Lock), zwei Instanzen mit getrennten Tool-Namen.
+- **`memory_search_all`:** Fake-Quellen mit `Searchable`, der Reranker als `httpx2.MockTransport`: Rechte (eine Quelle
+  ohne `:read` wird nie gefragt und nie genannt, `max_trust`, leere Menge, keine Identität), Timeout und Fehler pro
+  Quelle als Warnung mit Namen (andere Exceptions maskiert), Warnungen der Quellen mit Präfix, `stale`, Fenster
+  (Wortgrenze, Titel als Kontext, bestes Fenster, `score`), Deckel `rerank_texts` (längste Kandidaten zuerst, zu wenig
+  Texte → Reihenfolge des Fallbacks), Fallback bei Rerank-Fehler und -Timeout, `limit`, Mindestlänge der Query. Config
+  (`[search_all]` ohne `[semantic]`, Defaults, Grenzen, Quellname `memory`), Server (Tool nur mit `[search_all]` und nur
+  mit `memory:read` sichtbar, `purpose` in Beschreibung und `instructions`, Timeout), gemischter Trust in Envelope und
+  Render, `search_hits` jeder Quelle (Wiki: ganzer Abschnitt, Draft herabgestuft; Hindsight: `mid`, 2000; LightRAG:
+  `mix`, Budget).
 - **Gegen echte Dienste:** `kp smoke`, manuell bzw. nach Deployment.
 
 ## 18. Offene Punkte
@@ -1211,5 +1378,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
 | Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 (umgesetzt ~150) | Plan 5 |
 | LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (umgesetzt ~449; Prototyp ~420 Zeilen ohne Leerzeilen, davon ~45 Tool-Texte) | Plan 6 |
-| **Summe Dienst** | **~1.950** | plus Tests |
-| `memory_search_all`, Radar, weitere Forges | – | später, mit Auslöser |
+| `memory_search_all` (Fan-out, Fenster, Rerank, Config, `search_hits` der drei Quellen, gemischter Trust; Reranker-Client nur verschoben) | 200 | Plan 8 |
+| **Summe Dienst** | **~2.150** | plus Tests |
+| Anreicherung, Radar, weitere Forges | – | später, mit Auslöser |
