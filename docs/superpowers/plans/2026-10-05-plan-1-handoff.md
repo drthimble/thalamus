@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-13, nach Plan 7: Härtung umgesetzt und gemergt; Inbetriebnahme von LightRAG offen)
+# Übergabe: knowledge-proxy (Stand 2026-10-13, nach Plan 7: Härtung umgesetzt und gemergt; LightRAG in Betrieb)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -12,15 +12,15 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
 1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt und im Abschluss-Review geprüft,
-Plan 6, gemergt und gepusht; Inbetriebnahme durch den User offen, unten „Stand Plan 6“) →
+Plan 6, gemergt und gepusht; in Betrieb seit 2026-10-13, die Härtung folgt mit dem Container, unten „Stand Plan 6“) →
 2b. `memory_search_all` (**nächster Schritt**, eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche, ausgelagert
 ins eigene Projekt `knowledge-radar` (User, 2026-10-13; Entwurf und Übergabe dort in `docs/`), im Proxy bleibt nur die
 Anbindung als Upstream → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem
 Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Reihenfolge jetzt:** Task 6 von Plan 6 (Inbetriebnahme und Härtung, User) → Etappe 2b `memory_search_all` in einer
-neuen Session auf `main` (jetzt möglich: Plan 7 ist gemergt, „Stand Plan 7“ unten).
+**Reihenfolge jetzt:** Etappe 2b `memory_search_all` in einer neuen Session auf `main` (Plan 7 ist gemergt, „Stand
+Plan 7“ unten; Task 6 von Plan 6 ist bis auf die Härtung erledigt, „Stand Plan 6“ unten).
 
 **Plan 7, Härtung nach dem Projekt-Review (2026-10-13):** Drei Reviewer (Komplexität, Bugs/Sicherheit, Tests/Doku)
 haben das ganze Projekt geprüft: Code dem Zweck angemessen (3.764 logische Zeilen gegen ~2.100 geplant, gleichmäßig
@@ -113,8 +113,13 @@ Probe ist Task 6.
   machte daraus einen Upstream-Fehler, Agenten hielten die Quelle für kaputt, und `kp smoke` scheiterte an einem frischen,
   noch leeren Workspace. Jetzt ist es ein leeres Ergebnis (Spec §8a, Plan „Abweichungen nach Review“ Eintrag 6). Alle
   zurückgestellten Funde sind eingestuft: Sie bleiben offen (unten).
-- Task 6 (Inbetriebnahme, Härtung) macht der User; danach Etappe 2b `memory_search_all` in einer neuen Session auf
-  `main`.
+- Task 6 (2026-10-13): Schritte 1 bis 4 erledigt. `desktop` hat `stories:read`; `kp upstream diff stories` ohne
+  Änderung (0344); `kp smoke` OK (2 Dokumente, Suche ok); Proben aus Claude: `stories_documents`, `stories_search` in
+  `mix` (18 Treffer, 4 s) und `naive`, `stories_ask` (Antwort nach 33,5 s, unter `wait`, also ohne Abholschein);
+  Call-Log mit Client `desktop`. Schritt 5 (Härtung: LightRAG nur an `127.0.0.1`, Key rotieren, `WHITELIST_PATHS=/health`)
+  macht der User mit dem Umzug in den Container auf einem anderen System; bis dahin ist LightRAG im LAN erreichbar.
+  Beobachtung für Etappe 2b: `stories_search` liefert im Modus `naive` mit `max_tokens` unter etwa 5.000 still eine
+  leere Liste (LightRAG lässt dann keinen Platz für Textstellen); für das Fan-out von `memory_search_all` zu klären.
 - Beschlüsse während der Umsetzung: Der README-Abschnitt „Upgrading an upstream deliberately“ behält den Satz zu
   `docs/extending.md`. `_ms`, der Smoke-Fehlergrund und der Fehlerumschlag in `build` stehen in beiden Quellen
   doppelt (planbedingt: Quellen importieren einander nicht, kein Core-Helfer); seit Plan 7 gemeinsame Helfer im Core.
@@ -146,7 +151,7 @@ Probe ist Task 6.
   - Aus der Spec: Ein Datum pro Textstelle (für `memory_search_all`) entscheidet der Plan dazu (§8a).
   - Doku und Kommentare (Task 5), je eine Zeile:
     - `config.py`: Der Kommentar zur `url` nennt `:9621` (LightRAGs Default), `config.example.toml` und Spec §6 `:8081`.
-    - Quellen-README: „tested with 1.5.7“ wird erst mit Task 6 wahr.
+    - ~~Quellen-README: „tested with 1.5.7“ wird erst mit Task 6 wahr.~~ (erledigt, Task 6 am 2026-10-13)
     - README: Die Härtung hat keine Prüfzeile (`/api/*` ohne Key → 403); ~~der Abschnitt zu den Clients nennt nur
       Hindsights langsame Tools~~ (erledigt nach Plan 7); ~~`desktop` braucht `stories:read` (in der Beispiel-Config),
       Task 6 Schritt 1~~ (erledigt in Plan 7).
