@@ -1301,8 +1301,9 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 24. Last auf dem Reranker: Ein Aufruf stößt die internen Reranks von Hindsight, LightRAG und Wiki gleichzeitig an, dazu
     den gemeinsamen Rerank, alles auf einer GPU. Deckel `rerank_texts`, Fristen `timeout`/`rerank_timeout`, Fallback
     ohne Rerank; die Info-Zeile im Server-Log zeigt, wo die Zeit bleibt.
-25. Jede Frage über `memory_search_all` geht auch an LightRAGs LLM (`mix`, §16.20), auch ohne Bezug zu den
-    Dokumenten. Fragen, die erkennbar zu einer Quelle passen, gehen dagegen direkt dorthin (§11a).
+25. Über `<name>_search` und `<name>_ask` erreichen LightRAGs LLM nur Fragen, die ein Agent dorthin schickt, also
+    meist solche zu den Dokumenten (§16.20). Über `memory_search_all` (`mix`) erreicht es jede Frage, auch eine ohne
+    Bezug zu den Dokumenten. Das betrifft nur Fragen, bei denen unklar ist, welche Quelle sie beantwortet (§11a).
 
 ## 17. Teststrategie
 
