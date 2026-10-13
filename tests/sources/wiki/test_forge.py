@@ -1,4 +1,5 @@
 import json
+import logging
 
 import httpx2
 import pytest
@@ -55,6 +56,15 @@ async def test_open_pr_failures_are_generic_and_never_follow_redirects(response,
     assert "secret" not in str(exc.value) and "evil" not in str(exc.value)
     assert len(requests) == 1  # a redirect is not followed: the token never reaches another host
     assert TOKEN not in caplog.text
+
+
+async def test_forge_answer_goes_to_the_log_on_one_line(caplog):
+    caplog.set_level(logging.INFO)
+    f, _ = forge(httpx2.Response(500, text="first line\nsecond line"))
+    with pytest.raises(SourceError) as exc:
+        await f.open_pr("kp/laptop/x", "main", "t", "b")
+    assert str(exc.value) == "opening the pull request failed"
+    assert "first line second line" in caplog.text
 
 
 @pytest.mark.parametrize(

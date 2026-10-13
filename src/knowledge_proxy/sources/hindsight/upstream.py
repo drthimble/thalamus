@@ -30,7 +30,8 @@ def _http_client(
     **_: Any,
 ) -> httpx2.AsyncClient:
     """The MCP SDK's default client (same timeouts), but without proxy settings from the environment: a proxy
-    there (HTTP_PROXY, HTTPS_PROXY, ALL_PROXY) would get the token. FastMCP passes `follow_redirects=True` to
+    there (HTTP_PROXY, HTTPS_PROXY, ALL_PROXY) would get the token. SSL_CERT_FILE and SSL_CERT_DIR are ignored
+    as well (a private CA belongs in the system trust store). FastMCP passes `follow_redirects=True` to
     every factory; it is dropped, the transport follows redirects within the origin itself."""
     return httpx2.AsyncClient(
         headers=headers, timeout=timeout or httpx2.Timeout(30.0, read=300.0), auth=auth, trust_env=False

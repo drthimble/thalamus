@@ -26,6 +26,7 @@ rerank_max_chars = 1000                             # query and candidate texts 
 
 # One section per client. Create a token with `kp token new <client>` and paste the hash here.
 # Scopes: "<source>:read"; "<wiki>:write" only for a wiki with a write `mode`. Unknown scopes stop the server.
+# stories:read only while [sources.stories] (LightRAG) exists below; delete it there too.
 [clients.hermes]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
 scopes = ["hindsight:read", "facts_wiki:read"]

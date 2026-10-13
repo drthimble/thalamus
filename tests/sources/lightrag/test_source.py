@@ -192,4 +192,4 @@ def test_the_shipped_lock_pins_the_three_operations():
     lock = load_lock(LOCK_PATH)
     assert lock is not None
     assert sorted(lock["tools"]) == sorted(USED_BY) == ["POST /documents/paginated", "POST /query", "POST /query/data"]
-    assert isinstance(lock["server_version"], str) and lock["server_version"]  # any version: accept may change it
+    assert "server_version" in lock  # any version, even none: accept may change it

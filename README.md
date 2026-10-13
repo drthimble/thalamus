@@ -75,7 +75,7 @@ argparse usage errors also exit 2; a port already in use makes uvicorn exit 3. C
 ## Clients and slow tools
 
 `hindsight_explore` and `hindsight_reflect` can take minutes (`explore` up to 150 s with the
-defaults). How each client copes:
+defaults), a LightRAG source's `<name>_ask` about 40 s. How each client copes:
 
 - **Claude Desktop** (and bridges via `npx mcp-remote`) cancels every request after 60 s. Give it
   its own token and client with `wait = "40s"` (see `config.example.toml`): a call still running

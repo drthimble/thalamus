@@ -8,7 +8,7 @@ from typing import Protocol
 
 import httpx2
 
-from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.core.source import SourceError, one_line
 
 log = logging.getLogger(__name__)
 
@@ -16,9 +16,10 @@ TIMEOUT = 15.0
 
 
 def _describe(exc: Exception) -> str:
-    """For the log: the failure, plus the start of the forge's answer on an HTTP error status (never the request)."""
+    """For the log: the failure, plus the start of the forge's answer on one line on an HTTP error status (never the
+    request)."""
     if isinstance(exc, httpx2.HTTPStatusError):
-        return f"{exc!r}: {exc.response.text[:300]}"
+        return f"{exc!r}: {one_line(exc.response.text)}"
     return repr(exc)
 
 

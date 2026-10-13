@@ -109,6 +109,7 @@ async def test_smoke_survives_a_raising_source(capsys):
     assert await cmd_smoke([RaisingSource("r"), FakeSource("a")]) == 1
     out = capsys.readouterr().out
     assert "FAIL r" in out
+    assert "smoke raised RuntimeError: boom" in out
     assert "OK   a" in out
 
 

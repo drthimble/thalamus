@@ -20,10 +20,11 @@ from collections.abc import Callable
 from datetime import datetime, timezone
 from pathlib import Path
 
+from knowledge_proxy.core.source import one_line
+
 log = logging.getLogger(__name__)
 
 FETCH_TIMEOUT = 15.0  # default for every git call except clone
-MAX_STDERR = 300
 
 
 def auth_header(token: str) -> str:
@@ -135,7 +136,7 @@ class Git:
                     os.killpg(proc.pid, signal.SIGKILL)
                 await proc.wait()
         if proc.returncode != 0:
-            detail = " ".join(err.decode("utf-8", errors="replace").split())[:MAX_STDERR]
+            detail = one_line(err.decode("utf-8", errors="replace"))
             log.warning("git %s failed (exit %s): %s", command, proc.returncode, detail)
             raise GitError(f"git {command} failed (exit {proc.returncode})")
         return out
