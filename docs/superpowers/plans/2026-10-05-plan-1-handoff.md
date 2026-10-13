@@ -5,32 +5,30 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 `docs/superpowers/plans/2026-10-06-plan-1b-slow-tool-tickets.md`, dann
 `2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`, dann
 `2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`, dann
-`2026-10-13-plan-6-lightrag.md` (umgesetzt auf dem Branch `claude/compassionate-banach-404c08`, noch nicht gemergt;
-„Stand Plan 6“ unten).
+`2026-10-13-plan-6-lightrag.md` (umgesetzt, gemergt und gepusht; „Stand Plan 6“ unten).
 
 ## Nächste Schritte
 
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
 1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt und im Abschluss-Review geprüft,
-Plan 6; Merge, Push und Inbetriebnahme durch den User offen, unten „Stand Plan 6“) →
-2b. `memory_search_all` (**nächster Schritt nach dem Merge**, eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche
+Plan 6, gemergt und gepusht; Inbetriebnahme durch den User offen, unten „Stand Plan 6“) →
+2b. `memory_search_all` (**nächster Schritt**, eigener Plan nach Plan 6, Skizze in Spec §3) → 3. Websuche
 als Quelle → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Reihenfolge jetzt:** Merge in `main` und Push nach Forgejo (User, im Haupt-Checkout) → Task 6 (Inbetriebnahme und
-Härtung, User) → Etappe 2b `memory_search_all` in einer neuen Session auf dem gemergten `main`. 2b startet erst nach dem
-Merge.
+**Reihenfolge jetzt:** Task 6 (Inbetriebnahme und Härtung, User) → Etappe 2b `memory_search_all` in einer neuen
+Session auf `main`.
 
-**Stand Plan 6 (2026-10-13):** Etappe 2 ist umgesetzt und im Abschluss-Review geprüft, aber weder gemergt noch gepusht:
-Branch `claude/compassionate-banach-404c08` (Basis `main` = `c321387`). Spec §8a ist dem Code nachgezogen (Status
+**Stand Plan 6 (2026-10-13):** Etappe 2 ist umgesetzt, im Abschluss-Review geprüft, per Fast-forward gemergt und
+gepusht: `main` = `origin/main` = `c20b504` (vorher `c321387`), im Haupt-Checkout nach dem Merge erneut 628 passed. Spec §8a ist dem Code nachgezogen (Status
 „umgesetzt“; §19: ~449 Zeilen statt der geschätzten 220, etwa so viel wie der Prototyp (~420)), der Plan
 `2026-10-13-plan-6-lightrag.md` hat am Ende „Abweichungen nach Review“ (sechs Einträge). **628 passed**, 41,7 s
 (vorher 562 passed, ~42 s). Gegen die echte LightRAG-Instanz lief nichts: Die Tests nutzen nur den Fake, die erste echte
 Probe ist Task 6.
 - Commits: Tasks 1 bis 4 (`7106277`, `4e6159a`, `2314ef3`, dazu `8746556` als Test-Fix zu Task 3, `4cd54c1`), die zwei
   Doku-Commits von Task 5 (`0ebf444`, `d386bd1`) und die zwei Commits der Fix-Welle nach dem Abschluss-Review (`84fb722`,
-  der Code-Fix, danach `docs: plan 6 deviations and handoff after the final review`).
-- Reviews: Jeder Task 1 bis 5 hatte Spec-Review und Code-Review (Opus für Task 1 bis 4, Sonnet für Task 5). Der
+  der Code-Fix, danach `c20b504` mit Plan-Abweichungen und Übergabe), dazu dieser Nachtrag zum Merge.
+- Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review (Opus für Task 1 bis 4, Sonnet für Task 5). Der
   Abschluss-Review des ganzen Branches (Opus) ist erledigt: „mit Korrekturen“. Ein Fund in Task 3 zählte als
   wichtig und ist behoben (`8746556`): Der geplante Test, dass `error_msg` nie in die Items gelangt, prüfte nichts (die
   Fixture hatte `error_msg=None`, das Mapping schreibt nie Schlüsselnamen); er setzt jetzt einen eindeutigen Text und
@@ -39,8 +37,7 @@ Probe ist Task 6.
   machte daraus einen Upstream-Fehler, Agenten hielten die Quelle für kaputt, und `kp smoke` scheiterte an einem frischen,
   noch leeren Workspace. Jetzt ist es ein leeres Ergebnis (Spec §8a, Plan „Abweichungen nach Review“ Eintrag 6). Alle
   zurückgestellten Funde sind eingestuft: Sie bleiben offen (unten).
-- Task 6 (Inbetriebnahme, Härtung) macht der User, ebenso Merge und Push. Reihenfolge: Merge in `main` und Push nach
-  Forgejo (User, im Haupt-Checkout) → Task 6 → Etappe 2b `memory_search_all` in einer neuen Session auf dem gemergten
+- Task 6 (Inbetriebnahme, Härtung) macht der User; danach Etappe 2b `memory_search_all` in einer neuen Session auf
   `main`.
 - Beschlüsse während der Umsetzung: Der README-Abschnitt „Upgrading an upstream deliberately“ behält den Satz zu
   `docs/extending.md`. `_ms`, der Smoke-Fehlergrund und der Fehlerumschlag in `build` stehen in beiden Quellen
@@ -92,8 +89,8 @@ lieferte mit einem nicht eingerichteten Namen den Default-Workspace. `workspace`
 Der User hat den Plan freigegeben (2026-10-13) und die Umsetzung Subagent-driven beauftragt
 (`superpowers:subagent-driven-development`; Implementer Sonnet, Spec-Review Sonnet, Code-Review Opus für Task 1–4).
 **Nächster Schritt:** Etappe 2b, `memory_search_all` (eigener Plan, Skizze in Spec §3; erst Brainstorming mit dem User,
-vor dem ersten Schritt fragen), und zwar erst nach dem Merge von Plan 6 in `main`. Merge, Push und Task 6
-(Inbetriebnahme, Härtung) macht der User.
+vor dem ersten Schritt fragen). Plan 6 ist gemergt und gepusht (`c20b504`); Task 6 (Inbetriebnahme, Härtung) macht der
+User.
 
 **Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt, gemergt und gepusht (`main` = `origin/main` = `d8179d7`,
 **562 passed**, ~38 s). Spec §9.7, Plan `2026-10-12-plan-5-wiki-check.md` mit „Abweichungen
