@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Umgesetzt 2026-10-13:** Was der Code anders macht als der Plan-Text, steht am Ende unter „Abweichungen nach Review“.
+
 **Goal:** Die Funde des Projekt-Reviews vom 2026-10-13 schließen, die der User beauftragt hat: Paket 1 (Wiki-Suche gegen überlange Wörter, Hindsight-Client ohne Proxy-Einstellungen aus der Umgebung, Tests „Token nie im Log“, echte Drift-Schleife, Lock-Wächter, Beispiel-Config und README) und Paket 3 (gemeinsame kleine Helfer im Core statt doppelter Zeilen in den Quellen).
 
 **Architecture:** Kleine, lokale Änderungen ohne neues Modul. `query_words` kürzt jedes Wort auf 64 Zeichen. Der Hindsight-Transport bekommt eine eigene `httpx_client_factory` mit `trust_env=False`. `core/source.py` erhält `elapsed_ms`, `describe` und `one_line`, `core/config.py` macht `_model` als `parse_section` öffentlich und ergänzt `section_secret`; die drei Quellen, die CLI und der Server nutzen sie. Alles andere sind Tests und Doku.
@@ -1435,3 +1437,30 @@ Expected: PASS (637 plus die Tests aus Review-Fixes).
 /usr/bin/git add docs/superpowers
 /usr/bin/git commit -m "docs: plan 7 in spec status, handoff and plan deviations"
 ```
+
+---
+
+## Abweichungen nach Review (Umsetzung 2026-10-13)
+
+Umgesetzt auf `claude/xenodochial-mcnulty-3b9495` (Worktree, Basis `main` = `c6edd61`, 628 passed) wie unter „Arbeitsweise“:
+Implementer Sonnet; pro Task Spec-Review Sonnet und Code-Review parallel (Opus für Task 1, 2 und 5, Sonnet für Task 3 und 4).
+Alle Reviews: Spec bestanden, Code „Approved“, kein Critical und kein Important, also keine Fix-Runden. Der Code im Branch
+ist maßgeblich, nicht der Plan-Text oben; Spec und READMEs folgen dem Code.
+
+**Testzahlen:** Task 1 630, Task 2 632, Task 3 633, Task 4 633, Task 5 637, jeweils wie geplant; Review-Fixes gab es nicht,
+also keinen weiteren Test: **637 passed** (40,3 s; vorher 628 passed, 41,9 s).
+
+**Abweichungen vom Plan-Text:**
+1. **Zusätzlicher Commit `3d67d18`** (Task 4): Das Quellen-README der Wiki (`src/knowledge_proxy/sources/wiki/README.md`,
+   Abschnitt „Search“) beschrieb die Query noch ohne die Kürzung und nennt sie jetzt („each cut to 64 characters“). Grund:
+   Der Spec-Review von Task 1 fand die Datei; sie stand in keiner Dateiliste des Plans. Die Änderung ist ein eigener Commit
+   im Rahmen von Task 4 (Doku).
+2. **Task 5, Schritt 5, Prüfbefehl** (Commit `77bdff6`, kein Code): Das `grep` kann nicht „keine Ausgabe“ liefern. `_short`
+   trifft `_shorten` in `interfaces/mcp/server.py` (ein anderer Helfer, er bleibt), `_ms(started)` trifft jedes
+   `elapsed_ms(started)`, und das Muster `type(exc).__name__}: {exc}` trifft den Rumpf von `describe` selbst. Geprüft wurde
+   mit einem engeren Muster: Es ist keine Kopie übrig.
+3. **„Verifizierte Fakten“, der Satz „Task 5 ändert keinen sichtbaren Text“ gilt mit einer Ausnahme** (Commit `77bdff6`):
+   `kp smoke` druckt für eine Quelle, deren `smoke()` eine Exception ohne Meldung wirft, jetzt „smoke raised X“ statt
+   „smoke raised X: “ (`describe` in `cli.py`). Bewusst so gelassen: Der Pfad greift nur, wenn eine Quelle gegen die Regel
+   „`smoke()` wirft nie“ verstößt, und kein Test prüft die Zeile. Alle anderen Texte (Smoke-Details, `ConfigError`, Logs)
+   sind zeichengleich.

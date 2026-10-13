@@ -8,6 +8,7 @@ Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-
 (§9.6, Plan 4) sind umgesetzt und mit dem Code abgeglichen (2026-10-12); die Inbetriebnahme (Plan 4,
 Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist umgesetzt und mit dem Code abgeglichen (2026-10-12).
 Die Quelle LightRAG (§8a, Plan 6) ist umgesetzt und mit dem Code abgeglichen (2026-10-13); die Inbetriebnahme (Plan 6, Task 6) macht der User.
+Plan 7 (Härtung nach dem Projekt-Review vom 2026-10-13: Wiki-Suche §9.3, Hindsight-Client §8, Core-Helfer §4) ist umgesetzt (2026-10-13).
 
 ## 1. Kontext und Ziele
 
