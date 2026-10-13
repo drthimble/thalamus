@@ -272,9 +272,10 @@ rerank_candidates = 20                    # FTS-Top-10 (bester Abschnitt je Seit
 rerank_max_chars  = 1000                  # Kandidaten-Text gekürzt; mit schnellerem Reranker beide erhöhen
 
 [search_all]                              # optional, braucht [semantic]; ohne diese Sektion kein memory_search_all (§11a)
-purpose        = """For open questions across all memory sources: one search, hits reranked together, \
-each with source, trust and date. Follow up with the source tools; for a hard current fact use \
-facts_wiki directly."""
+purpose        = """When it is unclear which source knows the answer: one search across all memory sources \
+you may read, hits reranked together, each with source, trust and date. If a question clearly fits \
+one source's purpose (the user's books, explicitly long-term memory, a hard current fact), use that \
+source's tools directly. Follow up on hits with the source tools."""
 timeout        = "20s"                    # pro Quelle (Default)
 rerank_timeout = "15s"                    # gemeinsamer Rerank (Default)
 rerank_texts   = 64                       # Texte pro Rerank (Default; Fenstergröße = rerank_max_chars)
@@ -1014,18 +1015,21 @@ noch in der git-Historie (zuletzt in `8ca236f`).
 
 ## 11a. `memory_search_all` (Plan 8)
 
-**Zweck.** Einstieg für offene Fragen über alle Quellen („was weiß ich über X?“): eine Suche, alle Treffer gemeinsam
-gerankt, jeder mit Quelle, Trust und Datum. Ziel ist Sichtbarkeit, nicht Stimmigkeit: Ein veraltetes Wiki neben einer
-neueren Hindsight-Erinnerung fällt dem Agenten auf. Kein Router (§2): Die Tools pro Quelle bleiben zum Nachbohren, für
-einen harten aktuellen Fakt geht der Agent direkt ins Facts-Wiki. Mit dem User entworfen am 2026-10-13 (Auslöser: die
-dritte Quelle LightRAG; Skizze vom 2026-10-12 in §3).
+**Zweck.** Einstieg, wenn nicht erkennbar ist, welche Quelle eine Frage beantworten kann („was weiß ich über X?“): eine
+Suche über alle Quellen, alle Treffer gemeinsam gerankt, jeder mit Quelle, Trust und Datum. Ziel ist Sichtbarkeit,
+nicht Stimmigkeit: Ein veraltetes Wiki neben einer neueren Hindsight-Erinnerung fällt dem Agenten auf. Passt eine Frage
+erkennbar zum `purpose` einer Quelle (die Bücher des Users → LightRAG, ausdrücklich Hindsight oder das
+Langzeitgedächtnis, ein harter aktueller Fakt → Facts-Wiki), geht der Agent direkt zu deren Tools (Entscheidung des
+Users). Kein Router (§2): Die Tools pro Quelle bleiben auch zum Nachbohren. Mit dem User entworfen am 2026-10-13
+(Auslöser: die dritte Quelle LightRAG; Skizze vom 2026-10-12 in §3).
 
 **Config.** Optionale Sektion `[search_all]`; ohne sie gibt es weder das Tool noch den Scope, und nichts ändert sich.
 ```toml
 [search_all]
-purpose = """For open questions across all memory sources: one search, hits reranked together, \
-each with source, trust and date. Follow up with the source tools; for a hard current fact use \
-facts_wiki directly."""
+purpose = """When it is unclear which source knows the answer: one search across all memory sources \
+you may read, hits reranked together, each with source, trust and date. If a question clearly fits \
+one source's purpose (the user's books, explicitly long-term memory, a hard current fact), use that \
+source's tools directly. Follow up on hits with the source tools."""
 timeout        = "20s"   # pro Quelle (Default); mit langsamem Reranker erhöhen, Hindsight und LightRAG reranken intern
 rerank_timeout = "15s"   # gemeinsamer Rerank (Default); ~64 Texte statt 20 wie bei der Wiki-Suche
 rerank_texts   = 64      # höchstens so viele Texte pro Rerank (Default 64, 1–256); für einen langsamen Reranker senken
@@ -1297,8 +1301,8 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 24. Last auf dem Reranker: Ein Aufruf stößt die internen Reranks von Hindsight, LightRAG und Wiki gleichzeitig an, dazu
     den gemeinsamen Rerank, alles auf einer GPU. Deckel `rerank_texts`, Fristen `timeout`/`rerank_timeout`, Fallback
     ohne Rerank; die Info-Zeile im Server-Log zeigt, wo die Zeit bleibt.
-25. Weil `memory_search_all` der Einstieg ist, geht jede offene Frage auch an LightRAGs LLM (`mix`, §16.20), auch ohne
-    Bezug zu den Dokumenten.
+25. Jede Frage über `memory_search_all` geht auch an LightRAGs LLM (`mix`, §16.20), auch ohne Bezug zu den
+    Dokumenten. Fragen, die erkennbar zu einer Quelle passen, gehen dagegen direkt dorthin (§11a).
 
 ## 17. Teststrategie
 
