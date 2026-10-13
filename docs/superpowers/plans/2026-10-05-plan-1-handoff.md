@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-13, nach Plan 7: Härtung umgesetzt, Merge offen; Inbetriebnahme von LightRAG offen)
+# Übergabe: knowledge-proxy (Stand 2026-10-13, nach Plan 7: Härtung umgesetzt und gemergt; Inbetriebnahme von LightRAG offen)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -6,8 +6,7 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 `2026-10-05-plan-2-wiki-source.md`, dann `2026-10-05-plan-3-wiki-format-v2.md`, dann
 `2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`, dann
 `2026-10-13-plan-6-lightrag.md` (umgesetzt, gemergt und gepusht; „Stand Plan 6“ unten), dann
-`2026-10-13-plan-7-hardening.md` (umgesetzt im Branch `claude/xenodochial-mcnulty-3b9495`, Merge durch den User offen;
-„Stand Plan 7“ unten).
+`2026-10-13-plan-7-hardening.md` (umgesetzt und gemergt; „Stand Plan 7“ unten).
 
 ## Nächste Schritte
 
@@ -21,25 +20,22 @@ Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
 **Reihenfolge jetzt:** Task 6 von Plan 6 (Inbetriebnahme und Härtung, User) → Etappe 2b `memory_search_all` in einer
-neuen Session auf `main`, die erst nach dem Merge von Plan 7 startet (2b auf `main` ohne Plan 7 baute auf den alten
-Helfern auf). Plan 7 ist im Branch umgesetzt, aber noch nicht gemergt (Merge offen, macht der User im Haupt-Checkout).
+neuen Session auf `main` (jetzt möglich: Plan 7 ist gemergt, „Stand Plan 7“ unten).
 
 **Plan 7, Härtung nach dem Projekt-Review (2026-10-13):** Drei Reviewer (Komplexität, Bugs/Sicherheit, Tests/Doku)
 haben das ganze Projekt geprüft: Code dem Zweck angemessen (3.764 logische Zeilen gegen ~2.100 geplant, gleichmäßig
-verteilt), kein kritischer Sicherheitsfund, ein wichtiger: `<wiki>_search` begrenzt die Zahl der Wörter, nicht ihre
-Länge (ein Agent mit `:read` blockiert mit überlangen Wörtern die Event-Loop). Der User hat Paket 1 (Härtung, Testlücken,
-Beispiel-Config) und Paket 3 (gemeinsame Helfer im Core) beauftragt; daraus ist Plan 7
+verteilt), kein kritischer Sicherheitsfund, ein wichtiger: `<wiki>_search` begrenzte die Zahl der Wörter, nicht ihre
+Länge (ein Agent mit `:read` blockierte mit überlangen Wörtern die Event-Loop). Der User hat Paket 1 (Härtung,
+Testlücken, Beispiel-Config) und Paket 3 (gemeinsame Helfer im Core) beauftragt; daraus ist Plan 7
 (`docs/superpowers/plans/2026-10-13-plan-7-hardening.md`, aus einem Prototyp rot/grün nachgespielt: 628 → 637 passed)
-geworden, vom User freigegeben und Subagent-driven umgesetzt (siehe „Stand Plan 7“ direkt darunter). Offen: Merge nach
-`main` und Push nach Rückfrage, beides durch den User. `pytest-xdist`: nein (User). Offen beim User: die Doku-Diät aus
-dem Review (Pläne archivieren, Übergabe kürzen, Spec entschlacken).
+geworden, vom User freigegeben, Subagent-driven umgesetzt und gemergt (siehe „Stand Plan 7“ direkt darunter).
+`pytest-xdist`: nein (User). Offen beim User: die Doku-Diät aus dem Review (Pläne archivieren, Übergabe kürzen, Spec
+entschlacken).
 
-**Stand Plan 7 (2026-10-13):** Plan 7 ist umgesetzt, aber **noch nicht gemergt**: Er liegt im Branch
+**Stand Plan 7 (2026-10-13):** Plan 7 ist umgesetzt und gemergt. Er entstand im Branch
 `claude/xenodochial-mcnulty-3b9495` (Worktree, Basis war `c6edd61`, darauf der Plan `d97b042` und die Übergabe
-`7e21182`). `main` = `origin/main` ist inzwischen `399536d` (Docs-Commit des Users: die Websuche zieht nach
-`knowledge-radar` aus); ein Fast-forward geht nicht mehr, `git merge-tree` gegen `399536d` ist sauber. Merge-Commit oder
-Rebase entscheidet der User (ein Rebase schreibt die SHAs um, die Übergabe und Plan zitieren), im Haupt-Checkout, den
-Push nach Rückfrage. **637 passed**, 40,3 s (vorher 628 passed, 41,9 s).
+`7e21182`). **637 passed**, 40,3 s (vorher 628 passed, 41,9 s). Nachtrag zum Merge: gemergt als `9780434` (Merge-Commit
+auf `399536d`, keine umgeschriebenen SHAs), danach 637 passed auf `main`.
 - Anlass: Projekt-Review vom 2026-10-13, drei Reviewer (Komplexität, Bugs/Sicherheit, Tests/Doku). Urteil: Code dem Zweck
   angemessen, kein kritischer Sicherheitsfund, ein wichtiger Fund (I-1): `<wiki>_search` begrenzte die Zahl der Wörter,
   nicht ihre Länge.
@@ -59,41 +55,45 @@ Push nach Rückfrage. **637 passed**, 40,3 s (vorher 628 passed, 41,9 s).
   Fix-Welle (`a0d376d` und dieser Commit): `parse_section` generisch, die Token-im-Log-Tests prüfen ab INFO, §9.3 und §8
   genauer.
 - Abweichungen vom Plan-Text (drei; Details im Plan unter „Abweichungen nach Review“, dort als vierter Eintrag die
-  Fix-Welle): der zusätzliche Commit `3d67d18`
-  (Quellen-README der Wiki), ein Prüfbefehl in Task 5, der nicht leer sein kann, und ein sichtbarer Text, der sich doch
-  ändert: `kp smoke` druckt für eine Quelle, deren `smoke()` eine Exception ohne Meldung wirft, jetzt „smoke raised X“
-  statt „smoke raised X: “ (`describe` in `cli.py`; bewusst so gelassen, der Pfad greift nur, wenn eine Quelle gegen „smoke
-  wirft nie“ verstößt, und kein Test prüft die Zeile). Alle anderen Texte (Smoke-Details, `ConfigError`, Logs) sind gleich.
-- Review-Funde der Umsetzung (alle „Minor“ und offen; zwei, die die Fix-Welle behoben hat, sind gestrichen), nach Thema:
+  Fix-Welle): der zusätzliche Commit `3d67d18` (Quellen-README der Wiki), ein Prüfbefehl in Task 5, der nicht leer sein
+  kann, und ein sichtbarer Text, der sich doch ändert: `kp smoke` druckt für eine Quelle, deren `smoke()` eine Exception
+  ohne Meldung wirft, jetzt „smoke raised X“ statt „smoke raised X: “ (`describe` in `cli.py`; bewusst so gelassen, der
+  Pfad greift nur, wenn eine Quelle gegen „smoke wirft nie“ verstößt, und kein Test prüfte die Zeile; seit `c5a0ef7`
+  prüft einer sie). Alle anderen Texte (Smoke-Details, `ConfigError`, Logs) sind gleich.
+- Review-Funde der Umsetzung (alle „Minor“; zwei behob die Fix-Welle, sie sind gestrichen; was `c5a0ef7` nach dem Merge
+  behob, ist als behoben markiert; der Rest ist offen), nach Thema:
   - Wiki-Suche (`sources/wiki/index.py`): Die Dedupe der Wörter ist case-sensitiv; 32 Schreibvarianten desselben
-    64-Zeichen-Worts sind der schlimmste Fall (gemessen 0,37 s und +59 MB auf 1.500 Abschnitten, also weiter begrenzt);
-    kein Test pinnt „Satzzeichen weg, dann kürzen“; ein Wort über 64 Zeichen trifft auch Seiten, die nur die ersten 64
-    teilen (§9.3 nennt die Kürzung und den Aufwand).
-  - Hindsight-Client (`sources/hindsight/upstream.py`, Tests): `trust_env=False` ignoriert auch `SSL_CERT_FILE` und
-    `SSL_CERT_DIR` (eine private CA für ein HTTPS-Hindsight gehört dann in den System-Trust-Store; Docstring und Spec nennen
-    nur Proxies); der Redirect-Test prüft ein Attribut statt eines Redirects; `**_` würde ein künftiges
-    sicherheitsrelevantes Argument von FastMCP still verwerfen (FastMCP ist auf 4.0.11 gepinnt).
-  - Tests aus Task 3: Der Lock-Wächter (`isinstance(server_version, str) and …`) lehnt die Version `None` ab, obwohl der
-    Kommentar „any version“ sagt (beide echten Upstreams melden eine Version); `assert watch.running` prüft nur
+    64-Zeichen-Worts sind der schlimmste Fall (gemessen 0,37 s und +59 MB auf 1.500 Abschnitten; er wächst linear mit dem
+    Index, §9.3); kein Test pinnt „Satzzeichen weg, dann kürzen“; ein Wort über 64 Zeichen trifft auch Seiten, die nur die
+    ersten 64 teilen (§9.3 nennt die Kürzung und den Aufwand).
+  - Hindsight-Client (`sources/hindsight/upstream.py`, Tests): ~~`trust_env=False` ignoriert auch `SSL_CERT_FILE` und
+    `SSL_CERT_DIR` (eine private CA gehört dann in den System-Trust-Store; Docstring und Spec nennen nur Proxies)~~
+    (behoben nach dem Merge, `c5a0ef7`: Docstring und Spec §8 nennen es); der Redirect-Test prüft ein Attribut statt eines
+    Redirects; `**_` würde ein künftiges sicherheitsrelevantes Argument von FastMCP still verwerfen (FastMCP ist auf
+    `<4.1` begrenzt, der Lock hält 4.0.11).
+  - Tests aus Task 3: ~~Der Lock-Wächter (`isinstance(server_version, str) and …`) lehnt die Version `None` ab, obwohl der
+    Kommentar „any version“ sagt~~ (behoben nach dem Merge, `c5a0ef7`); `assert watch.running` prüft nur
     `_task is not None`; der Kommentar „git's stderr is logged“ prüft nur das Log-Präfix.
-  - Beispiel-Config (`config.example.toml`): Die auskommentierte Write-Variante von `laptop` trägt jetzt `stories:read`;
-    wer sie ohne LightRAG einkommentiert, hat wieder den unbekannten Scope (das README sagt „scopes“, Mehrzahl); der Test
-    prüft nur Quelle → Leser, nicht die Gegenrichtung; `hermes` hat ohne Begründung kein `stories:read`.
-  - Core-Helfer: Die Zeile „smoke raised X“ hat keinen Test; eine Nicht-Dict-Sektion gibt jetzt
-    `ConfigError „… must be a table“` statt `TypeError` (in Betrieb unerreichbar).
-  - Für später gemerkt: `sources/wiki/forge.py` hat ein eigenes privates `_describe` (Repr plus `response.text[:300]`,
+  - Beispiel-Config (`config.example.toml`): ~~Die auskommentierte Write-Variante von `laptop` trägt jetzt `stories:read`;
+    wer sie ohne LightRAG einkommentiert, hat wieder den unbekannten Scope (das README sagt „scopes“, Mehrzahl)~~
+    (behoben nach dem Merge, `c5a0ef7`: ein Kommentar bei den Scopes sagt es); der Test prüft nur Quelle → Leser, nicht
+    die Gegenrichtung; `hermes` hat ohne Begründung kein `stories:read`.
+  - Core-Helfer: ~~Die Zeile „smoke raised X“ hat keinen Test~~ (behoben nach dem Merge, `c5a0ef7`); eine Nicht-Dict-Sektion
+    gibt jetzt `ConfigError „… must be a table“` statt `TypeError` (in Betrieb unerreichbar).
+  - ~~Für später gemerkt: `sources/wiki/forge.py` hat ein eigenes privates `_describe` (Repr plus `response.text[:300]`,
     nicht einzeilig) und `sources/wiki/repo.py` mit `MAX_STDERR` eine Fast-Kopie von `one_line`; beides änderte sichtbaren
-    Text, deshalb nicht in Plan 7.
+    Text, deshalb nicht in Plan 7.~~ (behoben nach dem Merge, `c5a0ef7`: beide nutzen `one_line`; die Logzeilen von Forge
+    und git sind jetzt einzeilig, ein Test pinnt die der Forge.)
   - Umgebung: `ruff` ist im venv nicht installiert, der Lint lief nicht (keine Abhängigkeit ergänzt).
 - **Bewusst offen** (vom User nicht beauftragt oder ohne Auslöser; IDs aus den Review-Berichten, Berichte nicht
-  eingecheckt): M-1 Zugangsdaten in
-  Hindsight-, LightRAG- und TEI-URLs ablehnen (wie bei den Wiki-URLs, ~10 Zeilen); M-3 Warnzeilen im Textblock als eigenes
-  Element rendern; der Guard gegen doppeltes `DriftWatch.start()` und ein Docstring für `check()`; `hindsight_explore` und
-  `<lightrag>_ask` erst nach Messung im Call-Log streichen; gebundene Methoden als Handler; das doppelte `_envelope()`;
-  Testlücken T4–T8 und schwache Tests W1, W3–W6; Doku-Funde D3–D10; die übrigen Minor-Funde aus Plan 6 (unten). Die
-  Doku-Diät aus dem Review (Pläne archivieren, Übergabe kürzen, Spec entschlacken) ist eine offene Entscheidung des Users.
-  `pytest-xdist`: Entscheidung des Users nein. Auslöser, die Wiki-Suche neu zu bemessen: Wächst ein Wiki deutlich
-  (Tausende Abschnitte), dann kleinere Kürzung, Trigramm-Budget pro Query oder die Abfrage aus der Event-Loop nehmen.
+  eingecheckt): M-1 Zugangsdaten in Hindsight-, LightRAG- und TEI-URLs ablehnen (wie bei den Wiki-URLs, ~10 Zeilen); M-3
+  Warnzeilen im Textblock als eigenes Element rendern; der Guard gegen doppeltes `DriftWatch.start()` und ein Docstring
+  für `check()`; `hindsight_explore` und `<lightrag>_ask` erst nach Messung im Call-Log streichen; gebundene Methoden als
+  Handler; das doppelte `_envelope()`; Testlücken T4–T8 und schwache Tests W1, W3–W6; Doku-Funde D3–D10; die übrigen
+  Minor-Funde aus Plan 6 (unten). Die Doku-Diät aus dem Review (Pläne archivieren, Übergabe kürzen, Spec entschlacken)
+  ist eine offene Entscheidung des Users. `pytest-xdist`: Entscheidung des Users nein. Auslöser, die Wiki-Suche neu zu
+  bemessen: Wächst ein Wiki deutlich (Tausende Abschnitte), dann kleinere Kürzung, Trigramm-Budget pro Query oder die
+  Abfrage aus der Event-Loop nehmen.
 
 **Stand Plan 6 (2026-10-13):** Etappe 2 ist umgesetzt, im Abschluss-Review geprüft, per Fast-forward gemergt und
 gepusht: `main` = `origin/main` = `c20b504` (vorher `c321387`), im Haupt-Checkout nach dem Merge erneut 628 passed. Spec §8a ist dem Code nachgezogen (Status
@@ -124,7 +124,7 @@ Probe ist Task 6.
   - Drift-Schleife (`core/drift.py`, Tests in `tests/core/test_drift.py` und `tests/sources/hindsight/test_source.py`):
     `DriftWatch.start()` zweimal verwaist die erste Schleife (Guard wie beim Wiki-Check; der Lifespan ruft es einmal);
     ~~die Start/Stop-Tests lassen den Schleifenkörper nie laufen (`await asyncio.sleep(0)` nach `start()`)~~ (erledigt in
-    Plan 7); `check()` ohne Docstring.
+    Plan 7 im Core-Test; die Start/Stop-Tests der Quellen prüfen nur die Verdrahtung); `check()` ohne Docstring.
   - REST-Client (`sources/lightrag/upstream.py`): `httpx2.DecodingError` (kaputter gzip-Body) entkommt als
     Nicht-`SourceError`, der Client sieht dann den maskierten Text; `contract_from_openapi` nimmt verschachtelte Dicts an
     (`{'info': 'v'}` wirft `AttributeError`); Geschwisterschlüssel neben `$ref` überschreiben nur auf oberster Ebene
@@ -147,9 +147,9 @@ Probe ist Task 6.
   - Doku und Kommentare (Task 5), je eine Zeile:
     - `config.py`: Der Kommentar zur `url` nennt `:9621` (LightRAGs Default), `config.example.toml` und Spec §6 `:8081`.
     - Quellen-README: „tested with 1.5.7“ wird erst mit Task 6 wahr.
-    - README: Die Härtung hat keine Prüfzeile (`/api/*` ohne Key → 403); der Abschnitt zu den Clients nennt nur
-      Hindsights langsame Tools; ~~`desktop` braucht `stories:read` (in der Beispiel-Config), Task 6 Schritt 1~~
-      (erledigt in Plan 7).
+    - README: Die Härtung hat keine Prüfzeile (`/api/*` ohne Key → 403); ~~der Abschnitt zu den Clients nennt nur
+      Hindsights langsame Tools~~ (erledigt nach Plan 7); ~~`desktop` braucht `stories:read` (in der Beispiel-Config),
+      Task 6 Schritt 1~~ (erledigt in Plan 7).
     - README „Development“: Der Satz gilt nur für ein LightRAG mit Key (ohne Key beide Token-Zeilen streichen).
 
 **Stand Etappe 2, LightRAG (2026-10-13):** Mit dem User entworfen (Brainstorming 2026-10-12/13), Spec §8a (dazu §3,
@@ -165,9 +165,9 @@ lieferte mit einem nicht eingerichteten Namen den Default-Workspace. `workspace`
 `kp smoke` warnt, wenn LightRAG ihn ignoriert.
 Der User hat den Plan freigegeben (2026-10-13) und die Umsetzung Subagent-driven beauftragt
 (`superpowers:subagent-driven-development`; Implementer Sonnet, Spec-Review Sonnet, Code-Review Opus für Task 1–4).
-**Nächster Schritt:** Etappe 2b, `memory_search_all` (eigener Plan, Skizze in Spec §3; erst Brainstorming mit dem User,
-vor dem ersten Schritt fragen). Plan 6 ist gemergt und gepusht (`c20b504`); Task 6 (Inbetriebnahme, Härtung) macht der
-User.
+**Nächster Schritt (überholt, siehe „Reihenfolge jetzt“):** Etappe 2b, `memory_search_all` (eigener Plan, Skizze in
+Spec §3; erst Brainstorming mit dem User, vor dem ersten Schritt fragen). Plan 6 ist gemergt und gepusht (`c20b504`);
+Task 6 (Inbetriebnahme, Härtung) macht der User.
 
 **Stand Plan 5 (2026-10-12):** Etappe 1b ist umgesetzt, gemergt und gepusht (`main` = `origin/main` = `d8179d7`,
 **562 passed**, ~38 s). Spec §9.7, Plan `2026-10-12-plan-5-wiki-check.md` mit „Abweichungen
