@@ -43,6 +43,10 @@ Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe war Task 7 (U
   (ein Wort zählt umso mehr, in je weniger Fenstern des Treffers es steht, eines in jedem Fenster nichts: „Port“ stand in
   fünf von sieben Fenstern von `homelab/ports.md`, „LiteLLM“ in einem; der Review fand es), und die optionale
   Sichtbarkeitsgarantie `source_min_score` (Spec §11a, Plan „Abweichungen nach Review“), +12 Tests, **718 passed**.
+  Zweite Probenrunde damit (2026-10-14): „Auf welchem Port läuft LiteLLM?“ zeigt `homelab/ports.md` mit dem Fenster der
+  Zeile „20003 | LiteLLM“, Score 0,66 statt 0,02, über `source_min_score` auf Platz 5 neben vier Hindsight-Treffern;
+  bei „Was weiß ich über Sauerteig?“ bleibt das beste Wiki-Fenster bei 0,04 (Rezeptschritte passen für den Reranker
+  schlecht zur Frageform), Unpassendes lag bei 0,00–0,02; der User lässt 0,1.
   Beobachtung für den User (Inhalt, nicht Code): Drei Facts-Wiki-Seiten tragen den Titel „Saurer
   Franzose“ (`kitchen/bread/saurer-franzose.md`, `jaehzorniger-franzose.md`, `saure-stueuetkes.md`).
 - Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review (Opus für Task 3 und 5, sonst Sonnet), alle
