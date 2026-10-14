@@ -26,52 +26,23 @@ Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 das Ergebnis (gewählte Werte, Wertebereich von `score`, Schwelle ja oder nein) kommt in „Stand Plan 8“. Der Rest folgt
 der Reihenfolge oben.
 
-**Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Plan 8 entstand
-im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **686 passed**, 42,6 s (vorher
-640 passed, 42 s; die 683 des Plans plus 2 aus `rerank_model` auf `main` plus 1 Regressionstest des Review-Fixes). Gegen
-echte Dienste lief nichts: Die Tests nutzen nur Fakes, die erste echte Probe ist Task 7 (User).
-- Commits: Task 1 `a84c3ef` (Reranker-Client nach `core/semantic.py`), Task 2 `2695de4` (gemischter Trust), Task 3 `756ef7a`
-  und der Fix `8a578a6` (`core/search_all.py`), Task 4 `0282b16` (`search_hits` der drei Quellen), Task 5 `353e1ca`
-  (`[search_all]`, `kp serve`, Server), Task 6 die Doku (Beispiel-Config, READMEs, Spec, Übergabe, Plan).
-- Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review parallel (Opus für Task 3 und 5, Sonnet für Task 1,
-  2 und 4). Spec überall bestanden; Code „Approved“ bei Task 1, 2, 4 und 5 (Opus prüfte bei Task 5 mit Proben Rechte,
-  Job-Bindung, Client-Identität und Argumentgrenzen). Task 3: „Needs fixes“ mit einem Important, behoben in `8a578a6`:
-  Wurde der Aufrufer während des Fan-outs abgebrochen (Client trennt, Job-Store schließt), blieb die Exception schon
-  gescheiterter Quellen ungelesen, und asyncio loggte „Task exception was never retrieved“; `_ask` bricht jetzt jeden Task
-  ab und holt jede Exception ab, dazu ein Regressionstest. Das ist der einzige Review-Fund, der Code geändert hat. Der
-  Abschluss-Review des ganzen Branches (Opus) folgt und kann diese Liste ändern.
-- Abweichungen vom Plan-Text (vier, im Plan unter „Abweichungen nach Review“): `rerank_model` und die allgemeine
-  Reranker-Formulierung aus `a9b7002`, die der Plan nicht kannte (`core/semantic.py` übernimmt beides); daher +2 Tests;
-  der Review-Fix mit +1 Test; die Spec-Zeilen in §4, §11a, §17 und §19.
-- **Bewusst offen** (alles Minor aus den Reviews oder vom Plan so entschieden, nicht behoben), nach Thema:
-  - `core/search_all.py`: `windows()` mit `size <= 0` liefe endlos (per Config unerreichbar); `_hit` läuft außerhalb der
-    Fehlerbehandlung je Quelle (ein kaputtes Envelope bricht den Aufruf statt `<name>: failed`); ein `meta["source"]` einer
-    Quelle überschriebe das Label (keine setzt es); ein Treffer ohne Titel und Text schickt `""` an den Reranker (manche
-    Cohere-Backends lehnen das ab, dann greift der Fallback); der Fallback liefert bei `rerank_texts < limit` höchstens
-    `rerank_texts` Treffer (wörtlich nach Spec); die abgebrochenen Fan-out-Tasks haben keine starke Referenz.
-  - Wortlaut: `max_trust` filtert nach dem Rang der Quelle, die Beschreibung sagt „leaves out less trustworthy levels“
-    (herabgestufte Drafts, Rang 4, erscheinen auch bei `max_trust=1`; Entscheidung auf Spec-Ebene); die `truncated`-Warnung
-    von LightRAG nennt `max_tokens`, das `memory_search_all`-Clients nicht setzen können; der Docstring von `check_scopes`
-    sagt „a scope no source offers“, `memory:read` wird ohne Quelle angeboten.
-  - Quellen: Der Wiki-Treffer trägt den ganzen Abschnitt ohne dessen H2-Überschrift (der Rerank sieht Titel plus Text, die
-    Überschrift steht nur in `meta.section`); die Platzierung von `search_hits` ist uneinheitlich (LightRAG in der Source,
-    Wiki und Hindsight in `*Tools`); „etwa 15 Erinnerungen“ bei 2000 Tokens ist hochgerechnet.
-  - Verdrahtung: `search_all.close()` im Lifespan ist nicht wie `source.stop()` abgesichert (Traceback statt Warnung); der
-    Reranker-Client entsteht in `cmd_serve` vor `check_scopes` und wird bei einem Fehler dort nicht geschlossen (harmlos);
-    ein kaputtes `[search_all]` besteht `kp smoke` (nur `kp serve` baut es, im Plan so entschieden).
-  - Tests und Core: `semantic_client` hat keinen direkten Core-Test; die Client-Tests und `fake_tei`/`make_semantic` liegen
-    noch unter `tests/sources/wiki/` (deren `conftest.py` sagt noch „llama.cpp reranker“); `Semantic(config, tei, cache)`
-    nimmt die Config doppelt; der `ValueError`-Zweig von `Envelope.effective()` ist nur über `to_dict()` getestet; schwache
-    oder fehlende Asserts in Task 3 (festes `sleep(0.5)` im Hänger-Test, der Abbruch-Test prüft die Abbruchfolge nicht, die
-    Rechte-Probe pinnt „beta“ nicht im Log, `limit`- und `max_trust`-Grenzen nicht im Schema gepinnt), Task 4 (kein Test, dass
-    `search_hits` Warnungen und `stale` trägt) und Task 5 (der Test der Argumentgrenzen prüft nur `is_error`, der Job-Test
-    zeigt die Abwesenheit von `beta` nur über die Ausgabe, keiner für ein scheiterndes `stop()` bei laufendem
-    `search_all.close()`).
-  - Aus dem Plan („Bewusst nicht im Plan“): Anreicherung (Auslöser: Das Call-Log zeigt häufiges Nachfragen zum selben
-    Thema); eine `score`-Schwelle (nach der Live-Probe, Task 7); ein `mode` pro LightRAG-Instanz; eine eigene Zeile in
-    `kp smoke`; ein Deckel für riesige Kandidatentexte vor dem Zerlegen (5 MB kosten 0,5 s); den eigenen Rerank der
-    Wiki-Suche im Fan-out abschalten (doppelter Rerank, erst messen); die Doku-Diät; `pytest-xdist` (Entscheidung des Users:
-    nein).
+**Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Die Umsetzung
+entstand im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **686 passed**, 42,6 s
+(vorher 640 passed, 42 s; die 683 des Plans plus 2 aus `rerank_model` auf `main` plus 1 Regressionstest des Review-Fixes).
+Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe ist Task 7 (User).
+- Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review (Opus für Task 3 und 5, sonst Sonnet), alle
+  bestanden. Der einzige Fund, der Code geändert hat (Task 3, Important, `8a578a6`): Wurde der Aufrufer während des
+  Fan-outs abgebrochen, loggte asyncio für schon gescheiterte Quellen „Task exception was never retrieved“; `_ask` holt
+  jetzt jede Exception ab, dazu ein Regressionstest. Stand beim Commit von Task 6: Der Abschluss-Review des ganzen Branches
+  (Opus) steht noch aus und kann diese Liste ändern.
+- Abweichungen vom Plan-Text (vier, Details im Plan unter „Abweichungen nach Review“): `rerank_model` und die allgemeine
+  Reranker-Formulierung aus `a9b7002` (+2 Tests), der Review-Fix (+1 Test) und in Task 6 zwei Spec-Zeilen (§4, Abhängigkeiten)
+  über den Auftrag hinaus.
+- **Bewusst offen** (Minor aus den Reviews, nicht behoben; eine Auswahl mit Details steht im Plan unter „Abweichungen nach
+  Review“): Randfälle in `core/search_all.py`, Wortlaut von Tool-Beschreibung und Warnungen, Platzierung von `search_hits`
+  in den Quellen, Absicherung von Start und Stopp in der Verdrahtung, schwache oder fehlende Asserts. Dazu „Bewusst nicht im
+  Plan“: Anreicherung, `score`-Schwelle (nach der Live-Probe), `mode` pro LightRAG-Instanz, eine Zeile in `kp smoke`, ein
+  Deckel für riesige Kandidatentexte, der eigene Rerank der Wiki-Suche im Fan-out, die Doku-Diät; `pytest-xdist`: nein.
 
 **Stand Etappe 2b, `memory_search_all` (2026-10-13):** Mit dem User entworfen (Brainstorming 2026-10-13), Spec §11a
 (dazu §3, §4, §5, §6, §7, §8a, §16.23–25, §17, §19) und Plan 8 (`docs/superpowers/plans/2026-10-13-plan-8-search-all.md`).

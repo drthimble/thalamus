@@ -199,7 +199,7 @@ beginnen mit dem Instanznamen (`hindsight_recall`, `facts_wiki_search`).
 
 **Abhängigkeiten:** Plan 1 deklariert `fastmcp>=4.0.11,<4.1` und `pydantic>=2.12`
 (`pyproject.toml`; pydantic kommt mit FastMCP, `core/config.py` importiert es direkt). Plan 2
-deklariert `httpx2>=2.13` (TEI, llama.cpp-Reranker, LightRAG ab Plan 6; FastMCP 4 bringt httpx2 mit,
+deklariert `httpx2>=2.13` (TEI, Cohere/Jina-Reranker, LightRAG ab Plan 6; FastMCP 4 bringt httpx2 mit,
 `httpx` ist nicht im Lock) und `pyyaml>=6.0` (Front Matter), Plan 3 `jsonschema` (über das
 MCP-SDK). Alle drei kommen ohnehin mit FastMCP und werden nur explizit deklariert. Kein
 `markdown-it-py`: der Seitenparser ist zeilenbasiert. Rest stdlib (`tomllib`, `sqlite3`,

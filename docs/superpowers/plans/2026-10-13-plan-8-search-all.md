@@ -2654,7 +2654,8 @@ Fix um 1 höher.
    Formulierung ersetzt hat (Cohere/Jina-Reranker; llama-server oder LiteLLM). `core/semantic.py` übernimmt das Feld samt
    Kommentar und das Senden von `model`; die umgezogenen Tests sind die aktuellen Fassungen (`rerank_model` ist in den
    Defaults `None`, `{"rerank_model": ""}` wird abgelehnt, die parametrisierte Ablehnung hat damit 10 Fälle). Der neue
-   Docstring in `sources/wiki/semantic.py` und der von `FakeReranker` sagen ebenfalls „Cohere/Jina“ statt „llama.cpp“.
+   Docstring von `FakeReranker` (`tests/fakes.py`) sagt wie `core/semantic.py` „Cohere/Jina“ statt „llama.cpp“ (der neue
+   Docstring von `sources/wiki/semantic.py` verweist nur auf `core.semantic`).
    Wo ein „Alt“-Block des Plans wegen der neuen Formulierung nicht mehr wörtlich passte, wurde seine Absicht auf den
    aktuellen Text angewandt. Grund: Spec §6 und §9.3 definieren `rerank_model` seit `a9b7002`, der Plan kannte es nicht.
 2. **Testzahlen +2** (Basis `c18e907`): `a9b7002` brachte zwei Tests mit (`rerank_model` in Config und Request), `main` hatte
@@ -2666,11 +2667,35 @@ Fix um 1 höher.
    Regressionstest, `test_the_errors_of_failed_sources_are_not_logged_when_the_caller_is_cancelled` (+1 Test; ohne den Fix
    rot, im Re-Review in einer Scratch-Kopie bestätigt). Grund: Review-Fokus 2 des Plans will genau dieses Log-Rauschen
    vermeiden. Spec §11a (Ablauf, Schritt 1) und §17 nennen es.
-4. **Task 6 gegenüber dem Auftrag** (dieser Commit): Spec §11a „Verdrahtung“ und das Verzeichnis in §4 nennen den
-   Reranker nicht mehr „llama.cpp-Rerank“, sondern einen Cohere/Jina-Server (llama-server oder LiteLLM/vLLM, optional
-   `rerank_model`); die Zeile in §4 stand nicht im Auftrag, hatte aber dieselbe veraltete Formulierung. Wörtlich übernommen
-   wurden alle Texte für Beispiel-Config, README, Erweiterungsleitfaden und LightRAG-README (jeder „Alt“-Block passte
-   wörtlich); §19 nennt 214 Zeilen für `core/search_all.py` (wie im Prototyp) und netto 38 in Core, Server, CLI und Quellen
-   (gerundet „~40“, zusammen „~250“).
+4. **Task 6 gegenüber dem Auftrag** (Commit `69186ef` und die Korrektur nach dem Spec-Review): Alle Texte für
+   Beispiel-Config, README, Erweiterungsleitfaden und LightRAG-README sind wörtlich übernommen (jeder „Alt“-Block passte
+   wörtlich). Spec §11a, §17 und §19 sind wie beauftragt dem Code nachgezogen (§19: 214 Zeilen für `core/search_all.py`,
+   wie im Prototyp, und netto 38 in Core, Server, CLI und Quellen, gerundet „~40“, zusammen „~250“). Abweichend vom
+   Auftrag: Auch die Verzeichnis-Zeile zu `core/semantic.py` in §4 und der Satz zu `httpx2` in den Abhängigkeiten nennen
+   den Reranker nicht mehr „llama.cpp“, sondern allgemein (Cohere/Jina-Server); beide trugen dieselbe veraltete
+   Formulierung wie §11a „Verdrahtung“ (Ruling 1).
 
-**Offen aus den Reviews (alle Minor, nicht behoben):** siehe die Übergabe, Abschnitt „Stand Plan 8“.
+**Offen aus den Reviews (Auswahl; alles Minor, nicht behoben; die vollständige Liste steht im Ledger der Umsetzung, nicht
+im Repository):**
+- `core/search_all.py`: `windows()` mit `size <= 0` liefe endlos (per Config unerreichbar); `_hit` läuft außerhalb der
+  Fehlerbehandlung je Quelle (ein kaputtes Envelope bricht den Aufruf statt `<name>: failed`); ein `meta["source"]` einer
+  Quelle überschriebe das Label (keine setzt es); ein Treffer ohne Titel und Text schickt `""` an den Reranker (manche
+  Cohere-Backends lehnen das ab, dann greift der Fallback); der Fallback liefert bei `rerank_texts < limit` höchstens
+  `rerank_texts` Treffer (wörtlich nach Spec); die abgebrochenen Fan-out-Tasks haben keine starke Referenz.
+- Wortlaut: `max_trust` filtert nach dem Rang der Quelle, die Beschreibung sagt „leaves out less trustworthy levels“
+  (herabgestufte Drafts, Rang 4, erscheinen auch bei `max_trust=1`; Entscheidung auf Spec-Ebene); die `truncated`-Warnung von
+  LightRAG nennt `max_tokens`, das `memory_search_all`-Clients nicht setzen können; der Docstring von `check_scopes` sagt
+  „a scope no source offers“, `memory:read` wird ohne Quelle angeboten.
+- Quellen: Der Wiki-Treffer trägt den ganzen Abschnitt ohne dessen H2-Überschrift (der Rerank sieht Titel plus Text, die
+  Überschrift steht nur in `meta.section`); die Platzierung von `search_hits` ist uneinheitlich (LightRAG in der Source, Wiki
+  und Hindsight in `*Tools`); „etwa 15 Erinnerungen“ bei 2000 Tokens ist hochgerechnet.
+- Verdrahtung: `search_all.close()` im Lifespan ist nicht wie `source.stop()` abgesichert (Traceback statt Warnung); der
+  Reranker-Client entsteht in `cmd_serve` vor `check_scopes` und wird bei einem Fehler dort nicht geschlossen (harmlos); ein
+  kaputtes `[search_all]` besteht `kp smoke` (nur `kp serve` baut es, im Plan so entschieden).
+- Tests und Core: `semantic_client` hat keinen direkten Core-Test; die Client-Tests und `fake_tei`/`make_semantic` liegen noch
+  unter `tests/sources/wiki/` (deren `conftest.py` sagt noch „llama.cpp reranker“); `Semantic(config, tei, cache)` nimmt die
+  Config doppelt; der `ValueError`-Zweig von `Envelope.effective()` ist nur über `to_dict()` getestet; schwache oder fehlende
+  Asserts in Task 3 (festes `sleep(0.5)` im Hänger-Test, der Abbruch-Test prüft die Abbruchfolge nicht, die Rechte-Probe
+  pinnt „beta“ nicht im Log, `limit`- und `max_trust`-Grenzen nicht im Schema gepinnt), Task 4 (kein Test, dass
+  `search_hits` Warnungen und `stale` trägt) und Task 5 (der Test der Argumentgrenzen prüft nur `is_error`, der Job-Test zeigt
+  die Abwesenheit von `beta` nur über die Ausgabe, keiner für ein scheiterndes `stop()` bei laufendem `search_all.close()`).
