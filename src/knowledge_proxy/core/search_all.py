@@ -98,7 +98,8 @@ def _shown(hit: _Hit, window: int, score: float | None) -> Item:
 
 
 def _retrieve(task: asyncio.Task) -> None:
-    """A cancelled search may still fail while it cleans up: fetch the exception so asyncio does not log it."""
+    """A cancelled search may still fail while it cleans up, and one that failed before the caller was cancelled is
+    never looked at: fetch the exception so asyncio does not log it."""
     if not task.cancelled():
         task.exception()
 
@@ -157,9 +158,8 @@ class SearchAll:
             await asyncio.wait(tasks, timeout=self.config.timeout)
         finally:
             for task in tasks:
-                if not task.done():
-                    task.cancel()
-                    task.add_done_callback(_retrieve)
+                task.cancel()  # no effect on a finished one
+                task.add_done_callback(_retrieve)  # runs for a finished one too
         groups, warnings, stale, report = [], [], False, []
         for source, task in zip(sources, tasks):
             name = source.name

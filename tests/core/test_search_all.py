@@ -224,6 +224,20 @@ async def test_a_hanging_source_is_not_awaited_and_its_late_error_is_not_logged(
     assert "never retrieved" not in caplog.text
 
 
+async def test_the_errors_of_failed_sources_are_not_logged_when_the_caller_is_cancelled(make, caplog):
+    failing = HitSource("alpha", error=RuntimeError("boom"))
+    refusing = HitSource("beta", Trust.SELECTED, error=SourceError("beta is down"))
+    hanging = HitSource("gamma", Trust.CONVERSATIONAL, delay=5.0)
+    call = asyncio.create_task(run(make(failing, refusing, hanging)))
+    await asyncio.sleep(0.1)  # alpha and beta have failed, gamma hangs
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    await asyncio.sleep(0.1)  # gamma is cancelled and the done callbacks have run
+    gc.collect()
+    assert "never retrieved" not in caplog.text
+
+
 async def test_no_hits_at_all_need_no_rerank(make, reranker):
     result = await run(make(HitSource("alpha"), HitSource("beta", Trust.CONVERSATIONAL)))
     assert (result.items, result.warnings, reranker.documents) == ([], [], [])
