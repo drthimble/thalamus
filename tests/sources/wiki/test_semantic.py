@@ -120,6 +120,11 @@ async def test_rerank_and_embed_send_their_own_request_shapes(make_semantic, fak
     assert fake_tei.bodies == [{"inputs": ["a"], "truncate": True}, {"query": "q", "documents": ["a", "b"]}]
 
 
+async def test_rerank_posts_to_rerank_url_as_given(make_semantic, fake_tei):
+    await make_semantic(rerank_url="http://tei:30009/v1/rerank").tei.rerank("q", ["a"], 5)  # the full endpoint
+    assert fake_tei.count("rerank") == 1
+
+
 async def test_rerank_names_the_model_when_configured(make_semantic, fake_tei):
     await make_semantic(rerank_model="bge-reranker-v2-m3").tei.rerank("q", ["a"], 5)  # LiteLLM routes by model
     assert fake_tei.bodies == [{"model": "bge-reranker-v2-m3", "query": "q", "documents": ["a"]}]

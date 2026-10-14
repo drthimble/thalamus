@@ -25,7 +25,8 @@ class SemanticConfig(StrictModel):
     """The `[semantic]` section: TEI embeddings plus a Cohere/Jina reranker (llama.cpp, or vLLM behind LiteLLM)."""
 
     embed_url: str = Field(pattern=r"^https?://\S+$")  # TEI: /embed and /info
-    rerank_url: str = Field(pattern=r"^https?://\S+$")  # llama-server or LiteLLM: POST /v1/rerank, Cohere/Jina API
+    # The full endpoint, posted to as given: llama-server or LiteLLM `.../v1/rerank`, Cohere/Jina API.
+    rerank_url: str = Field(pattern=r"^https?://\S+$")
     # Sent as `model` in every rerank request: LiteLLM/vLLM route by it; unset for a single-model llama-server.
     rerank_model: str | None = Field(None, min_length=1)
     # API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to embed_url.
@@ -100,7 +101,7 @@ class TeiClient:
 
         The API key goes into this request's header only: not into the client defaults, the URL or any message.
         """
-        url = f"{self.config.rerank_url.rstrip('/')}/v1/rerank"
+        url = self.config.rerank_url
         headers = {"Authorization": f"Bearer {self._rerank_token}"} if self._rerank_token else None
         model = {"model": self.config.rerank_model} if self.config.rerank_model else {}
         return await self._run(

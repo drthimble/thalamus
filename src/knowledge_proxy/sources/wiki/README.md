@@ -64,9 +64,10 @@ leading `/` are normalized away.
 - A search takes the FTS top `rerank_candidates/2` pages (their best section) plus the vector top
   `rerank_candidates/2` sections, cuts query and candidate texts to `rerank_max_chars` and lets the
   reranker order them; the best section per page is kept. The reranker is llama-server (llama.cpp)
-  `POST {rerank_url}/v1/rerank` (Cohere/Jina API), with an optional Bearer key from
-  `rerank_token_env`/`rerank_token_file`, sent to `rerank_url` only. Any server with that API works
-  (e.g. vLLM behind LiteLLM); if it serves several models, set `rerank_model` (sent as `model`).
+  `POST {rerank_url}` (Cohere/Jina API); `rerank_url` is the full endpoint (`.../v1/rerank`),
+  nothing is appended. An optional Bearer key from `rerank_token_env`/`rerank_token_file` is sent
+  to `rerank_url` only. Any server with that API works (e.g. vLLM behind LiteLLM); if it serves
+  several models, set `rerank_model` (sent as `model`).
 - llama-server needs `--rerank --embedding --pooling rank` and a physical batch that holds one
   query + document pair: `-ub 1024 -b 1024` (llama.cpp does not truncate; both texts are cut to
   `rerank_max_chars`, default 1000 characters, about 600-700 tokens; raise `-ub`/`-b` with it).

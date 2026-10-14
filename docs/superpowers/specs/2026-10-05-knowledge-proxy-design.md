@@ -262,7 +262,7 @@ port = 8000                               # Default 8000, erlaubt 1–65535
 
 [semantic]                                # optional; ohne diese Sektion nur FTS-Suche
 embed_url      = "http://192.0.2.10:30008"   # BAAI/bge-m3, 1024 Dim., mehrsprachig
-rerank_url     = "http://192.0.2.10:30009"   # llama-server --rerank (bge-reranker-v2-m3), POST /v1/rerank (Cohere/Jina-API)
+rerank_url     = "http://192.0.2.10:30009/v1/rerank"   # voller Endpunkt, nichts angehängt; llama-server --rerank (bge-reranker-v2-m3), Cohere/Jina-API
 rerank_token_file = "/run/secrets/reranker_token"     # llama-server --api-key; Bearer nur an rerank_url
 # rerank_model = "bge-reranker-v2-m3"   # optional; als `model` im Rerank-Request (LiteLLM/vLLM mit mehreren Modellen)
 batch_size     = 32                       # = max_client_batch_size von TEI (embed); der Reranker bekommt dieselben Stücke

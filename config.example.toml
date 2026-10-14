@@ -15,7 +15,7 @@ max_jobs = 20           # stored jobs per client; above it the oldest finished j
 # Without this section the wiki search is lexical only; [search_all] needs it as its common reranker.
 [semantic]
 embed_url = "http://192.0.2.10:30008"          # TEI, BAAI/bge-m3 (/embed, /info)
-rerank_url = "http://192.0.2.10:30009"         # llama-server --rerank, bge-reranker-v2-m3 (POST /v1/rerank)
+rerank_url = "http://192.0.2.10:30009/v1/rerank"  # the full endpoint: llama-server --rerank, bge-reranker-v2-m3
 # rerank_model = "bge-reranker-v2-m3"              # sent as `model`; needed by LiteLLM/vLLM serving several models
 rerank_token_file = "/run/secrets/reranker_token"   # llama-server --api-key; sent as Bearer to rerank_url only
 batch_size = 32                                     # = max_client_batch_size of TEI; the reranker gets the same chunks
