@@ -79,7 +79,7 @@ async def test_the_query_sent_to_tei_is_cut_to_rerank_max_chars(make_semantic, i
     semantic = await filled(make_semantic, index, rerank_max_chars=50)
     fake_tei.bodies.clear()
     _, notices = await hybrid_search("sonnig " * 100, 10, index, semantic)
-    embedded = [body["inputs"][0] for body in fake_tei.bodies if "inputs" in body]
+    embedded = [body["input"][0] for body in fake_tei.bodies if "input" in body]
     reranked = [body["query"] for body in fake_tei.bodies if "query" in body]
     assert [len(query) for query in embedded + reranked] == [50, 50]
     assert notices == []

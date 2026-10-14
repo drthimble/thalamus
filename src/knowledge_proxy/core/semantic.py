@@ -1,4 +1,4 @@
-"""The `[semantic]` section and its client: TEI embeddings and a Cohere/Jina reranker.
+"""The `[semantic]` section and its client: OpenAI-compatible embeddings (TEI, LiteLLM) and a Cohere/Jina reranker.
 
 Shared by the wiki search (spec §9.3) and memory_search_all (§11a); knows no concrete source.
 """
@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import math
 from array import array
 from collections.abc import Callable
 from typing import Any
@@ -22,9 +23,20 @@ Vector = array  # array("f"): 4 bytes per dimension instead of a Python float ob
 
 
 class SemanticConfig(StrictModel):
-    """The `[semantic]` section: TEI embeddings plus a Cohere/Jina reranker (llama.cpp, or vLLM behind LiteLLM)."""
+    """The `[semantic]` section: OpenAI-compatible embeddings (TEI, LiteLLM) plus a Cohere/Jina reranker (llama.cpp,
+    or vLLM behind LiteLLM)."""
 
-    embed_url: str = Field(pattern=r"^https?://\S+$")  # TEI: /embed and /info
+    # The full endpoint, posted to as given: TEI or LiteLLM `.../v1/embeddings`, OpenAI embeddings API.
+    embed_url: str = Field(pattern=r"^https?://\S+$")
+    # Sent as `model` in every embed request and the model part of the cache key; unset (TEI): the model the server
+    # reports for a probe, once per process.
+    embed_model: str | None = Field(None, min_length=1)
+    # API key of the embedding server (LiteLLM); sent as Bearer to embed_url only, never to rerank_url.
+    embed_token_env: str | None = Field(None, min_length=1)
+    embed_token_file: str | None = Field(None, min_length=1)
+    # Every text is cut to this before embedding: the OpenAI API cannot ask the server to truncate. 8000 characters
+    # fit 8k-token models (bge-m3, text-embedding-3); lower it for a smaller context (512 tokens: about 1000).
+    embed_max_chars: int = Field(8000, ge=20)
     # The full endpoint, posted to as given: llama-server or LiteLLM `.../v1/rerank`, Cohere/Jina API.
     rerank_url: str = Field(pattern=r"^https?://\S+$")
     # Sent as `model` in every rerank request: LiteLLM/vLLM route by it; unset for a single-model llama-server.
@@ -46,10 +58,28 @@ class SemanticError(Exception):
     """TEI or the reranker failed. The message is generic; details go to the log. Callers fall back."""
 
 
+def _unit(values: Any) -> Vector:
+    """Normalized to length 1 (the search takes dot products); not every server normalizes, TEI does."""
+    vector = array("f", values)
+    norm = math.sqrt(math.sumprod(vector, vector))
+    return array("f", (x / norm for x in vector)) if norm else vector
+
+
 def _vectors(data: Any, count: int) -> list[Vector]:
-    if not isinstance(data, list) or len(data) != count:
+    rows = data["data"]
+    if not isinstance(rows, list) or len(rows) != count:  # exactly one entry per text: no duplicates
         raise ValueError("unexpected embed result")
-    return [array("f", row) for row in data]
+    vectors = {int(row["index"]): _unit(row["embedding"]) for row in rows}
+    if sorted(vectors) != list(range(count)):
+        raise ValueError("unexpected embed result")
+    return [vectors[i] for i in range(count)]
+
+
+def _model_name(data: Any, count: int) -> list[str]:
+    model = data["model"]
+    if not isinstance(model, str) or not model:
+        raise ValueError("unexpected embed result")
+    return [model]
 
 
 def _scores(data: Any, count: int) -> list[float]:
@@ -62,47 +92,54 @@ def _scores(data: Any, count: int) -> list[float]:
     return [scores[i] for i in range(count)]
 
 
+def _bearer(token: str | None) -> dict[str, str] | None:
+    return {"Authorization": f"Bearer {token}"} if token else None
+
+
 class TeiClient:
-    """TEI embeddings and rerank scores: batches of `batch_size`, `max_concurrent` requests per endpoint."""
+    """Embeddings and rerank scores: batches of `batch_size`, `max_concurrent` requests per endpoint."""
 
     def __init__(
         self,
         config: SemanticConfig,
         transport: httpx2.AsyncBaseTransport | None = None,
         *,
+        embed_token: str | None = None,
         rerank_token: str | None = None,
     ):
         self.config = config
-        self._rerank_token = rerank_token  # sent as Bearer to the rerank endpoint only; never logged or echoed
+        # Each key is sent as Bearer to its own endpoint only; never logged or echoed.
+        self._embed_token = embed_token
+        self._rerank_token = rerank_token
         self._http = httpx2.AsyncClient(trust_env=False, transport=transport)
         self._slots = {name: asyncio.Semaphore(config.max_concurrent) for name in ("embed", "rerank")}
         self._model: str | None = None
 
     async def model(self, timeout: float) -> str:
-        """`model_id` of the embedding server (part of the cache key), cached for the process."""
+        """The model part of the cache key, once per process: `embed_model`, else the server's answer to a probe."""
         if self._model is None:
-            try:
-                response = await self._http.get(f"{self.config.embed_url.rstrip('/')}/info", timeout=timeout)
-                response.raise_for_status()
-                self._model = str(response.json()["model_id"])
-            except Exception as exc:
-                log.warning("tei info failed: %r", exc)
-                raise SemanticError("tei info failed") from exc
+            self._model = self.config.embed_model or (await self._embed(["model probe"], _model_name, timeout))[0]
         return self._model
 
     async def embed(self, texts: list[str], timeout: float) -> list[Vector]:
-        url = f"{self.config.embed_url.rstrip('/')}/embed"
-        return await self._run(
-            "embed", url, lambda batch: {"inputs": batch, "truncate": True}, texts, _vectors, timeout
-        )
+        """One vector per text, aligned to `texts`; the OpenAI embeddings API. Texts are cut to `embed_max_chars`."""
+        return await self._embed(texts, _vectors, timeout)
+
+    async def _embed(self, texts: list[str], parse: Callable[[Any, int], list], timeout: float) -> list:
+        cut = self.config.embed_max_chars
+        model = {"model": self.config.embed_model} if self.config.embed_model else {}
+
+        def body(batch: list[str]) -> dict[str, Any]:
+            return {**model, "input": [text[:cut] for text in batch]}
+
+        return await self._run("embed", self.config.embed_url, body, texts, parse, timeout, _bearer(self._embed_token))
 
     async def rerank(self, query: str, texts: list[str], timeout: float) -> list[float]:
         """One score per text, aligned to `texts` (higher = more relevant); the Cohere/Jina rerank API.
 
         The API key goes into this request's header only: not into the client defaults, the URL or any message.
         """
-        url = self.config.rerank_url
-        headers = {"Authorization": f"Bearer {self._rerank_token}"} if self._rerank_token else None
+        url, headers = self.config.rerank_url, _bearer(self._rerank_token)
         model = {"model": self.config.rerank_model} if self.config.rerank_model else {}
         return await self._run(
             "rerank", url, lambda batch: {**model, "query": query, "documents": batch}, texts, _scores, timeout, headers
@@ -140,10 +177,12 @@ class TeiClient:
 
 
 def semantic_client(section: dict[str, Any]) -> TeiClient:
-    """The client of a raw `[semantic]` section, with its rerank key if one is configured; errors start with
+    """The client of a raw `[semantic]` section, with the server keys that are configured; errors start with
     "[semantic]". Each user (every wiki, memory_search_all) builds its own: own connections, own slots."""
     config = parse_section(SemanticConfig, section, "[semantic]")
-    token = None
+    embed_token = rerank_token = None
+    if config.embed_token_env or config.embed_token_file:
+        embed_token = section_secret(section, "embed_token", "[semantic]")
     if config.rerank_token_env or config.rerank_token_file:
-        token = section_secret(section, "rerank_token", "[semantic]")
-    return TeiClient(config, rerank_token=token)
+        rerank_token = section_secret(section, "rerank_token", "[semantic]")
+    return TeiClient(config, embed_token=embed_token, rerank_token=rerank_token)

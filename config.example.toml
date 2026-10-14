@@ -11,10 +11,14 @@ job_ttl = "1h"          # a finished result stays fetchable this long
 max_running_jobs = 3    # calls running at once per client with `wait`; more fail until one has ended
 max_jobs = 20           # stored jobs per client; above it the oldest finished job is dropped
 
-# Optional: semantic wiki search. Embeddings from TEI, reranking by llama-server (llama.cpp) or LiteLLM/vLLM.
+# Optional: semantic wiki search. Embeddings from any OpenAI-compatible server (TEI, LiteLLM), reranking by
+# llama-server (llama.cpp) or LiteLLM/vLLM. Both URLs are full endpoints, posted to as given.
 # Without this section the wiki search is lexical only; [search_all] needs it as its common reranker.
 [semantic]
-embed_url = "http://192.0.2.10:30008"          # TEI, BAAI/bge-m3 (/embed, /info)
+embed_url = "http://192.0.2.10:30008/v1/embeddings"  # TEI's OpenAI route, BAAI/bge-m3
+# embed_model = "bge-m3"                           # sent as `model` and the cache's model name; LiteLLM needs it
+# embed_token_file = "/run/secrets/embed_token"    # API key of the embedding server (LiteLLM); Bearer to embed_url only
+embed_max_chars = 8000                              # every text is cut to this; 8000 fits 8k-token models, 512 tokens: ~1000
 rerank_url = "http://192.0.2.10:30009/v1/rerank"  # the full endpoint: llama-server --rerank, bge-reranker-v2-m3
 # rerank_model = "bge-reranker-v2-m3"              # sent as `model`; needed by LiteLLM/vLLM serving several models
 rerank_token_file = "/run/secrets/reranker_token"   # llama-server --api-key; sent as Bearer to rerank_url only

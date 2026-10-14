@@ -5,7 +5,7 @@ clients get their own tokens and scopes. Every result is labeled with its source
 Design: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
 
 v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, `read`, `list`, `check`; hybrid
-search with optional TEI, see `src/knowledge_proxy/sources/wiki/README.md`). With a write `mode` a wiki
+search with optional embeddings and reranker, see `src/knowledge_proxy/sources/wiki/README.md`). With a write `mode` a wiki
 also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG
 collections are read-only sources (`search`, `ask`, `documents`), see `src/knowledge_proxy/sources/lightrag/README.md`.
 `memory_search_all` searches every source a client may read at once, see "Searching all sources".
@@ -249,8 +249,9 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
 - **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
 - **Wikis.** Pulled at most every `pull_ttl`; a failed pull serves the last good state (`stale`,
-  warning `sync_failed`). Without `[semantic]` or when TEI or the reranker fails, the search falls back
-  to lexical order (warning `semantic_unavailable` when `[semantic]` is configured). After a TEI model change restart
+  warning `sync_failed`). Without `[semantic]` or when the embedding server or the reranker fails, the search falls
+  back to lexical order (warning `semantic_unavailable` when `[semantic]` is configured). `embed_url` and `rerank_url`
+  are full endpoints (`.../v1/embeddings`, `.../v1/rerank`), posted to as given. After a TEI model change restart
   the proxy. Details: `src/knowledge_proxy/sources/wiki/README.md`.
 - **Wiki check.** After every new commit in a wiki's read mirror the proxy validates the whole wiki in the
   background with its `wiki-schema.toml` (the rules of `kp validate`; measured 41 ms for 74 pages, about 1 s for
