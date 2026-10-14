@@ -295,7 +295,13 @@ async def test_a_slow_search_all_keeps_the_callers_sources_in_its_job(log_path):
 
 
 async def test_memory_search_all_rejects_arguments_out_of_range(log_path):
-    mcp, _ = search_all_server(log_path, FakeReranker())
+    mcp, search_all = search_all_server(log_path, FakeReranker())
     async with asgi_client(mcp, auth="tok-laptop") as client:
-        for args in ({"query": "apple", "limit": 0}, {"query": "apple", "max_trust": 6}, {"query": "ab"}):
-            assert (await client.call_tool("memory_search_all", args, raise_on_error=False)).is_error
+        for args, text in (
+            ({"query": "apple", "limit": 0}, "greater than or equal to 1"),
+            ({"query": "apple", "max_trust": 6}, "less than or equal to 5"),
+            ({"query": "ab"}, "query too short"),
+        ):
+            result = await client.call_tool("memory_search_all", args, raise_on_error=False)
+            assert result.is_error and text in result.content[0].text  # a readable error, not a masked crash
+    assert all(source.queries == [] for source in search_all.sources)  # nothing was asked

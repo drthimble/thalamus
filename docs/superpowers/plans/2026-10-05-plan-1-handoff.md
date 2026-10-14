@@ -29,8 +29,9 @@ timeout` mit 20 s); die „~30 s“ je Hindsight-`recall` in Beispiel-Config und
 Budget `mid` und weniger Tokens). Der Rest folgt der Reihenfolge oben.
 
 **Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Die Umsetzung
-entstand im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **686 passed**, 42,6 s
-(vorher 640 passed, 42 s; die 683 des Plans plus 2 aus `rerank_model` auf `main` plus 1 Regressionstest des Review-Fixes).
+entstand im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **688 passed**, 42,6 s
+(vorher 640 passed, 42 s; die 683 des Plans plus 2 aus `rerank_model` auf `main` plus 1 Regressionstest des Review-Fixes
+plus 2 Tests des Robustheits-Commits).
 Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe ist Task 7 (User).
 - Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review (Opus für Task 3 und 5, sonst Sonnet), alle
   bestanden. Der einzige Fund, der Code geändert hat (Task 3, Important, `8a578a6`): Wurde der Aufrufer während des
@@ -39,10 +40,14 @@ Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe ist Task 7 (U
   erledigt: „mit Korrekturen“, kein Critical. Ein Important, eine Testlücke: Kein Test prüfte, dass die Fan-out-Quellen nach
   `timeout` oder beim Abbruch des Aufrufers wirklich abgebrochen werden; behoben im Folge-Commit nach dem Abschluss-Review
   (`StubbornSource` hält den Abbruch fest, Mutationsprobe `task.cancel()` → `pass` rot), dazu fünf Doku- und Wortlautzeilen.
-  Testzahl unverändert 686.
-- Abweichungen vom Plan-Text (vier, Details im Plan unter „Abweichungen nach Review“): `rerank_model` und die allgemeine
-  Reranker-Formulierung aus `a9b7002` (+2 Tests), der Review-Fix (+1 Test) und in Task 6 zwei Spec-Zeilen (§4, Abhängigkeiten)
-  über den Auftrag hinaus.
+  Testzahl danach unverändert 686.
+- Robustheits-Commit (vom User am 2026-10-14 aus den zurückgestellten Review-Funden freigegeben, +2 Tests, Mutationsprobe
+  rot): Die Umwandlung der Treffer läuft im Task der Quelle, eine Quelle mit kaputten Treffern scheitert allein
+  (`<name>: failed`) statt den ganzen Aufruf zu kippen; ein Treffer ohne Titel und Text entfällt (nie `""` an den Reranker);
+  der Test der Argumentgrenzen prüft den Fehlertext.
+- Abweichungen vom Plan-Text (fünf, Details im Plan unter „Abweichungen nach Review“): `rerank_model` und die allgemeine
+  Reranker-Formulierung aus `a9b7002` (+2 Tests), der Review-Fix (+1 Test), in Task 6 zwei Spec-Zeilen (§4, Abhängigkeiten)
+  über den Auftrag hinaus und der Robustheits-Commit (+2 Tests).
 - **Bewusst offen** (Minor aus den Reviews, nicht behoben; eine Auswahl mit Details steht im Plan unter „Abweichungen nach
   Review“): Randfälle in `core/search_all.py`, Wortlaut von Tool-Beschreibung und Warnungen, Platzierung von `search_hits`
   in den Quellen, Absicherung von Start und Stopp in der Verdrahtung, schwache oder fehlende Asserts. Dazu „Bewusst nicht im

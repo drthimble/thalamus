@@ -263,6 +263,30 @@ async def test_a_hit_without_text_still_takes_part(make, reranker):
     assert reranker.documents == ["References\n"]
 
 
+async def test_a_hit_with_neither_title_nor_text_is_left_out(make, reranker):
+    blank = [Item(ref="blank", content=""), Item(ref="spaces", title=" ", content=" \n ")]
+    alpha = HitSource("alpha", items=[*blank, Item(ref="a", content="match")])
+    result = await run(make(alpha))
+    assert [i.ref for i in result.items] == ["a"] and result.warnings == []
+    assert reranker.documents == ["match"]  # no empty or whitespace-only document reaches the reranker
+
+
+async def test_a_source_whose_hits_cannot_be_converted_fails_alone(make, caplog):
+    alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
+    broken = HitSource(
+        "beta",
+        Trust.CONVERSATIONAL,
+        items=[Item(ref="x", content=None)],
+        warnings=[Notice("upstream_drift", "update due")],
+        stale=True,
+    )
+    result = await run(make(alpha, broken))
+    assert texts(result) == [("alpha", "match")]
+    assert [(w.code, w.message) for w in result.warnings] == [("source_failed", "beta: failed")]
+    assert not result.stale  # a failed source contributes neither warnings nor stale
+    assert "source beta failed" in caplog.text and "AttributeError" in caplog.text  # the details go to the log
+
+
 async def test_source_errors_warnings_and_stale_are_passed_on(make):
     alpha = HitSource("alpha", warnings=[Notice("upstream_drift", "update due")], stale=True)
     beta = HitSource("beta", Trust.CONVERSATIONAL, error=SourceError("hindsight recall failed (upstream error)"))

@@ -2650,7 +2650,7 @@ nicht im Server-Log. Dazu fünf Doku- und Wortlautzeilen (README-Abholschein, `m
 
 **Testzahlen:** Task 1 640, Task 2 643, Task 3 667 (668 mit dem Fix), Task 4 671, Task 5 686, Task 6 686: **686 passed**
 (42,6 s; vorher 640 passed, 42 s). Die Zahlen des Plans (638, 641, 665, 668, 683, 683) sind um 2 (Eintrag 2) und ab dem
-Fix um 1 höher.
+Fix um 1 höher. Der Robustheits-Commit (Eintrag 5) ergänzt zwei Tests: **688 passed**.
 
 **Abweichungen vom Plan-Text:**
 1. **`rerank_model` und allgemeine Formulierung des Rerankers** (Task 1 `a84c3ef`, Task 3 `756ef7a`): Der Plan entstand vor
@@ -2679,13 +2679,20 @@ Fix um 1 höher.
    Auftrag: Auch die Verzeichnis-Zeile zu `core/semantic.py` in §4 und der Satz zu `httpx2` in den Abhängigkeiten nennen
    den Reranker nicht mehr „llama.cpp“, sondern allgemein (Cohere/Jina-Server); beide trugen dieselbe veraltete
    Formulierung wie §11a „Verdrahtung“ (wie Eintrag 1).
+5. **Robustheits-Commit** (Folge-Commit; vom User am 2026-10-14 aus den zurückgestellten Review-Funden freigegeben):
+   (a) Die Umwandlung der Treffer einer Quelle (`_hit`) läuft in deren eigenem Task (`timed` gibt Envelope und Treffer
+   zurück): Ein kaputtes Envelope oder ein Item mit `content=None` lässt nur diese Quelle scheitern (`<name>: failed`,
+   Details im Log, weder Treffer noch Warnungen noch `stale`), die anderen antworten normal; vorher brach der ganze Aufruf
+   ab. (b) Ein Treffer ohne Titel und ohne Text (nach `strip()`) entfällt vor dem Fenstern, damit nie `""` an den
+   Reranker geht; mit Titel, aber ohne Text, nimmt er weiter teil. (c) Der Test der Argumentgrenzen in `test_server.py`
+   prüft jetzt den lesbaren Fehlertext (nicht nur `is_error`) und dass keine Quelle gefragt wurde. Zwei neue Tests (a, b),
+   Mutationsprobe zu (a) rot (Umwandlung zurück in die Ergebnisschleife). Spec §11a (Schritt 1 und 2) und §19 (219 Zeilen,
+   zusammen ~260) nachgezogen.
 
 **Offen aus den Reviews (Auswahl; alles Minor, nicht behoben; die vollständige Liste steht im Ledger der Umsetzung, nicht
 im Repository):**
-- `core/search_all.py`: `windows()` mit `size <= 0` liefe endlos (per Config unerreichbar); `_hit` läuft außerhalb der
-  Fehlerbehandlung je Quelle (ein kaputtes Envelope bricht den Aufruf statt `<name>: failed`); ein `meta["source"]` einer
-  Quelle überschriebe das Label (keine setzt es); ein Treffer ohne Titel und Text schickt `""` an den Reranker (manche
-  Cohere-Backends lehnen das ab, dann greift der Fallback); der Fallback liefert bei `rerank_texts < limit` höchstens
+- `core/search_all.py`: `windows()` mit `size <= 0` liefe endlos (per Config unerreichbar); ein `meta["source"]` einer
+  Quelle überschriebe das Label (keine setzt es); der Fallback liefert bei `rerank_texts < limit` höchstens
   `rerank_texts` Treffer (wörtlich nach Spec); die abgebrochenen Fan-out-Tasks haben keine starke Referenz.
 - Wortlaut: die `truncated`-Warnung von LightRAG nennt `max_tokens`, das `memory_search_all`-Clients nicht setzen können
   (die Beschreibung von `max_trust` und der Docstring von `check_scopes` sind im Folge-Commit nach dem Abschluss-Review
@@ -2700,5 +2707,5 @@ im Repository):**
   unter `tests/sources/wiki/` (deren `conftest.py` sagt noch „llama.cpp reranker“); `Semantic(config, tei, cache)` nimmt die
   Config doppelt; der `ValueError`-Zweig von `Envelope.effective()` ist nur über `to_dict()` getestet; schwache oder fehlende
   Asserts in Task 3 (festes `sleep(0.5)` im Hänger-Test, `limit`- und `max_trust`-Grenzen nicht im Schema gepinnt), Task 4 (kein Test, dass
-  `search_hits` Warnungen und `stale` trägt) und Task 5 (der Test der Argumentgrenzen prüft nur `is_error`, der Job-Test zeigt
+  `search_hits` Warnungen und `stale` trägt) und Task 5 (der Job-Test zeigt
   die Abwesenheit von `beta` nur über die Ausgabe, keiner für ein scheiterndes `stop()` bei laufendem `search_all.close()`).

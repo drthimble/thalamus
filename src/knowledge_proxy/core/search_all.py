@@ -90,6 +90,11 @@ class _Hit:
     pieces: list[str]  # the windows of its content
 
 
+def _blank(item: Item) -> bool:
+    """Neither a title nor text: nothing to show and nothing for the reranker (some reject an empty document)."""
+    return not ((item.title or "").strip() or item.content.strip())
+
+
 def _shown(hit: _Hit, window: int, score: float | None) -> Item:
     last = len(hit.pieces) - 1
     content = ("…" if window else "") + hit.pieces[window] + ("…" if window < last else "")
@@ -146,10 +151,13 @@ class SearchAll:
         Returns the hits per answering source, the warnings, `stale` and the log report."""
         times: dict[str, int] = {}
 
-        async def timed(source: Searchable) -> Envelope:
+        async def timed(source: Searchable) -> tuple[Envelope, list[_Hit]]:
+            # the conversion belongs to the source's task: hits that cannot be converted fail this source alone
             started = time.perf_counter()
             try:
-                return await source.search_hits(query)
+                envelope = await source.search_hits(query)
+                items = [item for item in envelope.items if not _blank(item)]
+                return envelope, [self._hit(source.name, envelope, item) for item in items]
             finally:
                 times[source.name] = elapsed_ms(started)
 
@@ -176,11 +184,11 @@ class SearchAll:
                 warnings.append(Notice("source_failed", message))
                 report.append(f"{name} failed")
                 continue
-            envelope = task.result()
+            envelope, hits = task.result()
             stale = stale or envelope.stale
             warnings += [Notice(w.code, f"{name}: {w.message}") for w in envelope.warnings]
-            groups.append([self._hit(name, envelope, item) for item in envelope.items])
-            report.append(f"{name} {times[name]} ms {len(envelope.items)} hits")
+            groups.append(hits)
+            report.append(f"{name} {times[name]} ms {len(hits)} hits")
         return groups, warnings, stale, report
 
     async def search(self, query: str, limit: int = 10, max_trust: int = 4) -> Envelope:

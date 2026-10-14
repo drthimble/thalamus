@@ -1088,11 +1088,14 @@ keine importiert eine andere (§4).
    trennt, der Job-Store schließt beim Herunterfahren), bricht der Fan-out ebenfalls jeden Task ab und holt dessen späte
    Exception ab (kein „Task exception was never retrieved“ im Log). Eine fehlende Quelle wird eine Warnung mit ihrem
    Namen vorneweg: `source_timeout` (`stories: no answer within 20 s`) oder `source_failed` (der Text des
-   `SourceError`, laut Vertrag für Clients bestimmt; jede andere Exception als `<name>: failed`, Details ins Log). Die
-   Warnungen der Quellen gehen mit Präfix durch (`stories: …`); `stale`, sobald eine Quelle stale ist.
+   `SourceError`, laut Vertrag für Clients bestimmt; jede andere Exception als `<name>: failed`, Details ins Log). Dazu
+   zählt eine Quelle, deren Treffer sich nicht umwandeln lassen (die Umwandlung gehört zu ihrem Task): Sie liefert weder
+   Treffer noch Warnungen noch `stale`, die anderen antworten normal. Die Warnungen der Quellen gehen mit Präfix durch
+   (`stories: …`); `stale`, sobald eine Quelle stale ist.
 2. **Fenster.** Jeder Kandidatentext wird in Fenster zerlegt, sodass Titel (als Kontext vorangestellt, höchstens 100
    Zeichen und höchstens ein Viertel von `rerank_max_chars`) plus Fenster höchstens `rerank_max_chars` (`[semantic]`,
-   heute 1.000, mindestens 20) lang sind, geschnitten möglichst an einer Wortgrenze. Höchstens `rerank_texts` Texte: Sind es mehr, verlieren zuerst die längsten Kandidaten ihre hinteren
+   heute 1.000, mindestens 20) lang sind, geschnitten möglichst an einer Wortgrenze. Ein Treffer ohne Titel und ohne Text
+   entfällt (mancher Reranker lehnt ein leeres Dokument ab); mit Titel, aber ohne Text, nimmt er mit dem Titel teil. Höchstens `rerank_texts` Texte: Sind es mehr, verlieren zuerst die längsten Kandidaten ihre hinteren
    Fenster; reicht es nicht einmal für ein Fenster pro Kandidat, kommen die Kandidaten in der Reihenfolge des Fallbacks
    (Schritt 4) dran, der Rest entfällt.
 3. **Rerank.** Ein Aufruf des `[semantic]`-Rerankers mit der Query (auf `rerank_max_chars` gekürzt) und allen Fenstern,
@@ -1391,6 +1394,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
 | Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 (umgesetzt ~150) | Plan 5 |
 | LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (umgesetzt ~449; Prototyp ~420 Zeilen ohne Leerzeilen, davon ~45 Tool-Texte) | Plan 6 |
-| `memory_search_all` (Fan-out, Fenster, Rerank, Config, `search_hits` der drei Quellen, gemischter Trust; Reranker-Client nur verschoben) | 200 (umgesetzt ~250; `core/search_all.py` 214 Zeilen ohne Leer- und Kommentarzeilen, dazu netto ~40 in Core, Server, CLI und Quellen) | Plan 8 |
+| `memory_search_all` (Fan-out, Fenster, Rerank, Config, `search_hits` der drei Quellen, gemischter Trust; Reranker-Client nur verschoben) | 200 (umgesetzt ~260; `core/search_all.py` 219 Zeilen ohne Leer- und Kommentarzeilen, dazu netto ~40 in Core, Server, CLI und Quellen) | Plan 8 |
 | **Summe Dienst** | **~2.150** | plus Tests |
 | Anreicherung, Radar, weitere Forges | – | später, mit Auslöser |
