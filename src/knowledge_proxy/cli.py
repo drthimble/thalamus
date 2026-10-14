@@ -14,6 +14,7 @@ from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_
 from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources, offered_scopes
+from knowledge_proxy.core.search_all import SCOPE, build_search_all
 from knowledge_proxy.core.source import SmokeResult, Source, describe
 
 
@@ -92,7 +93,8 @@ def cmd_serve(config: AppConfig, sources: list[Source]) -> int:
     from knowledge_proxy.interfaces.mcp.server import build_server
 
     registry = ClientRegistry(config.clients)
-    registry.check_scopes(offered_scopes(sources))
+    search_all = build_search_all(config, sources, registry.scopes_for)
+    registry.check_scopes(offered_scopes(sources) | ({SCOPE} if search_all is not None else set()))
     if not config.clients:
         logging.getLogger(__name__).warning("no clients configured: every request will be rejected")
     log_path = config.data_dir / "logs" / "calls.jsonl"
@@ -101,7 +103,7 @@ def cmd_serve(config: AppConfig, sources: list[Source]) -> int:
     except OSError as exc:
         print(f"cannot create the call log directory {log_path.parent}: {exc.strerror}", file=sys.stderr)
         return 1
-    mcp = build_server(sources, registry, call_log, config=config.server)
+    mcp = build_server(sources, registry, call_log, config=config.server, search_all=search_all)
     # uvicorn re-raises SIGTERM after its graceful shutdown; as KeyboardInterrupt it unwinds through
     # FastMCP's lifespan, so every Source.stop() runs.
     previous = signal.signal(signal.SIGTERM, signal.default_int_handler)

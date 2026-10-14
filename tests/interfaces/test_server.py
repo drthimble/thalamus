@@ -1,14 +1,17 @@
 import json
 
+import httpx2
 import pytest
-from fakes import FakeSource
+from fakes import FakeReranker, FakeSource, HitSource
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
 from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ClientConfig
-from knowledge_proxy.core.envelope import Envelope, Item
+from knowledge_proxy.core.envelope import Envelope, Item, Trust
 from knowledge_proxy.core.observability import CallLog
+from knowledge_proxy.core.search_all import SearchAll, SearchAllConfig
+from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten, build_server
 
@@ -222,3 +225,77 @@ def test_build_server_turns_off_trace_propagation(log_path):
 
     server([FakeSource("alpha")], log_path)
     assert fastmcp.settings.telemetry_mode == "off"
+
+
+def search_all_server(log_path, reranker, delay=0.0):
+    tei = TeiClient(
+        SemanticConfig(embed_url="http://tei", rerank_url="http://rerank"),
+        transport=httpx2.MockTransport(reranker.handler),
+    )
+    alpha = HitSource("alpha", items=[Item(ref="a", content="match")], delay=delay)
+    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b", content="match match")])
+    registry = ClientRegistry(
+        {
+            "hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["alpha:read"]),
+            "laptop": ClientConfig(
+                token_sha256=hash_token("tok-laptop"), scopes=["alpha:read", "beta:read", "memory:read"]
+            ),
+            "desktop": ClientConfig(
+                token_sha256=hash_token("tok-desktop"), scopes=["alpha:read", "memory:read"], wait=0.1
+            ),
+        }
+    )
+    search_all = SearchAll(SearchAllConfig(purpose="When unsure, search all."), [alpha, beta], tei, registry.scopes_for)
+    sources = [FakeSource("alpha"), FakeSource("beta")]
+    return build_server(sources, registry, CallLog(log_path), search_all=search_all), search_all
+
+
+async def test_memory_search_all_needs_memory_read(log_path):
+    mcp, _ = search_all_server(log_path, FakeReranker())
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        assert "memory_search_all" not in [t.name for t in await client.list_tools()]
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        tool = next(t for t in await client.list_tools() if t.name == "memory_search_all")
+        assert "- memory_search_all (all sources you may read): When unsure, search all." in client.instructions
+    assert tool.description.startswith("When unsure, search all.\n\n")
+    assert set(tool.input_schema["properties"]) == {"query", "limit", "max_trust"}
+
+
+async def test_memory_search_all_returns_hits_of_mixed_trust(log_path):
+    mcp, _ = search_all_server(log_path, FakeReranker())
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        result = await client.call_tool("memory_search_all", {"query": "apple tree"})
+    assert [(i["ref"], i["trust"]["level"]) for i in result.structured_content["items"]] == [
+        ("b", "conversational"),
+        ("a", "curated"),
+    ]
+    assert '<source name="memory_search_all" as_of=' in result.content[0].text
+    entry = json.loads(log_path.read_text().splitlines()[-1])
+    assert (entry["tool"], entry["outcome"], entry["items"]) == ("memory_search_all", "ok", 2)
+
+
+async def test_lifespan_closes_the_search_all_client(log_path):
+    mcp, search_all = search_all_server(log_path, FakeReranker())
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        await client.list_tools()
+        assert not search_all.tei._http.is_closed
+    assert search_all.tei._http.is_closed
+
+
+async def test_a_slow_search_all_keeps_the_callers_sources_in_its_job(log_path):
+    mcp, _ = search_all_server(log_path, FakeReranker(), delay=0.3)
+    async with asgi_client(mcp, auth="tok-desktop") as client:
+        first = await client.call_tool("memory_search_all", {"query": "apple tree"})
+        assert first.structured_content["status"] == "pending"
+        job = {"job": first.structured_content["job"]}
+        while (result := await client.call_tool("fetch_result", job)).structured_content.get("status") == "pending":
+            pass
+    assert [i["ref"] for i in result.structured_content["items"]] == ["a"]  # desktop may not read beta
+    assert "beta" not in result.content[0].text
+
+
+async def test_memory_search_all_rejects_arguments_out_of_range(log_path):
+    mcp, _ = search_all_server(log_path, FakeReranker())
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        for args in ({"query": "apple", "limit": 0}, {"query": "apple", "max_trust": 6}, {"query": "ab"}):
+            assert (await client.call_tool("memory_search_all", args, raise_on_error=False)).is_error

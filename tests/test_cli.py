@@ -156,6 +156,27 @@ def test_serve_wires_http_transport_sigterm_and_call_log(tmp_path, monkeypatch, 
     assert (tmp_path / "data" / "logs").is_dir()
 
 
+SEMANTIC = '\n[semantic]\nembed_url = "http://tei:1"\nrerank_url = "http://llama:2"\n'
+SEARCH_ALL = '\n[search_all]\npurpose = "When unsure, search all."\n'
+
+
+def test_serve_wires_memory_search_all(tmp_path, monkeypatch, capsys, fake_builders):
+    seen = {}
+    monkeypatch.setattr(FastMCP, "run", lambda self, **kwargs: seen.update(instructions=self.instructions))
+    monkeypatch.setenv("KP_DATA_DIR", str(tmp_path / "data"))
+    path = write_config(tmp_path, scopes='["fake:read", "memory:read"]')
+    base = path.read_text()
+    path.write_text(base + SEMANTIC + SEARCH_ALL)
+    assert main(["--config", str(path), "serve"]) == 0
+    assert "- memory_search_all (all sources you may read): When unsure, search all." in seen["instructions"]
+    path.write_text(base + SEMANTIC)  # memory:read without [search_all]: an unknown scope
+    assert main(["--config", str(path), "serve"]) == 1
+    assert "unknown scopes ['memory:read']" in capsys.readouterr().err
+    path.write_text(base + SEARCH_ALL)
+    assert main(["--config", str(path), "serve"]) == 1
+    assert "[search_all] needs [semantic]" in capsys.readouterr().err
+
+
 def test_serve_rejects_unknown_scopes(tmp_path, capsys, fake_builders):
     assert main(["--config", str(write_config(tmp_path, scopes='["fake:write"]')), "serve"]) == 1
     assert "unknown scopes" in capsys.readouterr().err

@@ -17,10 +17,10 @@ from pydantic import Field
 
 from knowledge_proxy.core.auth import CLIENT
 from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import PositiveDuration, StrictModel
+from knowledge_proxy.core.config import AppConfig, ConfigError, PositiveDuration, StrictModel, parse_section
 from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
-from knowledge_proxy.core.semantic import SemanticError, TeiClient
-from knowledge_proxy.core.source import SourceError, elapsed_ms
+from knowledge_proxy.core.semantic import SemanticError, TeiClient, semantic_client
+from knowledge_proxy.core.source import Source, SourceError, elapsed_ms
 
 log = logging.getLogger(__name__)
 
@@ -237,3 +237,18 @@ class SearchAll:
             search_all,
             timeout=cfg.timeout + cfg.rerank_timeout + 5,
         )
+
+
+def build_search_all(
+    app: AppConfig, sources: list[Source], scopes: Callable[[str | None], frozenset[str]]
+) -> SearchAll | None:
+    """memory_search_all over the sources that implement `Searchable`; None without `[search_all]`."""
+    if app.search_all is None:
+        return None
+    config = parse_section(SearchAllConfig, app.search_all, "[search_all]")
+    if app.semantic is None:
+        raise ConfigError("[search_all] needs [semantic] (the common reranker)")
+    if any(source.name == NAME for source in sources):
+        raise ConfigError(f"no source may be named {NAME!r} with [search_all]: tool {TOOL} and scope {SCOPE}")
+    searchable = [source for source in sources if isinstance(source, Searchable)]
+    return SearchAll(config, searchable, semantic_client(app.semantic), scopes)

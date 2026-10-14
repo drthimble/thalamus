@@ -5,9 +5,10 @@ import time
 
 import httpx2
 import pytest
-from fakes import FakeReranker, HitSource
+from fakes import FakeReranker, FakeSource, HitSource
 
 from knowledge_proxy.core.auth import CLIENT
+from knowledge_proxy.core.config import AppConfig, ConfigError, ServerConfig
 from knowledge_proxy.core.envelope import Item, Notice, Trust
 from knowledge_proxy.core.search_all import (
     SCOPE,
@@ -15,6 +16,7 @@ from knowledge_proxy.core.search_all import (
     SearchAll,
     SearchAllConfig,
     Searchable,
+    build_search_all,
     fit,
     interleave,
     windows,
@@ -273,3 +275,43 @@ async def test_capability_name_scope_timeout_and_description(make):
     cap = make(HitSource("alpha"), timeout="20s", rerank_timeout="15s").capability()
     assert (cap.name, cap.scope, cap.timeout) == ("memory_search_all", "memory:read", 40)
     assert "updated" in cap.description and "indexed" in cap.description and "max_trust" in cap.description
+
+
+SEMANTIC = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
+
+
+def app(tmp_path, search_all=None, semantic=SEMANTIC):
+    return AppConfig(
+        server=ServerConfig(), clients={}, sources={}, data_dir=tmp_path, semantic=semantic, search_all=search_all
+    )
+
+
+async def test_build_search_all_takes_the_searchable_sources(tmp_path):
+    assert build_search_all(app(tmp_path), [HitSource("alpha")], SCOPES.get) is None  # no [search_all]
+    built = build_search_all(app(tmp_path, {"purpose": "All."}), [HitSource("alpha"), FakeSource("beta")], SCOPES.get)
+    assert [s.name for s in built.sources] == ["alpha"]  # FakeSource has no search_hits
+    assert (built.purpose, built.config.timeout, built.config.rerank_timeout, built.config.rerank_texts) == (
+        "All.",
+        20.0,
+        15.0,
+        64,
+    )
+    assert built.tei.config.rerank_url == "http://llama:2"
+    await built.close()
+
+
+@pytest.mark.parametrize(
+    ("section", "semantic", "names", "needle"),
+    [
+        ({"purpose": "All."}, None, [], "[search_all] needs [semantic] (the common reranker)"),
+        ({}, SEMANTIC, [], "[search_all]: "),  # purpose is required
+        ({"purpose": "All.", "rerank_texts": 0}, SEMANTIC, [], "[search_all]: "),
+        ({"purpose": "All.", "timeout": "0s"}, SEMANTIC, [], "[search_all]: "),
+        ({"purpose": "All.", "extra": 1}, SEMANTIC, [], "[search_all]: "),
+        ({"purpose": "All."}, SEMANTIC, ["memory"], "no source may be named 'memory'"),
+    ],
+)
+def test_build_search_all_rejects(tmp_path, section, semantic, names, needle):
+    with pytest.raises(ConfigError) as exc:
+        build_search_all(app(tmp_path, section, semantic), [HitSource(n) for n in names], SCOPES.get)
+    assert needle in str(exc.value)

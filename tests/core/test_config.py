@@ -65,6 +65,12 @@ def test_semantic_section_is_kept_raw_and_optional(tmp_path):
     assert load_config(write(tmp_path, ""), env={}).semantic is None
 
 
+def test_search_all_section_is_kept_raw_and_optional(tmp_path):
+    cfg = load_config(write(tmp_path, '[search_all]\npurpose = "All."\nrerank_texts = 8\n'), env={})
+    assert cfg.search_all == {"purpose": "All.", "rerank_texts": 8}
+    assert load_config(write(tmp_path, ""), env={}).search_all is None
+
+
 def test_missing_file(tmp_path):
     with pytest.raises(ConfigError) as exc:
         load_config(tmp_path / "nope.toml", env={})
@@ -88,6 +94,7 @@ def test_missing_file(tmp_path):
         (f'[clients."a\\n"]\ntoken_sha256 = "{HASH}"', "invalid client name"),
         ("= broken", "kp.toml"),
         ("semantic = 5", "[semantic] must be a table"),
+        ("search_all = 5", "[search_all] must be a table"),
         ("[tei]\nembed_url = 'http://e:1'", "unknown top-level sections: ['tei']"),  # the old section name
     ],
 )
