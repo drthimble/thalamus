@@ -30,7 +30,7 @@ TOOL = f"{NAME}_search_all"
 SCOPE = f"{NAME}:read"
 MIN_QUERY = 3
 MAX_TITLE = 100  # characters of a hit's title put before each of its windows as context
-MIN_WORD = 4# characters of a query word that counts when a long hit chooses its windows
+MIN_WORD = 4  # characters of a query word that counts when a long hit chooses its windows
 UNAVAILABLE = "reranker unavailable; hits in trust order, alternating between sources"
 
 
@@ -74,7 +74,7 @@ def windows(text: str, size: int) -> list[str]:
 
 
 def fit(counts: list[int], limit: int) -> list[int]:
-    """Windows kept per hit, at most `limit` in all (if every hit keeps one): the longest lose trailing ones first."""
+    """Windows kept per hit, at most `limit` in all (if every hit keeps one): the longest lose windows first."""
     kept = list(counts)
     while sum(kept) > limit:
         longest = max(range(len(kept)), key=kept.__getitem__)
@@ -91,10 +91,13 @@ def query_words(query: str) -> set[str]:
 
 
 def best_windows(pieces: list[str], count: int, words: set[str]) -> list[int]:
-    """The indices of the `count` windows with the most query words, best first. A word counts if it occurs in the
-    lowercased window, also inside a compound; on a tie the earlier window wins, so without any query word these are
-    the first windows."""
-    found = [sum(word in piece.lower() for word in words) for piece in pieces]
+    """The indices of the `count` best windows, best first. A query word is in a window if it occurs in its lowercased
+    text, also inside a compound; it counts as many points as the hit has windows without it, so a word in every
+    window counts nothing ("port" in most windows of a page does not outweigh "litellm" in one). On a tie the earlier
+    window wins, so without any query word these are the first windows."""
+    low = [piece.lower() for piece in pieces]
+    held = {word: sum(word in text for text in low) for word in words}
+    found = [sum(len(pieces) - held[word] for word in words if word in text) for text in low]
     return sorted(range(len(pieces)), key=lambda w: (-found[w], w))[:count]
 
 
@@ -222,18 +225,19 @@ class SearchAll:
         if floor is None:
             return result
         for source in self.sources:
-            if any(hits[i].source == source.name for i in result):
+            names = [hits[i].source for i in result]
+            if source.name in names:
                 continue
             first = next((i for i in ranked if hits[i].source == source.name), None)
             if first is None or best[first][0] < floor:
                 continue
-            names = [hits[i].source for i in result]
             several = [i for i in result if names.count(hits[i].source) > 1]
             if not several:
                 break
-            result.remove(several[-1])  # `result` is sorted: the last of them has the lowest score
-            result = sorted([*result, first], key=lambda i: -best[i][0])
-        return result
+            # an inserted hit is alone in its source, so `several` holds only the first results, in score order
+            result.remove(several[-1])
+            result.append(first)
+        return sorted(result, key=lambda i: -best[i][0])
 
     async def search(self, query: str, limit: int = 10, max_trust: int = 4) -> Envelope:
         if len(query.strip()) < MIN_QUERY:

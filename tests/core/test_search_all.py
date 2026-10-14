@@ -72,7 +72,7 @@ def test_windows_cut_at_word_boundaries():
 
 
 def test_fit_and_interleave():
-    assert fit([6, 2, 3], 7) == [2, 2, 3]  # the longest lose their trailing windows first
+    assert fit([6, 2, 3], 7) == [2, 2, 3]  # the longest lose windows first
     assert fit([1, 1], 5) == [1, 1]
     assert interleave([[1, 2, 3], [4], [5, 6]]) == [1, 4, 5, 2, 6, 3]
 
@@ -89,6 +89,13 @@ def test_best_windows_have_the_most_query_words_ties_go_to_the_earlier_window():
     assert best_windows(pieces, 9, words) == [1, 3, 2, 0, 4]
     assert best_windows(pieces, 2, {"zzzz"}) == [0, 1]  # no query word anywhere: the first windows, as before
     assert best_windows(pieces, 2, set()) == [0, 1]
+
+
+def test_best_windows_weigh_a_query_word_by_how_few_windows_hold_it():
+    pieces = ["port x", "port y", "litellm z", "port w"]  # "port" in three windows of four, "litellm" in one
+    assert best_windows(pieces, 1, {"port", "litellm"}) == [2]  # a plain count would tie all four and take the first
+    assert best_windows(pieces, 4, {"port", "litellm"}) == [2, 0, 1, 3]
+    assert best_windows(["port a", "port b"], 2, {"port"}) == [0, 1]  # a word in every window counts nothing
 
 
 def test_sources_with_search_hits_are_searchable():
@@ -185,13 +192,26 @@ async def test_a_hit_that_keeps_one_window_keeps_the_one_with_the_query_words(ma
     assert ("score" in result.items[0].meta) is not down
 
 
+async def test_a_query_word_in_most_windows_does_not_outweigh_a_specific_one_in_a_later_window(make, reranker):
+    # like homelab/ports.md for "Auf welchem Port läuft LiteLLM?": "port" is in most windows, "litellm" in the fourth
+    cells = ["port|20001", "port|20002", "port|20002", "litellm|20003", "port|20004", "port|20005", "plain|20006"]
+    text = "\n".join(cell.ljust(30, ".") for cell in cells)  # one window per row: no whitespace inside a row
+    pieces = windows(text, 40 - len("T\n"))
+    assert ["port" in p for p in pieces] == [True, True, True, False, True, True, False]
+    assert ["litellm" in p for p in pieces] == [False, False, False, True, False, False, False]
+    alpha = HitSource("alpha", items=[Item(ref="a", title="T", content=text)])
+    result = await run(make(alpha, rerank_max_chars=40, rerank_texts=1), query="port litellm")
+    assert reranker.documents == ["T\n" + pieces[3]]  # a plain count ties every window and takes the first
+    assert result.items[0].content == "…" + pieces[3] + "…"
+
+
 async def test_limit_counts_hits_not_windows(make):
     items = [Item(ref=f"a{i}", content=f"match {'x ' * 40}") for i in range(5)]
     result = await run(make(HitSource("alpha", items=items), rerank_max_chars=40), limit=2)
     assert len(result.items) == 2
 
 
-async def test_rerank_texts_takes_trailing_windows_from_the_longest_first(make, reranker):
+async def test_rerank_texts_makes_the_longest_hit_lose_windows_first(make, reranker):
     long = Item(ref="long", content=" ".join(f"w{i:02d}" for i in range(60)))  # 6 windows of at most 40 chars
     short = Item(ref="short", content="match")
     await run(make(HitSource("alpha", items=[long, short]), rerank_max_chars=40, rerank_texts=4))
@@ -236,12 +256,13 @@ async def test_source_min_score_takes_the_lowest_results_of_sources_with_several
     assert [i.ref for i in result.items] == ["a0", "g0", "b0"]
 
 
-async def test_source_min_score_leaves_the_limit_the_last_word(make):
-    alpha = HitSource("alpha", items=hits("alpha", 0.5, 0.2))
-    beta = HitSource("beta", Trust.SELECTED, items=hits("beta", 0.4))
-    gamma = HitSource("gamma", Trust.CONVERSATIONAL, items=hits("gamma", 0.1))
+async def test_source_min_score_goes_by_trust_order_and_the_limit_has_the_last_word(make):
+    alpha = HitSource("alpha", items=hits("alpha", 0.5, 0.4))
+    beta = HitSource("beta", Trust.SELECTED, items=hits("beta", 0.1))
+    gamma = HitSource("gamma", Trust.CONVERSATIONAL, items=hits("gamma", 0.2))
     result = await run(make(alpha, beta, gamma, source_min_score=0.1), limit=2)
-    assert [i.ref for i in result.items] == ["a0", "b0"]  # no source has two results to give one up
+    # beta (the more trusted) takes a1's place although gamma scores more; then no source has two results to give one up
+    assert [i.ref for i in result.items] == ["a0", "b0"]
 
 
 def test_source_min_score_is_optional_and_unbounded():

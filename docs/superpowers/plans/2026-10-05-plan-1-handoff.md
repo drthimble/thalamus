@@ -14,7 +14,7 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
 1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt und im Abschluss-Review geprüft,
 Plan 6, gemergt und gepusht; in Betrieb seit 2026-10-13, die Härtung folgt mit dem Container, unten „Stand Plan 6“) →
-2b. ~~`memory_search_all`~~ (umgesetzt, Plan 8; die Inbetriebnahme macht der User, unten „Stand Plan 8“, der Entwurf unter
+2b. ~~`memory_search_all`~~ (umgesetzt und am 2026-10-14 in Betrieb genommen, Plan 8; unten „Stand Plan 8“, der Entwurf unter
 „Stand Etappe 2b“) → 3. Websuche, ausgelagert
 ins eigene Projekt `knowledge-radar` (User, 2026-10-13; Entwurf und Übergabe dort in `docs/`), im Proxy bleibt nur die
 Anbindung als Upstream → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem
@@ -39,9 +39,11 @@ Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe war Task 7 (U
   jeder Probe alle zehn Plätze, der kuratierte Wiki-Fakt kam nie vor. Verworfen: die Fenster per Embedding wählen
   (~230 ms je 1.000-Zeichen-Fenster auf dem TEI, 64 Fenster 15 s). Entscheidungen des Users: `timeout`, `rerank_timeout`
   und `rerank_texts = 64` bleiben (der Proxy soll auch mit einem langsamen Reranker laufen); `source_min_score = 0.1` in
-  seiner Config; dazu dieser Commit: ein langer Treffer behält die Fenster mit den meisten Query-Wörtern statt der ersten,
-  und die optionale Sichtbarkeitsgarantie `source_min_score` (Spec §11a, Plan „Abweichungen nach Review“), +10 Tests,
-  **716 passed**. Beobachtung für den User (Inhalt, nicht Code): Drei Facts-Wiki-Seiten tragen den Titel „Saurer
+  seiner Config; dazu zwei Commits: ein langer Treffer behält die Fenster mit den meisten Query-Wörtern statt der ersten
+  (ein Wort zählt umso mehr, in je weniger Fenstern des Treffers es steht, eines in jedem Fenster nichts: „Port“ stand in
+  fünf von sieben Fenstern von `homelab/ports.md`, „LiteLLM“ in einem; der Review fand es), und die optionale
+  Sichtbarkeitsgarantie `source_min_score` (Spec §11a, Plan „Abweichungen nach Review“), +12 Tests, **718 passed**.
+  Beobachtung für den User (Inhalt, nicht Code): Drei Facts-Wiki-Seiten tragen den Titel „Saurer
   Franzose“ (`kitchen/bread/saurer-franzose.md`, `jaehzorniger-franzose.md`, `saure-stueuetkes.md`).
 - Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review (Opus für Task 3 und 5, sonst Sonnet), alle
   bestanden. Der einzige Fund, der Code geändert hat (Task 3, Important, `8a578a6`): Wurde der Aufrufer während des
@@ -55,9 +57,10 @@ Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe war Task 7 (U
   rot): Die Umwandlung der Treffer läuft im Task der Quelle, eine Quelle mit kaputten Treffern scheitert allein
   (`<name>: failed`) statt den ganzen Aufruf zu kippen; ein Treffer ohne Titel und Text entfällt (nie `""` an den Reranker);
   der Test der Argumentgrenzen prüft den Fehlertext.
-- Abweichungen vom Plan-Text (fünf, Details im Plan unter „Abweichungen nach Review“): `rerank_model` und die allgemeine
+- Abweichungen vom Plan-Text (sechs, Details im Plan unter „Abweichungen nach Review“): `rerank_model` und die allgemeine
   Reranker-Formulierung aus `a9b7002` (+2 Tests), der Review-Fix (+1 Test), in Task 6 zwei Spec-Zeilen (§4, Abhängigkeiten)
-  über den Auftrag hinaus und der Robustheits-Commit (+2 Tests).
+  über den Auftrag hinaus, der Robustheits-Commit (+2 Tests) und die Änderungen nach Task 7 (Fenster nach Query-Wörtern,
+  `source_min_score`; +12 Tests auf `main`).
 - **Bewusst offen** (Minor aus den Reviews, nicht behoben; eine Auswahl mit Details steht im Plan unter „Abweichungen nach
   Review“): Randfälle in `core/search_all.py`, Wortlaut von Tool-Beschreibung und Warnungen, Platzierung von `search_hits`
   in den Quellen, Absicherung von Start und Stopp in der Verdrahtung, schwache oder fehlende Asserts. Dazu „Bewusst nicht im
@@ -82,10 +85,10 @@ Entschieden:
 - **LightRAG im Modus `mix`** (Wunsch des Users; Entitätsbeschreibungen beantworten Überblicksfragen zu Büchern besser
   als Prosa): Budget der Config (8.000), gekürzt im Proxy. Preis: jede Frage über `memory_search_all` erreicht
   LightRAGs LLM (§16.25). Textstellen ohne Datum.
-- **Fenster per Reranker** mit Deckel `rerank_texts` (die längsten Treffer verlieren zuerst ihre hinteren Fenster),
+- **Fenster per Reranker** mit Deckel `rerank_texts` (die längsten Treffer verlieren zuerst Fenster, welche: siehe Task 7 oben),
   `meta.score` sichtbar, Fallback in Trust-Reihenfolge; Daten unter ihren eigenen Schlüsseln (`updated`, `date`,
   `indexed`).
-- **Nicht in v1:** Anreicherung (Auslöser: Call-Log), `score`-Schwelle (nach der Live-Probe), `mode` pro Instanz.
+- **Nicht in v1:** Anreicherung (Auslöser: Call-Log), `score`-Schwelle (stattdessen `source_min_score`, siehe Task 7 oben), `mode` pro Instanz.
 
 **Plan 7, Härtung nach dem Projekt-Review (2026-10-13):** Drei Reviewer (Komplexität, Bugs/Sicherheit, Tests/Doku)
 haben das ganze Projekt geprüft: Code dem Zweck angemessen (3.764 logische Zeilen gegen ~2.100 geplant, gleichmäßig

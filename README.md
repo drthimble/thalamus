@@ -120,8 +120,9 @@ question. The tools of each source stay the way to follow up. Design: spec §11a
   if the common rerank fails, the hits come in trust order, alternating between sources (`semantic_unavailable`).
 - A call takes at most `timeout` + `rerank_timeout` (default 35 s); a client whose `wait` is shorter gets a job ticket.
 - A hit longer than its share of `rerank_texts` keeps the windows with the most words of the query (words of at least
-  4 characters, also inside a compound; no query word: the first windows), so the relevant part of a long wiki
-  section is the one reranked and shown. Optional `source_min_score`: each source that answered but has no hit among
+  4 characters, also inside a compound; a word that occurs in fewer windows of the hit counts more, one in every
+  window counts nothing; no query word: the first windows), so the relevant part of a long wiki section is the one
+  reranked and shown. Optional `source_min_score`: each source that answered but has no hit among
   the `limit` results gets its best hit in (replacing the lowest result of a source with several) if it scores at
   least this; the scale depends on the reranker (`0.1` suits bge-reranker-v2-m3 via vLLM/LiteLLM, scores 0-1).
 - For a slow reranker: lower `rerank_texts` (and `[semantic] rerank_max_chars`), raise `timeout` and

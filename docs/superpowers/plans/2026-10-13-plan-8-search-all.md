@@ -2650,7 +2650,8 @@ nicht im Server-Log. Dazu fünf Doku- und Wortlautzeilen (README-Abholschein, `m
 
 **Testzahlen:** Task 1 640, Task 2 643, Task 3 667 (668 mit dem Fix), Task 4 671, Task 5 686, Task 6 686: **686 passed**
 (42,6 s; vorher 640 passed, 42 s). Die Zahlen des Plans (638, 641, 665, 668, 683, 683) sind um 2 (Eintrag 2) und ab dem
-Fix um 1 höher. Der Robustheits-Commit (Eintrag 5) ergänzt zwei Tests: **688 passed**.
+Fix um 1 höher. Der Robustheits-Commit (Eintrag 5) ergänzt zwei Tests: **688 passed**. Auf `main` (706 passed, `67c9d6c`)
+ergänzen die Änderungen nach Task 7 (Eintrag 6) zehn Tests (716) und die Korrekturrunde zwei: **718 passed**.
 
 **Abweichungen vom Plan-Text:**
 1. **`rerank_model` und allgemeine Formulierung des Rerankers** (Task 1 `a84c3ef`, Task 3 `756ef7a`): Der Plan entstand vor
@@ -2687,17 +2688,20 @@ Fix um 1 höher. Der Robustheits-Commit (Eintrag 5) ergänzt zwei Tests: **688 p
    (b) Ein Treffer ohne Titel und Text (nach `strip()`, ein Titel aus Leerzeichen zählt nicht) entfällt vor dem Fenstern:
    nie `""` oder `"  \n…"` an den Reranker. (c) Der Argumenttest prüft Fehlertext und dass keine Quelle gefragt wurde.
    Spec §11a und §19 (219 Zeilen, zusammen ~260) nachgezogen.
-6. **Nach Task 7: Fenster nach Query-Wörtern und `source_min_score`** (Folge-Commit; Entscheidung des Users am 2026-10-14
-   nach den Live-Proben, +10 Tests, **716 passed** auf `main` = `67c9d6c`): (a) Ein Treffer mit mehr Fenstern, als `fit` ihm
-   lässt, behält die mit den meisten Query-Wörtern (Wörter ab 4 Zeichen, als Teilstring, bei Gleichstand das frühere, ohne
-   Query-Wort die ersten wie bisher) statt der ersten; der Fallback zeigt dieses beste Fenster. Grund: Bei 60–80 Kandidaten
+6. **Nach Task 7: Fenster nach Query-Wörtern und `source_min_score`** (zwei Folge-Commits; Entscheidung des Users am
+   2026-10-14 nach den Live-Proben, +12 Tests, **718 passed** auf `main` = `67c9d6c`): (a) Ein Treffer mit mehr Fenstern,
+   als `fit` ihm lässt, behält die mit den meisten Query-Wörtern (Wörter ab 4 Zeichen, als Teilstring, bei Gleichstand das
+   frühere, ohne Query-Wort die ersten wie bisher) statt der ersten; der Fallback zeigt dieses beste Fenster. Ein Wort
+   zählt so viele Punkte, wie der Treffer Fenster ohne es hat (eines in jedem Fenster nichts): Der Review des ersten
+   Commits fand, dass „port“ in fünf von sieben Fenstern von `homelab/ports.md` stand, „litellm“ in einem, und die reine
+   Zählung das erste Fenster wählte (Änderung vom User am 2026-10-14 freigegeben, Regressionstest). Grund: Bei 60–80 Kandidaten
    gegen `rerank_texts = 64` blieb ein Fenster je Treffer, immer das erste, und ein langer Wiki-Abschnitt verlor seine
    relevante Zeile (`homelab/ports.md`, „20003 | LiteLLM“, Score 0,02, Rang 21). Die Wahl per Embedding wurde gemessen
    (~230 ms je Fenster, 64 Fenster 15 s) und verworfen. (b) Optional `[search_all] source_min_score` (ohne Eintrag aus):
    Nach dem gemeinsamen Rerank bekommt jede antwortende Quelle ohne Treffer unter den `limit` ihren besten Treffer ins
    Ergebnis, wenn er mindestens so viel erreicht; er ersetzt das niedrigste Ergebnis einer Quelle mit mindestens zwei
    Ergebnissen. Grund: Hindsights viele kurze Aussagen füllten in jeder Probe alle zehn Plätze. `_Hit` trägt dafür den
-   Namen seiner Quelle (`source`). Spec §11a (Config, Ablauf 2 bis 4) und §19 (257 Zeilen, zusammen ~300), Beispiel-Config
+   Namen seiner Quelle (`source`). Spec §11a (Config, Ablauf 2 bis 4) und §19 (260 Zeilen, zusammen ~300), Beispiel-Config
    und README sind nachgezogen; die veralteten Hindsight-Zeitangaben („~30 s“) nennen daneben die Messung vom 2026-10-14.
 
 **Offen aus den Reviews (Auswahl; alles Minor, nicht behoben; die vollständige Liste steht im Ledger der Umsetzung, nicht

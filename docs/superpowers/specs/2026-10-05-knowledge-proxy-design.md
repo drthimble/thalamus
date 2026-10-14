@@ -9,7 +9,7 @@ Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-
 Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist umgesetzt und mit dem Code abgeglichen (2026-10-12).
 Die Quelle LightRAG (§8a, Plan 6) ist umgesetzt und mit dem Code abgeglichen (2026-10-13); die Inbetriebnahme (Plan 6, Task 6) macht der User.
 Plan 7 (Härtung nach dem Projekt-Review vom 2026-10-13: Wiki-Suche §9.3, Hindsight-Client §8, Core-Helfer §4) ist umgesetzt (2026-10-13).
-`memory_search_all` (§11a, Plan 8) ist umgesetzt und mit dem Code abgeglichen (2026-10-14); die Inbetriebnahme (Plan 8, Task 7) macht der User.
+`memory_search_all` (§11a, Plan 8) ist umgesetzt und mit dem Code abgeglichen (2026-10-14); die Inbetriebnahme (Plan 8, Task 7) hat der User am 2026-10-14 gemacht.
 
 ## 1. Kontext und Ziele
 
@@ -1104,15 +1104,17 @@ keine importiert eine andere (§4).
 2. **Fenster.** Jeder Kandidatentext wird in Fenster zerlegt, sodass Titel (als Kontext vorangestellt, höchstens 100
    Zeichen und höchstens ein Viertel von `rerank_max_chars`) plus Fenster höchstens `rerank_max_chars` (`[semantic]`,
    heute 1.000, mindestens 20) lang sind, geschnitten möglichst an einer Wortgrenze. Ein Treffer ohne Titel und ohne Text
-   entfällt (mancher Reranker lehnt ein leeres Dokument ab); mit Titel, aber ohne Text, nimmt er mit dem Titel teil. Höchstens `rerank_texts` Texte: Sind es mehr, verlieren zuerst die längsten Kandidaten ihre hinteren
-   Fenster; reicht es nicht einmal für ein Fenster pro Kandidat, kommen die Kandidaten in der Reihenfolge des Fallbacks
+   entfällt (mancher Reranker lehnt ein leeres Dokument ab); mit Titel, aber ohne Text, nimmt er mit dem Titel teil. Höchstens `rerank_texts` Texte: Sind es mehr, verlieren zuerst die längsten Kandidaten Fenster (welche, steht
+   unten); reicht es nicht einmal für ein Fenster pro Kandidat, kommen die Kandidaten in der Reihenfolge des Fallbacks
    (Schritt 4) dran, der Rest entfällt. Welche Fenster ein Kandidat behält (Inbetriebnahme 2026-10-14: bei 60–80
    Kandidaten gegen 64 Texte bleibt meist ein Fenster je Treffer, und das erste verlor einem langen Wiki-Abschnitt seine
    relevante Zeile): Hat er mehr Fenster, als ihm bleiben, behält er die mit den meisten Query-Wörtern. Query-Wörter sind
-   die verschiedenen kleingeschriebenen Wörter der Query mit mindestens 4 Zeichen; ein Fenster zählt jedes, das in
-   seinem kleingeschriebenen Text als Teilstring vorkommt (trifft deutsche Komposita, „Sauerteigansatz“); bei
-   Gleichstand gewinnt das frühere Fenster, und enthält keines ein Query-Wort, bleiben die ersten wie bisher. Kein
-   weiterer Dienstaufruf: Eine Wahl über Embeddings kostete ~230 ms je 1.000-Zeichen-Fenster auf dem TEI (64 Fenster
+   die verschiedenen kleingeschriebenen Wörter der Query mit mindestens 4 Zeichen; ein Fenster hat jedes, das in
+   seinem kleingeschriebenen Text als Teilstring vorkommt (trifft deutsche Komposita, „Sauerteigansatz“). Ein Wort
+   zählt so viele Punkte, wie der Treffer Fenster ohne dieses Wort hat: Je seltener es in den Fenstern steht, desto
+   mehr zählt es, und eines in jedem Fenster zählt nichts („Port“ steht in den meisten Fenstern von `homelab/ports.md`,
+   „LiteLLM“ nur in einem, und das ist das gesuchte). Bei Gleichstand gewinnt das frühere Fenster, und enthält keines
+   ein Query-Wort, bleiben die ersten wie bisher. Kein weiterer Dienstaufruf: Eine Wahl über Embeddings kostete ~230 ms je 1.000-Zeichen-Fenster auf dem TEI (64 Fenster
    15 s) und wurde verworfen.
 3. **Rerank.** Ein Aufruf des `[semantic]`-Rerankers mit der Query (auf `rerank_max_chars` gekürzt) und allen Fenstern,
    unter `rerank_timeout`. Die Punktzahl eines Kandidaten ist die seines besten Fensters; gezeigt wird dieses Fenster
@@ -1161,8 +1163,9 @@ Hindsight, LightRAG (mit Reranker) und die Wiki reranken intern über denselben 
 seriell abarbeitet; das Fan-out stößt sie gleichzeitig an. Knöpfe für einen langsamen Reranker: `rerank_max_chars`
 (`[semantic]`), `rerank_texts`, `timeout`, `rerank_timeout`. Pro Aufruf eine Info-Zeile im Server-Log: Zeit und
 Trefferzahl je gefragter Quelle (oder `timeout`/`failed`), Zahl und Dauer der Rerank-Texte; ohne Query und Inhalte.
-Damit stellt die Live-Probe (Plan 8, letzter Task) die Defaults ein und entscheidet über eine `score`-Schwelle; mehr als
-40 s sind für den User in Ordnung, wenn die Treffer dadurch besser werden.
+Die Live-Probe (Plan 8, Task 7, 2026-10-14) hat die Defaults bestätigt (sie bleiben) und statt einer `score`-Schwelle
+`source_min_score` und die Fensterwahl nach Query-Wörtern gebracht (Ablauf 2 und 3); mehr als 40 s sind für den User in
+Ordnung, wenn die Treffer dadurch besser werden.
 
 **Bewusst nicht in v1.**
 - Anreicherung (zu Treffern einer Quelle passende Treffer der anderen, z. B. Wiki-Fakt plus Vorgeschichte aus
@@ -1418,6 +1421,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
 | Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 (umgesetzt ~150) | Plan 5 |
 | LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (umgesetzt ~449; Prototyp ~420 Zeilen ohne Leerzeilen, davon ~45 Tool-Texte) | Plan 6 |
-| `memory_search_all` (Fan-out, Fenster, Rerank, Config, `search_hits` der drei Quellen, gemischter Trust; Reranker-Client nur verschoben) | 200 (umgesetzt ~300; `core/search_all.py` 257 Zeilen ohne Leer- und Kommentarzeilen, dazu netto ~40 in Core, Server, CLI und Quellen) | Plan 8 |
+| `memory_search_all` (Fan-out, Fenster, Rerank, Config, `search_hits` der drei Quellen, gemischter Trust; Reranker-Client nur verschoben) | 200 (umgesetzt ~300; `core/search_all.py` 260 Zeilen ohne Leer- und Kommentarzeilen, dazu netto ~40 in Core, Server, CLI und Quellen) | Plan 8 |
 | **Summe Dienst** | **~2.150** | plus Tests |
 | Anreicherung, Radar, weitere Forges | – | später, mit Auslöser |
