@@ -17,6 +17,8 @@ from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
 
 LOCK_PATH = Path(__file__).with_name("contract.lock.json")
 MAX_LISTED = 5  # failed documents named in a smoke warning
+# memory_search_all (spec §11a): graph and passages like <name>_search; "naive" would skip LightRAG's LLM
+SEARCH_ALL_MODE = "mix"
 
 
 class LightRagSource:
@@ -37,6 +39,10 @@ class LightRagSource:
 
     async def contract(self) -> Contract:
         return await self.upstream.contract(self.used_by, self.config.timeout)
+
+    async def search_hits(self, query: str) -> Envelope:
+        """Candidates for memory_search_all: the search of <name>_search with the configured budget (spec §11a)."""
+        return await self._tools.search(query, SEARCH_ALL_MODE)
 
     async def start(self) -> None:
         self.drift.start()

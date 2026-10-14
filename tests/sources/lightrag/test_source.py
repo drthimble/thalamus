@@ -9,6 +9,7 @@ from knowledge_proxy.core.config import AppConfig, ClientConfig, ConfigError, Se
 from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources
+from knowledge_proxy.core.search_all import Searchable
 from knowledge_proxy.core.source import Source
 from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.lightrag import LOCK_PATH, LightRagSource, build
@@ -36,6 +37,7 @@ def test_source_satisfies_protocols(fake_lightrag, tmp_path):
     source = make_source(fake_lightrag, tmp_path)
     assert isinstance(source, Source)
     assert isinstance(source, HasContract)
+    assert isinstance(source, Searchable)
     assert source.used_by == {
         "POST /query/data": ["stories_search"],
         "POST /query": ["stories_ask"],
@@ -193,3 +195,10 @@ def test_the_shipped_lock_pins_the_three_operations():
     assert lock is not None
     assert sorted(lock["tools"]) == sorted(USED_BY) == ["POST /documents/paginated", "POST /query", "POST /query/data"]
     assert "server_version" in lock  # any version, even none: accept may change it
+
+
+async def test_search_hits_search_in_mix_with_the_configured_budget(fake_lightrag, tmp_path):
+    env = await make_source(fake_lightrag, tmp_path, max_tokens=6000).search_hits("Mira Holt")
+    assert (fake_lightrag.bodies[-1]["mode"], fake_lightrag.bodies[-1]["max_total_tokens"]) == ("mix", 6000)
+    assert {item.meta["kind"] for item in env.items} == {"entity", "relation", "passage"}
+    assert all(item.meta.get("indexed") for item in env.items if item.meta["kind"] != "passage")

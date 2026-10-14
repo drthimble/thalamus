@@ -9,6 +9,7 @@ from knowledge_proxy.core.config import AppConfig, ClientConfig, ConfigError, Se
 from knowledge_proxy.core.drift import HasContract
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources
+from knowledge_proxy.core.search_all import Searchable
 from knowledge_proxy.core.source import Source, SourceError
 from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.wiki import WikiSource, build
@@ -45,6 +46,7 @@ def test_protocols(remote, tmp_path):
     source = make_source(remote, tmp_path)
     assert isinstance(source, Source)
     assert not isinstance(source, HasContract)
+    assert isinstance(source, Searchable)
     assert (source.name, source.purpose, source.trust.value) == ("facts_wiki", "Curated facts.", "curated")
 
 

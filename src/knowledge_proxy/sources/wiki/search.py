@@ -5,9 +5,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from knowledge_proxy.core.envelope import Notice
+from knowledge_proxy.core.semantic import SemanticError
 from knowledge_proxy.sources.wiki.index import SectionIndex, query_words
 from knowledge_proxy.sources.wiki.page import Page, Section
-from knowledge_proxy.sources.wiki.semantic import Semantic, SemanticError, embed_text
+from knowledge_proxy.sources.wiki.semantic import Semantic, embed_text
 
 SNIPPET_RADIUS = 100
 UNAVAILABLE = "semantic search unavailable (TEI or reranker); lexical results only"

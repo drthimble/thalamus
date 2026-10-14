@@ -1,4 +1,4 @@
-"""Config models: a `[sources.<name>]` section with `type = "wiki"` and the optional top-level `[semantic]`."""
+"""Config model of a `[sources.<name>]` section with `type = "wiki"` (`[semantic]` lives in core.semantic)."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 
-from knowledge_proxy.core.config import Duration, PositiveDuration, StrictModel
+from knowledge_proxy.core.config import Duration, StrictModel
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.sources.wiki.forge import FORGES
 
@@ -21,26 +21,6 @@ def _no_credentials(value: str) -> str:
     if parts.scheme != "file" and not parts.hostname:
         raise ValueError("the URL needs a host")
     return value
-
-
-class SemanticConfig(StrictModel):
-    """The `[semantic]` section: TEI embeddings plus a Cohere/Jina reranker (llama.cpp, or vLLM behind LiteLLM)."""
-
-    embed_url: str = Field(pattern=r"^https?://\S+$")  # TEI: /embed and /info
-    rerank_url: str = Field(pattern=r"^https?://\S+$")  # llama-server or LiteLLM: POST /v1/rerank, Cohere/Jina API
-    # Sent as `model` in every rerank request: LiteLLM/vLLM route by it; unset for a single-model llama-server.
-    rerank_model: str | None = Field(None, min_length=1)
-    # API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to embed_url.
-    rerank_token_env: str | None = Field(None, min_length=1)
-    rerank_token_file: str | None = Field(None, min_length=1)
-    batch_size: int = Field(32, ge=1, le=256)  # = max_client_batch_size of TEI; the reranker gets the same chunks
-    max_concurrent: int = Field(2, ge=1, le=16)  # per endpoint and per wiki source
-    query_timeout: PositiveDuration = 10.0
-    index_timeout: PositiveDuration = 120.0
-    # Defaults sized for the current CPU reranker (~0.65 ms per token): 20 x 1000 chars ≈ 3 s.
-    # Raise both with a faster reranker.
-    rerank_candidates: int = Field(20, ge=2, le=200)  # FTS top N/2 plus vector top N/2
-    rerank_max_chars: int = Field(1000, ge=20)  # each candidate text is cut to this length
 
 
 class ForgeConfig(StrictModel):

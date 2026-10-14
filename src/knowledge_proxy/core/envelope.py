@@ -54,30 +54,39 @@ class Item:
 @dataclass
 class Envelope:
     source: str
-    trust: Trust
+    trust: Trust | None  # None: mixed sources (memory_search_all); every item then carries its own trust
     items: list[Item] = field(default_factory=list)
     warnings: list[Notice] = field(default_factory=list)
     stale: bool = False
     as_of: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
+    def effective(self, item: Item) -> tuple[Trust, str | None]:
+        """The trust an item is delivered with, and its reason (only for a downgrade)."""
+        if self.trust is None:
+            if item.trust is None:
+                raise ValueError("an item of a mixed envelope needs its own trust")
+            return item.trust, item.trust_reason
+        trust = self.trust if item.trust is None else worst(self.trust, item.trust)
+        return trust, item.trust_reason if trust != self.trust else None
+
     def to_dict(self) -> dict[str, Any]:
         return {
             "source": self.source,
-            "trust": self.trust.as_dict(),
+            "trust": None if self.trust is None else self.trust.as_dict(),
             "freshness": {"as_of": self.as_of.isoformat(timespec="seconds"), "stale": self.stale},
             "warnings": [{"code": w.code, "message": w.message} for w in self.warnings],
             "items": [self._item_dict(item) for item in self.items],
         }
 
     def _item_dict(self, item: Item) -> dict[str, Any]:
-        effective = self.trust if item.trust is None else worst(self.trust, item.trust)
+        trust, reason = self.effective(item)
         return {
             "ref": item.ref,
             "title": item.title,
             "content": item.content,
             "url": item.url,
-            "trust": effective.as_dict(),
-            "trust_reason": item.trust_reason if effective != self.trust else None,
+            "trust": trust.as_dict(),
+            "trust_reason": reason,
             "synthesized": item.synthesized,
             "meta": item.meta,
         }

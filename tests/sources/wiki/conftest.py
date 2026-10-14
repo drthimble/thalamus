@@ -11,11 +11,11 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from knowledge_proxy.sources.wiki.config import SemanticConfig
+from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import parse_page
 from knowledge_proxy.sources.wiki.repo import GIT_BASE_ARGS, git_env
-from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, Semantic, TeiClient
+from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, Semantic
 
 IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
 

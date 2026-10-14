@@ -23,6 +23,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ServerConfig
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.observability import CallLog
+from knowledge_proxy.core.search_all import TOOL, SearchAll
 from knowledge_proxy.core.source import Source, SourceError, elapsed_ms
 from knowledge_proxy.interfaces.mcp.jobs import Job, JobStore
 from knowledge_proxy.interfaces.mcp.render import jobs_result, ticket_result, to_tool_result
@@ -128,7 +129,7 @@ def _log_job(log: CallLog, job: Job) -> None:
     _write(log, entry)
 
 
-def build_instructions(sources: list[Source]) -> str:
+def build_instructions(sources: list[Source], search_all: SearchAll | None = None) -> str:
     ladder = ", ".join(f"{t.rank} {t.value}" for t in Trust)
     lines = [
         "One memory endpoint with explicit tools per source; pick the source that fits.",
@@ -137,6 +138,8 @@ def build_instructions(sources: list[Source]) -> str:
         "Sources (you only see the tools you are permitted to use):",
     ]
     lines += [f"- {s.name} (trust: {s.trust.value}): {s.purpose}" for s in sources]
+    if search_all is not None:
+        lines.append(f"- {TOOL} (all sources you may read): {search_all.purpose}")
     return "\n".join(lines)
 
 
@@ -218,6 +221,7 @@ def build_server(
     call_log: CallLog,
     *,
     config: ServerConfig | None = None,
+    search_all: SearchAll | None = None,
 ) -> FastMCP:
     """Build the MCP server. Serve it over HTTP only: FastMCP skips per-tool auth checks on stdio."""
     config = config or ServerConfig()
@@ -243,26 +247,30 @@ def build_server(
                     await source.stop()
                 except Exception:
                     logger.warning("stopping source %s failed", source.name, exc_info=True)
+            if search_all is not None:
+                await search_all.close()
 
     mcp = FastMCP(
         config.name,
-        instructions=build_instructions(sources),
+        instructions=build_instructions(sources, search_all),
         version=__version__,
         auth=RegistryTokenVerifier(registry),
         middleware=[CallLogMiddleware(call_log)],
         lifespan=run_sources,
         mask_error_details=True,
     )
-    for source in sources:
-        for cap in source.capabilities():
-            mcp.tool(
-                _as_tool(cap, registry, jobs, waiting),
-                name=cap.name,
-                description=f"{source.purpose}\n\n{cap.description}",
-                auth=require_scopes(cap.scope),
-                output_schema=None,
-                timeout=None if cap.timeout is None else cap.timeout + TIMEOUT_GRACE,
-            )
+    tools = [(source.purpose, cap) for source in sources for cap in source.capabilities()]
+    if search_all is not None:
+        tools.append((search_all.purpose, search_all.capability()))
+    for purpose, cap in tools:
+        mcp.tool(
+            _as_tool(cap, registry, jobs, waiting),
+            name=cap.name,
+            description=f"{purpose}\n\n{cap.description}",
+            auth=require_scopes(cap.scope),
+            output_schema=None,
+            timeout=None if cap.timeout is None else cap.timeout + TIMEOUT_GRACE,
+        )
     if registry.has_wait:  # no scope: every client sees only its own jobs
         mcp.tool(_fetch_tool(registry, jobs), name="fetch_result", description=FETCH_DESCRIPTION, output_schema=None)
     return mcp

@@ -53,6 +53,17 @@ async def test_search_snippet_and_section(tools):
     assert item.meta["section"] == "Zubereitung:"
 
 
+async def test_search_hits_carry_the_whole_section(tools, remote):
+    text = " ".join(["Kompost reift im Schatten."] * 30)
+    remote.commit("long section", {"garden/kompost.md": f"# Kompost\n\n## Pflege\n{text}\n"})
+    hits = await tools.search_hits("Kompost")
+    item = next(i for i in hits.items if i.ref == "garden/kompost.md")
+    assert (item.content, item.meta["section"], item.title) == (text, "Pflege", "Kompost")
+    assert len((await tools.search("Kompost", 10)).items[0].content) < len(text)  # the tool keeps its snippet
+    draft = (await tools.search_hits("Half-finished")).items[0]
+    assert (draft.trust, draft.trust_reason) == (Trust.UNVERIFIED, "draft")
+
+
 async def test_drafts_are_downgraded(tools):
     searched = await tools.search("Half-finished", 10)
     read = await tools.read("drafts/idea.md")

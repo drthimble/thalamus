@@ -12,37 +12,49 @@ max_running_jobs = 3    # calls running at once per client with `wait`; more fai
 max_jobs = 20           # stored jobs per client; above it the oldest finished job is dropped
 
 # Optional: semantic wiki search. Embeddings from TEI, reranking by llama-server (llama.cpp) or LiteLLM/vLLM.
-# Without this section the wiki search is lexical only.
+# Without this section the wiki search is lexical only; [search_all] needs it as its common reranker.
 [semantic]
 embed_url = "http://192.0.2.10:30008"          # TEI, BAAI/bge-m3 (/embed, /info)
 rerank_url = "http://192.0.2.10:30009"         # llama-server --rerank, bge-reranker-v2-m3 (POST /v1/rerank)
 # rerank_model = "bge-reranker-v2-m3"              # sent as `model`; needed by LiteLLM/vLLM serving several models
 rerank_token_file = "/run/secrets/reranker_token"   # llama-server --api-key; sent as Bearer to rerank_url only
 batch_size = 32                                     # = max_client_batch_size of TEI; the reranker gets the same chunks
-max_concurrent = 2                                  # per endpoint and per wiki; TEI is shared with Hindsight
+max_concurrent = 2                                  # per endpoint, per wiki and for memory_search_all; TEI is shared with Hindsight
 query_timeout = "10s"                               # live search; afterwards lexical order
 index_timeout = "120s"                              # background embedding, per chunk of batch_size × max_concurrent
 rerank_candidates = 20                              # FTS top 10 (best section per page) plus vector top 10
 rerank_max_chars = 1000                             # query and candidate texts are cut to this; raise both with a faster reranker
 
+# Optional: memory_search_all (spec §11a), one search over every source a client may read, reranked together.
+# Needs [semantic]; clients need "memory:read". Without this section there is neither the tool nor the scope.
+[search_all]
+purpose = """When it is unclear which source knows the answer: one search across all memory sources \
+you may read, hits reranked together, each with source, trust and date. If a question clearly fits \
+one source's purpose (the user's books, explicitly long-term memory, a hard current fact), use that \
+source's tools directly. Follow up on hits with the source tools."""
+timeout = "20s"           # per source; raise it with a slow reranker (Hindsight and LightRAG rerank internally)
+rerank_timeout = "15s"    # the common rerank of up to rerank_texts windows
+rerank_texts = 64         # windows (of rerank_max_chars) per common rerank; lower it for a slow reranker
+
 # One section per client. Create a token with `kp token new <client>` and paste the hash here.
 # Scopes: "<source>:read"; "<wiki>:write" only for a wiki with a write `mode`. Unknown scopes stop the server.
 # stories:read only while [sources.stories] (LightRAG) exists below; delete it there too.
+# memory:read (memory_search_all over the sources a client may read) only with [search_all] above.
 [clients.hermes]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
 scopes = ["hindsight:read", "facts_wiki:read"]
 
 [clients.laptop]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
-scopes = ["hindsight:read", "facts_wiki:read", "stories:read"]
+scopes = ["hindsight:read", "facts_wiki:read", "stories:read", "memory:read"]
 # With a write mode in [sources.facts_wiki] (and the agent wiki below):
-# scopes = ["hindsight:read", "facts_wiki:read", "facts_wiki:write", "agent_wiki:read", "agent_wiki:write", "stories:read"]
+# scopes = ["hindsight:read", "facts_wiki:read", "facts_wiki:write", "agent_wiki:read", "agent_wiki:write", "stories:read", "memory:read"]
 
 # Claude Desktop cancels every request after 60 s: give it its own token and a `wait` below that.
 # Claude Code and Hermes get a long per-server timeout instead (README) and need no `wait`.
 [clients.desktop]
 token_sha256 = "replace-with-the-hash-from-kp-token-new"
-scopes = ["hindsight:read", "facts_wiki:read", "stories:read"]
+scopes = ["hindsight:read", "facts_wiki:read", "stories:read", "memory:read"]
 wait = "40s"            # calls still running after 40 s return a job ticket for fetch_result
 
 [sources.hindsight]
@@ -50,8 +62,8 @@ type = "hindsight"
 purpose = """Long-term memory distilled from all AI chats (user and agents): past decisions, \
 design discussions, experience, preferences. Experience, not current truth: older design-phase \
 discussions may be outdated, so cross-check the current state in facts_wiki. For past context and \
-decisions Hindsight wins over the wiki. Start with hindsight_explore; use hindsight_recall for \
-specifics and hindsight_reflect for analysis."""
+decisions Hindsight wins over the wiki. For Hindsight alone, start with hindsight_explore; use \
+hindsight_recall for specifics and hindsight_reflect for analysis."""
 url = "http://hindsight:8888/mcp/knowledge/"
 token_file = "/run/secrets/hindsight_token"
 trust = "conversational"

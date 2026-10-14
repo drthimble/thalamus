@@ -52,6 +52,10 @@ class ClientRegistry:
                 found = Identity(name, scopes)
         return found
 
+    def scopes_for(self, client_id: str | None) -> frozenset[str]:
+        """The scopes of a client; none for an unknown client or without identity (memory_search_all, §11a)."""
+        return next((scopes for name, _, scopes in self._clients if name == client_id), frozenset())
+
     def wait_for(self, client_id: str | None) -> float | None:
         """How long a call of this client may run before it returns a job ticket; None = until the end."""
         return self._waits.get(client_id)
@@ -62,7 +66,7 @@ class ClientRegistry:
         return bool(self._waits)
 
     def check_scopes(self, offered: set[str]) -> None:
-        """Fail if a client holds a scope no source offers (typo, removed source, v1 ':write')."""
+        """Fail if a client holds a scope the server does not offer (typo, removed source, v1 ':write')."""
         for name, _, scopes in self._clients:
             unknown = scopes - offered
             if unknown:

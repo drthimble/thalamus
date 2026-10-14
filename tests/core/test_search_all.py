@@ -1,0 +1,328 @@
+import asyncio
+import gc
+import json
+import time
+
+import httpx2
+import pytest
+from fakes import FakeReranker, FakeSource, HitSource
+
+from knowledge_proxy.core.auth import CLIENT
+from knowledge_proxy.core.config import AppConfig, ConfigError, ServerConfig
+from knowledge_proxy.core.envelope import Item, Notice, Trust
+from knowledge_proxy.core.search_all import (
+    SCOPE,
+    TOOL,
+    SearchAll,
+    SearchAllConfig,
+    Searchable,
+    build_search_all,
+    fit,
+    interleave,
+    windows,
+)
+from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
+from knowledge_proxy.core.source import SourceError
+
+
+SCOPES = {"laptop": frozenset({"alpha:read", "beta:read", "gamma:read", SCOPE}), "hermes": frozenset({"alpha:read"})}
+
+
+@pytest.fixture
+def reranker():
+    return FakeReranker()
+
+
+@pytest.fixture
+async def make(reranker):
+    """Factory: `make(*sources, rerank_max_chars=1000, **search_all_config)` -> SearchAll on the fake reranker."""
+    made = []
+
+    def build(*sources, rerank_max_chars=1000, **config):
+        semantic = SemanticConfig(embed_url="http://tei", rerank_url="http://rerank", rerank_max_chars=rerank_max_chars)
+        tei = TeiClient(semantic, transport=httpx2.MockTransport(reranker.handler))
+        made.append(tei)
+        settings = SearchAllConfig(**{"purpose": "Everything.", **config})
+        return SearchAll(settings, list(sources), tei, lambda client: SCOPES.get(client, frozenset()))
+
+    yield build
+    for tei in made:
+        await tei.close()
+
+
+async def run(search_all, query="apple tree", client="laptop", **kwargs):
+    token = CLIENT.set(client)
+    try:
+        return await search_all.search(query, **kwargs)
+    finally:
+        CLIENT.reset(token)
+
+
+def texts(envelope):
+    return [(i.meta["source"], i.content) for i in envelope.items]
+
+
+def test_windows_cut_at_word_boundaries():
+    assert windows("aaa bbb ccc", 7) == ["aaa bbb", "ccc"]
+    assert windows("line one\nline two", 12) == ["line one", "line two"]
+    assert windows("x" * 10, 4) == ["xxxx", "xxxx", "xx"]  # no whitespace: a hard cut
+    assert windows("  \n ", 5) == []
+
+
+def test_fit_and_interleave():
+    assert fit([6, 2, 3], 7) == [2, 2, 3]  # the longest lose their trailing windows first
+    assert fit([1, 1], 5) == [1, 1]
+    assert interleave([[1, 2, 3], [4], [5, 6]]) == [1, 4, 5, 2, 6, 3]
+
+
+def test_sources_with_search_hits_are_searchable():
+    assert isinstance(HitSource("alpha"), Searchable)
+
+
+async def test_only_readable_sources_are_asked_and_named(make, caplog):
+    caplog.set_level("INFO", logger="knowledge_proxy.core.search_all")
+    alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
+    beta = HitSource("beta", Trust.CONVERSATIONAL, error=SourceError("beta is down"))
+    result = await run(make(alpha, beta), client="hermes")
+    assert alpha.queries == ["apple tree"] and beta.queries == []
+    assert "beta" not in json.dumps(result.to_dict())
+    assert "alpha" in caplog.text and "beta" not in caplog.text  # nor does the server log name it
+
+
+async def test_max_trust_leaves_out_less_trustworthy_sources(make):
+    alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
+    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b", content="match")])
+    result = await run(make(alpha, beta), max_trust=2)
+    assert beta.queries == []
+    assert texts(result) == [("alpha", "match")]
+
+
+@pytest.mark.parametrize(
+    ("client", "max_trust", "message"),
+    [
+        (None, 4, "memory_search_all needs a client identity"),
+        ("nobody", 4, "no sources to search (check max_trust and this client's scopes)"),
+        ("laptop", 1, "no sources to search (check max_trust and this client's scopes)"),
+    ],
+)
+async def test_nothing_to_search_is_an_error(make, client, max_trust, message):
+    search_all = make(HitSource("beta", Trust.CONVERSATIONAL))
+    with pytest.raises(SourceError) as exc:
+        await run(search_all, client=client, max_trust=max_trust)
+    assert str(exc.value) == message
+
+
+async def test_too_short_query_is_an_error(make):
+    with pytest.raises(SourceError) as exc:
+        await run(make(HitSource("alpha")), query=" ab ")
+    assert str(exc.value) == "query too short: at least 3 characters"
+
+
+async def test_hits_are_reranked_together_with_source_trust_and_score(make):
+    alpha = HitSource(
+        "alpha",
+        items=[
+            Item(ref="a1", content="match", meta={"updated": "2026-01-01"}),
+            Item(ref="a2", content="match match match", trust=Trust.UNVERIFIED, trust_reason="draft"),
+        ],
+    )
+    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b1", content="match match", meta={"date": "x"})])
+    result = await run(make(alpha, beta))
+    data = result.to_dict()
+    assert data["source"] == TOOL and data["trust"] is None
+    assert [(i["ref"], i["meta"]["source"], i["meta"]["score"]) for i in data["items"]] == [
+        ("a2", "alpha", 0.3),
+        ("b1", "beta", 0.2),
+        ("a1", "alpha", 0.1),
+    ]
+    assert [(i["trust"]["level"], i["trust_reason"]) for i in data["items"]] == [
+        ("unverified", "draft"),
+        ("conversational", None),
+        ("curated", None),
+    ]
+    assert data["items"][1]["meta"] == {"source": "beta", "date": "x", "score": 0.2}
+
+
+async def test_the_best_window_is_shown_and_scored(make, reranker):
+    text = "plain words " * 10 + "match match here " + "tail words " * 10
+    alpha = HitSource("alpha", items=[Item(ref="a", title="Title", content=text)])
+    result = await run(make(alpha, rerank_max_chars=60))
+    shown = result.items[0].content
+    assert shown.startswith("…") and shown.endswith("…") and "match match" in shown
+    assert result.items[0].meta["score"] == 0.2
+    assert all(doc.startswith("Title\n") and len(doc) <= 60 for doc in reranker.documents)
+    assert len(reranker.documents) > 3  # the text was cut into several windows
+
+
+async def test_limit_counts_hits_not_windows(make):
+    items = [Item(ref=f"a{i}", content=f"match {'x ' * 40}") for i in range(5)]
+    result = await run(make(HitSource("alpha", items=items), rerank_max_chars=40), limit=2)
+    assert len(result.items) == 2
+
+
+async def test_rerank_texts_takes_trailing_windows_from_the_longest_first(make, reranker):
+    long = Item(ref="long", content=" ".join(f"w{i:02d}" for i in range(60)))  # 6 windows of at most 40 chars
+    short = Item(ref="short", content="match")
+    await run(make(HitSource("alpha", items=[long, short]), rerank_max_chars=40, rerank_texts=4))
+    assert len(reranker.documents) == 4
+    assert reranker.documents[-1] == "match"  # the short hit keeps its window; the long one keeps its first three
+    assert reranker.documents[0].startswith("w00")
+
+
+async def test_too_few_texts_keep_the_hits_in_fallback_order(make):
+    alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
+    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b", content="match match")])
+    gamma = HitSource("gamma", Trust.SELECTED, items=[Item(ref="g", content="match match match")])
+    result = await run(make(alpha, beta, gamma, rerank_texts=2))
+    assert sorted(i.ref for i in result.items) == ["a", "g"]  # trust order: alpha (1), gamma (2); beta (3) left out
+
+
+@pytest.mark.parametrize("setup", [lambda r: setattr(r, "down", True), lambda r: setattr(r, "delay", 1.0)])
+async def test_a_failed_rerank_falls_back_to_trust_order(make, reranker, setup):
+    setup(reranker)
+    alpha = HitSource("alpha", items=[Item(ref="a1", content="one two three", title="T"), Item(ref="a2", content="x")])
+    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b1", content="match")])
+    gamma = HitSource("gamma", Trust.SELECTED, items=[Item(ref="g1", content="match")])
+    result = await run(make(beta, alpha, gamma, rerank_max_chars=20, rerank_timeout="0.3s"))
+    assert [i.ref for i in result.items] == ["a1", "g1", "b1", "a2"]
+    assert result.items[0].content == "one two three"
+    assert all("score" not in i.meta for i in result.items)
+    assert [w.code for w in result.warnings] == ["semantic_unavailable"]
+
+
+async def test_slow_and_failing_sources_become_warnings(make, caplog):
+    alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
+    slow = HitSource("beta", Trust.CONVERSATIONAL, delay=5.0)
+    broken = HitSource("gamma", Trust.SELECTED, error=RuntimeError("secret-detail at /internal"))
+    started = time.perf_counter()
+    result = await run(make(alpha, slow, broken, timeout="0.3s"))
+    assert time.perf_counter() - started < 2
+    assert texts(result) == [("alpha", "match")]
+    assert [(w.code, w.message) for w in result.warnings] == [
+        ("source_failed", "gamma: failed"),
+        ("source_timeout", "beta: no answer within 0.3 s"),
+    ]
+    assert "secret-detail" not in json.dumps(result.to_dict())
+    assert "gamma" in caplog.text  # the details go to the log
+
+
+class StubbornSource(HitSource):
+    """Hangs; records that it was cancelled, cleans up slowly after the cancel and fails while doing so (like a
+    session teardown)."""
+
+    def __init__(self, name, trust=Trust.CURATED, teardown=0.4):
+        super().__init__(name, trust)
+        self.teardown, self.cancelled = teardown, False
+
+    async def search_hits(self, query):
+        try:
+            await asyncio.sleep(5)
+        except asyncio.CancelledError:
+            self.cancelled = True
+            await asyncio.sleep(self.teardown)
+            raise RuntimeError("teardown failed") from None
+
+
+async def test_a_hanging_source_is_not_awaited_and_its_late_error_is_not_logged(make, caplog):
+    alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
+    beta = StubbornSource("beta", Trust.CONVERSATIONAL)
+    started = time.perf_counter()
+    result = await run(make(alpha, beta, timeout="0.1s"))
+    assert time.perf_counter() - started < 0.4  # the teardown is not awaited
+    assert [w.code for w in result.warnings] == ["source_timeout"]
+    await asyncio.sleep(0.5)  # the teardown ends and fails
+    assert beta.cancelled  # the source was cancelled, not left running
+    gc.collect()
+    assert "never retrieved" not in caplog.text
+
+
+async def test_the_errors_of_failed_sources_are_not_logged_when_the_caller_is_cancelled(make, caplog):
+    failing = HitSource("alpha", error=RuntimeError("boom"))
+    refusing = HitSource("beta", Trust.SELECTED, error=SourceError("beta is down"))
+    hanging = StubbornSource("gamma", Trust.CONVERSATIONAL, teardown=0.01)
+    call = asyncio.create_task(run(make(failing, refusing, hanging)))
+    await asyncio.sleep(0.1)  # alpha and beta have failed, gamma hangs
+    call.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await call
+    await asyncio.sleep(0.1)  # gamma's teardown ends and fails, the done callbacks have run
+    assert hanging.cancelled  # the caller's cancel reached the source
+    gc.collect()
+    assert "never retrieved" not in caplog.text
+
+
+async def test_no_hits_at_all_need_no_rerank(make, reranker):
+    result = await run(make(HitSource("alpha"), HitSource("beta", Trust.CONVERSATIONAL)))
+    assert (result.items, result.warnings, reranker.documents) == ([], [], [])
+
+
+async def test_a_hit_without_text_still_takes_part(make, reranker):
+    alpha = HitSource("alpha", items=[Item(ref="empty", title="References", content="")])
+    result = await run(make(alpha))
+    assert [(i.ref, i.content) for i in result.items] == [("empty", "")]
+    assert reranker.documents == ["References\n"]
+
+
+async def test_source_errors_warnings_and_stale_are_passed_on(make):
+    alpha = HitSource("alpha", warnings=[Notice("upstream_drift", "update due")], stale=True)
+    beta = HitSource("beta", Trust.CONVERSATIONAL, error=SourceError("hindsight recall failed (upstream error)"))
+    result = await run(make(alpha, beta))
+    assert result.stale and result.items == []
+    assert [(w.code, w.message) for w in result.warnings] == [
+        ("upstream_drift", "alpha: update due"),
+        ("source_failed", "beta: hindsight recall failed (upstream error)"),
+    ]
+
+
+async def test_the_log_line_names_times_and_hits_without_the_query(make, caplog):
+    caplog.set_level("INFO", logger="knowledge_proxy.core.search_all")
+    alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
+    await run(make(alpha), query="secret question")
+    assert "alpha" in caplog.text and "1 hits" in caplog.text and "rerank 1 texts" in caplog.text
+    assert "secret question" not in caplog.text
+
+
+async def test_capability_name_scope_timeout_and_description(make):
+    cap = make(HitSource("alpha"), timeout="20s", rerank_timeout="15s").capability()
+    assert (cap.name, cap.scope, cap.timeout) == ("memory_search_all", "memory:read", 40)
+    assert "updated" in cap.description and "indexed" in cap.description and "max_trust" in cap.description
+
+
+SEMANTIC = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
+
+
+def app(tmp_path, search_all=None, semantic=SEMANTIC):
+    return AppConfig(
+        server=ServerConfig(), clients={}, sources={}, data_dir=tmp_path, semantic=semantic, search_all=search_all
+    )
+
+
+async def test_build_search_all_takes_the_searchable_sources(tmp_path):
+    assert build_search_all(app(tmp_path), [HitSource("alpha")], SCOPES.get) is None  # no [search_all]
+    built = build_search_all(app(tmp_path, {"purpose": "All."}), [HitSource("alpha"), FakeSource("beta")], SCOPES.get)
+    assert [s.name for s in built.sources] == ["alpha"]  # FakeSource has no search_hits
+    assert (built.purpose, built.config.timeout, built.config.rerank_timeout, built.config.rerank_texts) == (
+        "All.",
+        20.0,
+        15.0,
+        64,
+    )
+    assert built.tei.config.rerank_url == "http://llama:2"
+    await built.close()
+
+
+@pytest.mark.parametrize(
+    ("section", "semantic", "names", "needle"),
+    [
+        ({"purpose": "All."}, None, [], "[search_all] needs [semantic] (the common reranker)"),
+        ({}, SEMANTIC, [], "[search_all]: "),  # purpose is required
+        ({"purpose": "All.", "rerank_texts": 0}, SEMANTIC, [], "[search_all]: "),
+        ({"purpose": "All.", "timeout": "0s"}, SEMANTIC, [], "[search_all]: "),
+        ({"purpose": "All.", "extra": 1}, SEMANTIC, [], "[search_all]: "),
+        ({"purpose": "All."}, SEMANTIC, ["memory"], "no source may be named 'memory'"),
+    ],
+)
+def test_build_search_all_rejects(tmp_path, section, semantic, names, needle):
+    with pytest.raises(ConfigError) as exc:
+        build_search_all(app(tmp_path, section, semantic), [HitSource(n) for n in names], SCOPES.get)
+    assert needle in str(exc.value)

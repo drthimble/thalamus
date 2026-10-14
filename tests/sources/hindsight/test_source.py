@@ -8,6 +8,7 @@ from knowledge_proxy.core.config import AppConfig, ClientConfig, ConfigError, Se
 from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources
+from knowledge_proxy.core.search_all import Searchable
 from knowledge_proxy.core.source import Source
 from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.hindsight import LOCK_PATH, HindsightSource, build
@@ -31,6 +32,7 @@ def test_source_satisfies_protocols(tmp_path):
     source = make_source("http://unused/mcp", tmp_path)
     assert isinstance(source, Source)
     assert isinstance(source, HasContract)
+    assert isinstance(source, Searchable)
     assert source.used_by == {
         "recall": ["hindsight_recall", "hindsight_explore"],
         "reflect": ["hindsight_reflect", "hindsight_explore"],
@@ -149,3 +151,10 @@ def test_the_shipped_lock_pins_the_used_tools():
     assert lock is not None
     assert sorted(lock["tools"]) == sorted(USED_BY)
     assert "server_version" in lock  # any version, even none: accept may change it
+
+
+async def test_search_hits_recall_mid_with_a_smaller_budget(hindsight_server, tmp_path):
+    url, state = await hindsight_server()
+    env = await make_source(url, tmp_path).search_hits("ports")
+    assert (env.source, env.items[0].ref, env.items[0].meta["date"]) == ("hindsight", "m-ports", "2026-06-06")
+    assert (state["calls"][-1], state["recall_tokens"][-1]) == (("recall", "ports", "mid"), 2000)

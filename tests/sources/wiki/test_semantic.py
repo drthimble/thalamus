@@ -3,8 +3,9 @@ from array import array
 
 import pytest
 
+from knowledge_proxy.core.semantic import SemanticError
 from knowledge_proxy.sources.wiki.index import SectionIndex
-from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, SemanticError, embed_text
+from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, embed_text
 
 
 async def test_embed_batches_and_concurrency(make_semantic, fake_tei):

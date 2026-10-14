@@ -45,14 +45,11 @@ def _meta_attrs(meta: dict[str, Any]) -> list[str]:
 
 
 def render_text(data: dict[str, Any]) -> str:
-    trust = data["trust"]
+    trust = data["trust"]  # None for mixed sources: then every item shows its own trust
     freshness = data["freshness"]
     stale = ' stale="true"' if freshness["stale"] else ""
-    lines = [
-        NOTICE,
-        f'<source name="{_attr(data["source"])}" trust="{trust["level"]}" '
-        f'rank="{trust["rank"]}" as_of="{freshness["as_of"]}"{stale}>',
-    ]
+    level = f' trust="{trust["level"]}" rank="{trust["rank"]}"' if trust else ""
+    lines = [NOTICE, f'<source name="{_attr(data["source"])}"{level} as_of="{freshness["as_of"]}"{stale}>']
     for warning in data["warnings"]:
         lines.append(f"[warning {_attr(warning['code'])}] {_body(' '.join(warning['message'].split()))}")
     for item in data["items"]:

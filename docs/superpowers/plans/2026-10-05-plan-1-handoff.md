@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-13, nach dem Entwurf von Etappe 2b: Spec §11a und Plan 8 geschrieben)
+# Übergabe: knowledge-proxy (Stand 2026-10-14, Etappe 2b umgesetzt: Plan 8, `memory_search_all`; die Inbetriebnahme steht aus)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -7,24 +7,47 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 `2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`, dann
 `2026-10-13-plan-6-lightrag.md` (umgesetzt, gemergt und gepusht; „Stand Plan 6“ unten), dann
 `2026-10-13-plan-7-hardening.md` (umgesetzt und gemergt; „Stand Plan 7“ unten), dann
-`2026-10-13-plan-8-search-all.md` (geschrieben, noch nicht umgesetzt; „Stand Etappe 2b“ unten).
+`2026-10-13-plan-8-search-all.md` (umgesetzt; „Stand Plan 8“ unten).
 
 ## Nächste Schritte
 
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
 1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt und im Abschluss-Review geprüft,
 Plan 6, gemergt und gepusht; in Betrieb seit 2026-10-13, die Härtung folgt mit dem Container, unten „Stand Plan 6“) →
-2b. `memory_search_all` (**entworfen, Plan 8 geschrieben; nächster Schritt ist die Umsetzung**, „Stand Etappe 2b“
-unten) → 3. Websuche, ausgelagert
+2b. ~~`memory_search_all`~~ (umgesetzt, Plan 8; die Inbetriebnahme macht der User, unten „Stand Plan 8“, der Entwurf unter
+„Stand Etappe 2b“) → 3. Websuche, ausgelagert
 ins eigene Projekt `knowledge-radar` (User, 2026-10-13; Entwurf und Übergabe dort in `docs/`), im Proxy bleibt nur die
 Anbindung als Upstream → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem
 Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Reihenfolge jetzt:** Der User liest Plan 8 (`docs/superpowers/plans/2026-10-13-plan-8-search-all.md`, angekündigt
-für den 2026-10-14) und gibt ihn frei; danach die Umsetzung in einer neuen Session auf `main` (Arbeitsweise im Plan,
-Vorschlag Subagent-driven wie Plan 7; der User wählt). Task 7 (Inbetriebnahme, Messung, Feineinstellung) macht der
-User nach dem Merge.
+**Reihenfolge jetzt:** Task 7 von Plan 8 (Inbetriebnahme, Messung, Feineinstellung von `timeout`, `rerank_timeout` und
+`rerank_texts`) macht der User nach dem Merge im Haupt-Checkout (`kp serve` in Terminal.app, nicht aus einem Worktree);
+das Ergebnis (gewählte Werte, Wertebereich von `score`, Schwelle ja oder nein) kommt in „Stand Plan 8“. Dabei messen: Der
+eigene Pfad der Wiki-Quelle im Fan-out kann Embed plus Rerank brauchen (`query_timeout` 2 × 10 s, so viel wie `[search_all]
+timeout` mit 20 s); die „~30 s“ je Hindsight-`recall` in Beispiel-Config und README gegen die 20 s prüfen (`search_hits` nimmt
+Budget `mid` und weniger Tokens). Der Rest folgt der Reihenfolge oben.
+
+**Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Die Umsetzung
+entstand im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **686 passed**, 42,6 s
+(vorher 640 passed, 42 s; die 683 des Plans plus 2 aus `rerank_model` auf `main` plus 1 Regressionstest des Review-Fixes).
+Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe ist Task 7 (User).
+- Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review (Opus für Task 3 und 5, sonst Sonnet), alle
+  bestanden. Der einzige Fund, der Code geändert hat (Task 3, Important, `8a578a6`): Wurde der Aufrufer während des
+  Fan-outs abgebrochen, loggte asyncio für schon gescheiterte Quellen „Task exception was never retrieved“; `_ask` holt
+  jetzt jede Exception ab, dazu ein Regressionstest. Der Abschluss-Review des ganzen Branches (Opus, 2026-10-14) ist
+  erledigt: „mit Korrekturen“, kein Critical. Ein Important, eine Testlücke: Kein Test prüfte, dass die Fan-out-Quellen nach
+  `timeout` oder beim Abbruch des Aufrufers wirklich abgebrochen werden; behoben im Folge-Commit nach dem Abschluss-Review
+  (`StubbornSource` hält den Abbruch fest, Mutationsprobe `task.cancel()` → `pass` rot), dazu fünf Doku- und Wortlautzeilen.
+  Testzahl unverändert 686.
+- Abweichungen vom Plan-Text (vier, Details im Plan unter „Abweichungen nach Review“): `rerank_model` und die allgemeine
+  Reranker-Formulierung aus `a9b7002` (+2 Tests), der Review-Fix (+1 Test) und in Task 6 zwei Spec-Zeilen (§4, Abhängigkeiten)
+  über den Auftrag hinaus.
+- **Bewusst offen** (Minor aus den Reviews, nicht behoben; eine Auswahl mit Details steht im Plan unter „Abweichungen nach
+  Review“): Randfälle in `core/search_all.py`, Wortlaut von Tool-Beschreibung und Warnungen, Platzierung von `search_hits`
+  in den Quellen, Absicherung von Start und Stopp in der Verdrahtung, schwache oder fehlende Asserts. Dazu „Bewusst nicht im
+  Plan“: Anreicherung, `score`-Schwelle (nach der Live-Probe), `mode` pro LightRAG-Instanz, eine Zeile in `kp smoke`, ein
+  Deckel für riesige Kandidatentexte, der eigene Rerank der Wiki-Suche im Fan-out, die Doku-Diät; `pytest-xdist`: nein.
 
 **Stand Etappe 2b, `memory_search_all` (2026-10-13):** Mit dem User entworfen (Brainstorming 2026-10-13), Spec §11a
 (dazu §3, §4, §5, §6, §7, §8a, §16.23–25, §17, §19) und Plan 8 (`docs/superpowers/plans/2026-10-13-plan-8-search-all.md`).

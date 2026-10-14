@@ -22,7 +22,8 @@ key (`X-API-Key`) goes to `url` only, no client header goes upstream. `workspace
   with `mix`: 8000 tokens gave 6 entities, 10 relations, 2 passages, 24,000 characters; 4000 tokens no passage at
   all, because LightRAG keeps part of the budget for its own prompt). The proxy also caps the content at 4
   characters per token and drops results from the end (notice `truncated`).
-- Every mode except `naive` sends the query to the LLM LightRAG is configured with.
+- Every mode except `naive` sends the query to the LLM LightRAG is configured with. `memory_search_all` (spec
+  §11a) uses `search` in mode `mix` with the configured `max_tokens`, so each of its calls reaches that LLM too.
 
 ## Upgrading LightRAG deliberately
 

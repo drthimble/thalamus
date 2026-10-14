@@ -2,6 +2,8 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
+> **Umgesetzt 2026-10-14:** Was der Code anders macht als der Plan-Text, steht am Ende unter „Abweichungen nach Review“.
+
 **Goal:** Ein zusätzliches Tool `memory_search_all(query, limit=10, max_trust=4)` fragt alle Quellen, die der Client lesen darf, parallel, rankt alle Treffer gemeinsam mit dem `[semantic]`-Reranker und liefert jeden mit Quelle, Trust, Datum und Score. Es ist der Einstieg, wenn nicht erkennbar ist, welche Quelle eine Frage beantwortet; die Tools der Quellen bleiben (Spec §11a).
 
 **Architecture:** `core/search_all.py` kennt die Quellen nur über das optionale Protokoll `Searchable` (`async search_hits(query) -> Envelope`, wie `HasContract` beim Drift). Daraus und aus `[search_all]` entsteht ein `SearchAll`: Fan-out mit Frist pro Quelle, Fenster pro Treffer, ein gemeinsamer Rerank, Fallback in Trust-Reihenfolge. Der Reranker-Client (`SemanticConfig`, `TeiClient`) zieht dafür aus der Wiki nach `core/semantic.py`. Der Envelope lernt gemischten Trust (`trust=None`), Wiki, Hindsight und LightRAG bekommen je ein `search_hits`, und `kp serve` reicht das `SearchAll` an `build_server` (Tool mit Scope `memory:read`, Purpose in den `instructions`, Client im Lifespan geschlossen).
@@ -2631,3 +2633,72 @@ Nach dem Merge im Haupt-Checkout; `kp serve` in Terminal.app, nicht aus einem Wo
   - Im Terminal von `kp serve` die Zeilen `memory_search_all: … ms … hits; …; rerank <n> texts <ms> ms` lesen: Wo bleibt die Zeit, wie viele Fenster gehen in den Rerank?
   - Call-Log: Zeilen mit `"tool": "memory_search_all"`, `ms` und `warnings`.
 - [ ] **Step 4: Einstellen.** Nach den Messungen `timeout`, `rerank_timeout` und `rerank_texts` (und `[semantic] rerank_max_chars`) anpassen; notieren, welche Werte `score` annimmt (Logits oder 0–1) und ob eine Schwelle sinnvoll ist; mehr als 40 s sind in Ordnung, wenn die Treffer dadurch besser werden (Abholschein in Claude Desktop). Ergebnis in die Übergabe („Stand Plan 8“).
+
+## Abweichungen nach Review (Umsetzung 2026-10-14)
+
+Umgesetzt auf `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed) wie unter „Arbeitsweise“:
+Implementer Sonnet; pro Task Spec-Review Sonnet und Code-Review parallel (Opus für Task 3 und 5, Sonnet für Task 1, 2 und 4).
+Task 1, 2, 4 und 5: Spec bestanden, Code „Approved“. Task 3: Spec bestanden, Code-Review „Needs fixes“ mit einem Important
+(Eintrag 3), per `SendMessage` an denselben Implementer behoben, Re-Review ohne Rest. Der Code im Branch ist maßgeblich,
+nicht der Plan-Text oben; Spec, READMEs und Beispiel-Config folgen dem Code. Der Abschluss-Review des ganzen Branches
+(Opus, 2026-10-14) ist erledigt: „mit Korrekturen“, kein Critical. Ein Important, eine Testlücke: Kein Test prüfte, dass die
+Fan-out-Quellen nach `timeout` oder beim Abbruch des Aufrufers wirklich abgebrochen werden (mit `task.cancel()` → `pass`
+blieben alle Tests grün). Der Folge-Commit nach dem Abschluss-Review lässt `StubbornSource` ihren Abbruch festhalten und
+prüft ihn im Timeout- und im Aufrufer-Abbruch-Test (Mutationsprobe: beide fallen rot); die Rechte-Probe pinnt „beta“ auch
+nicht im Server-Log. Dazu fünf Doku- und Wortlautzeilen (README-Abholschein, `max_trust`-Beschreibung, Spec-§6-Zeile zu
+`max_concurrent`, Kopfzeile von `[semantic]` in der Beispiel-Config, `check_scopes`-Docstring). Testzahl unverändert 686.
+
+**Testzahlen:** Task 1 640, Task 2 643, Task 3 667 (668 mit dem Fix), Task 4 671, Task 5 686, Task 6 686: **686 passed**
+(42,6 s; vorher 640 passed, 42 s). Die Zahlen des Plans (638, 641, 665, 668, 683, 683) sind um 2 (Eintrag 2) und ab dem
+Fix um 1 höher.
+
+**Abweichungen vom Plan-Text:**
+1. **`rerank_model` und allgemeine Formulierung des Rerankers** (Task 1 `a84c3ef`, Task 3 `756ef7a`): Der Plan entstand vor
+   `a9b7002` (auf `main` mit `c18e907`), das `[semantic] rerank_model` ergänzt (Feld `rerank_model: str | None`, als `model`
+   in jedem Rerank-Request, wenn gesetzt) und „llama.cpp“ in den Docstrings und Kommentaren durch die allgemeine
+   Formulierung ersetzt hat (Cohere/Jina-Reranker; llama-server oder LiteLLM). `core/semantic.py` übernimmt das Feld samt
+   Kommentar und das Senden von `model`; die umgezogenen Tests sind die aktuellen Fassungen (`rerank_model` ist in den
+   Defaults `None`, `{"rerank_model": ""}` wird abgelehnt, die parametrisierte Ablehnung hat damit 10 Fälle). Der neue
+   Docstring von `FakeReranker` (`tests/fakes.py`) sagt wie `core/semantic.py` „Cohere/Jina“ statt „llama.cpp“ (der neue
+   Docstring von `sources/wiki/semantic.py` verweist nur auf `core.semantic`).
+   Wo ein „Alt“-Block des Plans wegen der neuen Formulierung nicht mehr wörtlich passte, wurde seine Absicht auf den
+   aktuellen Text angewandt. Grund: Spec §6 und §9.3 definieren `rerank_model` seit `a9b7002`, der Plan kannte es nicht.
+2. **Testzahlen +2** (Basis `c18e907`): `a9b7002` brachte zwei Tests mit (`rerank_model` in Config und Request), `main` hatte
+   statt 638 schon 640. Alle Zahlen des Plans sind deshalb um 2 höher, ab Task 3 (mit dem Fix aus Eintrag 3) um 3.
+3. **Review-Fix in Task 3** (Code-Review Opus, ein Important; Commit `8a578a6`): Wird der Aufrufer während des Fan-outs
+   abgebrochen (Client trennt, der Job-Store schließt beim Herunterfahren), blieb bei Quellen, die schon gescheitert waren,
+   die Exception ungelesen, und asyncio loggte „Task exception was never retrieved“. `_ask` bricht jetzt im `finally` jeden
+   Task ab und hängt `_retrieve` an jeden Task (auch an fertige), sodass die späte Exception immer abgeholt wird. Dazu ein
+   Regressionstest, `test_the_errors_of_failed_sources_are_not_logged_when_the_caller_is_cancelled` (+1 Test; ohne den Fix
+   rot, im Re-Review in einer Scratch-Kopie bestätigt). Grund: Review-Fokus 2 des Plans will genau dieses Log-Rauschen
+   vermeiden. Spec §11a (Ablauf, Schritt 1) und §17 nennen es.
+4. **Task 6 gegenüber dem Auftrag** (Commit `69186ef` und die Korrektur nach dem Spec-Review): Alle Texte für
+   Beispiel-Config, README, Erweiterungsleitfaden und LightRAG-README sind wörtlich übernommen (jeder „Alt“-Block passte
+   wörtlich). Spec §11a, §17 und §19 sind wie beauftragt dem Code nachgezogen (§19: 214 Zeilen für `core/search_all.py`,
+   wie im Prototyp, und netto 38 in Core, Server, CLI und Quellen, gerundet „~40“, zusammen „~250“). Abweichend vom
+   Auftrag: Auch die Verzeichnis-Zeile zu `core/semantic.py` in §4 und der Satz zu `httpx2` in den Abhängigkeiten nennen
+   den Reranker nicht mehr „llama.cpp“, sondern allgemein (Cohere/Jina-Server); beide trugen dieselbe veraltete
+   Formulierung wie §11a „Verdrahtung“ (wie Eintrag 1).
+
+**Offen aus den Reviews (Auswahl; alles Minor, nicht behoben; die vollständige Liste steht im Ledger der Umsetzung, nicht
+im Repository):**
+- `core/search_all.py`: `windows()` mit `size <= 0` liefe endlos (per Config unerreichbar); `_hit` läuft außerhalb der
+  Fehlerbehandlung je Quelle (ein kaputtes Envelope bricht den Aufruf statt `<name>: failed`); ein `meta["source"]` einer
+  Quelle überschriebe das Label (keine setzt es); ein Treffer ohne Titel und Text schickt `""` an den Reranker (manche
+  Cohere-Backends lehnen das ab, dann greift der Fallback); der Fallback liefert bei `rerank_texts < limit` höchstens
+  `rerank_texts` Treffer (wörtlich nach Spec); die abgebrochenen Fan-out-Tasks haben keine starke Referenz.
+- Wortlaut: die `truncated`-Warnung von LightRAG nennt `max_tokens`, das `memory_search_all`-Clients nicht setzen können
+  (die Beschreibung von `max_trust` und der Docstring von `check_scopes` sind im Folge-Commit nach dem Abschluss-Review
+  korrigiert).
+- Quellen: Der Wiki-Treffer trägt den ganzen Abschnitt ohne dessen H2-Überschrift (der Rerank sieht Titel plus Text, die
+  Überschrift steht nur in `meta.section`); die Platzierung von `search_hits` ist uneinheitlich (LightRAG in der Source, Wiki
+  und Hindsight in `*Tools`); „etwa 15 Erinnerungen“ bei 2000 Tokens ist hochgerechnet.
+- Verdrahtung: `search_all.close()` im Lifespan ist nicht wie `source.stop()` abgesichert (Traceback statt Warnung); der
+  Reranker-Client entsteht in `cmd_serve` vor `check_scopes` und wird bei einem Fehler dort nicht geschlossen (harmlos); ein
+  kaputtes `[search_all]` besteht `kp smoke` (nur `kp serve` baut es, im Plan so entschieden).
+- Tests und Core: `semantic_client` hat keinen direkten Core-Test; die Client-Tests und `fake_tei`/`make_semantic` liegen noch
+  unter `tests/sources/wiki/` (deren `conftest.py` sagt noch „llama.cpp reranker“); `Semantic(config, tei, cache)` nimmt die
+  Config doppelt; der `ValueError`-Zweig von `Envelope.effective()` ist nur über `to_dict()` getestet; schwache oder fehlende
+  Asserts in Task 3 (festes `sleep(0.5)` im Hänger-Test, `limit`- und `max_trust`-Grenzen nicht im Schema gepinnt), Task 4 (kein Test, dass
+  `search_hits` Warnungen und `stale` trägt) und Task 5 (der Test der Argumentgrenzen prüft nur `is_error`, der Job-Test zeigt
+  die Abwesenheit von `beta` nur über die Ausgabe, keiner für ein scheiterndes `stop()` bei laufendem `search_all.close()`).
