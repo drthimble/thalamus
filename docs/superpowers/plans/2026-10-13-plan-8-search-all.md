@@ -2641,7 +2641,12 @@ Implementer Sonnet; pro Task Spec-Review Sonnet und Code-Review parallel (Opus f
 Task 1, 2, 4 und 5: Spec bestanden, Code „Approved“. Task 3: Spec bestanden, Code-Review „Needs fixes“ mit einem Important
 (Eintrag 3), per `SendMessage` an denselben Implementer behoben, Re-Review ohne Rest. Der Code im Branch ist maßgeblich,
 nicht der Plan-Text oben; Spec, READMEs und Beispiel-Config folgen dem Code. Der Abschluss-Review des ganzen Branches
-(Opus) steht beim Commit von Task 6 noch aus und ergänzt diese Liste bei Bedarf.
+(Opus, 2026-10-14) ist erledigt: „mit Korrekturen“, kein Critical. Ein Important, eine Testlücke: Kein Test prüfte, dass die
+Fan-out-Quellen nach `timeout` oder beim Abbruch des Aufrufers wirklich abgebrochen werden (mit `task.cancel()` → `pass`
+blieben alle Tests grün). Der Folge-Commit nach dem Abschluss-Review lässt `StubbornSource` ihren Abbruch festhalten und
+prüft ihn im Timeout- und im Aufrufer-Abbruch-Test (Mutationsprobe: beide fallen rot); die Rechte-Probe pinnt „beta“ auch
+nicht im Server-Log. Dazu fünf Doku- und Wortlautzeilen (README-Abholschein, `max_trust`-Beschreibung, Spec-§6-Zeile zu
+`max_concurrent`, Kopfzeile von `[semantic]` in der Beispiel-Config, `check_scopes`-Docstring). Testzahl unverändert 686.
 
 **Testzahlen:** Task 1 640, Task 2 643, Task 3 667 (668 mit dem Fix), Task 4 671, Task 5 686, Task 6 686: **686 passed**
 (42,6 s; vorher 640 passed, 42 s). Die Zahlen des Plans (638, 641, 665, 668, 683, 683) sind um 2 (Eintrag 2) und ab dem
@@ -2673,7 +2678,7 @@ Fix um 1 höher.
    wie im Prototyp, und netto 38 in Core, Server, CLI und Quellen, gerundet „~40“, zusammen „~250“). Abweichend vom
    Auftrag: Auch die Verzeichnis-Zeile zu `core/semantic.py` in §4 und der Satz zu `httpx2` in den Abhängigkeiten nennen
    den Reranker nicht mehr „llama.cpp“, sondern allgemein (Cohere/Jina-Server); beide trugen dieselbe veraltete
-   Formulierung wie §11a „Verdrahtung“ (Ruling 1).
+   Formulierung wie §11a „Verdrahtung“ (wie Eintrag 1).
 
 **Offen aus den Reviews (Auswahl; alles Minor, nicht behoben; die vollständige Liste steht im Ledger der Umsetzung, nicht
 im Repository):**
@@ -2682,10 +2687,9 @@ im Repository):**
   Quelle überschriebe das Label (keine setzt es); ein Treffer ohne Titel und Text schickt `""` an den Reranker (manche
   Cohere-Backends lehnen das ab, dann greift der Fallback); der Fallback liefert bei `rerank_texts < limit` höchstens
   `rerank_texts` Treffer (wörtlich nach Spec); die abgebrochenen Fan-out-Tasks haben keine starke Referenz.
-- Wortlaut: `max_trust` filtert nach dem Rang der Quelle, die Beschreibung sagt „leaves out less trustworthy levels“
-  (herabgestufte Drafts, Rang 4, erscheinen auch bei `max_trust=1`; Entscheidung auf Spec-Ebene); die `truncated`-Warnung von
-  LightRAG nennt `max_tokens`, das `memory_search_all`-Clients nicht setzen können; der Docstring von `check_scopes` sagt
-  „a scope no source offers“, `memory:read` wird ohne Quelle angeboten.
+- Wortlaut: die `truncated`-Warnung von LightRAG nennt `max_tokens`, das `memory_search_all`-Clients nicht setzen können
+  (die Beschreibung von `max_trust` und der Docstring von `check_scopes` sind im Folge-Commit nach dem Abschluss-Review
+  korrigiert).
 - Quellen: Der Wiki-Treffer trägt den ganzen Abschnitt ohne dessen H2-Überschrift (der Rerank sieht Titel plus Text, die
   Überschrift steht nur in `meta.section`); die Platzierung von `search_hits` ist uneinheitlich (LightRAG in der Source, Wiki
   und Hindsight in `*Tools`); „etwa 15 Erinnerungen“ bei 2000 Tokens ist hochgerechnet.
@@ -2695,7 +2699,6 @@ im Repository):**
 - Tests und Core: `semantic_client` hat keinen direkten Core-Test; die Client-Tests und `fake_tei`/`make_semantic` liegen noch
   unter `tests/sources/wiki/` (deren `conftest.py` sagt noch „llama.cpp reranker“); `Semantic(config, tei, cache)` nimmt die
   Config doppelt; der `ValueError`-Zweig von `Envelope.effective()` ist nur über `to_dict()` getestet; schwache oder fehlende
-  Asserts in Task 3 (festes `sleep(0.5)` im Hänger-Test, der Abbruch-Test prüft die Abbruchfolge nicht, die Rechte-Probe
-  pinnt „beta“ nicht im Log, `limit`- und `max_trust`-Grenzen nicht im Schema gepinnt), Task 4 (kein Test, dass
+  Asserts in Task 3 (festes `sleep(0.5)` im Hänger-Test, `limit`- und `max_trust`-Grenzen nicht im Schema gepinnt), Task 4 (kein Test, dass
   `search_hits` Warnungen und `stale` trägt) und Task 5 (der Test der Argumentgrenzen prüft nur `is_error`, der Job-Test zeigt
   die Abwesenheit von `beta` nur über die Ausgabe, keiner für ein scheiterndes `stop()` bei laufendem `search_all.close()`).

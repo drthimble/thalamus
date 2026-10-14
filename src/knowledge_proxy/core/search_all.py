@@ -231,8 +231,8 @@ class SearchAll:
             "best-matching passage; score is the reranker's relevance (higher is more relevant). Dates keep their "
             "source's meaning: updated (a wiki page's last review), date (when a memory happened or was "
             "mentioned), indexed (when a document was ingested); text passages have none. synthesized marks "
-            "summaries an LLM wrote. max_trust (1-5, default 4) leaves out less trustworthy levels; 5 includes "
-            "external sources. Sources that fail or time out are named in warnings.",
+            "summaries an LLM wrote. max_trust (1-5, default 4) leaves out sources of less trustworthy levels; "
+            "5 includes external sources. Sources that fail or time out are named in warnings.",
             SCOPE,
             search_all,
             timeout=cfg.timeout + cfg.rerank_timeout + 5,

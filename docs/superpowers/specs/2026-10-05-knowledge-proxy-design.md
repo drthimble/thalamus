@@ -266,7 +266,7 @@ rerank_url     = "http://192.0.2.10:30009"   # llama-server --rerank (bge-rerank
 rerank_token_file = "/run/secrets/reranker_token"     # llama-server --api-key; Bearer nur an rerank_url
 # rerank_model = "bge-reranker-v2-m3"   # optional; als `model` im Rerank-Request (LiteLLM/vLLM mit mehreren Modellen)
 batch_size     = 32                       # = max_client_batch_size von TEI (embed); der Reranker bekommt dieselben Stücke
-max_concurrent = 2                        # pro Endpunkt und Wiki-Quelle; TEI wird mit Hindsight geteilt
+max_concurrent = 2                        # pro Endpunkt und Client (jedes Wiki, `memory_search_all`); TEI wird mit Hindsight geteilt
 query_timeout  = "10s"                    # Live-Suche; danach FTS-Reihenfolge
 index_timeout  = "120s"                   # Hintergrund-Embedding, pro Stück aus batch_size × max_concurrent
 rerank_candidates = 20                    # FTS-Top-10 (bester Abschnitt je Seite) ∪ Vektor-Top-10 (für einen CPU-Reranker)

@@ -12,7 +12,7 @@ max_running_jobs = 3    # calls running at once per client with `wait`; more fai
 max_jobs = 20           # stored jobs per client; above it the oldest finished job is dropped
 
 # Optional: semantic wiki search. Embeddings from TEI, reranking by llama-server (llama.cpp) or LiteLLM/vLLM.
-# Without this section the wiki search is lexical only.
+# Without this section the wiki search is lexical only; [search_all] needs it as its common reranker.
 [semantic]
 embed_url = "http://192.0.2.10:30008"          # TEI, BAAI/bge-m3 (/embed, /info)
 rerank_url = "http://192.0.2.10:30009"         # llama-server --rerank, bge-reranker-v2-m3 (POST /v1/rerank)

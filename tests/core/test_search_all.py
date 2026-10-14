@@ -79,12 +79,14 @@ def test_sources_with_search_hits_are_searchable():
     assert isinstance(HitSource("alpha"), Searchable)
 
 
-async def test_only_readable_sources_are_asked_and_named(make):
+async def test_only_readable_sources_are_asked_and_named(make, caplog):
+    caplog.set_level("INFO", logger="knowledge_proxy.core.search_all")
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
     beta = HitSource("beta", Trust.CONVERSATIONAL, error=SourceError("beta is down"))
     result = await run(make(alpha, beta), client="hermes")
     assert alpha.queries == ["apple tree"] and beta.queries == []
     assert "beta" not in json.dumps(result.to_dict())
+    assert "alpha" in caplog.text and "beta" not in caplog.text  # nor does the server log name it
 
 
 async def test_max_trust_leaves_out_less_trustworthy_sources(make):
@@ -205,23 +207,31 @@ async def test_slow_and_failing_sources_become_warnings(make, caplog):
 
 
 class StubbornSource(HitSource):
-    """Hangs, then cleans up slowly after the cancel and fails while doing so (like a session teardown)."""
+    """Hangs; records that it was cancelled, cleans up slowly after the cancel and fails while doing so (like a
+    session teardown)."""
+
+    def __init__(self, name, trust=Trust.CURATED, teardown=0.4):
+        super().__init__(name, trust)
+        self.teardown, self.cancelled = teardown, False
 
     async def search_hits(self, query):
         try:
             await asyncio.sleep(5)
         except asyncio.CancelledError:
-            await asyncio.sleep(0.4)
+            self.cancelled = True
+            await asyncio.sleep(self.teardown)
             raise RuntimeError("teardown failed") from None
 
 
 async def test_a_hanging_source_is_not_awaited_and_its_late_error_is_not_logged(make, caplog):
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
+    beta = StubbornSource("beta", Trust.CONVERSATIONAL)
     started = time.perf_counter()
-    result = await run(make(alpha, StubbornSource("beta", Trust.CONVERSATIONAL), timeout="0.1s"))
+    result = await run(make(alpha, beta, timeout="0.1s"))
     assert time.perf_counter() - started < 0.4  # the teardown is not awaited
     assert [w.code for w in result.warnings] == ["source_timeout"]
     await asyncio.sleep(0.5)  # the teardown ends and fails
+    assert beta.cancelled  # the source was cancelled, not left running
     gc.collect()
     assert "never retrieved" not in caplog.text
 
@@ -229,13 +239,14 @@ async def test_a_hanging_source_is_not_awaited_and_its_late_error_is_not_logged(
 async def test_the_errors_of_failed_sources_are_not_logged_when_the_caller_is_cancelled(make, caplog):
     failing = HitSource("alpha", error=RuntimeError("boom"))
     refusing = HitSource("beta", Trust.SELECTED, error=SourceError("beta is down"))
-    hanging = HitSource("gamma", Trust.CONVERSATIONAL, delay=5.0)
+    hanging = StubbornSource("gamma", Trust.CONVERSATIONAL, teardown=0.01)
     call = asyncio.create_task(run(make(failing, refusing, hanging)))
     await asyncio.sleep(0.1)  # alpha and beta have failed, gamma hangs
     call.cancel()
     with pytest.raises(asyncio.CancelledError):
         await call
-    await asyncio.sleep(0.1)  # gamma is cancelled and the done callbacks have run
+    await asyncio.sleep(0.1)  # gamma's teardown ends and fails, the done callbacks have run
+    assert hanging.cancelled  # the caller's cancel reached the source
     gc.collect()
     assert "never retrieved" not in caplog.text
 

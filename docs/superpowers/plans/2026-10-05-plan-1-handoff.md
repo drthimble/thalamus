@@ -23,8 +23,10 @@ Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
 **Reihenfolge jetzt:** Task 7 von Plan 8 (Inbetriebnahme, Messung, Feineinstellung von `timeout`, `rerank_timeout` und
 `rerank_texts`) macht der User nach dem Merge im Haupt-Checkout (`kp serve` in Terminal.app, nicht aus einem Worktree);
-das Ergebnis (gewählte Werte, Wertebereich von `score`, Schwelle ja oder nein) kommt in „Stand Plan 8“. Der Rest folgt
-der Reihenfolge oben.
+das Ergebnis (gewählte Werte, Wertebereich von `score`, Schwelle ja oder nein) kommt in „Stand Plan 8“. Dabei messen: Der
+eigene Pfad der Wiki-Quelle im Fan-out kann Embed plus Rerank brauchen (`query_timeout` 2 × 10 s, so viel wie `[search_all]
+timeout` mit 20 s); die „~30 s“ je Hindsight-`recall` in Beispiel-Config und README gegen die 20 s prüfen (`search_hits` nimmt
+Budget `mid` und weniger Tokens). Der Rest folgt der Reihenfolge oben.
 
 **Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Die Umsetzung
 entstand im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **686 passed**, 42,6 s
@@ -33,8 +35,11 @@ Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe ist Task 7 (U
 - Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review (Opus für Task 3 und 5, sonst Sonnet), alle
   bestanden. Der einzige Fund, der Code geändert hat (Task 3, Important, `8a578a6`): Wurde der Aufrufer während des
   Fan-outs abgebrochen, loggte asyncio für schon gescheiterte Quellen „Task exception was never retrieved“; `_ask` holt
-  jetzt jede Exception ab, dazu ein Regressionstest. Stand beim Commit von Task 6: Der Abschluss-Review des ganzen Branches
-  (Opus) steht noch aus und kann diese Liste ändern.
+  jetzt jede Exception ab, dazu ein Regressionstest. Der Abschluss-Review des ganzen Branches (Opus, 2026-10-14) ist
+  erledigt: „mit Korrekturen“, kein Critical. Ein Important, eine Testlücke: Kein Test prüfte, dass die Fan-out-Quellen nach
+  `timeout` oder beim Abbruch des Aufrufers wirklich abgebrochen werden; behoben im Folge-Commit nach dem Abschluss-Review
+  (`StubbornSource` hält den Abbruch fest, Mutationsprobe `task.cancel()` → `pass` rot), dazu fünf Doku- und Wortlautzeilen.
+  Testzahl unverändert 686.
 - Abweichungen vom Plan-Text (vier, Details im Plan unter „Abweichungen nach Review“): `rerank_model` und die allgemeine
   Reranker-Formulierung aus `a9b7002` (+2 Tests), der Review-Fix (+1 Test) und in Task 6 zwei Spec-Zeilen (§4, Abhängigkeiten)
   über den Auftrag hinaus.

@@ -118,7 +118,7 @@ question. The tools of each source stay the way to follow up. Design: spec §11a
   `mid` and 2000 tokens, a LightRAG collection its `search` in mode `mix`, so every call also reaches LightRAG's LLM.
 - A source that fails or does not answer within `timeout` becomes a warning (`source_failed`, `source_timeout`);
   if the common rerank fails, the hits come in trust order, alternating between sources (`semantic_unavailable`).
-- A call takes at most `timeout` + `rerank_timeout` (default 35 s); clients with `wait` get a job ticket beyond it.
+- A call takes at most `timeout` + `rerank_timeout` (default 35 s); a client whose `wait` is shorter gets a job ticket.
 - For a slow reranker: lower `rerank_texts` (and `[semantic] rerank_max_chars`), raise `timeout` and
   `rerank_timeout`. Every call writes one info line to the server log: time and hits per source, rerank texts and
   time; never the query.
