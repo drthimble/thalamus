@@ -70,6 +70,22 @@ def test_downgraded_item_and_warning_are_visible():
     assert 'trust="unverified" trust_reason="draft"' in text
 
 
+def test_mixed_envelope_shows_the_trust_on_every_item():
+    env = Envelope(
+        source="memory_search_all",
+        trust=None,
+        as_of=TS,
+        items=[
+            Item(ref="p.md", content="c", trust=Trust.CURATED, meta={"source": "facts_wiki"}),
+            Item(ref="m1", content="d", trust=Trust.CONVERSATIONAL, meta={"source": "hindsight"}),
+        ],
+    )
+    text = render_text(env.to_dict())
+    assert '<source name="memory_search_all" as_of="2026-10-05T00:00:00+00:00">' in text
+    assert '<item ref="p.md" source="facts_wiki" trust="curated">' in text
+    assert '<item ref="m1" source="hindsight" trust="conversational">' in text
+
+
 def test_empty_result_and_stale_flag():
     text = render_text(_env(stale=True).to_dict())
     assert 'stale="true"' in text

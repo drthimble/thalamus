@@ -1,5 +1,7 @@
 from datetime import datetime, timezone
 
+import pytest
+
 from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust, worst
 
 
@@ -61,3 +63,34 @@ def test_to_dict_shape():
         "synthesized": True,
         "meta": {"k": 1},
     }
+
+
+def test_effective_trust_of_an_item():
+    env = Envelope(source="facts_wiki", trust=Trust.CURATED)
+    assert env.effective(Item(ref="a", content="x")) == (Trust.CURATED, None)
+    assert env.effective(Item(ref="a", content="x", trust=Trust.UNVERIFIED, trust_reason="draft")) == (
+        Trust.UNVERIFIED,
+        "draft",
+    )
+    low = Envelope(source="agent_wiki", trust=Trust.UNVERIFIED)
+    assert low.effective(Item(ref="b", content="y", trust=Trust.CURATED, trust_reason="claims curated")) == (
+        Trust.UNVERIFIED,
+        None,
+    )
+
+
+def test_mixed_envelope_keeps_the_trust_of_each_item():
+    env = Envelope(
+        source="memory_search_all",
+        trust=None,
+        items=[
+            Item(ref="a.md", content="x", trust=Trust.CURATED),
+            Item(ref="b.md", content="y", trust=Trust.UNVERIFIED, trust_reason="draft"),
+        ],
+    )
+    d = env.to_dict()
+    assert d["trust"] is None
+    levels = [(i["trust"]["level"], i["trust_reason"]) for i in d["items"]]
+    assert levels == [("curated", None), ("unverified", "draft")]
+    with pytest.raises(ValueError):
+        Envelope(source="memory_search_all", trust=None, items=[Item(ref="c", content="z")]).to_dict()
