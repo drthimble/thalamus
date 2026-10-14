@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-14, Etappe 4 erledigt: der Proxy läuft im Container auf dem Mac Mini, Upstreams gehärtet)
+# Übergabe: knowledge-proxy (Stand 2026-10-14, Etappe 5 zurückgestellt: die Werte bleiben, Doku zum Reranker-Wechsel)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -18,11 +18,30 @@ Plan 6, gemergt und gepusht; in Betrieb seit 2026-10-13, die Härtung folgt mit 
 „Stand Etappe 2b“) → 3. Websuche, ausgelagert
 ins eigene Projekt `knowledge-radar` (User, 2026-10-13; Entwurf und Übergabe dort in `docs/`), im Proxy bleibt nur die
 Anbindung als Upstream → 4. ~~Container~~ (Plan 2, Task 13, Schritt 7, dazu die Härtung; erledigt 2026-10-14, unten
-„Stand Etappe 4“) → 5. Config-Feintuning `[semantic]` erst nach dem Container.
+„Stand Etappe 4“) → 5. ~~Config-Feintuning `[semantic]` erst nach dem Container~~ (zurückgestellt 2026-10-14, unten
+„Stand Etappe 5“).
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Reihenfolge jetzt:** Etappe 4 ist am 2026-10-14 erledigt (unten „Stand Etappe 4“). Nächster Schritt: Etappe 5,
-Config-Feintuning `[semantic]` (vor dem ersten Schritt fragen).
+**Reihenfolge jetzt:** Etappe 5 ist am 2026-10-14 bewusst zurückgestellt (unten „Stand Etappe 5“); die Werte bleiben.
+Keine Etappe fest geplant. Kandidaten (vor dem ersten Schritt fragen): die Größe von `hindsight_explore` (unten), die
+Anbindung von `knowledge-radar` als Upstream, sobald es dort so weit ist, und die offenen Punkte der Pläne 6 bis 8.
+
+**Stand Etappe 5, Config-Feintuning (2026-10-14):** Entscheidung des Users: erst einmal so laufen lassen. Der Reranker
+ist jetzt schnell, weil extern (vLLM bge-reranker-v2-m3 hinter LiteLLM); der User will bei Bedarf zum langsameren
+zurückwechseln können. Die heutigen Werte (`rerank_candidates = 20`, `rerank_max_chars = 1000`, `[search_all]` 20 s /
+15 s / 64 Texte, Hindsight `timeout` 60 s) lassen Platz für einen langsameren Reranker und passen auch zum schnellen; ein
+Feintuning auf den schnellen hätte den Rückweg erschwert (größere `rerank_max_chars` brauchen am llama-server ein
+größeres `-ub`/`-b`). Hindsight und LightRAG reranken über ihre eigene Config mit demselben Dienst (User), deshalb
+bleiben auch die Hindsight-Timeouts des Proxys. Nichts gemessen, kein Code. Doku: README „Operations notes“ → „Switching
+the reranker“ (was beim Wechsel zu ändern ist: `rerank_url`, Key, `rerank_model`; `source_min_score` hängt an der Skala
+des Rerankers, vLLM/LiteLLM 0–1, llama-server Rohwerte bis ins Negative: beim Wechsel streichen oder neu setzen; die
+Wiki-Suche nutzt nur die Reihenfolge), dazu eine Kommentarzeile bei `source_min_score` in `config.example.toml`.
+- **Offen, Kandidat:** `hindsight_explore` liefert ~75.000 Zeichen (Etappe 4), mehr als Claude Code inline zeigt.
+  Ursache im Code (`sources/hindsight/capabilities.py`, `explore`): Die bis zu `max_followups` (3) Folge-Recalls laufen
+  ohne `max_tokens`, also mit Hindsights Default 4.096 Tokens je Recall. Per Config nur über `max_followups`; eine echte
+  Grenze bräuchte ein neues Feld in `explore` (z. B. `followup_max_tokens`, Code und Tests). Hängt nicht am Reranker.
+- Beobachtung für den User (Inhalt, nicht Code): `homelab/ports.md` nennt für 30009 llama.cpp (bge-reranker-v2-m3),
+  genutzt von Hindsight, LightRAG und der Pipeline; den externen Reranker führt die Seite nicht.
 
 **Stand Etappe 4, Container (2026-10-14):** Der Proxy läuft auf dem Mac Mini unter Apple Container (dort Image
 `knowledge:latest`, Container `knowledge`, Volume `knowledge_data`, LAN-Port 30010; die README behält neutrale Namen),
@@ -55,7 +74,7 @@ Spec §14/§15. Mit dem User, er führte die Befehle auf dem Mini aus:
 - **Bewusst offen:** `HINDSIGHT_API_MCP_ENABLED_TOOLS` (der User erweitert den Proxy dort wahrscheinlich noch). Der
   native `kp serve` auf dem Laptop erreicht nach Härtung und Rotation weder Hindsight noch LightRAG, und sein Wiki-Token
   ist gelöscht (nur für Entwicklungsläufe relevant). `hindsight_explore` liefert ~75.000 Zeichen, mehr als Claude Code
-  inline zeigt (landet in einer Datei); ein Kandidat für Etappe 5. In `homelab/ports.md` (Inhalt des Users) nennt die
+  inline zeigt (landet in einer Datei); weiter offen, Ursache unter „Stand Etappe 5“. In `homelab/ports.md` (Inhalt des Users) nennt die
   Zeile Hindsight 30007 noch „LAN / Hermes“; den Port des Proxys hat der User korrigiert.
 
 **Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Die Umsetzung
@@ -364,7 +383,8 @@ User zurückgestellt).
    (Erledigt 2026-10-14, „Stand Etappe 4“.)
    Erst danach: Config-Feintuning
    (`rerank_candidates`/`rerank_max_chars` sind für den alten CPU-TEI bemessen; mit llama.cpp ist Luft,
-   größere Texte brauchen aber größeres `-ub`/`-b` am llama-server — vorher kurz messen).
+   größere Texte brauchen aber größeres `-ub`/`-b` am llama-server — vorher kurz messen). (Zurückgestellt
+   2026-10-14, „Stand Etappe 5“: die Werte bleiben, damit der Wechsel zwischen den Rerankern ohne Tuning geht.)
 2. ~~Plan 3~~ erledigt, siehe Punkt 0 und „Stand Plan 3“.
 3. ~~Write-Tools~~ umgesetzt (Plan 4), siehe „Stand 2026-10-12“ und „Stand Plan 4“; Task 8 erledigt (2026-10-12).
    Für später gemerkt (aus Hindsight): Radar schlägt bestätigte Claims als PR über ein `pr_only`-Wiki vor
