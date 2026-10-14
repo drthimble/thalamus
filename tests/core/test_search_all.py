@@ -16,9 +16,11 @@ from knowledge_proxy.core.search_all import (
     SearchAll,
     SearchAllConfig,
     Searchable,
+    best_windows,
     build_search_all,
     fit,
     interleave,
+    query_words,
     windows,
 )
 from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
@@ -73,6 +75,20 @@ def test_fit_and_interleave():
     assert fit([6, 2, 3], 7) == [2, 2, 3]  # the longest lose their trailing windows first
     assert fit([1, 1], 5) == [1, 1]
     assert interleave([[1, 2, 3], [4], [5, 6]]) == [1, 4, 5, 2, 6, 3]
+
+
+def test_query_words_are_the_distinct_lowercase_words_of_four_characters_or_more():
+    assert query_words("Auf welchem Port läuft LiteLLM? port, KI") == {"welchem", "port", "läuft", "litellm"}
+
+
+def test_best_windows_have_the_most_query_words_ties_go_to_the_earlier_window():
+    pieces = ["nothing here", "the Sauerteigansatz", "an ansatz", "sauerteig ansatz", "none"]
+    words = {"sauerteig", "ansatz"}  # a word counts inside a compound; the windows hold 0, 2, 1, 2, 0 of them
+    assert best_windows(pieces, 1, words) == [1]  # not 3: on a tie the earlier window wins
+    assert best_windows(pieces, 3, words) == [1, 3, 2]  # best first
+    assert best_windows(pieces, 9, words) == [1, 3, 2, 0, 4]
+    assert best_windows(pieces, 2, {"zzzz"}) == [0, 1]  # no query word anywhere: the first windows, as before
+    assert best_windows(pieces, 2, set()) == [0, 1]
 
 
 def test_sources_with_search_hits_are_searchable():
@@ -154,6 +170,21 @@ async def test_the_best_window_is_shown_and_scored(make, reranker):
     assert len(reranker.documents) > 3  # the text was cut into several windows
 
 
+LONG = " ".join("match" if i == 20 else f"w{i:02d}" for i in range(60))  # the query word only in the third window
+
+
+@pytest.mark.parametrize("down", [False, True])
+async def test_a_hit_that_keeps_one_window_keeps_the_one_with_the_query_words(make, reranker, down):
+    reranker.down = down  # down: the fallback shows the same window
+    alpha = HitSource("alpha", items=[Item(ref="a", title="T", content=LONG)])
+    pieces = windows(LONG, 40 - len("T\n"))
+    assert len(pieces) > 3 and [i for i, piece in enumerate(pieces) if "match" in piece] == [2]
+    result = await run(make(alpha, rerank_max_chars=40, rerank_texts=1), query="match please")
+    assert reranker.documents == ["T\n" + pieces[2]]  # not the first window
+    assert result.items[0].content == "…" + pieces[2] + "…"
+    assert ("score" in result.items[0].meta) is not down
+
+
 async def test_limit_counts_hits_not_windows(make):
     items = [Item(ref=f"a{i}", content=f"match {'x ' * 40}") for i in range(5)]
     result = await run(make(HitSource("alpha", items=items), rerank_max_chars=40), limit=2)
@@ -175,6 +206,47 @@ async def test_too_few_texts_keep_the_hits_in_fallback_order(make):
     gamma = HitSource("gamma", Trust.SELECTED, items=[Item(ref="g", content="match match match")])
     result = await run(make(alpha, beta, gamma, rerank_texts=2))
     assert sorted(i.ref for i in result.items) == ["a", "g"]  # trust order: alpha (1), gamma (2); beta (3) left out
+
+
+def hits(source, *scores):
+    """One hit per score; the fake reranker scores a text by how often it holds "match", a tenth per time."""
+    contents = ["match " * round(score * 10) or "none" for score in scores]
+    return [Item(ref=f"{source[0]}{i}", content=text) for i, text in enumerate(contents)]
+
+
+@pytest.mark.parametrize(
+    ("floor", "refs"),
+    [(None, ["a0", "a1"]), (0.1, ["a0", "b0"]), (0.2, ["a0", "a1"])],  # unset: pure score order
+)
+async def test_source_min_score_shows_the_best_hit_of_an_answering_source_that_scores_enough(make, floor, refs):
+    alpha = HitSource("alpha", items=hits("alpha", 0.4, 0.3, 0.2, 0.1))
+    beta = HitSource("beta", Trust.SELECTED, items=hits("beta", 0.1))
+    gamma = HitSource("gamma", Trust.CONVERSATIONAL, items=hits("gamma", 0.0))  # never scores enough
+    result = await run(make(alpha, beta, gamma, source_min_score=floor), limit=2)
+    assert [i.ref for i in result.items] == refs  # beta replaces alpha's lowest result
+    assert [i.meta["score"] for i in result.items] == sorted((i.meta["score"] for i in result.items), reverse=True)
+
+
+async def test_source_min_score_takes_the_lowest_results_of_sources_with_several_and_sorts_by_score(make):
+    alpha = HitSource("alpha", items=hits("alpha", 0.5, 0.4, 0.3))
+    beta = HitSource("beta", Trust.SELECTED, items=hits("beta", 0.1))
+    gamma = HitSource("gamma", Trust.CONVERSATIONAL, items=hits("gamma", 0.2))
+    result = await run(make(alpha, beta, gamma, source_min_score=0.1), limit=3)
+    # beta (trust order) takes a2's place, gamma then a1's; gamma scores more than beta and so comes first
+    assert [i.ref for i in result.items] == ["a0", "g0", "b0"]
+
+
+async def test_source_min_score_leaves_the_limit_the_last_word(make):
+    alpha = HitSource("alpha", items=hits("alpha", 0.5, 0.2))
+    beta = HitSource("beta", Trust.SELECTED, items=hits("beta", 0.4))
+    gamma = HitSource("gamma", Trust.CONVERSATIONAL, items=hits("gamma", 0.1))
+    result = await run(make(alpha, beta, gamma, source_min_score=0.1), limit=2)
+    assert [i.ref for i in result.items] == ["a0", "b0"]  # no source has two results to give one up
+
+
+def test_source_min_score_is_optional_and_unbounded():
+    assert SearchAllConfig(purpose="All.").source_min_score is None
+    assert SearchAllConfig(purpose="All.", source_min_score=-2.5).source_min_score == -2.5
 
 
 @pytest.mark.parametrize("setup", [lambda r: setattr(r, "down", True), lambda r: setattr(r, "delay", 1.0)])
@@ -333,11 +405,13 @@ async def test_build_search_all_takes_the_searchable_sources(tmp_path):
     assert build_search_all(app(tmp_path), [HitSource("alpha")], SCOPES.get) is None  # no [search_all]
     built = build_search_all(app(tmp_path, {"purpose": "All."}), [HitSource("alpha"), FakeSource("beta")], SCOPES.get)
     assert [s.name for s in built.sources] == ["alpha"]  # FakeSource has no search_hits
-    assert (built.purpose, built.config.timeout, built.config.rerank_timeout, built.config.rerank_texts) == (
+    config = built.config
+    assert (built.purpose, config.timeout, config.rerank_timeout, config.rerank_texts, config.source_min_score) == (
         "All.",
         20.0,
         15.0,
         64,
+        None,
     )
     assert built.tei.config.rerank_url == "http://llama:2"
     await built.close()

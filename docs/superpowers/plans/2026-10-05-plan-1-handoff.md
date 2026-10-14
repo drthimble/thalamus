@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-14, Etappe 2b umgesetzt: Plan 8, `memory_search_all`; die Inbetriebnahme steht aus)
+# Übergabe: knowledge-proxy (Stand 2026-10-14, Etappe 2b umgesetzt und in Betrieb genommen: Plan 8, `memory_search_all`)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -21,18 +21,28 @@ Anbindung als Upstream → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Conf
 Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Reihenfolge jetzt:** Task 7 von Plan 8 (Inbetriebnahme, Messung, Feineinstellung von `timeout`, `rerank_timeout` und
-`rerank_texts`) macht der User nach dem Merge im Haupt-Checkout (`kp serve` in Terminal.app, nicht aus einem Worktree);
-das Ergebnis (gewählte Werte, Wertebereich von `score`, Schwelle ja oder nein) kommt in „Stand Plan 8“. Dabei messen: Der
-eigene Pfad der Wiki-Quelle im Fan-out kann Embed plus Rerank brauchen (`query_timeout` 2 × 10 s, so viel wie `[search_all]
-timeout` mit 20 s); die „~30 s“ je Hindsight-`recall` in Beispiel-Config und README gegen die 20 s prüfen (`search_hits` nimmt
-Budget `mid` und weniger Tokens). Der Rest folgt der Reihenfolge oben.
+**Reihenfolge jetzt:** Task 7 von Plan 8 (Inbetriebnahme) ist am 2026-10-14 erledigt (Ergebnis unten in „Stand Plan 8“).
+Nächster Schritt: Etappe 4, Container (Plan 2, Task 13, Schritt 7).
 
 **Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Die Umsetzung
 entstand im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **688 passed**, 43,6 s
 (vorher 640 passed, 42 s; die 683 des Plans plus 2 aus `rerank_model` auf `main` plus 1 Regressionstest des Review-Fixes
 plus 2 Tests des Robustheits-Commits).
-Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe ist Task 7 (User).
+Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe war Task 7 (User, 2026-10-14, unten).
+- **Task 7, Inbetriebnahme (User, 2026-10-14, gegen die echten Dienste):** Pro Aufruf ~60–80 Kandidaten (Facts-Wiki 10,
+  Agent-Wiki 3, Hindsight 16–21, LightRAG `mix` 12–51) gegen `rerank_texts = 64`: ein Fenster je Treffer, bisher immer das
+  erste. Zeiten: Rerank von 64 Texten 0,29–0,42 s; je Quelle Wiki 0,26–0,34 s, Hindsight 1,6–2,0 s (`recall` 3,3 s in
+  `kp smoke`), LightRAG 4,3–8,1 s. Scores (vLLM bge-reranker-v2-m3 über LiteLLM) 0–1: Relevantes 0,14–0,98, Fremdes
+  (Romanstellen, Wiki-README) 0,00–0,02; ein anderer Reranker (llama-server) kann Rohwerte bis ins Negative liefern.
+  Befunde: Für „Auf welchem Port läuft LiteLLM?“ kam `homelab/ports.md` (die Zeile „20003 | LiteLLM“ steht im langen
+  Abschnitt) mit dem ersten Fenster, dem Tabellenkopf, Score 0,02, Rang 21; Hindsights viele kurze Aussagen füllten in
+  jeder Probe alle zehn Plätze, der kuratierte Wiki-Fakt kam nie vor. Verworfen: die Fenster per Embedding wählen
+  (~230 ms je 1.000-Zeichen-Fenster auf dem TEI, 64 Fenster 15 s). Entscheidungen des Users: `timeout`, `rerank_timeout`
+  und `rerank_texts = 64` bleiben (der Proxy soll auch mit einem langsamen Reranker laufen); `source_min_score = 0.1` in
+  seiner Config; dazu dieser Commit: ein langer Treffer behält die Fenster mit den meisten Query-Wörtern statt der ersten,
+  und die optionale Sichtbarkeitsgarantie `source_min_score` (Spec §11a, Plan „Abweichungen nach Review“), +10 Tests,
+  **716 passed**. Beobachtung für den User (Inhalt, nicht Code): Drei Facts-Wiki-Seiten tragen den Titel „Saurer
+  Franzose“ (`kitchen/bread/saurer-franzose.md`, `jaehzorniger-franzose.md`, `saure-stueuetkes.md`).
 - Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review (Opus für Task 3 und 5, sonst Sonnet), alle
   bestanden. Der einzige Fund, der Code geändert hat (Task 3, Important, `8a578a6`): Wurde der Aufrufer während des
   Fan-outs abgebrochen, loggte asyncio für schon gescheiterte Quellen „Task exception was never retrieved“; `_ask` holt
@@ -51,7 +61,7 @@ Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe ist Task 7 (U
 - **Bewusst offen** (Minor aus den Reviews, nicht behoben; eine Auswahl mit Details steht im Plan unter „Abweichungen nach
   Review“): Randfälle in `core/search_all.py`, Wortlaut von Tool-Beschreibung und Warnungen, Platzierung von `search_hits`
   in den Quellen, Absicherung von Start und Stopp in der Verdrahtung, schwache oder fehlende Asserts. Dazu „Bewusst nicht im
-  Plan“: Anreicherung, `score`-Schwelle (nach der Live-Probe), `mode` pro LightRAG-Instanz, eine Zeile in `kp smoke`, ein
+  Plan“: Anreicherung, `score`-Schwelle auf die Ergebnisse (stattdessen `source_min_score`, oben), `mode` pro LightRAG-Instanz, eine Zeile in `kp smoke`, ein
   Deckel für riesige Kandidatentexte, der eigene Rerank der Wiki-Suche im Fan-out, die Doku-Diät; `pytest-xdist`: nein.
 
 **Stand Etappe 2b, `memory_search_all` (2026-10-13):** Mit dem User entworfen (Brainstorming 2026-10-13), Spec §11a

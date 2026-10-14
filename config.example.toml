@@ -39,6 +39,7 @@ source's tools directly. Follow up on hits with the source tools."""
 timeout = "20s"           # per source; raise it with a slow reranker (Hindsight and LightRAG rerank internally)
 rerank_timeout = "15s"    # the common rerank of up to rerank_texts windows
 rerank_texts = 64         # windows (of rerank_max_chars) per common rerank; lower it for a slow reranker
+# source_min_score = 0.1  # every answering source's best hit appears if it scores at least this (depends on the reranker's scale; 0.1 suits bge-reranker-v2-m3 via vLLM/LiteLLM, scores 0-1); unset: pure score order
 
 # One section per client. Create a token with `kp token new <client>` and paste the hash here.
 # Scopes: "<source>:read"; "<wiki>:write" only for a wiki with a write `mode`. Unknown scopes stop the server.
@@ -72,7 +73,7 @@ url = "http://hindsight:8888/mcp/knowledge/"
 token_file = "/run/secrets/hindsight_token"
 trust = "conversational"
 smoke_query = "Which projects are currently active?"
-timeout = "60s"                # recall takes ~30 s on the current CPU reranker
+timeout = "60s"                # recall took ~30 s on a CPU reranker, 1.6-2.0 s in the memory_search_all fan-out on 2026-10-14 (budget mid, 2000 tokens; 3.3 s in kp smoke); 60 s stays for a slow one
 reflect_timeout = "120s"
 drift_check_interval = "1h"
 explore = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }

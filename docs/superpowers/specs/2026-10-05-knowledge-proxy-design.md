@@ -283,6 +283,7 @@ source's tools directly. Follow up on hits with the source tools."""
 timeout        = "20s"                    # pro Quelle (Default)
 rerank_timeout = "15s"                    # gemeinsamer Rerank (Default)
 rerank_texts   = 64                       # Texte pro Rerank (Default; Fenstergröße = rerank_max_chars)
+# source_min_score = 0.1                  # optional: jede antwortende Quelle zeigt ihren besten Treffer ab dieser Punktzahl (§11a)
 
 [clients.hermes]
 token_sha256 = "…"
@@ -303,7 +304,7 @@ url         = "http://hindsight:8888/mcp/knowledge/"
 token_file  = "/run/secrets/hindsight_token"
 trust       = "conversational"
 smoke_query = "Which projects are currently active?"
-timeout     = "60s"                       # pro recall-Aufruf (Default 60s; recall braucht mit dem heutigen CPU-Reranker ~30 s), siehe §8
+timeout     = "60s"                       # pro recall-Aufruf (Default 60s; recall brauchte mit dem CPU-Reranker ~30 s, am 2026-10-14 1,6–2,0 s im Fan-out mit Budget mid und 2000 Tokens, 3,3 s in `kp smoke`; 60 s bleibt für einen langsamen Reranker), siehe §8
 reflect_timeout = "120s"                  # pro reflect-Aufruf (Default 120s)
 drift_check_interval = "1h"               # Abstand der Drift-Prüfungen, siehe §11 (Default 1h)
 explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
@@ -1039,6 +1040,9 @@ source's tools directly. Follow up on hits with the source tools."""
 timeout        = "20s"   # pro Quelle (Default); mit langsamem Reranker erhöhen, Hindsight und LightRAG reranken intern
 rerank_timeout = "15s"   # gemeinsamer Rerank (Default); ~64 Texte statt 20 wie bei der Wiki-Suche
 rerank_texts   = 64      # höchstens so viele Texte pro Rerank (Default 64, 1–256); für einen langsamen Reranker senken
+# source_min_score = 0.1 # optional, Float ohne Grenzen (die Skala hängt vom Reranker ab); ohne Eintrag reine Punktzahl-Reihenfolge
+#                        # mit: jede antwortende Quelle zeigt ihren besten Treffer, wenn er mindestens so viel erreicht (Ablauf 3);
+#                        # 0.1 passt zu bge-reranker-v2-m3 über vLLM/LiteLLM (Werte 0–1)
 ```
 - `purpose` ist handgepflegt wie bei den Quellen (§6): erster Absatz der Tool-Beschreibung und eine Zeile in den
   Server-`instructions` (`- memory_search_all (all sources you may read): <purpose>`). Der `purpose` von Hindsight sagt
@@ -1102,15 +1106,30 @@ keine importiert eine andere (§4).
    heute 1.000, mindestens 20) lang sind, geschnitten möglichst an einer Wortgrenze. Ein Treffer ohne Titel und ohne Text
    entfällt (mancher Reranker lehnt ein leeres Dokument ab); mit Titel, aber ohne Text, nimmt er mit dem Titel teil. Höchstens `rerank_texts` Texte: Sind es mehr, verlieren zuerst die längsten Kandidaten ihre hinteren
    Fenster; reicht es nicht einmal für ein Fenster pro Kandidat, kommen die Kandidaten in der Reihenfolge des Fallbacks
-   (Schritt 4) dran, der Rest entfällt.
+   (Schritt 4) dran, der Rest entfällt. Welche Fenster ein Kandidat behält (Inbetriebnahme 2026-10-14: bei 60–80
+   Kandidaten gegen 64 Texte bleibt meist ein Fenster je Treffer, und das erste verlor einem langen Wiki-Abschnitt seine
+   relevante Zeile): Hat er mehr Fenster, als ihm bleiben, behält er die mit den meisten Query-Wörtern. Query-Wörter sind
+   die verschiedenen kleingeschriebenen Wörter der Query mit mindestens 4 Zeichen; ein Fenster zählt jedes, das in
+   seinem kleingeschriebenen Text als Teilstring vorkommt (trifft deutsche Komposita, „Sauerteigansatz“); bei
+   Gleichstand gewinnt das frühere Fenster, und enthält keines ein Query-Wort, bleiben die ersten wie bisher. Kein
+   weiterer Dienstaufruf: Eine Wahl über Embeddings kostete ~230 ms je 1.000-Zeichen-Fenster auf dem TEI (64 Fenster
+   15 s) und wurde verworfen.
 3. **Rerank.** Ein Aufruf des `[semantic]`-Rerankers mit der Query (auf `rerank_max_chars` gekürzt) und allen Fenstern,
    unter `rerank_timeout`. Die Punktzahl eines Kandidaten ist die seines besten Fensters; gezeigt wird dieses Fenster
    (mit `…` an den Schnitten). Sortierung nach Punktzahl, dann `limit`. `meta.score` (zwei Nachkommastellen) zeigt dem
-   Agenten, wo die Relevanz abbricht (die Wiki-Suche füllt `limit` auch mit Treffern ohne Bezug); eine Schwelle gibt es
-   in v1 nicht.
+   Agenten, wo die Relevanz abbricht (die Wiki-Suche füllt `limit` auch mit Treffern ohne Bezug); eine Schwelle auf die
+   Ergebnisse gibt es nicht. Optional `source_min_score` (Entscheidung des Users 2026-10-14 nach der Inbetriebnahme:
+   Hindsights viele kurze Aussagen füllten in jeder Probe alle zehn Plätze, der kuratierte Wiki-Fakt kam nie vor): Jede
+   Quelle, die mit Treffern geantwortet hat, aber keinen unter den `limit` Ergebnissen hat, bekommt ihren besten Treffer
+   ins Ergebnis, wenn seine Punktzahl mindestens `source_min_score` beträgt. Er ersetzt das niedrigste Ergebnis einer
+   Quelle mit mindestens zwei Ergebnissen (Quellen nach Trust-Rang); ist kein solches mehr übrig, gilt das `limit`, und
+   die Garantie endet. Danach nach Punktzahl sortiert. Ohne Eintrag bleibt es bei der reinen Punktzahl-Reihenfolge. Keine
+   Grenzen für den Wert: Die Skalen unterscheiden sich (vLLM/LiteLLM mit bge-reranker-v2-m3: 0–1, Relevantes 0,14–0,98,
+   Fremdes 0,00–0,02; llama-server kann Rohwerte bis ins Negative liefern).
 4. **Fallback.** Scheitert der Rerank oder läuft `rerank_timeout` ab: abwechselnd je Quelle, die Quellen nach Trust-Rang
    (Rang 1 zuerst, bei gleichem Rang in Config-Reihenfolge), jede in ihrer eigenen Reihenfolge; jeder Treffer mit seinem
-   ersten Fenster, ohne `score`, dazu die Warnung `semantic_unavailable`.
+   besten Fenster nach Query-Wörtern (Schritt 2; ohne Query-Wort das erste), ohne `score`, dazu die Warnung
+   `semantic_unavailable`. `source_min_score` greift hier nicht: Der Fallback wechselt ohnehin zwischen den Quellen.
 
 Schlimmster Fall: `timeout` + `rerank_timeout`.
 
@@ -1150,7 +1169,7 @@ Damit stellt die Live-Probe (Plan 8, letzter Task) die Defaults ein und entschei
   Hindsight): bräuchte eine zweite Runde Abfragen und mehr Reranker-Last; die gemischte Liste stellt beides schon
   nebeneinander, wenn beides zur Frage passt. Auslöser: Das Call-Log zeigt, dass Agenten nach `memory_search_all` oft
   zum selben Thema nachfragen.
-- Eine `score`-Schwelle (erst nach der Live-Probe), ein `mode` pro LightRAG-Instanz, eine eigene Zeile in `kp smoke`
+- Eine `score`-Schwelle auf die Ergebnisse (die Live-Probe 2026-10-14 brachte stattdessen `source_min_score`, Ablauf 3), ein `mode` pro LightRAG-Instanz, eine eigene Zeile in `kp smoke`
   (Quellen und Reranker prüft der Smoke schon), `hindsight_explore` im Fan-out (ein `reflect` wäre zu langsam), eine
   Wasserfall-Kaskade nach Trust (§3).
 
@@ -1399,6 +1418,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
 | Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 (umgesetzt ~150) | Plan 5 |
 | LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (umgesetzt ~449; Prototyp ~420 Zeilen ohne Leerzeilen, davon ~45 Tool-Texte) | Plan 6 |
-| `memory_search_all` (Fan-out, Fenster, Rerank, Config, `search_hits` der drei Quellen, gemischter Trust; Reranker-Client nur verschoben) | 200 (umgesetzt ~260; `core/search_all.py` 219 Zeilen ohne Leer- und Kommentarzeilen, dazu netto ~40 in Core, Server, CLI und Quellen) | Plan 8 |
+| `memory_search_all` (Fan-out, Fenster, Rerank, Config, `search_hits` der drei Quellen, gemischter Trust; Reranker-Client nur verschoben) | 200 (umgesetzt ~300; `core/search_all.py` 257 Zeilen ohne Leer- und Kommentarzeilen, dazu netto ~40 in Core, Server, CLI und Quellen) | Plan 8 |
 | **Summe Dienst** | **~2.150** | plus Tests |
 | Anreicherung, Radar, weitere Forges | – | später, mit Auslöser |

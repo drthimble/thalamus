@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import itertools
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
@@ -29,6 +30,7 @@ TOOL = f"{NAME}_search_all"
 SCOPE = f"{NAME}:read"
 MIN_QUERY = 3
 MAX_TITLE = 100  # characters of a hit's title put before each of its windows as context
+MIN_WORD = 4# characters of a query word that counts when a long hit chooses its windows
 UNAVAILABLE = "reranker unavailable; hits in trust order, alternating between sources"
 
 
@@ -50,6 +52,10 @@ class SearchAllConfig(StrictModel):
     timeout: PositiveDuration = 20.0  # per source; Hindsight and LightRAG rerank internally
     rerank_timeout: PositiveDuration = 15.0  # the common rerank (~64 texts instead of the wiki search's 20)
     rerank_texts: int = Field(64, ge=1, le=256)  # texts per common rerank; lower it for a slow reranker
+    # Unset: pure score order. Set: after the common rerank each source that answered but has no hit among the `limit`
+    # results gets its best hit in, if that scores at least this (it replaces the lowest result of a source with
+    # several). No bounds: the scales of rerankers differ (0-1 for bge-reranker-v2-m3 via vLLM/LiteLLM, raw elsewhere).
+    source_min_score: float | None = None
 
 
 def windows(text: str, size: int) -> list[str]:
@@ -78,6 +84,20 @@ def fit(counts: list[int], limit: int) -> list[int]:
     return kept
 
 
+def query_words(query: str) -> set[str]:
+    """The distinct lowercase words of the query with at least MIN_WORD characters (shorter ones are mostly function
+    words)."""
+    return {word for word in re.findall(r"\w+", query.lower()) if len(word) >= MIN_WORD}
+
+
+def best_windows(pieces: list[str], count: int, words: set[str]) -> list[int]:
+    """The indices of the `count` windows with the most query words, best first. A word counts if it occurs in the
+    lowercased window, also inside a compound; on a tie the earlier window wins, so without any query word these are
+    the first windows."""
+    found = [sum(word in piece.lower() for word in words) for piece in pieces]
+    return sorted(range(len(pieces)), key=lambda w: (-found[w], w))[:count]
+
+
 def interleave[T](groups: list[list[T]]) -> list[T]:
     """One of each group in turn, in group order."""
     return [x for row in itertools.zip_longest(*groups) for x in row if x is not None]
@@ -86,6 +106,7 @@ def interleave[T](groups: list[list[T]]) -> list[T]:
 @dataclass
 class _Hit:
     item: Item  # its source's effective trust and `meta.source` already set
+    source: str  # the name of its source
     prefix: str  # the title as context before each window
     pieces: list[str]  # the windows of its content
 
@@ -142,7 +163,7 @@ class SearchAll:
         title = (item.title or "").strip()[: min(MAX_TITLE, size // 4)]
         prefix = f"{title}\n" if title else ""
         shown = replace(item, trust=trust, trust_reason=reason, meta={"source": name, **item.meta})
-        return _Hit(shown, prefix, windows(item.content, size - len(prefix)) or [""])
+        return _Hit(shown, name, prefix, windows(item.content, size - len(prefix)) or [""])
 
     async def _ask(
         self, sources: list[Searchable], query: str
@@ -191,13 +212,38 @@ class SearchAll:
             report.append(f"{name} {times[name]} ms {len(hits)} hits")
         return groups, warnings, stale, report
 
+    def _visible(
+        self, hits: list[_Hit], ranked: list[int], best: dict[int, tuple[float, int]], limit: int
+    ) -> list[int]:
+        """The `limit` best hits. With `source_min_score`, every source that answered but has none among them gets
+        its best hit in if that scores enough: it replaces the lowest result of a source with at least two (sources in
+        trust order); if there is none, the limit wins. Sorted by score."""
+        result, floor = ranked[:limit], self.config.source_min_score
+        if floor is None:
+            return result
+        for source in self.sources:
+            if any(hits[i].source == source.name for i in result):
+                continue
+            first = next((i for i in ranked if hits[i].source == source.name), None)
+            if first is None or best[first][0] < floor:
+                continue
+            names = [hits[i].source for i in result]
+            several = [i for i in result if names.count(hits[i].source) > 1]
+            if not several:
+                break
+            result.remove(several[-1])  # `result` is sorted: the last of them has the lowest score
+            result = sorted([*result, first], key=lambda i: -best[i][0])
+        return result
+
     async def search(self, query: str, limit: int = 10, max_trust: int = 4) -> Envelope:
         if len(query.strip()) < MIN_QUERY:
             raise SourceError(f"query too short: at least {MIN_QUERY} characters")
         groups, warnings, stale, report = await self._ask(self._chosen(max_trust), query)
         hits = interleave(groups)[: self.config.rerank_texts]  # the fallback order
         kept = fit([len(hit.pieces) for hit in hits], self.config.rerank_texts)
-        spans = [(i, w) for i, hit in enumerate(hits) for w in range(kept[i])]
+        words = query_words(query)
+        chosen = [best_windows(hit.pieces, count, words) for hit, count in zip(hits, kept)]  # per hit, best first
+        spans = [(i, w) for i, picked in enumerate(chosen) for w in picked]
         items: list[Item] = []
         if spans:
             started = time.perf_counter()
@@ -210,15 +256,15 @@ class SearchAll:
             except SemanticError:
                 report.append(f"rerank {len(spans)} texts failed after {elapsed_ms(started)} ms")
                 warnings.append(Notice("semantic_unavailable", UNAVAILABLE))
-                items = [_shown(hit, 0, None) for hit in hits[:limit]]
+                items = [_shown(hit, picked[0], None) for hit, picked in zip(hits[:limit], chosen)]
             else:
                 report.append(f"rerank {len(spans)} texts {elapsed_ms(started)} ms")
                 best: dict[int, tuple[float, int]] = {}
                 for (i, w), score in zip(spans, scores):
                     if i not in best or score > best[i][0]:
                         best[i] = (score, w)
-                ranked = sorted(best, key=lambda i: -best[i][0])[:limit]
-                items = [_shown(hits[i], best[i][1], best[i][0]) for i in ranked]
+                ranked = sorted(best, key=lambda i: -best[i][0])
+                items = [_shown(hits[i], best[i][1], best[i][0]) for i in self._visible(hits, ranked, best, limit)]
         log.info("%s: %s", TOOL, "; ".join(report))
         return Envelope(source=TOOL, trust=None, items=items, warnings=warnings, stale=stale)
 
