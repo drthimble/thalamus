@@ -1209,7 +1209,9 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
   ohne Root, mit `container run --init` (räumt git-Kindprozesse ab); Speicherlimit z. B. `-m 512M`.
 - **Netze:** `--network ai_shared --network ai_internal`. Das erste Netz (`ai_shared`) bekommt
   Gateway, DNS und Port-Forwarding: LAN-Port für Laptop/Handy, Egress zu Forgejo und TEI.
-  Hindsight wird über `ai_internal` per Name erreicht; Fallback ist die IP in der Config (§18).
+  Hindsight und LightRAG werden über `ai_internal` per Name erreicht; Fallback ist die IP in der Config (§18).
+  Brauchen ein Host-Prozess (Pipeline) oder eine WebUI auf dem Host ihre Ports, dann nur an `127.0.0.1`; der Proxy
+  nutzt diese Host-Ports nie.
 - **Mounts:** Volume für `/data`; Config read-only unter `/config/knowledge-proxy.toml`;
   Secrets als Dateien unter `/run/secrets/` oder per Env.
 - **LAN-Port** aus deinem API-Band (30000–39999), festgelegt beim Deployment.
@@ -1225,10 +1227,11 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 - [ ] API-Key rotieren; neuer Key nur in Facade und Pipeline.
 
 **LightRAG**
-- [ ] Nativ nur an `127.0.0.1` gebunden, im Container nur `ai_internal`, kein LAN-Port (zur Entwicklung von
-      Plan 6 vorübergehend im LAN). Die WebUI lässt sich nicht so gut absichern wie die API.
-- [ ] `LIGHTRAG_API_KEY` gesetzt und `WHITELIST_PATHS=/health` (sonst ist `/api/*` ohne Auth; Stand
-      2026-10-13 lehnt `/api/*` ohne Key ab). Den Key haben nur die Facade und du als Admin; den
+- [ ] Nativ nur an `127.0.0.1` gebunden, im Container nur `ai_internal`, kein LAN-Port; für die WebUI auf dem
+      Host `-p 127.0.0.1:<port>:9621` (zur Entwicklung von Plan 6 war LightRAG vorübergehend im LAN, seit
+      2026-10-14 nicht mehr). Die WebUI lässt sich nicht so gut absichern wie die API.
+- [ ] `LIGHTRAG_API_KEY` gesetzt und `WHITELIST_PATHS=/health` (sonst ist `/api/*` ohne Auth; Prüfung:
+      `/api/tags` ohne Key → 401 oder 403, so am 2026-10-13 und 2026-10-14). Den Key haben nur die Facade und du als Admin; den
       Entwicklungs-Key aus Plan 6 danach rotieren.
 - [ ] `/openapi.json` für die Facade erreichbar lassen (mit Key genügt): Der Drift-Check braucht es (§8a).
 - [ ] Mehrere Workspaces in einem Container teilen einen Key: Die Trennung ziehen dann nur die Scopes; `kp smoke`
@@ -1268,7 +1271,8 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
       suchen.
 
 **Prüfung aus dem Hermes-Container**
-- [ ] Hindsight über LAN-IP, Gateway und Container-IP: muss scheitern.
+- [ ] Hindsight und LightRAG über LAN-IP, Gateway und Container-IP: muss scheitern (auch von einem anderen
+      Rechner im LAN).
 - [ ] Facade ohne Token: 401. Mit Token: Tool-Liste nur mit den erlaubten Tools.
 
 **Apple Container**

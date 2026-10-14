@@ -156,11 +156,15 @@ container run -d --init --name knowledge-proxy \
 - **Data volume.** A fresh named volume may be root-owned. If `kp serve` reports "cannot create the
   call log directory", fix it once:
   `container run --rm -u 0 --entrypoint chown -v kp-data:/data knowledge-proxy:0.1.0 10001 /data`
-- **After start:** `container logs knowledge-proxy`; once the log shows `facts_wiki: indexed …`,
-  `container exec knowledge-proxy kp smoke` (a smoke run during the server's first clone disturbs it).
+- **After start:** `container logs knowledge-proxy`, then
+  `container exec knowledge-proxy env KP_DATA_DIR=/tmp/kp-smoke kp smoke`. With its own data directory the
+  smoke clones the wikis afresh into the container's `/tmp` and leaves the server's mirrors alone (see "Wiki
+  check" under Operations notes). `container exec knowledge-proxy ps` shows the init process as PID 1, `kp` as
+  PID 2.
 - **Networks.** The first network (`ai_shared`) carries the published port and egress; Hindsight and
-  LightRAG are reached via `ai_internal` (a LightRAG bound to `127.0.0.1` natively is not reachable from
-  inside a container).
+  LightRAG are reached by container name via `ai_internal`. If a host process or a web UI on the host needs
+  their ports, publish them on `127.0.0.1` only; the proxy never uses those host ports (from inside a
+  container a port bound to the host's `127.0.0.1` is not reachable).
 
 > **DNS fallback.** Bare hostnames may not resolve across custom networks (apple/container#1809).
 > If `kp smoke` cannot reach `hindsight`, take the container's IP from `container inspect hindsight`
@@ -178,7 +182,7 @@ docker run -d --init --name knowledge-proxy \
   -v /path/to/config:/config:ro \
   -v /path/to/secrets:/run/secrets:ro \
   knowledge-proxy:dev
-docker exec knowledge-proxy kp smoke
+docker exec knowledge-proxy env KP_DATA_DIR=/tmp/kp-smoke kp smoke
 ```
 
 ## Hardening and migration checklist
@@ -187,15 +191,17 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 
 **Hindsight**
 - [ ] Container only in `ai_internal`; no LAN port. If a host process (e.g. the pipeline) needs
-      access: `-p 127.0.0.1:30007:8888`.
+      access: `-p 127.0.0.1:30007:8888`. Its web UI, if used, on `127.0.0.1` as well.
 - [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` limited to read tools; the proxy needs only `recall` and `reflect` (the exact upstream tool definitions are pinned in `contract.lock.json`).
-- [ ] Rotate the API key; the new key goes only to the proxy and the pipeline.
+- [ ] Rotate the API key; the new key goes only to the proxy and the pipeline (and to the web UI's
+      `HINDSIGHT_CP_DATAPLANE_API_KEY`, if set).
 
 **LightRAG**
-- [ ] Bound to `127.0.0.1` natively, only `ai_internal` in a container, no LAN port. Its WebUI cannot be
-      secured as well as the API.
-- [ ] `LIGHTRAG_API_KEY` set and `WHITELIST_PATHS=/health` (otherwise `/api/*` is open without auth). Only the
-      proxy and you as admin have the key; rotate a key used during development.
+- [ ] Bound to `127.0.0.1` natively, only `ai_internal` in a container, no LAN port; for its WebUI on the
+      host publish `-p 127.0.0.1:<port>:9621`. The WebUI cannot be secured as well as the API.
+- [ ] `LIGHTRAG_API_KEY` set and `WHITELIST_PATHS=/health` (otherwise `/api/*` is open without auth; check:
+      `/api/tags` without key → 401 or 403). Only the proxy and you as admin have the key; rotate a key used
+      during development.
 - [ ] `/openapi.json` stays reachable for the proxy (with the key is enough): the drift check reads it.
 - [ ] Several workspaces in one container share one key: only the proxy's scopes keep them apart. `kp smoke`
       warns if LightRAG ignores an instance's `workspace` (same documents as the default workspace).
@@ -233,7 +239,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - [ ] All affected tokens rotated; search Hindsight and the Hermes logs for the old token strings.
 
 **Verify from the Hermes container**
-- [ ] Hindsight via LAN IP, gateway and container IP: must fail.
+- [ ] Hindsight and LightRAG via LAN IP, gateway and container IP: must fail (from another LAN host too).
 - [ ] Proxy without token: `curl -i http://<host>:<port>/mcp` → 401. With token: only the permitted
       tools are listed.
 

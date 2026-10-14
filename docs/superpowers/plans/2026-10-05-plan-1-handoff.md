@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-14, Etappe 2b umgesetzt und in Betrieb genommen: Plan 8, `memory_search_all`)
+# Übergabe: knowledge-proxy (Stand 2026-10-14, Etappe 4 erledigt: der Proxy läuft im Container auf dem Mac Mini, Upstreams gehärtet)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -17,12 +17,46 @@ Plan 6, gemergt und gepusht; in Betrieb seit 2026-10-13, die Härtung folgt mit 
 2b. ~~`memory_search_all`~~ (umgesetzt und am 2026-10-14 in Betrieb genommen, Plan 8; unten „Stand Plan 8“, der Entwurf unter
 „Stand Etappe 2b“) → 3. Websuche, ausgelagert
 ins eigene Projekt `knowledge-radar` (User, 2026-10-13; Entwurf und Übergabe dort in `docs/`), im Proxy bleibt nur die
-Anbindung als Upstream → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem
-Container.
+Anbindung als Upstream → 4. ~~Container~~ (Plan 2, Task 13, Schritt 7, dazu die Härtung; erledigt 2026-10-14, unten
+„Stand Etappe 4“) → 5. Config-Feintuning `[semantic]` erst nach dem Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Reihenfolge jetzt:** Task 7 von Plan 8 (Inbetriebnahme) ist am 2026-10-14 erledigt (Ergebnis unten in „Stand Plan 8“).
-Nächster Schritt: Etappe 4, Container (Plan 2, Task 13, Schritt 7).
+**Reihenfolge jetzt:** Etappe 4 ist am 2026-10-14 erledigt (unten „Stand Etappe 4“). Nächster Schritt: Etappe 5,
+Config-Feintuning `[semantic]` (vor dem ersten Schritt fragen).
+
+**Stand Etappe 4, Container (2026-10-14):** Der Proxy läuft auf dem Mac Mini unter Apple Container (dort Image
+`knowledge:latest`, Container `knowledge`, Volume `knowledge_data`, LAN-Port 30010; die README behält neutrale Namen),
+Claude nutzt ihn (`http://192.0.2.10:30010/mcp`). Kein Code; Doku in README („Deployment“, Härtungs-Checkliste) und
+Spec §14/§15. Mit dem User, er führte die Befehle auf dem Mini aus:
+- **Schritt 7:** `container exec knowledge env KP_DATA_DIR=/tmp/kp-smoke kp smoke` gegen die echten Upstreams: alle OK
+  (Hindsight 2,5 s, 45 Treffer; `facts_wiki` 69 Seiten, 229 Abschnitte, Rerank ohne Warnung; `agent_wiki`; `stories`
+  2 Dokumente). Hindsight und LightRAG per Containername über das interne Netz, Forgejo, TEI und Reranker über Egress.
+  SQLite 3.53.4 mit FTS5-Trigram. `--init` unter Apple Container: PID 1 `.cz-init`, `kp` PID 2, keine Zombies. Volume:
+  alles uid 10001, `calls.jsonl` 0600, `lost+found` (ext4) gehört root, harmlos; der `chown` aus der README war nötig
+  (57d922a). Der eigene `KP_DATA_DIR` lässt die Spiegel des Servers in Ruhe (jetzt so in der README).
+- **Härtung** (Plan 6 Task 6 Schritt 5, README-Checkliste): Vorher waren LightRAG (20005) und Hindsight (30007) aus dem
+  LAN erreichbar (vom Laptop geprüft, `/health` 200). Jetzt `-p 127.0.0.1:20005:9621` (die LightRAG-WebUI nutzt der User
+  lokal auf dem Mini) und `-p 127.0.0.1:30007:8888` (die Knowledge-Pipeline läuft nativ auf dem Mini); aus dem LAN
+  beide ohne Verbindung, der Proxy ohne Token 401. Hindsights Webinterface (20008, lokal) spricht die API im eigenen
+  Container an (`HINDSIGHT_CP_DATAPLANE_API_URL`, Default `http://localhost:8888`, Doku 0.9), braucht 30007 also nicht.
+  Keys von Hindsight und LightRAG rotiert, `WHITELIST_PATHS=/health` bestätigt (`/api/tags` ohne Key 403).
+- **Forgejo:** Der Smoke warnte erst „the token's user has admin rights“, obwohl `forge.api_url` (`tcgoellnitz/facts`)
+  und Karl (Write, restricted, kein Site-Admin) stimmten; welcher Token auf dem Mini lag, ist nicht geklärt. Der User
+  hat für Karl einen neuen Token angelegt (beide Repos, schreibend), danach Smoke ohne `forge`-Zeile. `main` von
+  `facts` ist für Karl gesperrt; im Agenten-Wiki (`direct_write`) muss Karl auf `main` pushen dürfen.
+- **Proben über den Proxy auf dem Mini (Claude, Client `desktop`):** alle Lese-Tools (`hindsight_recall`, `_reflect`
+  16 s, `_explore` 89 Einträge; `stories_documents`, `_search` naive, `_ask` mix; `<wiki>_check` beide: Facts 0 Fehler,
+  16 Warnungen, Agenten 0/0; `memory_search_all` „Auf welchem Port läuft LiteLLM?“ mit dem `ports.md`-Fenster, Score
+  0,66). Schreiben: Probe-Commit ins Agenten-Wiki (`d8123227a2`, sofort lesbar) und wieder gelöscht (`cec81442dd`);
+  Probe-PR facts#4 (Branch `kp/desktop/2026-10-14-probe-…`), der User schließt ihn und löscht den Branch. Der Client
+  `desktop` auf dem Mini hatte erst kein `facts_wiki:write` (bewusst); für die Proben hat der User es ergänzt.
+- **Stolperstein Claude Desktop:** Die App schreibt `claude_desktop_config.json` beim Beenden zurück; eine Änderung
+  während sie läuft, geht verloren. Erst ⌘Q, dann ändern, dann starten. Der alte direkte Hindsight-Eintrag ist raus.
+- **Bewusst offen:** `HINDSIGHT_API_MCP_ENABLED_TOOLS` (der User erweitert den Proxy dort wahrscheinlich noch). Der
+  native `kp serve` auf dem Laptop erreicht nach Härtung und Rotation weder Hindsight noch LightRAG, und sein Wiki-Token
+  ist gelöscht (nur für Entwicklungsläufe relevant). `hindsight_explore` liefert ~75.000 Zeichen, mehr als Claude Code
+  inline zeigt (landet in einer Datei); ein Kandidat für Etappe 5. In `homelab/ports.md` (Inhalt des Users) nennt die
+  Zeile Hindsight 30007 noch „LAN / Hermes“; den Port des Proxys hat der User korrigiert.
 
 **Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Die Umsetzung
 entstand im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **688 passed**, 43,6 s
@@ -190,6 +224,7 @@ Probe ist Task 6.
   `mix` (18 Treffer, 4 s) und `naive`, `stories_ask` (Antwort nach 33,5 s, unter `wait`, also ohne Abholschein);
   Call-Log mit Client `desktop`. Schritt 5 (Härtung: LightRAG nur an `127.0.0.1`, Key rotieren, `WHITELIST_PATHS=/health`)
   macht der User mit dem Umzug in den Container auf einem anderen System; bis dahin ist LightRAG im LAN erreichbar.
+  (Erledigt 2026-10-14, „Stand Etappe 4“.)
   Beobachtung für Etappe 2b: `stories_search` liefert im Modus `naive` mit `max_tokens` unter etwa 5.000 still eine
   leere Liste (LightRAG lässt dann keinen Platz für Textstellen); für das Fan-out von `memory_search_all` zu klären
   (entschieden 2026-10-13: Budget der Config, gekürzt wird im Proxy, §11a).
@@ -226,7 +261,7 @@ Probe ist Task 6.
   - Doku und Kommentare (Task 5), je eine Zeile:
     - `config.py`: Der Kommentar zur `url` nennt `:9621` (LightRAGs Default), `config.example.toml` und Spec §6 `:8081`.
     - ~~Quellen-README: „tested with 1.5.7“ wird erst mit Task 6 wahr.~~ (erledigt, Task 6 am 2026-10-13)
-    - README: Die Härtung hat keine Prüfzeile (`/api/*` ohne Key → 403); ~~der Abschnitt zu den Clients nennt nur
+    - README: ~~Die Härtung hat keine Prüfzeile (`/api/*` ohne Key → 403)~~ (erledigt in Etappe 4); ~~der Abschnitt zu den Clients nennt nur
       Hindsights langsame Tools~~ (erledigt nach Plan 7); ~~`desktop` braucht `stories:read` (in der Beispiel-Config),
       Task 6 Schritt 1~~ (erledigt in Plan 7).
     - README „Development“: Der Satz gilt nur für ein LightRAG mit Key (ohne Key beide Token-Zeilen streichen).
@@ -324,8 +359,9 @@ User zurückgestellt).
    MCP-Handshake mit Token; Wiki über `file://` aus einem Volume geklont und indexiert, `_search`/`_read`
    und `direct_write` (Commit + Push als `kp`) ok, Call-Log in `/data/logs`, `docker exec … kp smoke`
    Exit 0, ~80 MB RAM, Neustart nutzt den Klon weiter, `stop` in 0,5 s mit Exit 0, keine Zombies (`--init`).
-   Ein frisches Docker-Volume übernimmt den Besitzer `kp` von `/data`. **Weiter offen:** `kp smoke` gegen
-   die echten Upstreams und der Betrieb unter Apple Container (Volume-Besitz, Netze) auf dem Zielsystem.
+   Ein frisches Docker-Volume übernimmt den Besitzer `kp` von `/data`. ~~**Weiter offen:** `kp smoke` gegen
+   die echten Upstreams und der Betrieb unter Apple Container (Volume-Besitz, Netze) auf dem Zielsystem.~~
+   (Erledigt 2026-10-14, „Stand Etappe 4“.)
    Erst danach: Config-Feintuning
    (`rerank_candidates`/`rerank_max_chars` sind für den alten CPU-TEI bemessen; mit llama.cpp ist Luft,
    größere Texte brauchen aber größeres `-ub`/`-b` am llama-server — vorher kurz messen).
