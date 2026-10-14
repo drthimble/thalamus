@@ -45,6 +45,9 @@ def orientation_schema(max_queries: int) -> dict[str, Any]:
     }
 
 
+SEARCH_ALL_TOKENS = 2000  # memory_search_all (spec §11a): about 15 memories instead of the tool's 4096 tokens
+
+
 def memory_item(memory: dict[str, Any]) -> Item:
     when = memory.get("occurred_start") or memory.get("mentioned_at") or ""
     tags = memory.get("tags")
@@ -88,6 +91,10 @@ class HindsightTools:
         if not isinstance(results, list):
             raise SourceError("hindsight recall returned no result list")
         return [memory_item(m) for m in results if isinstance(m, dict)]
+
+    async def search_hits(self, query: str) -> Envelope:
+        """Candidates for memory_search_all: recall with budget mid and a smaller size (spec §11a)."""
+        return self._envelope(await self._recall(query, "mid", SEARCH_ALL_TOKENS))
 
     async def _orient(self, question: str, warnings: list[Notice]) -> tuple[str, list[str]]:
         cfg = self.config.explore

@@ -10,6 +10,7 @@ from typing import Any
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, parse_section, section_secret
+from knowledge_proxy.core.envelope import Envelope
 from knowledge_proxy.core.semantic import semantic_client
 from knowledge_proxy.core.source import SmokeResult, SourceError, describe, elapsed_ms
 from knowledge_proxy.sources.wiki.capabilities import WikiTools
@@ -57,6 +58,9 @@ class WikiSource:
 
     def capabilities(self) -> list[Capability]:
         return self._tools.capabilities()
+
+    async def search_hits(self, query: str) -> Envelope:
+        return await self._tools.search_hits(query)
 
     async def refresh(self) -> SectionIndex:
         """Pull if due; rebuild pages and index on a new HEAD; start the wiki check and the embedding fill if needed."""

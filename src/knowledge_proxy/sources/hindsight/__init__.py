@@ -9,6 +9,7 @@ from typing import Any
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, parse_section, section_secret
 from knowledge_proxy.core.drift import Contract, DriftWatch, smoke_warnings
+from knowledge_proxy.core.envelope import Envelope
 from knowledge_proxy.core.source import SmokeResult, describe, elapsed_ms
 from knowledge_proxy.sources.hindsight.capabilities import USED_BY, HindsightTools
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
@@ -35,6 +36,9 @@ class HindsightSource:
 
     async def contract(self) -> Contract:
         return await self.upstream.contract()
+
+    async def search_hits(self, query: str) -> Envelope:
+        return await self._tools.search_hits(query)
 
     async def start(self) -> None:
         self.drift.start()

@@ -26,6 +26,7 @@ from knowledge_proxy.sources.wiki.semantic import Semantic
 from knowledge_proxy.sources.wiki.write import Change, WikiWriter
 
 SYNC_FAILED = "wiki sync failed; serving the last good state"
+SEARCH_ALL_LIMIT = 10  # memory_search_all (spec §11a): hits like the default of <wiki>_search
 # A first write clones; then fetch, ls-remote, push, the pull request and a fetch after a rejected push.
 WRITE_TIMEOUT = CLONE_TIMEOUT + 6 * FETCH_TIMEOUT
 CHANGES_HELP = (
@@ -97,14 +98,15 @@ class WikiTools:
         inner = PurePosixPath(file.relative_to(root).as_posix())
         return None if ".git" in inner.parts or inner.suffix != ".md" else file
 
-    async def search(self, query: str, limit: int) -> Envelope:
+    async def search(self, query: str, limit: int, whole: bool = False) -> Envelope:
+        """`whole`: each hit with its whole best section instead of a snippet (memory_search_all, spec §11a)."""
         index = await self.refresh()
         head = self.mirror.head  # the HEAD of `index`: refresh() returns it without another await in between
         hits, notices = await hybrid_search(query, limit, index, self.semantic)  # TEI awaits: a refresh may run
         items = [
             self._item(
                 hit.page,
-                snippet(hit.section.text, query),
+                hit.section.text.strip() if whole else snippet(hit.section.text, query),
                 {
                     "type": hit.page.type,
                     "status": hit.page.status if hit.page.status != "stable" else None,
@@ -116,6 +118,9 @@ class WikiTools:
             for hit in hits
         ]
         return self._envelope(items, [*notices, *self.check.notices(head)])
+
+    async def search_hits(self, query: str) -> Envelope:
+        return await self.search(query, SEARCH_ALL_LIMIT, whole=True)
 
     async def read(self, path: str) -> Envelope:
         rel = page_path(path)
