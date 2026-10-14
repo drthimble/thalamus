@@ -1,0 +1,239 @@
+"""memory_search_all (spec §11a): one search over every source the client may read, reranked together.
+
+Knows the sources only through the `Searchable` protocol. Not a source itself: no trust of its own, no smoke.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import itertools
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, replace
+from typing import Annotated, Protocol, runtime_checkable
+
+from pydantic import Field
+
+from knowledge_proxy.core.auth import CLIENT
+from knowledge_proxy.core.capability import Capability
+from knowledge_proxy.core.config import PositiveDuration, StrictModel
+from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
+from knowledge_proxy.core.semantic import SemanticError, TeiClient
+from knowledge_proxy.core.source import SourceError, elapsed_ms
+
+log = logging.getLogger(__name__)
+
+NAME = "memory"  # tool memory_search_all, scope memory:read: no source may carry this name
+TOOL = f"{NAME}_search_all"
+SCOPE = f"{NAME}:read"
+MIN_QUERY = 3
+MAX_TITLE = 100  # characters of a hit's title put before each of its windows as context
+UNAVAILABLE = "reranker unavailable; hits in trust order, alternating between sources"
+
+
+@runtime_checkable
+class Searchable(Protocol):
+    """A source taking part in memory_search_all: a bounded list of candidates with their full text, in the
+    source's own order, with the source's warnings and `stale` as its tools return them."""
+
+    name: str
+    trust: Trust
+
+    async def search_hits(self, query: str) -> Envelope: ...
+
+
+class SearchAllConfig(StrictModel):
+    """The optional `[search_all]` section."""
+
+    purpose: str = Field(min_length=1)  # hand-curated like a source purpose: tool description and instructions
+    timeout: PositiveDuration = 20.0  # per source; Hindsight and LightRAG rerank internally
+    rerank_timeout: PositiveDuration = 15.0  # the common rerank (~64 texts instead of the wiki search's 20)
+    rerank_texts: int = Field(64, ge=1, le=256)  # texts per common rerank; lower it for a slow reranker
+
+
+def windows(text: str, size: int) -> list[str]:
+    """`text` in pieces of at most `size` characters, each cut at the last whitespace before the limit if any."""
+    pieces = []
+    rest = text.strip()
+    while rest:
+        if len(rest) <= size:
+            pieces.append(rest)
+            break
+        cut = max(rest.rfind(c, 0, size + 1) for c in " \n\t")
+        cut = cut if cut > 0 else size
+        pieces.append(rest[:cut].rstrip())
+        rest = rest[cut:].lstrip()
+    return pieces
+
+
+def fit(counts: list[int], limit: int) -> list[int]:
+    """Windows kept per hit, at most `limit` in all (if every hit keeps one): the longest lose trailing ones first."""
+    kept = list(counts)
+    while sum(kept) > limit:
+        longest = max(range(len(kept)), key=kept.__getitem__)
+        if kept[longest] <= 1:
+            break
+        kept[longest] -= 1
+    return kept
+
+
+def interleave[T](groups: list[list[T]]) -> list[T]:
+    """One of each group in turn, in group order."""
+    return [x for row in itertools.zip_longest(*groups) for x in row if x is not None]
+
+
+@dataclass
+class _Hit:
+    item: Item  # its source's effective trust and `meta.source` already set
+    prefix: str  # the title as context before each window
+    pieces: list[str]  # the windows of its content
+
+
+def _shown(hit: _Hit, window: int, score: float | None) -> Item:
+    last = len(hit.pieces) - 1
+    content = ("…" if window else "") + hit.pieces[window] + ("…" if window < last else "")
+    meta = hit.item.meta if score is None else {**hit.item.meta, "score": round(score, 2)}
+    return replace(hit.item, content=content, meta=meta)
+
+
+def _retrieve(task: asyncio.Task) -> None:
+    """A cancelled search may still fail while it cleans up: fetch the exception so asyncio does not log it."""
+    if not task.cancelled():
+        task.exception()
+
+
+class SearchAll:
+    def __init__(
+        self,
+        config: SearchAllConfig,
+        sources: list[Searchable],
+        tei: TeiClient,
+        scopes: Callable[[str | None], frozenset[str]],
+    ):
+        self.config = config
+        self.purpose = config.purpose
+        self.sources = sorted(sources, key=lambda s: s.trust.rank)  # stable: config order within a rank
+        self.tei = tei
+        self._scopes = scopes  # client name -> its scopes (ClientRegistry.scopes_for)
+
+    async def close(self) -> None:
+        await self.tei.close()
+
+    def _chosen(self, max_trust: int) -> list[Searchable]:
+        client = CLIENT.get()
+        if client is None:
+            raise SourceError(f"{TOOL} needs a client identity")
+        scopes = self._scopes(client)
+        chosen = [s for s in self.sources if f"{s.name}:read" in scopes and s.trust.rank <= max_trust]
+        if not chosen:
+            raise SourceError("no sources to search (check max_trust and this client's scopes)")
+        return chosen
+
+    def _hit(self, name: str, envelope: Envelope, item: Item) -> _Hit:
+        trust, reason = envelope.effective(item)
+        size = self.tei.config.rerank_max_chars
+        title = (item.title or "")[: min(MAX_TITLE, size // 4)]
+        prefix = f"{title}\n" if title else ""
+        shown = replace(item, trust=trust, trust_reason=reason, meta={"source": name, **item.meta})
+        return _Hit(shown, prefix, windows(item.content, size - len(prefix)) or [""])
+
+    async def _ask(
+        self, sources: list[Searchable], query: str
+    ) -> tuple[list[list[_Hit]], list[Notice], bool, list[str]]:
+        """Fan-out: every source in parallel, at most `timeout`; the rest is cancelled without waiting for it.
+        Returns the hits per answering source, the warnings, `stale` and the log report."""
+        times: dict[str, int] = {}
+
+        async def timed(source: Searchable) -> Envelope:
+            started = time.perf_counter()
+            try:
+                return await source.search_hits(query)
+            finally:
+                times[source.name] = elapsed_ms(started)
+
+        tasks = [asyncio.create_task(timed(source)) for source in sources]
+        try:
+            await asyncio.wait(tasks, timeout=self.config.timeout)
+        finally:
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+                    task.add_done_callback(_retrieve)
+        groups, warnings, stale, report = [], [], False, []
+        for source, task in zip(sources, tasks):
+            name = source.name
+            if not task.done() or task.cancelled():
+                warnings.append(Notice("source_timeout", f"{name}: no answer within {self.config.timeout:g} s"))
+                report.append(f"{name} timeout")
+                continue
+            if (exc := task.exception()) is not None:
+                if isinstance(exc, SourceError):  # its text is meant for clients
+                    message = f"{name}: {exc}"
+                else:  # masked like an unexpected tool error; the details go to the log
+                    log.warning("%s: source %s failed", TOOL, name, exc_info=exc)
+                    message = f"{name}: failed"
+                warnings.append(Notice("source_failed", message))
+                report.append(f"{name} failed")
+                continue
+            envelope = task.result()
+            stale = stale or envelope.stale
+            warnings += [Notice(w.code, f"{name}: {w.message}") for w in envelope.warnings]
+            groups.append([self._hit(name, envelope, item) for item in envelope.items])
+            report.append(f"{name} {times[name]} ms {len(envelope.items)} hits")
+        return groups, warnings, stale, report
+
+    async def search(self, query: str, limit: int = 10, max_trust: int = 4) -> Envelope:
+        if len(query.strip()) < MIN_QUERY:
+            raise SourceError(f"query too short: at least {MIN_QUERY} characters")
+        groups, warnings, stale, report = await self._ask(self._chosen(max_trust), query)
+        hits = interleave(groups)[: self.config.rerank_texts]  # the fallback order
+        kept = fit([len(hit.pieces) for hit in hits], self.config.rerank_texts)
+        spans = [(i, w) for i, hit in enumerate(hits) for w in range(kept[i])]
+        items: list[Item] = []
+        if spans:
+            started = time.perf_counter()
+            try:
+                scores = await self.tei.rerank(
+                    query[: self.tei.config.rerank_max_chars],
+                    [hits[i].prefix + hits[i].pieces[w] for i, w in spans],
+                    self.config.rerank_timeout,
+                )
+            except SemanticError:
+                report.append(f"rerank {len(spans)} texts failed after {elapsed_ms(started)} ms")
+                warnings.append(Notice("semantic_unavailable", UNAVAILABLE))
+                items = [_shown(hit, 0, None) for hit in hits[:limit]]
+            else:
+                report.append(f"rerank {len(spans)} texts {elapsed_ms(started)} ms")
+                best: dict[int, tuple[float, int]] = {}
+                for (i, w), score in zip(spans, scores):
+                    if i not in best or score > best[i][0]:
+                        best[i] = (score, w)
+                ranked = sorted(best, key=lambda i: -best[i][0])[:limit]
+                items = [_shown(hits[i], best[i][1], best[i][0]) for i in ranked]
+        log.info("%s: %s", TOOL, "; ".join(report))
+        return Envelope(source=TOOL, trust=None, items=items, warnings=warnings, stale=stale)
+
+    def capability(self) -> Capability:
+        cfg = self.config
+
+        async def search_all(
+            query: str,
+            limit: Annotated[int, Field(ge=1, le=30)] = 10,
+            max_trust: Annotated[int, Field(ge=1, le=5)] = 4,
+        ) -> Envelope:
+            return await self.search(query, limit, max_trust)
+
+        return Capability(
+            TOOL,
+            "Searches every memory source you may read at once and reranks all hits together (can take up to "
+            f"{int(cfg.timeout + cfg.rerank_timeout)} s). Each hit names its source and trust and shows its "
+            "best-matching passage; score is the reranker's relevance (higher is more relevant). Dates keep their "
+            "source's meaning: updated (a wiki page's last review), date (when a memory happened or was "
+            "mentioned), indexed (when a document was ingested); text passages have none. synthesized marks "
+            "summaries an LLM wrote. max_trust (1-5, default 4) leaves out less trustworthy levels; 5 includes "
+            "external sources. Sources that fail or time out are named in warnings.",
+            SCOPE,
+            search_all,
+            timeout=cfg.timeout + cfg.rerank_timeout + 5,
+        )

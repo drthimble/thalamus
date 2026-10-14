@@ -1,5 +1,10 @@
 """Shared test doubles; importable as `fakes` through `pythonpath` in pyproject.toml."""
 
+import asyncio
+import json
+
+import httpx2
+
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Trust
 from knowledge_proxy.core.source import SmokeResult, SourceError
@@ -47,3 +52,39 @@ class FakeForge:
 
     async def check(self) -> tuple[list[str], list[str]]:
         return self.errors, self.warnings
+
+
+class HitSource:
+    """A Searchable fake: answers with `items`, raises `error` or sleeps `delay` first; records the queries."""
+
+    def __init__(self, name, trust=Trust.CURATED, items=(), error=None, delay=0.0, warnings=(), stale=False):
+        self.name, self.trust = name, trust
+        self.items, self.error, self.delay = list(items), error, delay
+        self.warnings, self.stale = list(warnings), stale
+        self.queries: list[str] = []
+
+    async def search_hits(self, query: str) -> Envelope:
+        self.queries.append(query)
+        await asyncio.sleep(self.delay)
+        if self.error is not None:
+            raise self.error
+        return Envelope(self.name, self.trust, items=self.items, warnings=self.warnings, stale=self.stale)
+
+
+class FakeReranker:
+    """The Cohere/Jina rerank API: the score of a text is how often it contains "match"; may be down or slow."""
+
+    def __init__(self):
+        self.documents: list[str] = []
+        self.down = False
+        self.delay = 0.0
+
+    async def handler(self, request: httpx2.Request) -> httpx2.Response:
+        body = json.loads(request.content)
+        self.documents += body["documents"]
+        await asyncio.sleep(self.delay)
+        if self.down:
+            return httpx2.Response(503)
+        scores = [text.count("match") / 10 for text in body["documents"]]
+        results = [{"index": i, "relevance_score": score} for i, score in enumerate(scores)]
+        return httpx2.Response(200, json={"results": results})

@@ -52,6 +52,10 @@ class ClientRegistry:
                 found = Identity(name, scopes)
         return found
 
+    def scopes_for(self, client_id: str | None) -> frozenset[str]:
+        """The scopes of a client; none for an unknown client or without identity (memory_search_all, §11a)."""
+        return next((scopes for name, _, scopes in self._clients if name == client_id), frozenset())
+
     def wait_for(self, client_id: str | None) -> float | None:
         """How long a call of this client may run before it returns a job ticket; None = until the end."""
         return self._waits.get(client_id)

@@ -68,3 +68,10 @@ def test_wait_for_returns_the_client_wait():
     assert r.wait_for(None) is None
     assert r.has_wait
     assert not registry(hermes=("tok-h", [])).has_wait
+
+
+def test_scopes_for_returns_the_client_scopes():
+    r = registry(hermes=("tok-h", ["hindsight:read", "memory:read"]))
+    assert r.scopes_for("hermes") == frozenset({"hindsight:read", "memory:read"})
+    assert r.scopes_for("unknown") == frozenset()
+    assert r.scopes_for(None) == frozenset()
