@@ -110,7 +110,7 @@ src/knowledge_proxy/
     drift.py                Lock lesen, vergleichen, Report erzeugen; Drift-Schleife und Notice für jede
                             Quelle mit Vertrag (Plan 6, vorher in der Hindsight-Quelle)
     observability.py        Call-Log-Schreiber (JSONL, Rotation)
-    semantic.py             [semantic]: SemanticConfig, TeiClient (TEI-Embeddings, Cohere/Jina-Rerank), semantic_client
+    semantic.py             [semantic]: SemanticConfig, TeiClient (OpenAI-Embeddings, Cohere/Jina-Rerank), semantic_client
                             (Client samt Rerank-Key aus der rohen Sektion); Plan 8, vorher in der Wiki-Quelle
     search_all.py           memory_search_all (§11a): Protokoll Searchable, Config [search_all], Fan-out, Fenster,
                             gemeinsamer Rerank
@@ -261,8 +261,11 @@ host = "0.0.0.0"                          # Default 127.0.0.1; die Container-Con
 port = 8000                               # Default 8000, erlaubt 1–65535
 
 [semantic]                                # optional; ohne diese Sektion nur FTS-Suche
-embed_url      = "http://192.0.2.10:30008"   # BAAI/bge-m3, 1024 Dim., mehrsprachig
-rerank_url     = "http://192.0.2.10:30009"   # llama-server --rerank (bge-reranker-v2-m3), POST /v1/rerank (Cohere/Jina-API)
+embed_url      = "http://192.0.2.10:30008/v1/embeddings"   # voller Endpunkt, OpenAI-Embeddings-API (TEI, LiteLLM); BAAI/bge-m3, 1024 Dim., mehrsprachig
+# embed_model  = "bge-m3"                 # optional; als `model` gesendet und Modellname im Cache (LiteLLM braucht ihn)
+# embed_token_file = "/run/secrets/embed_token"   # optional; Key des Embedding-Servers (LiteLLM), Bearer nur an embed_url
+embed_max_chars = 8000                    # jeder Text gekürzt (die OpenAI-API kennt kein truncate); 8k-Token-Modelle
+rerank_url     = "http://192.0.2.10:30009/v1/rerank"   # voller Endpunkt, nichts angehängt; llama-server --rerank (bge-reranker-v2-m3), Cohere/Jina-API
 rerank_token_file = "/run/secrets/reranker_token"     # llama-server --api-key; Bearer nur an rerank_url
 # rerank_model = "bge-reranker-v2-m3"   # optional; als `model` im Rerank-Request (LiteLLM/vLLM mit mehreren Modellen)
 batch_size     = 32                       # = max_client_batch_size von TEI (embed); der Reranker bekommt dieselben Stücke
@@ -634,12 +637,14 @@ HEAD wird der Index komplett neu gebaut (Millisekunden bei ~100 Seiten).
 
 **Semantisch (nur mit `[semantic]`):** Gewinn sind Treffer über Sprachgrenzen („apple tree pruning“ →
 „Apfelbaum“) und über Synonyme („reverse proxy“ → nginx-Seite).
-- Einheit ist der H2-Abschnitt (liefert der Parser). Vektoren über TEI `/embed`, in Batches von
-  `batch_size` mit `truncate: true`, höchstens `max_concurrent` Requests gleichzeitig pro Endpunkt
-  und Wiki-Quelle (ein TEI-Client pro Wiki).
+- Einheit ist der H2-Abschnitt (liefert der Parser). Vektoren über die OpenAI-Embeddings-API
+  (`POST {embed_url}`, z. B. TEI oder LiteLLM `.../v1/embeddings`), in Batches von `batch_size`, jeder
+  Text auf `embed_max_chars` gekürzt (die API kennt kein `truncate`), höchstens `max_concurrent`
+  Requests gleichzeitig pro Endpunkt und Wiki-Quelle (ein Client pro Wiki).
 - Embedding-Cache in SQLite (`$KP_DATA_DIR/wikis/<instanz>.embeddings.sqlite`), Schlüssel = Hash
-  aus Modellname und Abschnittstext; nach einem Pull werden nur geänderte Abschnitte neu
-  eingebettet. Das übernimmt ein Hintergrund-Task pro neuem HEAD in Stücken von
+  aus Modellname und Abschnittstext; Modellname ist `embed_model`, sonst das `model`, das der Server
+  auf eine Probe meldet (TEI: seine Modell-ID), einmal pro Prozess; nach einem Pull werden nur
+  geänderte Abschnitte neu eingebettet. Das übernimmt ein Hintergrund-Task pro neuem HEAD in Stücken von
   `batch_size × max_concurrent`, jedes Stück sofort im Cache (Frist `index_timeout` pro Stück); eine
   Suche wartet nie darauf und nutzt die Vektoren, die schon da sind.
 - Vektorsuche als Skalarprodukt der normierten Vektoren (`math.sumprod` über `array("f")`, stdlib;

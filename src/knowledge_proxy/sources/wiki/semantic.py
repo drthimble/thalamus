@@ -133,7 +133,7 @@ class Semantic:
             log.info("embedded %d sections (%d new)", len(keys), len(missing))
 
     def nearest(self, index: SectionIndex, vector: Vector, k: int) -> list[int]:
-        """Section ids of `index` with the highest cosine similarity (TEI vectors are normalized: dot product).
+        """Section ids of `index` with the highest cosine similarity (the client normalizes the vectors: dot product).
 
         Empty if `index` was replaced meanwhile: the ids of the new index would point at other sections.
         """

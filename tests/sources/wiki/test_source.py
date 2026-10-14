@@ -70,20 +70,25 @@ def test_build_token_is_optional(remote, tmp_path, monkeypatch):
     assert "source 'facts_wiki'" in str(exc.value)
 
 
-def test_build_resolves_the_rerank_key(remote, tmp_path, monkeypatch):
-    base = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
-    assert make_source(remote, tmp_path, semantic=base).semantic.tei._rerank_token is None
-    monkeypatch.setenv("KP_TEST_RERANK_KEY", "rr-key")
-    source = make_source(remote, tmp_path, semantic={**base, "rerank_token_env": "KP_TEST_RERANK_KEY"})
-    assert source.semantic.tei._rerank_token == "rr-key"
-    key_file = tmp_path / "rerank.key"
+@pytest.mark.parametrize("name", ["embed", "rerank"])
+def test_build_resolves_the_server_keys(remote, tmp_path, monkeypatch, name):
+    base = {"embed_url": "http://tei:1/v1/embeddings", "rerank_url": "http://llama:2/v1/rerank"}
+    other = {"embed": "rerank", "rerank": "embed"}[name]
+
+    def tokens(semantic):
+        tei = make_source(remote, tmp_path, semantic={**base, **semantic}).semantic.tei
+        return getattr(tei, f"_{name}_token"), getattr(tei, f"_{other}_token")
+
+    assert tokens({}) == (None, None)
+    monkeypatch.setenv("KP_TEST_SERVER_KEY", "env-key")
+    assert tokens({f"{name}_token_env": "KP_TEST_SERVER_KEY"}) == ("env-key", None)  # never the other server's key
+    key_file = tmp_path / "server.key"
     key_file.write_text("file-key\n", encoding="utf-8")
-    source = make_source(remote, tmp_path, semantic={**base, "rerank_token_file": str(key_file)})
-    assert source.semantic.tei._rerank_token == "file-key"
-    monkeypatch.delenv("KP_TEST_RERANK_KEY")
+    assert tokens({f"{name}_token_file": str(key_file)}) == ("file-key", None)
+    monkeypatch.delenv("KP_TEST_SERVER_KEY")
     with pytest.raises(ConfigError) as exc:
-        make_source(remote, tmp_path, semantic={**base, "rerank_token_env": "KP_TEST_RERANK_KEY"})
-    assert "[semantic]" in str(exc.value) and "rerank_token_env" in str(exc.value)
+        tokens({f"{name}_token_env": "KP_TEST_SERVER_KEY"})
+    assert "[semantic]" in str(exc.value) and f"{name}_token_env" in str(exc.value)
 
 
 @pytest.mark.parametrize(

@@ -56,7 +56,12 @@ leading `/` are normalized away.
   title 5, heading 3, tags 2, body 1. Rebuilt in memory on every new HEAD. The query becomes up to
   32 distinct words of at least 3 characters, edge punctuation stripped, each cut to 64 characters,
   quoted, joined with `OR`.
-- Semantic (only with `[semantic]`): section vectors from TEI `/embed`, cached in
+- Semantic (only with `[semantic]`): section vectors from the OpenAI embeddings API,
+  `POST {embed_url}` with the full endpoint (TEI or LiteLLM `.../v1/embeddings`), each text cut to
+  `embed_max_chars` (the API cannot ask the server to truncate; default 8000 for 8k-token models
+  such as bge-m3, about 1000 for a 512-token model). `embed_model` is sent as `model` (LiteLLM
+  routes by it); an optional Bearer key from `embed_token_env`/`embed_token_file` goes to
+  `embed_url` only. Vectors are cached in
   `$KP_DATA_DIR/wikis/<name>.embeddings.sqlite` (key = model + text, so only changed sections are
   embedded again). One background task fills them after a new HEAD, in chunks of
   `batch_size × max_concurrent`, each chunk cached at once (`index_timeout` per chunk); a search
@@ -64,17 +69,19 @@ leading `/` are normalized away.
 - A search takes the FTS top `rerank_candidates/2` pages (their best section) plus the vector top
   `rerank_candidates/2` sections, cuts query and candidate texts to `rerank_max_chars` and lets the
   reranker order them; the best section per page is kept. The reranker is llama-server (llama.cpp)
-  `POST {rerank_url}/v1/rerank` (Cohere/Jina API), with an optional Bearer key from
-  `rerank_token_env`/`rerank_token_file`, sent to `rerank_url` only. Any server with that API works
-  (e.g. vLLM behind LiteLLM); if it serves several models, set `rerank_model` (sent as `model`).
+  `POST {rerank_url}` (Cohere/Jina API); `rerank_url` is the full endpoint (`.../v1/rerank`),
+  nothing is appended. An optional Bearer key from `rerank_token_env`/`rerank_token_file` is sent
+  to `rerank_url` only. Any server with that API works (e.g. vLLM behind LiteLLM); if it serves
+  several models, set `rerank_model` (sent as `model`).
 - llama-server needs `--rerank --embedding --pooling rank` and a physical batch that holds one
   query + document pair: `-ub 1024 -b 1024` (llama.cpp does not truncate; both texts are cut to
   `rerank_max_chars`, default 1000 characters, about 600-700 tokens; raise `-ub`/`-b` with it).
 - Rerank cost grows with candidates × text length; the defaults 20 × 1000 characters were sized for a
   CPU reranker. If embedding or rerank fails or is too slow (`query_timeout`), the order is lexical
   and the warning `semantic_unavailable` is added.
-- Each wiki has its own TEI client: `max_concurrent` applies per wiki and endpoint.
-- After a model change in TEI restart the proxy (the model id is read once per process).
+- Each wiki has its own client: `max_concurrent` applies per wiki and endpoint.
+- The model in the cache key is `embed_model`, else the `model` the server reports for a probe
+  (TEI: its model id), read once per process: after a model change in TEI restart the proxy.
 
 ## Format v2
 

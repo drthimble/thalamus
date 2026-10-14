@@ -191,17 +191,18 @@ def concept_vector(text: str) -> list[float]:
     return [x / norm for x in vector]
 
 
-ENDPOINTS = {"/info": "info", "/embed": "embed", "/v1/rerank": "rerank"}  # any other path answers 404
+ENDPOINTS = {"/v1/embeddings": "embed", "/v1/rerank": "rerank"}  # any other path answers 404
 
 
 class FakeTei:
-    """TEI 1.9 /info and /embed (batch limit 32 -> HTTP 422) plus llama.cpp's /v1/rerank, recording every request."""
+    """TEI 1.9's OpenAI route /v1/embeddings (batch limit 32 -> HTTP 422) plus llama.cpp's /v1/rerank, recording
+    every request."""
 
     def __init__(self):
         self.requests: list[tuple[str, int]] = []  # (endpoint, number of texts)
         self.bodies: list[dict] = []  # the JSON body of every embed/rerank request
         self.auth: defaultdict[str, list[str | None]] = defaultdict(list)  # endpoint -> Authorization headers
-        self.api_key: str | None = None  # if set: rerank answers 401 unless it carries `Bearer <api_key>`
+        self.api_keys: dict[str, str] = {}  # endpoint -> key: it answers 401 unless the request carries `Bearer <key>`
         self.active = self.max_active = 0
         self.delay = 0.0
         self.down: set[str] = set()  # endpoints answering 503
@@ -213,12 +214,9 @@ class FakeTei:
         if endpoint is None:
             return httpx2.Response(404)
         self.auth[endpoint].append(request.headers.get("authorization"))
-        if endpoint == "info":
-            self.requests.append(("info", 0))
-            return httpx2.Response(200, json={"model_id": "fake/bge-m3", "max_client_batch_size": 32})
         body = json.loads(request.content)
         self.bodies.append(body)
-        texts = body["inputs"] if endpoint == "embed" else body["documents"]
+        texts = body["input"] if endpoint == "embed" else body["documents"]
         self.requests.append((endpoint, len(texts)))
         self.active += 1
         self.max_active = max(self.max_active, self.active)
@@ -228,7 +226,8 @@ class FakeTei:
             self.active -= 1
         if endpoint in self.down:
             return httpx2.Response(503)
-        if endpoint == "rerank" and self.api_key and self.auth[endpoint][-1] != f"Bearer {self.api_key}":
+        key = self.api_keys.get(endpoint)
+        if key and self.auth[endpoint][-1] != f"Bearer {key}":
             return httpx2.Response(401, json={"error": {"message": "Invalid API Key", "type": "authentication_error"}})
         if self.reply is not None:
             return httpx2.Response(200, json=self.reply)
@@ -236,7 +235,8 @@ class FakeTei:
             if len(texts) > 32:
                 error = f"batch size {len(texts)} > maximum allowed batch size 32"
                 return httpx2.Response(422, json={"error": error, "error_type": "Validation"})
-            return httpx2.Response(200, json=[concept_vector(t) for t in texts])
+            data = [{"object": "embedding", "embedding": concept_vector(t), "index": i} for i, t in enumerate(texts)]
+            return httpx2.Response(200, json={"object": "list", "data": data, "model": "fake/bge-m3"})
         scores = [self.score(body["query"], t) for t in texts]
         order = sorted(range(len(texts)), key=lambda i: -scores[i])
         return httpx2.Response(200, json={"results": [{"index": i, "relevance_score": scores[i]} for i in order]})
@@ -252,12 +252,15 @@ def fake_tei() -> FakeTei:
 
 @pytest.fixture
 def make_semantic(tmp_path, fake_tei):
-    """Factory: `make_semantic(rerank_token=None, **overrides)` -> Semantic on `fake_tei`, cache in tmp_path."""
+    """Factory: `make_semantic(embed_token=None, rerank_token=None, **overrides)` -> Semantic on `fake_tei`, cache in
+    tmp_path."""
     made = []
 
-    def make(cache=None, rerank_token=None, **overrides):
-        cfg = SemanticConfig(**{"embed_url": "http://tei:30008", "rerank_url": "http://tei:30009", **overrides})
-        client = TeiClient(cfg, transport=httpx2.MockTransport(fake_tei.handler), rerank_token=rerank_token)
+    def make(cache=None, embed_token=None, rerank_token=None, **overrides):
+        urls = {"embed_url": "http://tei:30008/v1/embeddings", "rerank_url": "http://tei:30009/v1/rerank"}
+        cfg = SemanticConfig(**{**urls, **overrides})
+        transport = httpx2.MockTransport(fake_tei.handler)
+        client = TeiClient(cfg, transport=transport, embed_token=embed_token, rerank_token=rerank_token)
         semantic = Semantic(cfg, client, EmbeddingCache(cache or tmp_path / "embeddings.sqlite"))
         made.append(semantic)
         return semantic

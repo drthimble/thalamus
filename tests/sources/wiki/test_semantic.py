@@ -49,9 +49,12 @@ async def test_batch_size_above_the_server_limit_fails(make_semantic, fake_tei):
 @pytest.mark.parametrize(
     "endpoint,reply",
     [
-        ("embed", [[0.1]]),  # one vector for two texts
+        ("embed", [[0.1], [0.2]]),  # TEI's native bare list: not the OpenAI shape
+        ("embed", {"data": [{"index": 0, "embedding": [0.1]}]}),  # one vector for two texts
         ("embed", {"error": "x"}),
-        ("embed", [["a", "b"], [1.0]]),
+        ("embed", {"data": [{"index": 0, "embedding": ["a", "b"]}, {"index": 1, "embedding": [1.0]}]}),
+        ("embed", {"data": [{"index": 0, "embedding": [0.1]}, {"index": 0, "embedding": [0.2]}]}),  # dup
+        ("embed", {"data": [{"index": 0, "embedding": [0.1]}, {"index": 2, "embedding": [0.2]}]}),
         ("rerank", {"results": [{"index": 5, "relevance_score": 1.0}]}),
         ("rerank", {"results": [{"index": 0}]}),
         ("rerank", "nope"),
@@ -69,11 +72,42 @@ async def test_unexpected_shapes_become_semantic_errors(make_semantic, fake_tei,
             await tei.rerank("q", ["a"], 5)
 
 
-async def test_model_is_fetched_once(make_semantic, fake_tei):
+async def test_embed_aligns_vectors_by_index(make_semantic, fake_tei):
+    fake_tei.reply = {"data": [{"index": 1, "embedding": [0.0, 1.0]}, {"index": 0, "embedding": [1.0, 0.0]}]}
+    vectors = await make_semantic().tei.embed(["a", "b"], 5)
+    assert [vector.tolist() for vector in vectors] == [[1.0, 0.0], [0.0, 1.0]]
+
+
+async def test_embed_normalizes_the_vectors(make_semantic, fake_tei):
+    fake_tei.reply = {"data": [{"index": 0, "embedding": [3.0, 4.0]}, {"index": 1, "embedding": [0.0, 0.0]}]}
+    vectors = await make_semantic().tei.embed(["a", "b"], 5)  # not every server normalizes; the search needs it
+    assert [vector.tolist() for vector in vectors] == [pytest.approx([0.6, 0.8]), [0.0, 0.0]]
+
+
+async def test_embed_texts_are_cut_to_embed_max_chars(make_semantic, fake_tei):
+    await make_semantic(embed_max_chars=20).tei.embed(["x" * 30, "short"], 5)  # the OpenAI API cannot ask to truncate
+    assert fake_tei.bodies == [{"input": ["x" * 20, "short"]}]
+
+
+async def test_the_model_is_probed_once(make_semantic, fake_tei):
     semantic = make_semantic()
+    assert await semantic.tei.model(5) == "fake/bge-m3"  # the model the server reports (TEI: its model id)
     assert await semantic.tei.model(5) == "fake/bge-m3"
-    assert await semantic.tei.model(5) == "fake/bge-m3"
-    assert fake_tei.count("info") == 1
+    assert fake_tei.requests == [("embed", 1)]
+
+
+async def test_a_configured_model_is_sent_and_needs_no_probe(make_semantic, fake_tei):
+    tei = make_semantic(embed_model="bge-m3").tei  # LiteLLM routes by model
+    assert await tei.model(5) == "bge-m3"
+    await tei.embed(["a"], 5)
+    assert fake_tei.bodies == [{"model": "bge-m3", "input": ["a"]}]
+
+
+@pytest.mark.parametrize("model", [None, "", 42])
+async def test_a_probe_without_a_model_name_fails(make_semantic, fake_tei, model):
+    fake_tei.reply = {"data": [{"index": 0, "embedding": [1.0]}], **({} if model is None else {"model": model})}
+    with pytest.raises(SemanticError):
+        await make_semantic().tei.model(5)
 
 
 async def test_fill_reuses_the_cache(make_semantic, fake_tei, index, tmp_path):
@@ -82,12 +116,13 @@ async def test_fill_reuses_the_cache(make_semantic, fake_tei, index, tmp_path):
     await first.fill(index)
     assert len(first.vectors) == len(index.sections)
     embedded = sum(n for e, n in fake_tei.requests if e == "embed")
-    assert embedded == len({embed_text(p, s) for p, s in index.sections})
+    assert embedded == 1 + len({embed_text(p, s) for p, s in index.sections})  # the model probe plus each text once
+    requests = fake_tei.count("embed")
     second = make_semantic()  # a restarted process: same cache file, new client
     second.use(index)
     await second.fill(index)
     assert len(second.vectors) == len(index.sections)
-    assert fake_tei.count("embed") == 1  # no new embed request
+    assert fake_tei.count("embed") == requests + 1  # only the new process' model probe, nothing embedded again
 
 
 async def test_a_slow_fill_keeps_its_progress(make_semantic, fake_tei, index):
@@ -117,7 +152,12 @@ async def test_rerank_and_embed_send_their_own_request_shapes(make_semantic, fak
     tei = make_semantic().tei
     await tei.embed(["a"], 5)
     await tei.rerank("q", ["a", "b"], 5)  # the fake only serves POST /v1/rerank
-    assert fake_tei.bodies == [{"inputs": ["a"], "truncate": True}, {"query": "q", "documents": ["a", "b"]}]
+    assert fake_tei.bodies == [{"input": ["a"]}, {"query": "q", "documents": ["a", "b"]}]
+
+
+async def test_rerank_posts_to_rerank_url_as_given(make_semantic, fake_tei):
+    await make_semantic(rerank_url="http://tei:30009/v1/rerank").tei.rerank("q", ["a"], 5)  # the full endpoint
+    assert fake_tei.count("rerank") == 1
 
 
 async def test_rerank_names_the_model_when_configured(make_semantic, fake_tei):
@@ -125,35 +165,38 @@ async def test_rerank_names_the_model_when_configured(make_semantic, fake_tei):
     assert fake_tei.bodies == [{"model": "bge-reranker-v2-m3", "query": "q", "documents": ["a"]}]
 
 
-async def test_the_rerank_key_goes_only_to_rerank_requests(make_semantic, fake_tei):
-    fake_tei.api_key = "rr-key"  # the reranker only answers with this key; embed and info are open
-    tei = make_semantic(rerank_token="rr-key").tei
-    await tei.model(5)
+async def test_each_key_goes_only_to_its_own_server(make_semantic, fake_tei):
+    fake_tei.api_keys = {"embed": "em-key", "rerank": "rr-key"}  # each server only answers with its own key
+    tei = make_semantic(embed_token="em-key", rerank_token="rr-key").tei
+    await tei.model(5)  # the probe is an embed request
     await tei.embed(["a"], 5)
     await tei.rerank("q", ["a"], 5)
-    assert dict(fake_tei.auth) == {"info": [None], "embed": [None], "rerank": ["Bearer rr-key"]}
+    assert dict(fake_tei.auth) == {"embed": ["Bearer em-key"] * 2, "rerank": ["Bearer rr-key"]}
 
 
-async def test_rerank_without_a_key_sends_no_authorization(make_semantic, fake_tei):
-    await make_semantic().tei.rerank("q", ["a"], 5)
-    assert fake_tei.auth["rerank"] == [None]
+async def test_without_keys_no_authorization_is_sent(make_semantic, fake_tei):
+    tei = make_semantic().tei
+    await tei.embed(["a"], 5)
+    await tei.rerank("q", ["a"], 5)
+    assert dict(fake_tei.auth) == {"embed": [None], "rerank": [None]}
 
 
+@pytest.mark.parametrize("endpoint", ["embed", "rerank"])
 @pytest.mark.parametrize(
     "setup",
     [
-        lambda fake: setattr(fake, "api_key", "server-key"),  # 401: the key does not match
-        lambda fake: fake.down.add("rerank"),  # 503
+        lambda fake, endpoint: fake.api_keys.update({endpoint: "server-key"}),  # 401: the key does not match
+        lambda fake, endpoint: fake.down.add(endpoint),  # 503
     ],
 )
-async def test_a_failing_rerank_does_not_leak_the_key(make_semantic, fake_tei, caplog, setup):
-    setup(fake_tei)
-    tei = make_semantic(rerank_token="leaky-key-123").tei
+async def test_a_failing_server_does_not_leak_its_key(make_semantic, fake_tei, caplog, setup, endpoint):
+    setup(fake_tei, endpoint)
+    tei = make_semantic(**{f"{endpoint}_token": "leaky-key-123"}).tei
     with pytest.raises(SemanticError) as exc:
-        await tei.rerank("q", ["a"], 5)
-    assert str(exc.value) == "tei rerank failed"
-    assert fake_tei.auth["rerank"] == ["Bearer leaky-key-123"]  # the key was sent ...
-    assert "tei rerank failed: " in caplog.text  # ... the details were logged, but not the key
+        await (tei.embed(["a"], 5) if endpoint == "embed" else tei.rerank("q", ["a"], 5))
+    assert str(exc.value) == f"tei {endpoint} failed"
+    assert fake_tei.auth[endpoint] == ["Bearer leaky-key-123"]  # the key was sent ...
+    assert f"tei {endpoint} failed: " in caplog.text  # ... the details were logged, but not the key
     seen = " ".join([caplog.text, repr(exc.value), repr(exc.value.__cause__), repr(tei)])
     assert "leaky-key-123" not in seen
 
