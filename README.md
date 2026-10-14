@@ -252,6 +252,17 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - **One lock per adapter type.** `contract.lock.json` sits next to the adapter, so two `type = "hindsight"` (or `"lightrag"`) instances share it. Fine as long as they point at the same upstream version.
 - **`kp upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run accept in the repo and rebuild.
 - **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout` (default 90 s + 60 s = 150 s). With a CPU reranker a Hindsight `recall` alone took about 30 s (1.6–2.0 s in the `memory_search_all` fan-out on 2026-10-14, 3.3 s in `kp smoke`), hence the 60 s default `timeout`, which stays for a slow reranker; with a faster reranker lower the values. Claude Desktop and bridges started via `npx mcp-remote` (TypeScript SDK) cancel every request after 60 s (measured: `explore` → `cancelled` at 60.0 s); with the earlier CPU reranker only `hindsight_recall` (~35 s) fit there, so they get `wait` and job tickets for the rest. Claude Code and Hermes get a long per-server timeout instead (see "Clients and slow tools").
+- **Switching the reranker.** The defaults leave room for a slower reranker such as a local llama-server and fit a
+  fast one (e.g. vLLM behind LiteLLM) too (`[semantic]` `rerank_candidates`/`rerank_max_chars`, `[search_all]`
+  `timeout`/`rerank_timeout`/`rerank_texts`, Hindsight's `timeout`), so switching between them needs no tuning: in
+  `[semantic]` change `rerank_url`, the key (`rerank_token_file`/`rerank_token_env`) and `rerank_model` (LiteLLM/vLLM
+  needs it, llama-server does not), then restart. `source_min_score` depends on the reranker's scale (vLLM/LiteLLM
+  0–1, llama-server raw values down into the negative): remove it on a switch, or set it anew from the `score`s of a
+  few `memory_search_all` results; the wiki search only uses the order. Hindsight and LightRAG rerank through their
+  own configs, usually with the same service: switch them along, and leave the proxy's Hindsight `timeout` at 60 s
+  as long as you may switch back. Tuning for the fast one (a larger `rerank_max_chars`) needs a larger `-ub`/`-b` on
+  llama-server before switching back (`src/knowledge_proxy/sources/wiki/README.md`); for a CPU reranker see
+  "Searching all sources".
 - **Wrong upstream token.** Hindsight answers 401, which surfaces as `MCPError` / "Server returned an error response" at connect in `kp smoke` and the log. LightRAG answers 401 or 403: `lightrag <op> failed (HTTP 403, check the API key)`.
 - **LightRAG.** `<name>_search` returns entities and relations (LightRAG's LLM summaries, `synthesized`) and original passages within `max_tokens` (default 8000); `<name>_ask` waits for LightRAG's own LLM (about 40 s measured), so Claude Desktop often gets a job ticket. Every mode except `naive` sends the query to the LLM LightRAG is configured with. If LightRAG's reranker fails, LightRAG silently keeps the original order: neither the proxy nor `kp smoke` sees it, only LightRAG's log. Details: `src/knowledge_proxy/sources/lightrag/README.md`.
 - **Trace propagation is off.** The server sets FastMCP's telemetry mode to `off`, so clients cannot push trace context through to upstreams.

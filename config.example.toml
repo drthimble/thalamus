@@ -40,7 +40,8 @@ timeout = "20s"           # per source; raise it with a slow reranker (Hindsight
 rerank_timeout = "15s"    # the common rerank of up to rerank_texts windows
 rerank_texts = 64         # windows (of rerank_max_chars) per common rerank; lower it for a slow reranker
 # source_min_score = 0.1  # every answering source's best hit appears if it scores at least this; unset: pure score order
-#                         # (the scale depends on the reranker: 0.1 suits bge-reranker-v2-m3 via vLLM/LiteLLM, scores 0-1)
+#                         # (the scale depends on the reranker: 0.1 suits bge-reranker-v2-m3 via vLLM/LiteLLM, scores 0-1;
+#                         # llama-server gives raw values: remove or reset it when switching, README "Switching the reranker")
 
 # One section per client. Create a token with `kp token new <client>` and paste the hash here.
 # Scopes: "<source>:read"; "<wiki>:write" only for a wiki with a write `mode`. Unknown scopes stop the server.
