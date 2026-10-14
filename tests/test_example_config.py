@@ -2,9 +2,10 @@ import tomllib
 from pathlib import Path
 
 from knowledge_proxy.core.config import ClientConfig, ServerConfig
+from knowledge_proxy.core.semantic import SemanticConfig
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
 from knowledge_proxy.sources.lightrag.config import LightRagConfig
-from knowledge_proxy.sources.wiki.config import SemanticConfig, WikiConfig
+from knowledge_proxy.sources.wiki.config import WikiConfig
 
 EXAMPLE = Path(__file__).parents[1] / "config.example.toml"
 

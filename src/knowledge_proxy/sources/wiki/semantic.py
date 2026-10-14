@@ -1,7 +1,7 @@
-"""Semantic part of the wiki search: TEI/reranker client, on-disk embedding cache, section vectors.
+"""Semantic part of the wiki search: on-disk embedding cache, section vectors, nearest neighbours.
 
-Only active with a `[semantic]` section. Embedding never blocks a query: vectors are filled in one
-background task per index; a search uses the vectors that exist right now.
+Only active with a `[semantic]` section; the TEI/reranker client lives in core.semantic. Embedding never blocks a
+query: vectors are filled in one background task per index; a search uses the vectors that exist right now.
 """
 
 from __future__ import annotations
@@ -15,120 +15,17 @@ import math
 import sqlite3
 import time
 from array import array
-from collections.abc import Callable
 from pathlib import Path
-from typing import Any
 
-import httpx2
-
-from knowledge_proxy.sources.wiki.config import SemanticConfig
+from knowledge_proxy.core.semantic import SemanticConfig, SemanticError, TeiClient, Vector
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, Section
 
 log = logging.getLogger(__name__)
 
-Vector = array  # array("f"): 4 bytes per dimension instead of a Python float object
-
-
-class SemanticError(Exception):
-    """TEI or the reranker failed. The message is generic; details go to the log. The search falls back to FTS."""
-
 
 def embed_text(page: Page, section: Section) -> str:
     return "\n".join(part for part in (page.title or "", section.heading, section.text) if part)
-
-
-def _vectors(data: Any, count: int) -> list[Vector]:
-    if not isinstance(data, list) or len(data) != count:
-        raise ValueError("unexpected embed result")
-    return [array("f", row) for row in data]
-
-
-def _scores(data: Any, count: int) -> list[float]:
-    results = data["results"]
-    if not isinstance(results, list) or len(results) != count:  # exactly one entry per text: no duplicates
-        raise ValueError("unexpected rerank result")
-    scores = {int(entry["index"]): float(entry["relevance_score"]) for entry in results}
-    if sorted(scores) != list(range(count)):
-        raise ValueError("unexpected rerank result")
-    return [scores[i] for i in range(count)]
-
-
-class TeiClient:
-    """TEI embeddings and rerank scores: batches of `batch_size`, `max_concurrent` requests per endpoint."""
-
-    def __init__(
-        self,
-        config: SemanticConfig,
-        transport: httpx2.AsyncBaseTransport | None = None,
-        *,
-        rerank_token: str | None = None,
-    ):
-        self.config = config
-        self._rerank_token = rerank_token  # sent as Bearer to the rerank endpoint only; never logged or echoed
-        self._http = httpx2.AsyncClient(trust_env=False, transport=transport)
-        self._slots = {name: asyncio.Semaphore(config.max_concurrent) for name in ("embed", "rerank")}
-        self._model: str | None = None
-
-    async def model(self, timeout: float) -> str:
-        """`model_id` of the embedding server (part of the cache key), cached for the process."""
-        if self._model is None:
-            try:
-                response = await self._http.get(f"{self.config.embed_url.rstrip('/')}/info", timeout=timeout)
-                response.raise_for_status()
-                self._model = str(response.json()["model_id"])
-            except Exception as exc:
-                log.warning("tei info failed: %r", exc)
-                raise SemanticError("tei info failed") from exc
-        return self._model
-
-    async def embed(self, texts: list[str], timeout: float) -> list[Vector]:
-        url = f"{self.config.embed_url.rstrip('/')}/embed"
-        return await self._run(
-            "embed", url, lambda batch: {"inputs": batch, "truncate": True}, texts, _vectors, timeout
-        )
-
-    async def rerank(self, query: str, texts: list[str], timeout: float) -> list[float]:
-        """One score per text, aligned to `texts` (higher = more relevant); the Cohere/Jina rerank API.
-
-        The API key goes into this request's header only: not into the client defaults, the URL or any message.
-        """
-        url = f"{self.config.rerank_url.rstrip('/')}/v1/rerank"
-        headers = {"Authorization": f"Bearer {self._rerank_token}"} if self._rerank_token else None
-        model = {"model": self.config.rerank_model} if self.config.rerank_model else {}
-        return await self._run(
-            "rerank", url, lambda batch: {**model, "query": query, "documents": batch}, texts, _scores, timeout, headers
-        )
-
-    async def _run(
-        self,
-        endpoint: str,
-        url: str,
-        body: Callable[[list[str]], dict[str, Any]],
-        texts: list[str],
-        parse: Callable[[Any, int], list],
-        timeout: float,
-        headers: dict[str, str] | None = None,
-    ) -> list:
-        size = self.config.batch_size
-        batches = [texts[i : i + size] for i in range(0, len(texts), size)]
-
-        async def post(batch: list[str]) -> list:
-            async with self._slots[endpoint]:
-                response = await self._http.post(url, json=body(batch), headers=headers, timeout=timeout)
-            response.raise_for_status()
-            return parse(response.json(), len(batch))
-
-        try:
-            async with asyncio.timeout(timeout), asyncio.TaskGroup() as group:
-                tasks = [group.create_task(post(batch)) for batch in batches]
-        except Exception as exc:
-            log.warning("tei %s failed: %r", endpoint, exc)
-            raise SemanticError(f"tei {endpoint} failed") from exc
-        return [value for task in tasks for value in task.result()]
-
-    async def close(self) -> None:
-        await self._http.aclose()
 
 
 class EmbeddingCache:

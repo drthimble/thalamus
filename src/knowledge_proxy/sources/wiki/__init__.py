@@ -10,17 +10,18 @@ from typing import Any
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, parse_section, section_secret
+from knowledge_proxy.core.semantic import semantic_client
 from knowledge_proxy.core.source import SmokeResult, SourceError, describe, elapsed_ms
 from knowledge_proxy.sources.wiki.capabilities import WikiTools
 from knowledge_proxy.sources.wiki.check import WikiCheck
-from knowledge_proxy.sources.wiki.config import SemanticConfig, WikiConfig
+from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.forge import FORGES, Forge
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page
 from knowledge_proxy.sources.wiki.pages import load_pages
 from knowledge_proxy.sources.wiki.repo import Git, WikiMirror
 from knowledge_proxy.sources.wiki.search import hybrid_search
-from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, Semantic, TeiClient
+from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, Semantic
 from knowledge_proxy.sources.wiki.write import IDENTITY, WikiWriter
 
 log = logging.getLogger(__name__)
@@ -131,18 +132,14 @@ class WikiSource:
 def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     where = f"source {name!r}"
     config = parse_section(WikiConfig, section, where)
-    semantic_config = parse_section(SemanticConfig, app.semantic, "[semantic]") if app.semantic is not None else None
-    rerank_token = None
-    if semantic_config is not None and (semantic_config.rerank_token_env or semantic_config.rerank_token_file):
-        rerank_token = section_secret(app.semantic, "rerank_token", "[semantic]")
+    tei = semantic_client(app.semantic) if app.semantic is not None else None
     token = section_secret(section, "token", where) if config.token_env or config.token_file else None  # optional
     data = app.data_dir.absolute()
     git = Git(data / "git-home", token)
     mirror = WikiMirror(name, config.repo_url, config.branch, data / "wikis" / name, git, config.pull_ttl)
     semantic = None
-    if semantic_config is not None:
-        cache = EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite")
-        semantic = Semantic(semantic_config, TeiClient(semantic_config, rerank_token=rerank_token), cache)
+    if tei is not None:
+        semantic = Semantic(tei.config, tei, EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite"))
     forge = FORGES[config.forge.type](config.forge.api_url, token) if config.forge is not None else None
     writer = None
     if config.mode != "read":  # writes go through a clone of their own, never the read mirror (spec §9.6)
