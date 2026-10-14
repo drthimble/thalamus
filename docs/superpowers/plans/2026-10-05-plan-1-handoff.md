@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-13, nach dem Entwurf von Etappe 2b: Spec §11a und Plan 8 geschrieben)
+# Übergabe: knowledge-proxy (Stand 2026-10-14, Etappe 2b umgesetzt: Plan 8, `memory_search_all`; die Inbetriebnahme steht aus)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -7,24 +7,71 @@ Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-p
 `2026-10-12-plan-4-wiki-write-tools.md`, dann `2026-10-12-plan-5-wiki-check.md`, dann
 `2026-10-13-plan-6-lightrag.md` (umgesetzt, gemergt und gepusht; „Stand Plan 6“ unten), dann
 `2026-10-13-plan-7-hardening.md` (umgesetzt und gemergt; „Stand Plan 7“ unten), dann
-`2026-10-13-plan-8-search-all.md` (geschrieben, noch nicht umgesetzt; „Stand Etappe 2b“ unten).
+`2026-10-13-plan-8-search-all.md` (umgesetzt; „Stand Plan 8“ unten).
 
 ## Nächste Schritte
 
 **Reihenfolge (User, 2026-10-07, ergänzt 2026-10-12):** 1. ~~Wiki-Write-Tools~~ (umgesetzt, in Betrieb) →
 1b. ~~Wiki-Check~~ (umgesetzt, Plan 5; unten) → 2. ~~LightRAG als Quelle~~ (umgesetzt und im Abschluss-Review geprüft,
 Plan 6, gemergt und gepusht; in Betrieb seit 2026-10-13, die Härtung folgt mit dem Container, unten „Stand Plan 6“) →
-2b. `memory_search_all` (**entworfen, Plan 8 geschrieben; nächster Schritt ist die Umsetzung**, „Stand Etappe 2b“
-unten) → 3. Websuche, ausgelagert
+2b. ~~`memory_search_all`~~ (umgesetzt, Plan 8; die Inbetriebnahme macht der User, unten „Stand Plan 8“, der Entwurf unter
+„Stand Etappe 2b“) → 3. Websuche, ausgelagert
 ins eigene Projekt `knowledge-radar` (User, 2026-10-13; Entwurf und Übergabe dort in `docs/`), im Proxy bleibt nur die
 Anbindung als Upstream → 4. Container (Plan 2, Task 13, Schritt 7) → 5. Config-Feintuning `[semantic]` erst nach dem
 Container.
 Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
-**Reihenfolge jetzt:** Der User liest Plan 8 (`docs/superpowers/plans/2026-10-13-plan-8-search-all.md`, angekündigt
-für den 2026-10-14) und gibt ihn frei; danach die Umsetzung in einer neuen Session auf `main` (Arbeitsweise im Plan,
-Vorschlag Subagent-driven wie Plan 7; der User wählt). Task 7 (Inbetriebnahme, Messung, Feineinstellung) macht der
-User nach dem Merge.
+**Reihenfolge jetzt:** Task 7 von Plan 8 (Inbetriebnahme, Messung, Feineinstellung von `timeout`, `rerank_timeout` und
+`rerank_texts`) macht der User nach dem Merge im Haupt-Checkout (`kp serve` in Terminal.app, nicht aus einem Worktree);
+das Ergebnis (gewählte Werte, Wertebereich von `score`, Schwelle ja oder nein) kommt in „Stand Plan 8“. Der Rest folgt
+der Reihenfolge oben.
+
+**Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Plan 8 entstand
+im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **686 passed**, 42,6 s (vorher
+640 passed, 42 s; die 683 des Plans plus 2 aus `rerank_model` auf `main` plus 1 Regressionstest des Review-Fixes). Gegen
+echte Dienste lief nichts: Die Tests nutzen nur Fakes, die erste echte Probe ist Task 7 (User).
+- Commits: Task 1 `a84c3ef` (Reranker-Client nach `core/semantic.py`), Task 2 `2695de4` (gemischter Trust), Task 3 `756ef7a`
+  und der Fix `8a578a6` (`core/search_all.py`), Task 4 `0282b16` (`search_hits` der drei Quellen), Task 5 `353e1ca`
+  (`[search_all]`, `kp serve`, Server), Task 6 die Doku (Beispiel-Config, READMEs, Spec, Übergabe, Plan).
+- Reviews: Jeder Task 1 bis 5 hatte Spec-Review (Sonnet) und Code-Review parallel (Opus für Task 3 und 5, Sonnet für Task 1,
+  2 und 4). Spec überall bestanden; Code „Approved“ bei Task 1, 2, 4 und 5 (Opus prüfte bei Task 5 mit Proben Rechte,
+  Job-Bindung, Client-Identität und Argumentgrenzen). Task 3: „Needs fixes“ mit einem Important, behoben in `8a578a6`:
+  Wurde der Aufrufer während des Fan-outs abgebrochen (Client trennt, Job-Store schließt), blieb die Exception schon
+  gescheiterter Quellen ungelesen, und asyncio loggte „Task exception was never retrieved“; `_ask` bricht jetzt jeden Task
+  ab und holt jede Exception ab, dazu ein Regressionstest. Das ist der einzige Review-Fund, der Code geändert hat. Der
+  Abschluss-Review des ganzen Branches (Opus) folgt und kann diese Liste ändern.
+- Abweichungen vom Plan-Text (vier, im Plan unter „Abweichungen nach Review“): `rerank_model` und die allgemeine
+  Reranker-Formulierung aus `a9b7002`, die der Plan nicht kannte (`core/semantic.py` übernimmt beides); daher +2 Tests;
+  der Review-Fix mit +1 Test; die Spec-Zeilen in §4, §11a, §17 und §19.
+- **Bewusst offen** (alles Minor aus den Reviews oder vom Plan so entschieden, nicht behoben), nach Thema:
+  - `core/search_all.py`: `windows()` mit `size <= 0` liefe endlos (per Config unerreichbar); `_hit` läuft außerhalb der
+    Fehlerbehandlung je Quelle (ein kaputtes Envelope bricht den Aufruf statt `<name>: failed`); ein `meta["source"]` einer
+    Quelle überschriebe das Label (keine setzt es); ein Treffer ohne Titel und Text schickt `""` an den Reranker (manche
+    Cohere-Backends lehnen das ab, dann greift der Fallback); der Fallback liefert bei `rerank_texts < limit` höchstens
+    `rerank_texts` Treffer (wörtlich nach Spec); die abgebrochenen Fan-out-Tasks haben keine starke Referenz.
+  - Wortlaut: `max_trust` filtert nach dem Rang der Quelle, die Beschreibung sagt „leaves out less trustworthy levels“
+    (herabgestufte Drafts, Rang 4, erscheinen auch bei `max_trust=1`; Entscheidung auf Spec-Ebene); die `truncated`-Warnung
+    von LightRAG nennt `max_tokens`, das `memory_search_all`-Clients nicht setzen können; der Docstring von `check_scopes`
+    sagt „a scope no source offers“, `memory:read` wird ohne Quelle angeboten.
+  - Quellen: Der Wiki-Treffer trägt den ganzen Abschnitt ohne dessen H2-Überschrift (der Rerank sieht Titel plus Text, die
+    Überschrift steht nur in `meta.section`); die Platzierung von `search_hits` ist uneinheitlich (LightRAG in der Source,
+    Wiki und Hindsight in `*Tools`); „etwa 15 Erinnerungen“ bei 2000 Tokens ist hochgerechnet.
+  - Verdrahtung: `search_all.close()` im Lifespan ist nicht wie `source.stop()` abgesichert (Traceback statt Warnung); der
+    Reranker-Client entsteht in `cmd_serve` vor `check_scopes` und wird bei einem Fehler dort nicht geschlossen (harmlos);
+    ein kaputtes `[search_all]` besteht `kp smoke` (nur `kp serve` baut es, im Plan so entschieden).
+  - Tests und Core: `semantic_client` hat keinen direkten Core-Test; die Client-Tests und `fake_tei`/`make_semantic` liegen
+    noch unter `tests/sources/wiki/` (deren `conftest.py` sagt noch „llama.cpp reranker“); `Semantic(config, tei, cache)`
+    nimmt die Config doppelt; der `ValueError`-Zweig von `Envelope.effective()` ist nur über `to_dict()` getestet; schwache
+    oder fehlende Asserts in Task 3 (festes `sleep(0.5)` im Hänger-Test, der Abbruch-Test prüft die Abbruchfolge nicht, die
+    Rechte-Probe pinnt „beta“ nicht im Log, `limit`- und `max_trust`-Grenzen nicht im Schema gepinnt), Task 4 (kein Test, dass
+    `search_hits` Warnungen und `stale` trägt) und Task 5 (der Test der Argumentgrenzen prüft nur `is_error`, der Job-Test
+    zeigt die Abwesenheit von `beta` nur über die Ausgabe, keiner für ein scheiterndes `stop()` bei laufendem
+    `search_all.close()`).
+  - Aus dem Plan („Bewusst nicht im Plan“): Anreicherung (Auslöser: Das Call-Log zeigt häufiges Nachfragen zum selben
+    Thema); eine `score`-Schwelle (nach der Live-Probe, Task 7); ein `mode` pro LightRAG-Instanz; eine eigene Zeile in
+    `kp smoke`; ein Deckel für riesige Kandidatentexte vor dem Zerlegen (5 MB kosten 0,5 s); den eigenen Rerank der
+    Wiki-Suche im Fan-out abschalten (doppelter Rerank, erst messen); die Doku-Diät; `pytest-xdist` (Entscheidung des Users:
+    nein).
 
 **Stand Etappe 2b, `memory_search_all` (2026-10-13):** Mit dem User entworfen (Brainstorming 2026-10-13), Spec §11a
 (dazu §3, §4, §5, §6, §7, §8a, §16.23–25, §17, §19) und Plan 8 (`docs/superpowers/plans/2026-10-13-plan-8-search-all.md`).

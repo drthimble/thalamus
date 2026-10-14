@@ -9,7 +9,7 @@ Validator, Migration, §10) einschließlich der Migration des Facts-Wikis (2026-
 Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist umgesetzt und mit dem Code abgeglichen (2026-10-12).
 Die Quelle LightRAG (§8a, Plan 6) ist umgesetzt und mit dem Code abgeglichen (2026-10-13); die Inbetriebnahme (Plan 6, Task 6) macht der User.
 Plan 7 (Härtung nach dem Projekt-Review vom 2026-10-13: Wiki-Suche §9.3, Hindsight-Client §8, Core-Helfer §4) ist umgesetzt (2026-10-13).
-`memory_search_all` (§11a, Plan 8) ist mit dem User entworfen (2026-10-13), noch nicht umgesetzt.
+`memory_search_all` (§11a, Plan 8) ist umgesetzt und mit dem Code abgeglichen (2026-10-14); die Inbetriebnahme (Plan 8, Task 7) macht der User.
 
 ## 1. Kontext und Ziele
 
@@ -110,7 +110,7 @@ src/knowledge_proxy/
     drift.py                Lock lesen, vergleichen, Report erzeugen; Drift-Schleife und Notice für jede
                             Quelle mit Vertrag (Plan 6, vorher in der Hindsight-Quelle)
     observability.py        Call-Log-Schreiber (JSONL, Rotation)
-    semantic.py             [semantic]: SemanticConfig, TeiClient (TEI-Embeddings, llama.cpp-Rerank), semantic_client
+    semantic.py             [semantic]: SemanticConfig, TeiClient (TEI-Embeddings, Cohere/Jina-Rerank), semantic_client
                             (Client samt Rerank-Key aus der rohen Sektion); Plan 8, vorher in der Wiki-Quelle
     search_all.py           memory_search_all (§11a): Protokoll Searchable, Config [search_all], Fan-out, Fenster,
                             gemeinsamer Rerank
@@ -1084,7 +1084,9 @@ keine importiert eine andere (§4).
 
 **Ablauf** (`core/search_all.py`):
 1. **Fan-out.** Pro Quelle ein Task; nach `timeout` werden die übrigen abgebrochen, ohne auf ihr Aufräumen zu warten
-   (Hindsights Session-Abbau kann nach einem Abbruch noch laufen, §8). Eine fehlende Quelle wird eine Warnung mit ihrem
+   (Hindsights Session-Abbau kann nach einem Abbruch noch laufen, §8); wird der Aufrufer selbst abgebrochen (Client
+   trennt, der Job-Store schließt beim Herunterfahren), bricht der Fan-out ebenfalls jeden Task ab und holt dessen späte
+   Exception ab (kein „Task exception was never retrieved“ im Log). Eine fehlende Quelle wird eine Warnung mit ihrem
    Namen vorneweg: `source_timeout` (`stories: no answer within 20 s`) oder `source_failed` (der Text des
    `SourceError`, laut Vertrag für Clients bestimmt; jede andere Exception als `<name>: failed`, Details ins Log). Die
    Warnungen der Quellen gehen mit Präfix durch (`stories: …`); `stale`, sobald eine Quelle stale ist.
@@ -1116,7 +1118,8 @@ Textblock steht der Kopf ohne Trust, jedes Item mit Quelle, Datum, Score und Tru
 Scheitern alle Quellen: keine Treffer, nur Warnungen (`(no results)`), kein Fehler. Das Call-Log bleibt, wie es ist
 (§12).
 
-**Verdrahtung.** `SemanticConfig` und `TeiClient` (TEI-Embeddings, llama.cpp-Rerank) ziehen aus `sources/wiki/` nach
+**Verdrahtung.** `SemanticConfig` und `TeiClient` (TEI-Embeddings, Rerank gegen einen Cohere/Jina-Server: llama-server
+oder LiteLLM/vLLM, optional mit `rerank_model`) ziehen aus `sources/wiki/` nach
 `core/semantic.py` um (reiner Umzug); die Wiki behält Embedding-Cache, Vektoren und `hybrid_search` und importiert den
 Client aus dem Core. Neu ist dort nur `semantic_client(section)`: der Client samt Rerank-Key aus der rohen Sektion,
 genutzt von jeder Wiki und von `memory_search_all` (jeder Nutzer hat seinen eigenen Client, eigene Verbindungen, eigene
@@ -1340,13 +1343,15 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
   (ok, `failed`-Dokumente, ignorierter Workspace, fehlende Operation, kein Lock), zwei Instanzen mit getrennten Tool-Namen.
 - **`memory_search_all`:** Fake-Quellen mit `Searchable`, der Reranker als `httpx2.MockTransport`: Rechte (eine Quelle
   ohne `:read` wird nie gefragt und nie genannt, `max_trust`, leere Menge, keine Identität), Timeout und Fehler pro
-  Quelle als Warnung mit Namen (andere Exceptions maskiert), Warnungen der Quellen mit Präfix, `stale`, Fenster
-  (Wortgrenze, Titel als Kontext, bestes Fenster, `score`), Deckel `rerank_texts` (längste Kandidaten zuerst, zu wenig
-  Texte → Reihenfolge des Fallbacks), Fallback bei Rerank-Fehler und -Timeout, `limit`, Mindestlänge der Query. Config
-  (`[search_all]` ohne `[semantic]`, Defaults, Grenzen, Quellname `memory`), Server (Tool nur mit `[search_all]` und nur
-  mit `memory:read` sichtbar, `purpose` in Beschreibung und `instructions`, Timeout), gemischter Trust in Envelope und
-  Render, `search_hits` jeder Quelle (Wiki: ganzer Abschnitt, Draft herabgestuft; Hindsight: `mid`, 2000; LightRAG:
-  `mix`, Budget).
+  Quelle als Warnung mit Namen (andere Exceptions maskiert), eine hängende Quelle wird nicht abgewartet und ihr spätes
+  Ende nicht geloggt, ebenso keine Fehler fertiger Quellen, wenn der Aufrufer abgebrochen wird, Warnungen der Quellen
+  mit Präfix, `stale`, Fenster (Wortgrenze, Titel als Kontext, bestes Fenster, `score`), Deckel `rerank_texts` (längste
+  Kandidaten zuerst, zu wenig Texte → Reihenfolge des Fallbacks), Fallback bei Rerank-Fehler und -Timeout, `limit`,
+  Mindestlänge der Query, Treffer ohne Text, Log-Zeile ohne Query. Config (`[search_all]` ohne `[semantic]`, Defaults,
+  Grenzen, Quellname `memory`), Server (Tool nur mit `[search_all]` und nur mit `memory:read` sichtbar, `purpose` in
+  Beschreibung und `instructions`, Timeout, Abholschein fragt nur die Quellen des Clients, Client im Lifespan
+  geschlossen), gemischter Trust in Envelope und Render, `search_hits` jeder Quelle (Wiki: ganzer Abschnitt, Draft
+  herabgestuft; Hindsight: `mid`, 2000; LightRAG: `mix`, Budget).
 - **Gegen echte Dienste:** `kp smoke`, manuell bzw. nach Deployment.
 
 ## 18. Offene Punkte
@@ -1386,6 +1391,6 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 | Write-Tools (Schreib-Klon, Ops, Validierung, Forgejo, 2 Tools, Config, Identität) | 350 (umgesetzt ~600) | Plan 4 |
 | Wiki-Check (Lauf pro HEAD, Notice, Tool, Smoke-Warnung) | 80 (umgesetzt ~150) | Plan 5 |
 | LightRAG (REST-Client, Vertrag aus OpenAPI, 3 Tools, Budget, Smoke; Drift-Schleife nur verschoben) | 220 (umgesetzt ~449; Prototyp ~420 Zeilen ohne Leerzeilen, davon ~45 Tool-Texte) | Plan 6 |
-| `memory_search_all` (Fan-out, Fenster, Rerank, Config, `search_hits` der drei Quellen, gemischter Trust; Reranker-Client nur verschoben) | 200 | Plan 8 |
+| `memory_search_all` (Fan-out, Fenster, Rerank, Config, `search_hits` der drei Quellen, gemischter Trust; Reranker-Client nur verschoben) | 200 (umgesetzt ~250; `core/search_all.py` 214 Zeilen ohne Leer- und Kommentarzeilen, dazu netto ~40 in Core, Server, CLI und Quellen) | Plan 8 |
 | **Summe Dienst** | **~2.150** | plus Tests |
 | Anreicherung, Radar, weitere Forges | – | später, mit Auslöser |

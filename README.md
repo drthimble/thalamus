@@ -8,6 +8,7 @@ v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, 
 search with optional TEI, see `src/knowledge_proxy/sources/wiki/README.md`). With a write `mode` a wiki
 also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG
 collections are read-only sources (`search`, `ask`, `documents`), see `src/knowledge_proxy/sources/lightrag/README.md`.
+`memory_search_all` searches every source a client may read at once, see "Searching all sources".
 
 ## Development
 
@@ -23,7 +24,7 @@ cp config.example.toml knowledge-proxy.local.toml
 uv run kp token new laptop
 ```
 
-Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a Forgejo token with `read:repository`; with a write `mode` it needs `write:repository`); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`. `[sources.stories]` is the LightRAG example: delete it (or comment it out) together with the `stories:read` scopes unless you run LightRAG (an unknown scope stops the server); otherwise set `url` (natively e.g. `http://127.0.0.1:20005`) and replace `token_file` with `token_env = "KP_LIGHTRAG_TOKEN"` (export it with the others).
+Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a Forgejo token with `read:repository`; with a write `mode` it needs `write:repository`); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`. `[sources.stories]` is the LightRAG example: delete it (or comment it out) together with the `stories:read` scopes unless you run LightRAG (an unknown scope stops the server); otherwise set `url` (natively e.g. `http://127.0.0.1:20005`) and replace `token_file` with `token_env = "KP_LIGHTRAG_TOKEN"` (export it with the others). `[search_all]` needs `[semantic]`: without `[semantic]` delete it together with the `memory:read` scopes.
 
 ```bash
 export KP_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token> KP_FACTS_WIKI_TOKEN=<forgejo token> KP_RERANK_TOKEN=<llama-server api key>
@@ -104,6 +105,23 @@ inside `wait`; further calls fail with "too many running jobs" until one has end
 (per client; the oldest finished job is dropped). Jobs live only in
 memory: a restart cancels running jobs and forgets results. Design:
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`.
+
+## Searching all sources
+
+With `[search_all]` (it needs `[semantic]`) clients with the scope `memory:read` get `memory_search_all`. It asks
+every source the client may read (`<source>:read`, up to `max_trust`) in parallel, reranks all hits together with
+the `[semantic]` reranker and shows each hit's best-matching window of `rerank_max_chars` with its source, trust,
+date and `score`. The `purpose` in `[search_all]` tells agents when to use it: when no source clearly fits a
+question. The tools of each source stay the way to follow up. Design: spec §11a.
+
+- What each source contributes: a wiki its hybrid search (10 hits, whole sections), Hindsight `recall` with budget
+  `mid` and 2000 tokens, a LightRAG collection its `search` in mode `mix`, so every call also reaches LightRAG's LLM.
+- A source that fails or does not answer within `timeout` becomes a warning (`source_failed`, `source_timeout`);
+  if the common rerank fails, the hits come in trust order, alternating between sources (`semantic_unavailable`).
+- A call takes at most `timeout` + `rerank_timeout` (default 35 s); clients with `wait` get a job ticket beyond it.
+- For a slow reranker: lower `rerank_texts` (and `[semantic] rerank_max_chars`), raise `timeout` and
+  `rerank_timeout`. Every call writes one info line to the server log: time and hits per source, rerank texts and
+  time; never the query.
 
 ## Deployment (Apple Container)
 
