@@ -130,7 +130,7 @@ container run -d --init --name knowledge-proxy \
   `-e KP_HINDSIGHT_TOKEN=…` and use `token_env = "KP_HINDSIGHT_TOKEN"` instead of `token_file`
   (likewise for the wiki, the reranker and LightRAG).
 - **Data volume.** A fresh named volume may be root-owned. If `kp serve` reports "cannot create the
-  call log directory", fix it once (untested):
+  call log directory", fix it once:
   `container run --rm -u 0 --entrypoint chown -v kp-data:/data knowledge-proxy:0.1.0 10001 /data`
 - **After start:** `container logs knowledge-proxy`; once the log shows `facts_wiki: indexed …`,
   `container exec knowledge-proxy kp smoke` (a smoke run during the server's first clone disturbs it).

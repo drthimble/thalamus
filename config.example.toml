@@ -105,7 +105,7 @@ type = "lightrag"
 purpose = """The user's own German-language books: a fantasy novel and a role-playing rulebook. \
 Use for questions about these stories, their characters and rules, or when another source points to \
 the user's books. Ask in German."""
-url = "http://lightrag:8081"                   # API base (the container port; natively e.g. http://127.0.0.1:20005)
+url = "http://lightrag:9621"                   # API base (the container port; natively e.g. http://127.0.0.1:20005)
 token_file = "/run/secrets/lightrag_token"     # LIGHTRAG_API_KEY, sent as X-API-Key to url only; optional
 # workspace = "stories"                        # optional: header LIGHTRAG-WORKSPACE; kp smoke warns if LightRAG ignores it
 trust = "selected"
