@@ -26,6 +26,13 @@ Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 Keine Etappe fest geplant. Kandidaten (vor dem ersten Schritt fragen): die Größe von `hindsight_explore` (unten), die
 Anbindung von `knowledge-radar` als Upstream, sobald es dort so weit ist, und die offenen Punkte der Pläne 6 bis 8.
 
+**Wiki-Front-Matter (2026-10-14, `20d57bc`, in `main`):** Schreibende Wiki-Tools setzen `updated: <heute>` selbst: jede
+Seite, deren Bytes ein `put` oder `edit` ändert, nach der letzten Änderung, auch über Moves hinweg (`page.with_updated`).
+Das Datum kostet keine eigene Änderung im 20er-Limit, Agents müssen die Zeile nicht kennen. Auslöser: Der erste echte
+`facts_wiki_propose` (11 Seiten) ließ `updated` stehen, 11 Extra-Edits hätten das Limit gesprengt. `<wiki>_read` liefert
+die ganze Datei samt Front Matter (Listenfelder wie Tags waren unsichtbar, ein `put` verlor sie). Wirkt auf dem Mac
+Mini erst mit einem neu gebauten Image.
+
 **Stand Etappe 5, Config-Feintuning (2026-10-14):** Entscheidung des Users: erst einmal so laufen lassen. Der Reranker
 ist jetzt schnell, weil extern (vLLM bge-reranker-v2-m3 hinter LiteLLM); der User will bei Bedarf zum langsameren
 zurückwechseln können. Die heutigen Werte (`rerank_candidates = 20`, `rerank_max_chars = 1000`, `[search_all]` 20 s /
