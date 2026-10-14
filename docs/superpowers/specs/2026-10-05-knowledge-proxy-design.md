@@ -664,7 +664,7 @@ die Warnung `semantic_unavailable`. Ohne `[semantic]`: nur FTS, ohne Warnung.
 | Tool | Liefert |
 |---|---|
 | `<wiki>_search(query, limit=10)` | Pfad, Titel, Typ, Status, `updated`, Snippet, URL |
-| `<wiki>_read(path)` | ganze Seite, Front Matter, strukturierte Fakten (`meta.facts`), URL, Commit |
+| `<wiki>_read(path)` | ganze Datei samt Front Matter, dessen skalare Felder, strukturierte Fakten (`meta.facts`), URL, Commit |
 | `<wiki>_list(prefix="")` | kompakter Baum aus Pfad, Titel, Typ |
 | `<wiki>_check()` | alle Validator-Funde des ganzen Wikis zum aktuellen Commit (§9.7) |
 
@@ -710,6 +710,11 @@ bei kaputten Links.
 | `edit` | `path`, `old`, `new` | `old` (nicht leer) muss genau einmal vorkommen, überlappende Treffer zählen mit (`aa` in `aaa` ist mehrdeutig); wird durch `new` ersetzt |
 | `move` | `path`, `to` | Seite umbenennen (im Commit wie `git mv`); Quelle muss existieren, Ziel nicht; §9.5 findet die Seite danach über den alten Pfad |
 | `delete` | `path` | Seite löschen; sie muss existieren |
+
+Nach der letzten Änderung setzt die Facade `updated: <heute>` in jeder Seite, deren Bytes ein `put` oder `edit`
+geändert hat (auch nach einem späteren `move`): die Zeile im Front Matter ersetzt, sonst vor dem schließenden
+Marker ergänzt; eine Seite ohne Front Matter bleibt, wie sie ist. Zuletzt, damit ein `edit` die alte Zeile noch
+zitieren kann; ein `move` allein setzt kein Datum. So kostet das Datum keine eigene Änderung.
 
 Pfade (auch `to`) wie bei `<wiki>_read` (§9.4: normalisiert, `.md`, kein `..`, kein `.git` in irgendeiner
 Schreibweise, keine Steuer- und Formatzeichen; ein Pfadfehler nennt `changes[i]`), dazu: kein Treffer in den
@@ -797,7 +802,7 @@ Fehlertext (Details mit den ersten 300 Zeichen der Antwort ins Log). `check()`: 
 `admin` → Warnung (Bot-User ohne Admin, §15). Das sind die Rechte des Users hinter dem Token, nicht
 dessen Scope: Ob das Token `write:repository` hat, zeigt erst ein echter Push.
 
-**Tool-Beschreibungen** sagen: erst lesen und `base` mitgeben; Front Matter mit `updated` = heute;
+**Tool-Beschreibungen** sagen: erst lesen und `base` mitgeben; `updated` setzt die Facade (oben);
 Format wie vorhandene Seiten desselben Ordners bzw. `SCHEMA.md`; alle Issues kommen in einer Antwort; ein
 Timeout stoppt den Schreibvorgang nicht (vor einem erneuten Aufruf lesen; vor einem zweiten PR den User fragen).
 Kein eigenes Schema-Tool: Die Fehler lehren den Rest in einer Runde.

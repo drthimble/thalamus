@@ -1,6 +1,8 @@
 import time
 
-from knowledge_proxy.sources.wiki.page import Heading, Link, Section, parse_page
+import pytest
+
+from knowledge_proxy.sources.wiki.page import Heading, Link, Section, parse_page, with_updated
 
 V1 = """# Lavendel
 
@@ -103,3 +105,21 @@ def test_crlf_and_missing_title():
     page = parse_page("skill/SKILL.md", "Intro line\r\n\r\n## Usage\r\nRun it.\r\n")
     assert page.title is None
     assert [(s.heading, s.text) for s in page.sections] == [("", "Intro line"), ("Usage", "Run it.")]
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("---\ntype: fact\nupdated: 2026-06-03\n---\n# T\n", "---\ntype: fact\nupdated: 2026-10-14\n---\n# T\n"),
+        ("---\r\nupdated: '2026-06-03'  # reviewed\r\n---\r\n", "---\r\nupdated: 2026-10-14\r\n---\r\n"),
+        ("---\ntype: fact\n---\n# T\n", "---\ntype: fact\nupdated: 2026-10-14\n---\n# T\n"),  # missing: added
+        (  # a nested key is not the page's date
+            "---\r\nreview:\r\n  updated: 2025-01-01\r\n...\r\n",
+            "---\r\nreview:\r\n  updated: 2025-01-01\r\nupdated: 2026-10-14\r\n...\r\n",
+        ),
+        ("# T\n\nupdated: 2026-06-03\n", "# T\n\nupdated: 2026-06-03\n"),  # no front matter: the validator says so
+        ("---\nupdated: 2026-06-03\n# T\n", "---\nupdated: 2026-06-03\n# T\n"),  # no closing marker: no front matter
+    ],
+)
+def test_with_updated_sets_the_front_matter_date(text, expected):
+    assert with_updated(text, "2026-10-14") == expected

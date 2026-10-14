@@ -47,6 +47,7 @@ _INLINE_CODE = re.compile(r"`[^`]*`")
 _LINK = re.compile(r"\[([^\]]{0,300})\]\(\s*<?([^)\s>]{1,500})>?(?:\s+\"[^\"]*\")?\s*\)")
 _FACT = re.compile(r"\s*[-*]\s+\*\*(.+?)\*\*\s*:?\s*(.*)$")
 _LEGACY_UPDATED = re.compile(r">\s*Last updated:\s*(\S+)", re.IGNORECASE)
+_UPDATED = re.compile(r"updated[ \t]*:")  # the top-level front matter key, not a nested one
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -118,6 +119,25 @@ def _split_frontmatter(text: str) -> tuple[str | None, str, int]:
         if lines[i].rstrip() in ("---", "..."):
             return "\n".join(lines[1:i]), "\n".join(lines[i + 1 :]), i + 2
     return None, text, 1  # no closing marker: treat the file as having no front matter
+
+
+def with_updated(text: str, day: str) -> str:
+    """The page with `updated: <day>` in its front matter: the top-level line replaced, else added before the closing
+    marker. A page without front matter stays as it is. Line endings are kept."""
+    lines = text.split("\n")  # as _split_frontmatter; a CRLF line keeps its "\r"
+    if lines[0].rstrip() != "---":
+        return text
+    close = next((i for i in range(1, len(lines)) if lines[i].rstrip() in ("---", "...")), None)
+    if close is None:
+        return text  # no closing marker: no front matter
+    cr = "\r" if lines[0].endswith("\r") else ""
+    line = f"updated: {day}{cr}"
+    found = next((i for i in range(1, close) if _UPDATED.match(lines[i])), None)
+    if found is None:
+        lines.insert(close, line)
+    else:
+        lines[found] = line
+    return "\n".join(lines)
 
 
 def parse_page(path: str, text: str) -> Page:

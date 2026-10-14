@@ -139,7 +139,7 @@ class WikiTools:
             raise SourceError(f"page not readable: {rel}") from None
         meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts}
         notices += self.check.notices(self.mirror.head)
-        return self._envelope([self._item(page, page.body, meta)], notices)
+        return self._envelope([self._item(page, page.text, meta)], notices)  # with front matter: as an edit sees it
 
     async def list_pages(self, prefix: str) -> Envelope:
         index = await self.refresh()
@@ -205,9 +205,9 @@ class WikiTools:
             ),
             Capability(
                 f"{n}_read",
-                f"Full page by path (from {n}_search or {n}_list): text without front matter, front matter "
-                "fields, structured facts (meta.facts), commit, URL. Old paths of moved pages are followed "
-                "(warning 'moved').",
+                f"Full page by path (from {n}_search or {n}_list): the whole file including its front matter, the "
+                "scalar front matter fields, structured facts (meta.facts), commit, URL. Old paths of moved pages are "
+                "followed (warning 'moved').",
                 f"{n}:read",
                 read,
                 timeout=FETCH_TIMEOUT + 15 + 5,
@@ -240,8 +240,9 @@ class WikiTools:
         rules = (
             f"Read the pages first ({n}_read) and pass meta.commit of that read as `base`: the call fails if a touched "
             "page changed since. Pages need front matter like the existing pages of the same folder (see SCHEMA.md if "
-            "present) with `updated` set to today's date (YYYY-MM-DD). The wiki validator runs before anything is "
-            f"pushed and reports all findings in one answer. At most {self.config.max_changes} changes per call. "
+            "present). `updated` is set to today's date on every page whose text the call changes: leave it as it is. "
+            "The wiki validator runs before anything is pushed and reports all findings in one answer. "
+            f"At most {self.config.max_changes} changes per call. "
             "A timeout does not stop a write: it finishes in the background, so read the pages before calling again "
             "(for a proposal, calling again opens another pull request; ask the user)."
         )

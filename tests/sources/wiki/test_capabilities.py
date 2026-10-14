@@ -80,8 +80,8 @@ async def test_drafts_are_downgraded(tools):
 async def test_read_v2_page(tools):
     env = await tools.read("garden/lavendel.md")
     item = env.items[0]
-    assert item.content.startswith("# Lavendel")
-    assert "type: plant" not in item.content
+    assert item.content.startswith("---\ntype: plant\nupdated: 2026-06-03\ntags: [garten, staude]\n")  # as written
+    assert "\n---\n# Lavendel\n" in item.content
     assert item.meta == {
         "type": "plant",
         "updated": "2026-06-03",

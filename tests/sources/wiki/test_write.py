@@ -3,6 +3,7 @@ import logging
 import re
 import shutil
 import tempfile
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -64,6 +65,36 @@ def test_edit_changes_nothing_but_the_replaced_text(tree):
     (tree / "homelab" / "crlf.md").write_bytes(b"# Crlf\r\n\r\n- **A**: 1\r\n- **B**: 1")
     apply_changes(tree, [edit("homelab/crlf.md", "**A**: 1", "**A**: 2")], [], max_kb=1)
     assert (tree / "homelab" / "crlf.md").read_bytes() == b"# Crlf\r\n\r\n- **A**: 2\r\n- **B**: 1"
+
+
+DAY = date(2026, 10, 14)
+
+
+def test_changed_pages_get_updated_today(tree):
+    host = (tree / "homelab" / "host.md").read_text()
+    changes = [
+        put("homelab/notes.md", NOTES),
+        edit("homelab/ports.md", "TEI embed", "TEI rerank"),
+        edit("homelab/ports.md", "updated: 2026-10-01\n", "updated: 2026-10-01\nstatus: draft\n"),  # as read
+        move("homelab/host.md", "homelab/server.md"),  # a move alone is no review
+        edit("README.md", "[Host]", "[Server]"),
+        put("homelab/disk.md", NOTES),
+        move("homelab/disk.md", "homelab/disks.md"),  # the date follows the page
+        put("homelab/gone.md", NOTES),
+        delete("homelab/gone.md"),
+    ]
+    apply_changes(tree, changes, [], max_kb=1, today=DAY)
+    for path in ("homelab/notes.md", "homelab/ports.md", "homelab/disks.md"):
+        assert "\nupdated: 2026-10-14\n" in (tree / path).read_text(), path
+    assert "status: draft" in (tree / "homelab" / "ports.md").read_text()
+    assert (tree / "homelab" / "server.md").read_text() == host
+    assert "[Server]" in (tree / "README.md").read_text()  # no front matter: left as it is, the validator decides
+
+
+def test_pages_the_changes_leave_as_they_were_keep_their_date(tree):
+    host = (tree / "homelab" / "host.md").read_text()
+    apply_changes(tree, [put("homelab/host.md", host), edit("homelab/host.md", "M4", "M4")], [], max_kb=1, today=DAY)
+    assert (tree / "homelab" / "host.md").read_text() == host
 
 
 @pytest.mark.parametrize(
@@ -500,7 +531,7 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
         result = await client.call_tool("wiki_propose", args)
     [branch] = new_branches(v2_remote)
     assert re.fullmatch(r"kp/laptop/\d{4}-\d{2}-\d{2}-add-disk-notes-[0-9a-f]{4}", branch)
-    assert at(v2_remote, branch, "homelab/notes.md") == NOTES
+    assert at(v2_remote, branch, "homelab/notes.md") == NOTES.replace("2026-10-01", date.today().isoformat())
     assert refs(v2_remote)["refs/heads/main"] == main  # main is untouched
     log = v2_remote.git("log", "-1", "--format=%an <%ae>|%cn|%B", branch, cwd=v2_remote.bare)
     assert log.startswith("knowledge-proxy <knowledge-proxy@localhost>|knowledge-proxy|Add disk notes\n")

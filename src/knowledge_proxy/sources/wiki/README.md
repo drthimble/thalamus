@@ -6,7 +6,7 @@ Adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<n
 | Facade tool | Returns |
 |---|---|
 | `<name>_search(query, limit=10)` | one hit per page: path, title, snippet of the best section, URL, `type`/`status`/`updated`/`section`, commit |
-| `<name>_read(path)` | the page without front matter, scalar front matter fields, `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`) |
+| `<name>_read(path)` | the whole file including its front matter, scalar front matter fields, `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`) |
 | `<name>_list(prefix="")` | path, title and `type` of every page (sorted) |
 | `<name>_check()` | the validator findings of the whole wiki at the current commit: errors, warnings, hints, errors first, at most 50 (then "… and N more"; see "Wiki check") |
 | `<name>_propose(title, changes, description="", base="")` | `mode = "pr_only"`, scope `<name>:write`: pull request URL, branch, commit, changed paths, validator issues |
@@ -139,7 +139,11 @@ per wiki (`asyncio.Lock`), shielded like the sync. Per call:
    pages written by `put`/`edit` above `max_page_kb` (a `move` or `delete` of a larger page is fine).
    `edit` needs `old` exactly once; overlapping matches count (`aa` in `aaa` is ambiguous). Reads and
    writes bytes (line endings stay). A file system refusal (a name over 255 bytes, missing permission)
-   comes back as "cannot apply (…)"; every error names `changes[i] (<op> <path>)`.
+   comes back as "cannot apply (…)"; every error names `changes[i] (<op> <path>)`. After the last change
+   every page whose bytes a `put` or `edit` changed (followed through later moves) gets `updated: <today>`
+   (`page.with_updated`, the validator's `date.today()`): the top-level line replaced, else added before
+   the closing marker; a page without front matter stays as it is. Last, so an `edit` may still quote the
+   old line; a `move` alone sets no date.
 5. `git add --all`; a file the repository's `.gitignore` leaves out → refused (it would be validated but
    not committed); nothing staged → "nothing to change". Commit with the trailer `Client: <client>`.
 6. The changed paths in git's spelling: with `base` the check of step 3 again (on a case-insensitive file

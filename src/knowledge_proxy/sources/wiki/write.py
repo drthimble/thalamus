@@ -13,7 +13,7 @@ import secrets
 import unicodedata
 from collections.abc import Coroutine, Iterable
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
@@ -24,6 +24,7 @@ from knowledge_proxy.core.envelope import Envelope, Item
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.forge import Forge
+from knowledge_proxy.sources.wiki.page import with_updated
 from knowledge_proxy.sources.wiki.pages import has_hidden_characters, is_ignored, page_path
 from knowledge_proxy.sources.wiki.repo import GitError, WikiMirror
 from knowledge_proxy.sources.wiki.schema import (
@@ -155,16 +156,21 @@ def _write(file: Path, text: str, where: str, max_kb: int) -> None:
     file.write_bytes(data)
 
 
-def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: int) -> None:
-    """Apply a change set to the files below root, in order; SourceError names the failing change."""
+def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: int, today: date | None = None) -> None:
+    """Apply a change set to the files below root, in order; SourceError names the failing change. Then every page
+    whose text a put or edit changed gets `updated: <today>`: last, so an edit may still quote the old line."""
+    before: dict[str, bytes | None] = {}  # each page put or edited, by its current path: its bytes before this call
     for i, change in enumerate(changes):
         where = f"changes[{i}] ({change.op} {change.path[:200]})"
         try:
             file = _target(root, change.path, ignore, where)
             if change.op == "put":
+                if change.path not in before:
+                    before[change.path] = file.read_bytes() if file.is_file() else None
                 _write(file, change.content, where, max_kb)
             elif change.op == "edit":
                 text = _read(file, where)
+                before.setdefault(change.path, text.encode("utf-8"))
                 first = text.find(change.old)  # two finds, linear: overlapping matches count as well
                 if first == -1:
                     raise SourceError(f"{where}: 'old' occurs 0 times, it must occur exactly once")
@@ -179,10 +185,19 @@ def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: 
                     raise SourceError(f"{where}: {change.to[:200]} exists already")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 file.rename(target)
+                if change.path in before:
+                    before[change.to] = before.pop(change.path)
             else:
                 file.unlink()
+                before.pop(change.path, None)
         except OSError as exc:  # a file system refusal, e.g. a name over 255 bytes or missing permission
             raise SourceError(f"{where}: cannot apply ({exc.strerror})") from None
+    day = (today or date.today()).isoformat()  # the validator's today (FRESH)
+    for rel, old in before.items():
+        file = root / rel
+        data = file.read_bytes()  # written by this call: UTF-8
+        if data != old:
+            _write(file, with_updated(data.decode("utf-8"), day), f"{rel[:200]} (updated)", max_kb)
 
 
 def _report(headline: str, issues: list[Issue], changed: set[str]) -> str:
