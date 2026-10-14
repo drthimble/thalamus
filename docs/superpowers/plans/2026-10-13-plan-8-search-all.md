@@ -2679,15 +2679,14 @@ Fix um 1 höher. Der Robustheits-Commit (Eintrag 5) ergänzt zwei Tests: **688 p
    Auftrag: Auch die Verzeichnis-Zeile zu `core/semantic.py` in §4 und der Satz zu `httpx2` in den Abhängigkeiten nennen
    den Reranker nicht mehr „llama.cpp“, sondern allgemein (Cohere/Jina-Server); beide trugen dieselbe veraltete
    Formulierung wie §11a „Verdrahtung“ (wie Eintrag 1).
-5. **Robustheits-Commit** (Folge-Commit; vom User am 2026-10-14 aus den zurückgestellten Review-Funden freigegeben):
-   (a) Die Umwandlung der Treffer einer Quelle (`_hit`) läuft in deren eigenem Task (`timed` gibt Envelope und Treffer
-   zurück): Ein kaputtes Envelope oder ein Item mit `content=None` lässt nur diese Quelle scheitern (`<name>: failed`,
-   Details im Log, weder Treffer noch Warnungen noch `stale`), die anderen antworten normal; vorher brach der ganze Aufruf
-   ab. (b) Ein Treffer ohne Titel und ohne Text (nach `strip()`) entfällt vor dem Fenstern, damit nie `""` an den
-   Reranker geht; mit Titel, aber ohne Text, nimmt er weiter teil. (c) Der Test der Argumentgrenzen in `test_server.py`
-   prüft jetzt den lesbaren Fehlertext (nicht nur `is_error`) und dass keine Quelle gefragt wurde. Zwei neue Tests (a, b),
-   Mutationsprobe zu (a) rot (Umwandlung zurück in die Ergebnisschleife). Spec §11a (Schritt 1 und 2) und §19 (219 Zeilen,
-   zusammen ~260) nachgezogen.
+5. **Robustheits-Commit** (Folge-Commit; vom User am 2026-10-14 aus zurückgestellten Review-Funden freigegeben, +2 Tests):
+   (a) `_hit` läuft im Task der Quelle (`timed` gibt Envelope und Treffer zurück): Eine Quelle mit nicht umwandelbaren
+   Treffern scheitert allein (`<name>: failed`, Details im Log, keine Treffer, Warnungen oder `stale`); vorher brach der
+   ganze Aufruf ab. Mutationsprobe: Verschiebt man nur `_hit` zurück in die Ergebnisschleife, fällt der Test; dafür
+   braucht er ein Item, das `_blank` übersteht (`meta=None`), die erste Fassung mit `content=None` bewies das nicht.
+   (b) Ein Treffer ohne Titel und Text (nach `strip()`, ein Titel aus Leerzeichen zählt nicht) entfällt vor dem Fenstern:
+   nie `""` oder `"  \n…"` an den Reranker. (c) Der Argumenttest prüft Fehlertext und dass keine Quelle gefragt wurde.
+   Spec §11a und §19 (219 Zeilen, zusammen ~260) nachgezogen.
 
 **Offen aus den Reviews (Auswahl; alles Minor, nicht behoben; die vollständige Liste steht im Ledger der Umsetzung, nicht
 im Repository):**

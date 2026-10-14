@@ -29,7 +29,7 @@ timeout` mit 20 s); die „~30 s“ je Hindsight-`recall` in Beispiel-Config und
 Budget `mid` und weniger Tokens). Der Rest folgt der Reihenfolge oben.
 
 **Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Die Umsetzung
-entstand im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **688 passed**, 42,6 s
+entstand im Branch `claude/agitated-dijkstra-2239de` (Worktree, Basis `main` = `c18e907`, 640 passed). **688 passed**, 43,6 s
 (vorher 640 passed, 42 s; die 683 des Plans plus 2 aus `rerank_model` auf `main` plus 1 Regressionstest des Review-Fixes
 plus 2 Tests des Robustheits-Commits).
 Gegen echte Dienste lief nichts (nur Fakes); die erste echte Probe ist Task 7 (User).

@@ -139,7 +139,7 @@ class SearchAll:
     def _hit(self, name: str, envelope: Envelope, item: Item) -> _Hit:
         trust, reason = envelope.effective(item)
         size = self.tei.config.rerank_max_chars
-        title = (item.title or "")[: min(MAX_TITLE, size // 4)]
+        title = (item.title or "").strip()[: min(MAX_TITLE, size // 4)]
         prefix = f"{title}\n" if title else ""
         shown = replace(item, trust=trust, trust_reason=reason, meta={"source": name, **item.meta})
         return _Hit(shown, prefix, windows(item.content, size - len(prefix)) or [""])

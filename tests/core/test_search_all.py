@@ -265,26 +265,34 @@ async def test_a_hit_without_text_still_takes_part(make, reranker):
 
 async def test_a_hit_with_neither_title_nor_text_is_left_out(make, reranker):
     blank = [Item(ref="blank", content=""), Item(ref="spaces", title=" ", content=" \n ")]
-    alpha = HitSource("alpha", items=[*blank, Item(ref="a", content="match")])
+    padded = Item(ref="b", title="  ", content="match match")  # a whitespace-only title is no title
+    alpha = HitSource("alpha", items=[*blank, Item(ref="a", content="match"), padded])
     result = await run(make(alpha))
-    assert [i.ref for i in result.items] == ["a"] and result.warnings == []
-    assert reranker.documents == ["match"]  # no empty or whitespace-only document reaches the reranker
+    assert [i.ref for i in result.items] == ["b", "a"] and result.warnings == []
+    # no empty or whitespace-only document reaches the reranker, and no whitespace is put before a text
+    assert reranker.documents == ["match", "match match"]
 
 
 async def test_a_source_whose_hits_cannot_be_converted_fails_alone(make, caplog):
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
-    broken = HitSource(
-        "beta",
-        Trust.CONVERSATIONAL,
-        items=[Item(ref="x", content=None)],
+    # `content=None` breaks the blank check, `meta=None` only the conversion of the hit itself (`_hit`)
+    no_text = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="x", content=None)])
+    no_meta = HitSource(
+        "gamma",
+        Trust.SELECTED,
+        items=[Item(ref="y", content="text", meta=None)],
         warnings=[Notice("upstream_drift", "update due")],
         stale=True,
     )
-    result = await run(make(alpha, broken))
+    result = await run(make(alpha, no_text, no_meta))
     assert texts(result) == [("alpha", "match")]
-    assert [(w.code, w.message) for w in result.warnings] == [("source_failed", "beta: failed")]
+    assert [(w.code, w.message) for w in result.warnings] == [
+        ("source_failed", "gamma: failed"),
+        ("source_failed", "beta: failed"),
+    ]
     assert not result.stale  # a failed source contributes neither warnings nor stale
     assert "source beta failed" in caplog.text and "AttributeError" in caplog.text  # the details go to the log
+    assert "source gamma failed" in caplog.text and "TypeError" in caplog.text
 
 
 async def test_source_errors_warnings_and_stale_are_passed_on(make):
