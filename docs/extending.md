@@ -31,6 +31,8 @@ source, `interfaces/`, or FastMCP server APIs (an upstream `fastmcp.Client` is f
      in `memory_search_all` (spec §11a): a bounded list of candidates with their full text (no snippets: the
      common rerank picks each hit's best window), in the source's own order, with its warnings and `stale` as
      its tools return them. Name a date in `meta` after what it means (`updated`, `date`, `indexed`).
+     `meta.score` belongs to `memory_search_all`: it replaces a source's own `score` with the common rerank's
+     and drops it when that rerank fails (another scale).
 2. Register it in `core/registry.py` → `_builders()`: two lines (a local import and a dict entry).
 3. Add a config section and grant clients `<name>:read`.
 4. Tests next to the others under `tests/sources/<type>/`.

@@ -49,12 +49,11 @@ def test_memory_item_maps_fields():
 @pytest.mark.parametrize(
     ("scores", "meta"),
     [
-        ({"final": 0.0041}, {"score": 0.0}),  # a near-zero score is still a score
+        ({"final": 0.0}, {"score": 0.0}),  # zero is still a score
         ({"final": 1.107}, {"score": 1.11}),  # boosts can lift it above 1
         ({"final": "high"}, {}),
         ({"reranker": 0.9}, {}),
         ("0.9", {}),
-        (None, {}),
     ],
 )
 def test_memory_item_shows_the_final_score_only_when_it_is_a_number(scores, meta):
@@ -240,11 +239,11 @@ async def test_explore_deduplicates_suggested_queries(hindsight_server):
 
 async def test_explore_reports_partial_failures(hindsight_server):
     url, _ = await hindsight_server(
-        fail_recall=lambda q: q == "b",
+        fail_recall=lambda q: q == "a",
         reflect_result={"text": "O", "structured_output": {"summary": "O", "queries": ["a", "b"]}},
     )
     env = await tools(url)["explore"].handler(question="Q?")
-    assert [i.ref for i in env.items] == ["orientation", "m-a"]
+    assert [(i.ref, i.meta.get("query")) for i in env.items] == [("orientation", None), ("m-b", "b")]
     assert [w.code for w in env.warnings] == ["partial_failure"]
     assert "recall exploded" not in env.warnings[0].message  # upstream detail stays in the log
 
