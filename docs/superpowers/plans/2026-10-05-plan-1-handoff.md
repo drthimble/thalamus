@@ -1,4 +1,4 @@
-# Übergabe: knowledge-proxy (Stand 2026-10-15, `hindsight_explore`: Ranking statt Deckel)
+# Übergabe: knowledge-proxy (Stand 2026-10-15, `hindsight_explore`: gemessen, Umbau zurückgenommen)
 
 Für die nächste Session. Specs: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`,
 `docs/superpowers/specs/2026-10-06-slow-tool-tickets-design.md`. Pläne in Reihenfolge:
@@ -24,25 +24,25 @@ Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
 **Reihenfolge jetzt:** Etappe 5 ist am 2026-10-14 bewusst zurückgestellt (unten „Stand Etappe 5“); die Werte bleiben.
 Keine Etappe fest geplant. Kandidaten (vor dem ersten Schritt fragen): die Anbindung von `knowledge-radar` als
-Upstream, sobald es dort so weit ist, die offenen Punkte der Pläne 6 bis 8 und die zwei Ideen aus „Stand
-`hindsight_explore`“ (leere Item-Felder, `prefer_observations` für `memory_search_all`).
+Upstream, sobald es dort so weit ist, die offenen Punkte der Pläne 6 bis 8 und die leeren Item-Felder (unten „Stand
+`hindsight_explore`“).
 
-**Stand `hindsight_explore` (2026-10-15):** Die Ausgabe (~66–95k Zeichen, in Claude Code als Datei) bekommt bewusst
-**keinen** Größen-Deckel; der Client bekommt Hindsights ganzen Pool samt Ranking. Neu: `explore.prefer_observations`
-(Default `true`, alle explore-Recalls; Hindsight lässt Welt-Fakten weg, die eine Observation schon wiedergibt), die
-Belege im Reißverschluss nach Rang über die Folge-Queries (wer das Ende abschneidet, trifft die schwächsten jeder
-Query), jeder Beleg mit `meta.query` (die Query, unter der er am besten rankt) und `meta.score` (Hindsights `final`,
-auch bei `hindsight_recall`); der Fallback von `memory_search_all` lässt den Score einer Quelle weg. Gemessen per
-Wegwerf-Spike (Branch `spike/explore-scores`, Scores in `meta`) mit drei Fragen: Hindsights `max_tokens` füllt auf
-(lange, oft aktuelle Observations fallen, kurze Dubletten rücken nach, z. B. neunmal „The Mac Mini runs Apple
-Container.“); ein Schnitt nach Rang oder eine relative Schwelle `min + f·(max − min)` verlor bei halbierter Größe die
-meisten wichtigen Memories (Rang 15–25), die Schwelle misst zudem nur die Streuung; Dubletten-Filter im Proxy brachte
-2–9 %; Fragen statt Stichwort-Queries halfen nur, wenn die Frage das Thema genau trifft (Englisch besser als Deutsch).
-Größe danach etwa unverändert (`meta.query`/`score` ~65 Zeichen je Treffer, `prefer_observations` spart Treffer).
-Wirkt auf dem Mac Mini erst mit einem neu gebauten Image. Ideen für später: leere Felder in jedem Item (`title: null`,
-`url: null`, `trust_reason: null`, `synthesized: false`, ~65 Zeichen je Treffer in allen Tools; der User will das im
-Hinterkopf behalten) und `prefer_observations` für die Hindsight-Kandidaten von `memory_search_all` (dort füllten
-Hindsights kurze Aussagen die Top 10).
+**Stand `hindsight_explore` (2026-10-15):** Die Ausgabe (~66–95k Zeichen, in Claude Code als Datei) bleibt, wie sie
+ist. Gemessen per Wegwerf-Spike (Scores in `meta`) mit drei Fragen: Hindsights `max_tokens` füllt auf (lange, oft
+aktuelle Observations fallen, kurze Dubletten rücken nach, z. B. neunmal „The Mac Mini runs Apple Container.“); ein
+Schnitt nach Rang oder eine relative Schwelle `min + f·(max − min)` verlor bei halbierter Größe die meisten wichtigen
+Memories (Rang 15–25), die Schwelle misst zudem nur die Streuung; Dubletten-Filter im Proxy brachte 2–9 %; Fragen
+statt Stichwort-Queries halfen nur, wenn die Frage das Thema genau trifft. Ein Umbau ohne Deckel
+(`explore.prefer_observations`, Reißverschluss nach Rang, `meta.query`/`meta.score`; `d5221b5`, `fa2fc66`) lief live
+und wurde auf Wunsch des Users zurückgenommen (Revert): wenig Gewinn für mehr Code, und `prefer_observations` blendet
+Welt-Fakten hinter veralteten Observations aus (Q2: „von Podman auf Apple Container gewechselt“ weg, eine Observation
+aus der Podman-Zeit auf Rang 1; Q3: „immer Opus“ auf Rang 3, die neuere Sonnet-Regel auf Rang 78). Observations
+untereinander bleiben redundant (Q3: 33-mal dieselbe Vorliebe). Folgefrage: Zeitstempel. `meta.date` ist
+`occurred_start`, sonst `mentioned_at`; bei Observations ist das offenbar der Anfang des abgedeckten Zeitraums
+(„Migration abgeschlossen“, Inhalt September, Datum 2026-05-01), alt und neu sind daran nicht erkennbar. Ein zweiter
+Spike zeigt die Rohfelder (`occurred_start`, `occurred_end`, `mentioned_at`, `metadata`). Idee für später: leere Felder
+in jedem Item (`title: null`, `url: null`, `trust_reason: null`, `synthesized: false`, ~65 Zeichen je Treffer in allen
+Tools; der User will das im Hinterkopf behalten).
 
 **Wiki-Front-Matter (2026-10-14, `20d57bc`, in `main`):** Schreibende Wiki-Tools setzen `updated: <heute>` selbst: jede
 Seite, deren Bytes ein `put` oder `edit` ändert, nach der letzten Änderung, auch über Moves hinweg (`page.with_updated`).
@@ -62,7 +62,7 @@ the reranker“ (was beim Wechsel zu ändern ist: `rerank_url`, Key, `rerank_mod
 des Rerankers, vLLM/LiteLLM 0–1, llama-server Rohwerte bis ins Negative: beim Wechsel streichen oder neu setzen; die
 Wiki-Suche nutzt nur die Reihenfolge), dazu eine Kommentarzeile bei `source_min_score` in `config.example.toml`.
 - ~~**Offen, Kandidat:** `hindsight_explore` liefert ~75.000 Zeichen~~ (Etappe 4): entschieden 2026-10-15, kein
-  Deckel, dafür Ranking (oben „Stand `hindsight_explore`“).
+  Deckel, Umbau probiert und zurückgenommen (oben „Stand `hindsight_explore`“).
 - Beobachtung für den User (Inhalt, nicht Code): `homelab/ports.md` nennt für 30009 llama.cpp (bge-reranker-v2-m3),
   genutzt von Hindsight, LightRAG und der Pipeline; den externen Reranker führt die Seite nicht.
 
@@ -97,7 +97,7 @@ Spec §14/§15. Mit dem User, er führte die Befehle auf dem Mini aus:
 - **Bewusst offen:** `HINDSIGHT_API_MCP_ENABLED_TOOLS` (der User erweitert den Proxy dort wahrscheinlich noch). Der
   native `kp serve` auf dem Laptop erreicht nach Härtung und Rotation weder Hindsight noch LightRAG, und sein Wiki-Token
   ist gelöscht (nur für Entwicklungsläufe relevant). `hindsight_explore` liefert ~75.000 Zeichen, mehr als Claude Code
-  inline zeigt (landet in einer Datei); entschieden 2026-10-15: bleibt so, mit Ranking (oben „Stand `hindsight_explore`“). In `homelab/ports.md` (Inhalt des Users) nennt die
+  inline zeigt (landet in einer Datei); entschieden 2026-10-15: bleibt so (oben „Stand `hindsight_explore`“). In `homelab/ports.md` (Inhalt des Users) nennt die
   Zeile Hindsight 30007 noch „LAN / Hermes“; den Port des Proxys hat der User korrigiert.
 
 **Stand Plan 8 (2026-10-14):** Etappe 2b ist umgesetzt: `memory_search_all` (Spec §11a, dem Code nachgezogen). Die Umsetzung

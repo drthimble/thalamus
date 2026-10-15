@@ -307,7 +307,7 @@ smoke_query = "Which projects are currently active?"
 timeout     = "60s"                       # pro recall-Aufruf (Default 60s; recall brauchte mit dem CPU-Reranker ~30 s, am 2026-10-14 1,6–2,0 s im Fan-out mit Budget mid und 2000 Tokens, 3,3 s in `kp smoke`; 60 s bleibt für einen langsamen Reranker), siehe §8
 reflect_timeout = "120s"                  # pro reflect-Aufruf (Default 120s)
 drift_check_interval = "1h"               # Abstand der Drift-Prüfungen, siehe §11 (Default 1h)
-explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", prefer_observations = true, timeout = "90s" }
+explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
 
 [sources.facts_wiki]
 type        = "wiki"
@@ -406,9 +406,7 @@ nicht als MCP-Fehler, sondern als normales Ergebnis mit Feld `error`
 (`{"error": "…", "results": []}`); der Adapter wandelt das (wie `is_error`) in einen `SourceError` mit
 generischem Text um (`hindsight <tool> failed (upstream error)`), der Upstream-Text steht nur im
 Log, weil er interne URLs, Keys oder fremde Anweisungen enthalten kann. `recall` liefert
-`{"results": [{id, text, fact_type, mentioned_at, occurred_start, document_id, tags, scores, …}]}`
-(`scores` = `final`, `reranker`, `semantic`, `keyword`; `final` ist der Reranker-Score mit Hindsights Boosts, kann
-über 1 liegen, die Liste ist danach sortiert; Stand 0.10.2, gemessen 2026-10-15),
+`{"results": [{id, text, fact_type, mentioned_at, occurred_start, document_id, tags, scores, …}]}`,
 `reflect` liefert `{"text": …}` plus `structured_output`, wenn ein `response_schema` übergeben
 wurde.
 
@@ -433,7 +431,7 @@ können.
 | Facade-Tool | Upstream | Zweck |
 |---|---|---|
 | `hindsight_explore(question)` | reflect → recall | Einstiegspunkt für Agents (Ablauf unten) |
-| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` (≥ 1) begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096); jeder Treffer trägt `meta.score` (Hindsights `final`, zwei Nachkommastellen) |
+| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` (≥ 1) begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096) |
 | `hindsight_reflect(question, budget="low")` | `reflect` | explizite Synthese; `budget` ∈ `low`/`mid`, kein `high` |
 Alle mit Scope `hindsight:read`, Trust `conversational`. Die Knowledge-Base-Tools
 (`search_knowledge_base`, `get_knowledge_page`, `get_knowledge_base_tree`) kommen später: Die
@@ -447,27 +445,26 @@ Knowledge Base der Bank `knowledge` ist derzeit leer (Stand 2026-10-05).
    `summary` (String) und `queries` (String-Array, höchstens `max_followups`, Default 3), beide
    Pflicht, beide mit Beschreibung (`capabilities.py` `ORIENTATION_CONTEXT`, `orientation_schema`).
    Findet relevante Bereiche, Tags, Dokumente.
-2. Gezielt: `recall(…, budget=followup_budget, prefer_observations=true)` (Defaults `mid`, `true`) nur
-   für die vorgeschlagenen Queries (untereinander parallel). Liefert `reflect` eine Zusammenfassung
-   ohne Queries, wird stattdessen die Frage selbst recallt. `prefer_observations` lässt Welt-Fakten weg,
-   die eine Observation schon wiedergibt (gemessen 2026-10-15: z. B. neunmal „The Mac Mini runs Apple
-   Container.“); Hindsight füllt den Pool von 4.096 Tokens dafür mit weiteren Treffern auf.
-3. Envelope: ein Item „Orientierung“ (`synthesized: true`) plus die Belege, im Reißverschluss nach Rang
-   (Rang 1 jeder Query, dann Rang 2, …) und nach Memory-ID dedupliziert; jeder Beleg trägt `meta.query`
-   (die Query, unter der er am besten rankt) und `meta.score` (nur innerhalb einer Query vergleichbar:
-   Stichwort-Queries erreichen ~0,1, wo ganze Fragen 0,9 erreichen). Wer das Ende abschneidet (ein
-   Client-Limit, ein Modell, das nur den Anfang liest), trifft so die schwächsten Treffer jeder Query,
-   nicht eine ganze Query. Bewusst kein Größen-Deckel im Proxy (Messung 2026-10-15 mit drei Fragen,
-   66–95k Zeichen): Hindsights `max_tokens` füllt auf (lange Observations fallen, kurze Dubletten
-   rücken nach), ein Schnitt nach Rang oder eine relative Score-Schwelle (`min + f·(max − min)`) verlor
-   bei halbierter Größe die meisten wichtigen Memories (Rang 15–25), die Schwelle misst zudem nur die
-   Streuung. Der Client bekommt alles samt Ranking und entscheidet selbst.
+2. Gezielt: `recall(…, budget=followup_budget)` (Default `mid`) nur für die vorgeschlagenen Queries
+   (untereinander parallel), nach Memory-ID dedupliziert. Liefert `reflect` eine Zusammenfassung
+   ohne Queries, wird stattdessen die Frage selbst recallt.
+3. Envelope: ein Item „Orientierung“ (`synthesized: true`) plus die Belege.
 4. Fallback: Liefert `reflect` nichts Brauchbares, schlägt fehl oder überschreitet `explore.timeout`,
-   dann `recall(question, budget=followup_budget, prefer_observations=…)` (Default `mid`), Warnung `explore_degraded`. Bewusst sequenziell: Ein
+   dann `recall(question, budget=followup_budget)` (Default `mid`), Warnung `explore_degraded`. Bewusst sequenziell: Ein
    paralleles Roh-`recall` wäre genau der Einzel-Recall, den die Policy vermeiden will, und
    kostete bei jedem Aufruf Hindsight- und TEI-Last; `recall` ist ohne LLM schnell, der Fallback
    kostet also nur Sekunden. Gemessen: ein `reflect` mit Budget `low` brauchte im Test länger
    als 60 s, daher der Default `90s`.
+
+**Größe von `explore`, bewusst so gelassen** (gemessen 2026-10-15 mit drei Fragen, 66–95k Zeichen; in Claude Code
+landet das Ergebnis in einer Datei): Hindsights `max_tokens` füllt auf (lange, oft aktuelle Observations fallen, kurze
+Dubletten rücken nach); ein Schnitt nach Rang oder eine relative Score-Schwelle `min + f·(max − min)` verlor bei
+halbierter Größe die meisten wichtigen Memories (Rang 15–25), die Schwelle misst zudem nur die Streuung. Ein Umbau
+ohne Deckel (`prefer_observations`, Reißverschluss nach Rang, `meta.query`/`meta.score`) war live und wurde
+zurückgenommen: `prefer_observations` blendet Welt-Fakten hinter veralteten Observations aus (aus „von Podman auf
+Apple Container gewechselt“ wurde eine Observation aus der Podman-Zeit auf Rang 1), Observations untereinander
+bleiben redundant, der Rest brachte keinen klaren Gewinn. Hindsights `scores` (0.10.2): `final`, `reranker`,
+`semantic`, `keyword`; `final` ist der Reranker-Score mit Boosts, kann über 1 liegen, die Liste ist danach sortiert.
 
 Für Analysen statt Fakten ruft der Agent danach `hindsight_reflect(…, budget=mid)` selbst auf.
 Parameter stehen in der Config, der Ablauf liegt komplett in `capabilities.py`.
@@ -1148,8 +1145,7 @@ keine importiert eine andere (§4).
    Fremdes 0,00–0,02; llama-server kann Rohwerte bis ins Negative liefern).
 4. **Fallback.** Scheitert der Rerank oder läuft `rerank_timeout` ab: abwechselnd je Quelle, die Quellen nach Trust-Rang
    (Rang 1 zuerst, bei gleichem Rang in Config-Reihenfolge), jede in ihrer eigenen Reihenfolge; jeder Treffer mit seinem
-   besten Fenster nach Query-Wörtern (Schritt 2; ohne Query-Wort das erste), ohne `score` (auch ohne den eigenen
-   Score einer Quelle wie Hindsights: andere Skala), dazu die Warnung
+   besten Fenster nach Query-Wörtern (Schritt 2; ohne Query-Wort das erste), ohne `score`, dazu die Warnung
    `semantic_unavailable`. `source_min_score` greift hier nicht: Der Fallback wechselt ohnehin zwischen den Quellen.
 
 Schlimmster Fall: `timeout` + `rerank_timeout`.

@@ -122,9 +122,7 @@ def _blank(item: Item) -> bool:
 def _shown(hit: _Hit, window: int, score: float | None) -> Item:
     last = len(hit.pieces) - 1
     content = ("…" if window else "") + hit.pieces[window] + ("…" if window < last else "")
-    meta = {key: value for key, value in hit.item.meta.items() if key != "score"}  # a source's own score: other scale
-    if score is not None:
-        meta["score"] = round(score, 2)
+    meta = hit.item.meta if score is None else {**hit.item.meta, "score": round(score, 2)}
     return replace(hit.item, content=content, meta=meta)
 
 

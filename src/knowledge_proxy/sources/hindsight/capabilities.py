@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
-from dataclasses import replace
 from typing import Annotated, Any, Literal
 
 from pydantic import Field
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Notice
-from knowledge_proxy.core.search_all import interleave
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
@@ -59,12 +57,11 @@ def memory_item(memory: dict[str, Any]) -> Item:
         "tags": ", ".join(str(t) for t in tags if t) if isinstance(tags, list) else None,
         "document": memory.get("document_id"),
     }
-    meta = {key: value for key, value in meta.items() if value}
-    scores = memory.get("scores")
-    final = scores.get("final") if isinstance(scores, dict) else None
-    if isinstance(final, int | float):  # relevance to the query that found it; 0 is a score too
-        meta["score"] = round(final, 2)
-    return Item(ref=str(memory.get("id") or ""), content=str(memory.get("text") or ""), meta=meta)
+    return Item(
+        ref=str(memory.get("id") or ""),
+        content=str(memory.get("text") or ""),
+        meta={key: value for key, value in meta.items() if value},
+    )
 
 
 class HindsightTools:
@@ -85,14 +82,10 @@ class HindsightTools:
             source=self.name, trust=self.config.trust, items=items, warnings=self._warnings() + (extra or [])
         )
 
-    async def _recall(
-        self, query: str, budget: str, max_tokens: int | None = None, prefer_observations: bool = False
-    ) -> list[Item]:
+    async def _recall(self, query: str, budget: str, max_tokens: int | None = None) -> list[Item]:
         arguments: dict[str, Any] = {"query": query, "budget": budget}
         if max_tokens:
             arguments["max_tokens"] = max_tokens
-        if prefer_observations:
-            arguments["prefer_observations"] = True
         data = await self.upstream.call("recall", arguments, timeout=self.config.timeout)
         results = data.get("results")
         if not isinstance(results, list):
@@ -132,26 +125,22 @@ class HindsightTools:
         warnings: list[Notice] = []
         summary, queries = await self._orient(question, warnings)
         targets = queries or [question]
-        cfg = self.config.explore
-        recalls = (self._recall(q, cfg.followup_budget, prefer_observations=cfg.prefer_observations) for q in targets)
-        results = await asyncio.gather(*recalls, return_exceptions=True)
+        budget = self.config.explore.followup_budget
+        results = await asyncio.gather(*(self._recall(q, budget) for q in targets), return_exceptions=True)
         for result in results:
             if isinstance(result, BaseException) and not isinstance(result, SourceError):
                 raise result  # programming errors stay masked by the interface, never shown as warnings
         errors = [r for r in results if isinstance(r, SourceError)]
-        found = [
-            [replace(item, meta={**item.meta, "query": query}) for item in result]
-            for query, result in zip(targets, results)
-            if not isinstance(result, SourceError)
-        ]
         items: list[Item] = []
         seen: set[str] = set()
-        # By rank across the follow-ups: whoever cuts the tail (a client limit, a partial read) cuts each one's weakest.
-        for item in interleave(found):
-            if item.ref and item.ref in seen:
+        for result in results:
+            if isinstance(result, SourceError):
                 continue
-            seen.add(item.ref)
-            items.append(item)
+            for item in result:
+                if item.ref and item.ref in seen:
+                    continue
+                seen.add(item.ref)
+                items.append(item)
         if errors and len(errors) == len(results) and not summary:
             raise errors[0]
         if errors:
@@ -188,9 +177,7 @@ class HindsightTools:
                 f"{n}_explore",
                 "Entry point for questions about past conversations, decisions and experience. Runs a "
                 "small orienting reflection first, then targeted recalls, and returns the orientation "
-                "(synthesized) plus the supporting memories, alternating by rank across the follow-up queries: "
-                "meta.query names the query that found a memory, meta.score its relevance to that query "
-                "(comparable only within one query). "
+                "(synthesized) plus the supporting memories. "
                 f"Can take up to {int(cfg.explore.timeout + cfg.timeout)} s. For one specific detail use {n}_recall.",
                 f"{n}:read",
                 explore,
@@ -199,8 +186,7 @@ class HindsightTools:
             Capability(
                 f"{n}_recall",
                 "Targeted memory search without LLM synthesis (fast). Returns stored memories with type, "
-                "date, tags and score (relevance to the query), best first. budget (low|mid|high) controls how "
-                "thoroughly Hindsight searches; "
+                "date and tags. budget (low|mid|high) controls how thoroughly Hindsight searches; "
                 "max_tokens caps the total size of the returned memories (upstream default 4096).",
                 f"{n}:read",
                 recall,

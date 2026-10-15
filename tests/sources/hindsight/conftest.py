@@ -36,22 +36,13 @@ def make_fake_hindsight(
     recall_description="Search memories.",
 ):
     mcp = FastMCP("fake-hindsight", version="0.10.2")
-    state: dict[str, list] = {
-        "headers": [],
-        "calls": [],
-        "reflect_args": [],
-        "recall_tokens": [],
-        "recall_prefer_observations": [],
-    }
+    state: dict[str, list] = {"headers": [], "calls": [], "reflect_args": [], "recall_tokens": []}
 
     @mcp.tool(description=recall_description, annotations={"readOnlyHint": True})
-    async def recall(
-        query: str, max_tokens: int = 4096, budget: str = "high", prefer_observations: bool = False
-    ) -> dict:
+    async def recall(query: str, max_tokens: int = 4096, budget: str = "high") -> dict:
         state["headers"].append(get_http_headers(include_all=True))
         state["calls"].append(("recall", query, budget))
         state["recall_tokens"].append(max_tokens)
-        state["recall_prefer_observations"].append(prefer_observations)
         if raise_recall:
             raise RuntimeError("recall crashed: postgres://user:pw@db/hindsight")  # reaches us as is_error
         if fail_recall(query) if callable(fail_recall) else fail_recall:
