@@ -152,6 +152,19 @@ async def test_reflect_may_take_longer_than_the_base_timeout(hindsight_server):
     assert env.items[0].content == "slow answer"
 
 
+@pytest.mark.parametrize(
+    ("start", "meta"),
+    [
+        ("2026-05-17T00:00:00+00:00", {"type": "observation", "date": "2026-05-17", "updated": "2026-07-06"}),
+        (None, {"type": "observation", "date": "2026-07-06", "updated": "2026-07-06"}),
+    ],
+)
+def test_memory_item_shows_when_an_observation_was_last_updated(start, meta):
+    # Hindsight dates an observation by the period it covers and stamps mentioned_at when it refines it
+    memory = {"id": "o", "text": "t", "fact_type": "observation", "occurred_start": start}
+    assert memory_item({**memory, "mentioned_at": "2026-07-06T21:04:32+00:00"}).meta == meta
+
+
 def test_memory_item_tolerates_odd_values():
     item = memory_item({"id": None, "text": None, "tags": ["a", None, 3], "occurred_start": 20260101, "fact_type": None})
     assert item.ref == ""

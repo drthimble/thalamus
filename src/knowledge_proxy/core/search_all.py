@@ -287,8 +287,9 @@ class SearchAll:
             "Searches every memory source you may read at once and reranks all hits together (can take up to "
             f"{int(cfg.timeout + cfg.rerank_timeout)} s). Each hit names its source and trust and shows its "
             "best-matching passage; score is the reranker's relevance (higher is more relevant). Dates keep their "
-            "source's meaning: updated (a wiki page's last review), date (when a memory happened or was "
-            "mentioned), indexed (when a document was ingested); text passages have none. synthesized marks "
+            "source's meaning: updated (a wiki page's last review, a memory observation's last revision), date "
+            "(when a memory happened or was mentioned), indexed (when a document was ingested); text passages have "
+            "none. synthesized marks "
             "summaries an LLM wrote. max_trust (1-5, default 4) leaves out sources of less trustworthy levels; "
             "5 includes external sources. Sources that fail or time out are named in warnings.",
             SCOPE,

@@ -431,7 +431,7 @@ können.
 | Facade-Tool | Upstream | Zweck |
 |---|---|---|
 | `hindsight_explore(question)` | reflect → recall | Einstiegspunkt für Agents (Ablauf unten) |
-| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` (≥ 1) begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096) |
+| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` (≥ 1) begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096); `meta.date` = `occurred_start`, sonst `mentioned_at`; Observations zusätzlich `meta.updated` = `mentioned_at` (letzte Überarbeitung) |
 | `hindsight_reflect(question, budget="low")` | `reflect` | explizite Synthese; `budget` ∈ `low`/`mid`, kein `high` |
 Alle mit Scope `hindsight:read`, Trust `conversational`. Die Knowledge-Base-Tools
 (`search_knowledge_base`, `get_knowledge_page`, `get_knowledge_base_tree`) kommen später: Die
@@ -465,6 +465,11 @@ zurückgenommen: `prefer_observations` blendet Welt-Fakten hinter veralteten Obs
 Apple Container gewechselt“ wurde eine Observation aus der Podman-Zeit auf Rang 1), Observations untereinander
 bleiben redundant, der Rest brachte keinen klaren Gewinn. Hindsights `scores` (0.10.2): `final`, `reranker`,
 `semantic`, `keyword`; `final` ist der Reranker-Score mit Boosts, kann über 1 liegen, die Liste ist danach sortiert.
+Zeitfelder (Spike 2026-10-15, 33 Observations): Bei Observations ist `occurred_start`/`occurred_end` der abgedeckte
+Zeitraum, `mentioned_at` die letzte Überarbeitung (nennt der Text ein Datum, „Stand 2026-07-06“, passt es zu
+`mentioned_at`, nicht zu `occurred_end`); `metadata` war leer, `source_fact_ids` kam nicht mit. Daher `meta.updated`.
+Alt gegen neu gewichtet der Agent, nicht der Proxy: Wie stark das Alter zählt, hängt an Frage und Thema („wie ist es
+jetzt?“ gegen „warum damals?“); Hindsight gibt Aktualität nur als kleinen Bonus in `final` (etwa ±20 %).
 
 Für Analysen statt Fakten ruft der Agent danach `hindsight_reflect(…, budget=mid)` selbst auf.
 Parameter stehen in der Config, der Ablauf liegt komplett in `capabilities.py`.

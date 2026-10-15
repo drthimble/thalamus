@@ -56,6 +56,8 @@ def memory_item(memory: dict[str, Any]) -> Item:
         "date": str(when)[:10] or None,
         "tags": ", ".join(str(t) for t in tags if t) if isinstance(tags, list) else None,
         "document": memory.get("document_id"),
+        # An observation is dated by the period it covers; Hindsight stamps mentioned_at when it refines it.
+        "updated": str(memory.get("mentioned_at") or "")[:10] if memory.get("fact_type") == "observation" else None,
     }
     return Item(
         ref=str(memory.get("id") or ""),
@@ -186,7 +188,8 @@ class HindsightTools:
             Capability(
                 f"{n}_recall",
                 "Targeted memory search without LLM synthesis (fast). Returns stored memories with type, "
-                "date and tags. budget (low|mid|high) controls how thoroughly Hindsight searches; "
+                "date and tags; observations (consolidated summaries) also carry updated, their last revision. "
+                "budget (low|mid|high) controls how thoroughly Hindsight searches; "
                 "max_tokens caps the total size of the returned memories (upstream default 4096).",
                 f"{n}:read",
                 recall,

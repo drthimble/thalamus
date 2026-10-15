@@ -37,10 +37,10 @@ statt Stichwort-Queries halfen nur, wenn die Frage das Thema genau trifft. Ein U
 und wurde auf Wunsch des Users zurückgenommen (Revert): wenig Gewinn für mehr Code, und `prefer_observations` blendet
 Welt-Fakten hinter veralteten Observations aus (Q2: „von Podman auf Apple Container gewechselt“ weg, eine Observation
 aus der Podman-Zeit auf Rang 1; Q3: „immer Opus“ auf Rang 3, die neuere Sonnet-Regel auf Rang 78). Observations
-untereinander bleiben redundant (Q3: 33-mal dieselbe Vorliebe). Folgefrage: Zeitstempel. `meta.date` ist
-`occurred_start`, sonst `mentioned_at`; bei Observations ist das offenbar der Anfang des abgedeckten Zeitraums
-(„Migration abgeschlossen“, Inhalt September, Datum 2026-05-01), alt und neu sind daran nicht erkennbar. Ein zweiter
-Spike zeigt die Rohfelder (`occurred_start`, `occurred_end`, `mentioned_at`, `metadata`). Idee für später: leere Felder
+untereinander bleiben redundant (Q3: 33-mal dieselbe Vorliebe). Folgefrage Zeitstempel, per zweitem Spike geklärt:
+`meta.date` (`occurred_start`, sonst `mentioned_at`) ist bei Observations der Anfang des abgedeckten Zeitraums,
+`mentioned_at` ihre letzte Überarbeitung; deshalb tragen Observations jetzt `meta.updated` (Spec §8). Alt gegen neu
+gewichtet der Agent: Wie stark das Alter zählt, hängt an Frage und Thema. Idee für später: leere Felder
 in jedem Item (`title: null`, `url: null`, `trust_reason: null`, `synthesized: false`, ~65 Zeichen je Treffer in allen
 Tools; der User will das im Hinterkopf behalten).
 
