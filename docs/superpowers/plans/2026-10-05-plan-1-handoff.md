@@ -63,8 +63,6 @@ des Rerankers, vLLM/LiteLLM 0–1, llama-server Rohwerte bis ins Negative: beim 
 Wiki-Suche nutzt nur die Reihenfolge), dazu eine Kommentarzeile bei `source_min_score` in `config.example.toml`.
 - ~~**Offen, Kandidat:** `hindsight_explore` liefert ~75.000 Zeichen~~ (Etappe 4): entschieden 2026-10-15, kein
   Deckel, Umbau probiert und zurückgenommen (oben „Stand `hindsight_explore`“).
-- Beobachtung für den User (Inhalt, nicht Code): `homelab/ports.md` nennt für 30009 llama.cpp (bge-reranker-v2-m3),
-  genutzt von Hindsight, LightRAG und der Pipeline; den externen Reranker führt die Seite nicht.
 
 **Stand Etappe 4, Container (2026-10-14):** Der Proxy läuft auf dem Mac Mini unter Apple Container (dort Image
 `knowledge:latest`, Container `knowledge`, Volume `knowledge_data`, LAN-Port 30010; die README behält neutrale Namen),
