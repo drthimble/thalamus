@@ -274,12 +274,12 @@ def test_source_min_score_is_optional_and_unbounded():
 async def test_a_failed_rerank_falls_back_to_trust_order(make, reranker, setup):
     setup(reranker)
     alpha = HitSource("alpha", items=[Item(ref="a1", content="one two three", title="T"), Item(ref="a2", content="x")])
-    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b1", content="match")])
+    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b1", content="match", meta={"score": 0.42})])
     gamma = HitSource("gamma", Trust.SELECTED, items=[Item(ref="g1", content="match")])
     result = await run(make(beta, alpha, gamma, rerank_max_chars=20, rerank_timeout="0.3s"))
     assert [i.ref for i in result.items] == ["a1", "g1", "b1", "a2"]
     assert result.items[0].content == "one two three"
-    assert all("score" not in i.meta for i in result.items)
+    assert all("score" not in i.meta for i in result.items)  # not even a source's own score (another scale)
     assert [w.code for w in result.warnings] == ["semantic_unavailable"]
 
 

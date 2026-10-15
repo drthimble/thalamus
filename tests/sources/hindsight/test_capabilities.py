@@ -32,11 +32,33 @@ def test_memory_item_maps_fields():
             "mentioned_at": "2026-06-06T20:29:29+00:00",
             "document_id": "claude-code:x",
             "tags": ["a", "b"],
+            "scores": {"final": 0.9633, "reranker": 0.9374, "semantic": None, "keyword": None},
         }
     )
     assert item.ref == "abc"
     assert item.content == "Thimo picked option A."
-    assert item.meta == {"type": "world", "date": "2026-06-06", "tags": "a, b", "document": "claude-code:x"}
+    assert item.meta == {
+        "type": "world",
+        "date": "2026-06-06",
+        "tags": "a, b",
+        "document": "claude-code:x",
+        "score": 0.96,
+    }
+
+
+@pytest.mark.parametrize(
+    ("scores", "meta"),
+    [
+        ({"final": 0.0041}, {"score": 0.0}),  # a near-zero score is still a score
+        ({"final": 1.107}, {"score": 1.11}),  # boosts can lift it above 1
+        ({"final": "high"}, {}),
+        ({"reranker": 0.9}, {}),
+        ("0.9", {}),
+        (None, {}),
+    ],
+)
+def test_memory_item_shows_the_final_score_only_when_it_is_a_number(scores, meta):
+    assert memory_item({"id": "x", "text": "t", "scores": scores}).meta == meta
 
 
 def test_names_scopes_and_descriptions():
@@ -53,7 +75,9 @@ async def test_recall_returns_memories(hindsight_server):
     assert env.trust is Trust.CONVERSATIONAL
     assert env.items[0].ref == "m-ports"
     assert env.items[0].meta["date"] == "2026-06-06"
+    assert "query" not in env.items[0].meta
     assert state["calls"][-1] == ("recall", "ports", "low")
+    assert state["recall_prefer_observations"] == [False]  # only explore prefers observations
 
 
 async def test_reflect_returns_a_synthesized_item(hindsight_server):
@@ -79,13 +103,32 @@ async def test_explore_orients_then_recalls_only_the_followups(hindsight_server)
         },
     )
     env = await tools(url)["explore"].handler(question="What about the proxy?")
-    assert [i.ref for i in env.items] == ["orientation", "m-detail a", "m-shared", "m-detail b"]
+    assert [i.ref for i in env.items] == ["orientation", "m-detail a", "m-detail b", "m-shared"]
     assert env.items[0].synthesized
     assert env.items[0].content == "Overview"
+    assert "query" not in env.items[0].meta
+    assert [i.meta["query"] for i in env.items[1:]] == ["detail a", "detail b", "detail a"]
     assert state["calls"][0][0] == "reflect"
     assert recall_queries(state) == ["detail a", "detail b"]
     assert all(budget == "mid" for kind, _, budget in state["calls"] if kind == "recall")
+    assert state["recall_prefer_observations"] == [True, True]
     assert env.warnings == []
+
+
+async def test_explore_interleaves_the_followups_by_rank(hindsight_server):
+    ranked = {"a": ["a1", "both", "a3"], "b": ["both", "b2"]}  # "both" ranks better under b
+    url, _ = await hindsight_server(
+        memories=lambda q: [{"id": ref, "text": ref} for ref in ranked[q]],
+        reflect_result={"text": "O", "structured_output": {"summary": "O", "queries": ["a", "b"]}},
+    )
+    env = await tools(url)["explore"].handler(question="Q?")
+    assert [(i.ref, i.meta["query"]) for i in env.items[1:]] == [("a1", "a"), ("both", "b"), ("b2", "b"), ("a3", "a")]
+
+
+async def test_explore_can_leave_out_prefer_observations(hindsight_server):
+    url, state = await hindsight_server()
+    await tools(url, explore={"prefer_observations": False})["explore"].handler(question="Q?")
+    assert state["recall_prefer_observations"] == [False]
 
 
 async def test_explore_without_followups_recalls_the_question(hindsight_server):
@@ -94,7 +137,9 @@ async def test_explore_without_followups_recalls_the_question(hindsight_server):
     )
     env = await tools(url)["explore"].handler(question="Q?")
     assert [i.ref for i in env.items] == ["orientation", "m-Q?"]
+    assert env.items[1].meta["query"] == "Q?"
     assert recall_queries(state) == ["Q?"]
+    assert state["recall_prefer_observations"] == [True]
 
 
 async def test_explore_caps_the_followups(hindsight_server):

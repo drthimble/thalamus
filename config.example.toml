@@ -79,7 +79,8 @@ timeout = "60s"                # recall took ~30 s on a CPU reranker; 2026-10-14
                                # (budget mid, 2000 tokens), 3.3 s in kp smoke; 60 s stays for a slow reranker
 reflect_timeout = "120s"
 drift_check_interval = "1h"
-explore = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
+explore = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", prefer_observations = true, timeout = "90s" }
+                               # prefer_observations: Hindsight leaves out world facts an observation already restates
 
 [sources.facts_wiki]
 type = "wiki"
