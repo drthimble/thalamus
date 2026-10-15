@@ -48,7 +48,7 @@ def test_to_dict_shape():
         warnings=[Notice("upstream_drift", "update due")],
         items=[
             Item(ref="m1", content="c", title="T", url="https://x", synthesized=True, meta={"k": 1}),
-            Item(ref="", content=""),
+            Item(ref="", content="", title="", url=""),
         ],
     )
     d = env.to_dict()
@@ -89,5 +89,6 @@ def test_mixed_envelope_keeps_the_trust_of_each_item():
     assert d["trust"] is None
     levels = [(i["trust"]["level"], i.get("trust_reason")) for i in d["items"]]
     assert levels == [("curated", None), ("unverified", "draft")]
+    assert "trust_reason" not in d["items"][0]
     with pytest.raises(ValueError):
         Envelope(source="memory_search_all", trust=None, items=[Item(ref="c", content="z")]).to_dict()

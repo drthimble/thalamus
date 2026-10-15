@@ -240,7 +240,7 @@ in Claude Code 8–13 % eines Hindsight-Ergebnisses ausmachte): `ref` und `conte
 gefüllt, `synthesized` nur als `true`, `trust` nur, wenn er vom Quell-Trust abweicht (bei Herabstufung der schlechtere
 der beiden, mit `trust_reason`). Fehlt `trust`, gilt der der Quelle. Die Tools erklären kein `output_schema`, die
 Schlüssel sind also optional. Ausnahme `memory_search_all` (§11a): Sein Envelope mischt Quellen
-und hat `trust` `null`; jedes Item trägt dann den wirksamen Trust seiner Quelle samt `trust_reason`, dazu
+und hat `trust` `null`; jedes Item trägt dann den wirksamen Trust seiner Quelle (herabgestuft mit `trust_reason`), dazu
 `meta.source`, und der Textblock zeigt den Kopf ohne `trust`/`rank` und an jedem Item `trust`. Ein Feld `review_overdue` gibt es nicht (Kürzung
 in Plan 3): Für search, read und list liest die Quelle `wiki-schema.toml` nicht (es lesen nur der Wiki-Check im
 Hintergrund, §9.7, und mit `mode` die Write-Tools, §9.6); Items tragen `updated`, und der `purpose` der Quelle sagt, wie alt eine Seite sein darf. `max_age_days` (§10.2) nutzt nur der Validator (`FRESH`).
@@ -549,8 +549,8 @@ Alle mit Scope `<name>:read` und dem Trust der Config (Default `selected`).
     `synthesized: true`.
   - `relation`: `ref` `relation:<A>→<B>`, `title` „A → B“, `content` die Beschreibung, `meta` `keywords`, `files`,
     `indexed`; `synthesized: true`.
-  - `passage`: `ref` die `chunk_id`, `title` die Datei, `content` der Originaltext, `meta` `file`; `synthesized:
-    false`.
+  - `passage`: `ref` die `chunk_id`, `title` die Datei, `content` der Originaltext, `meta` `file`; ohne
+    `synthesized` (Originaltext).
   - Entitäten und Beziehungen sind `synthesized`, weil ihre Beschreibungen LightRAGs LLM beim Einspielen
     zusammengefasst hat; original sind nur die Textstellen. Der Trust bleibt `selected` (die Auswahl ist deine),
     `synthesized` sagt dem Agenten, was Zitat ist und was Zusammenfassung.

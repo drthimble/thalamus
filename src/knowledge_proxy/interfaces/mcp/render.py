@@ -52,18 +52,18 @@ def render_text(data: dict[str, Any]) -> str:
     lines = [NOTICE, f'<source name="{_attr(data["source"])}"{level} as_of="{freshness["as_of"]}"{stale}>']
     for warning in data["warnings"]:
         lines.append(f"[warning {_attr(warning['code'])}] {_body(' '.join(warning['message'].split()))}")
-    for item in data["items"]:  # an item carries only what says something (Envelope.to_dict)
+    for item in data["items"]:  # an item carries its trust only where it differs from the source's
         attrs = [f'ref="{_attr(item["ref"])}"']
-        if "title" in item:
+        if item.get("title"):
             attrs.append(f'title="{_attr(item["title"])}"')
-        if "url" in item:
+        if item.get("url"):
             attrs.append(f'url="{_attr(item["url"])}"')
         attrs.extend(_meta_attrs(item.get("meta", {})))
-        if "trust" in item:
+        if item.get("trust"):
             attrs.append(f'trust="{item["trust"]["level"]}"')
-            if "trust_reason" in item:
+            if item.get("trust_reason"):
                 attrs.append(f'trust_reason="{_attr(item["trust_reason"])}"')
-        if "synthesized" in item:
+        if item.get("synthesized"):
             attrs.append('synthesized="true"')
         lines.append(f"<item {' '.join(attrs)}>")
         lines.append(_body(item["content"]))
