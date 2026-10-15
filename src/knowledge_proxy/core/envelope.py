@@ -79,14 +79,16 @@ class Envelope:
         }
 
     def _item_dict(self, item: Item) -> dict[str, Any]:
+        """Only what says something: no empty fields, the item's trust only where it differs from the source's."""
         trust, reason = self.effective(item)
-        return {
+        data = {
             "ref": item.ref,
             "title": item.title,
             "content": item.content,
             "url": item.url,
-            "trust": trust.as_dict(),
+            "trust": trust.as_dict() if trust != self.trust else None,
             "trust_reason": reason,
             "synthesized": item.synthesized,
             "meta": item.meta,
         }
+        return {key: value for key, value in data.items() if value or key in ("ref", "content")}

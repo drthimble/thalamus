@@ -34,8 +34,8 @@ def test_item_can_downgrade_but_never_upgrade():
         items=[Item(ref="b.md", content="y", trust=Trust.CURATED, trust_reason="claims curated")],
     )
     item = env.to_dict()["items"][0]
-    assert item["trust"] == {"level": "unverified", "rank": 4}
-    assert item["trust_reason"] is None
+    assert "trust" not in item  # the source's trust applies; the item's claim is ignored
+    assert "trust_reason" not in item
 
 
 def test_to_dict_shape():
@@ -46,23 +46,20 @@ def test_to_dict_shape():
         stale=True,
         as_of=ts,
         warnings=[Notice("upstream_drift", "update due")],
-        items=[Item(ref="m1", content="c", synthesized=True, meta={"k": 1})],
+        items=[
+            Item(ref="m1", content="c", title="T", url="https://x", synthesized=True, meta={"k": 1}),
+            Item(ref="", content=""),
+        ],
     )
     d = env.to_dict()
     assert d["source"] == "hindsight"
     assert d["trust"] == {"level": "conversational", "rank": 3}
     assert d["freshness"] == {"as_of": "2026-10-05T10:12:00+00:00", "stale": True}
     assert d["warnings"] == [{"code": "upstream_drift", "message": "update due"}]
-    assert d["items"][0] == {
-        "ref": "m1",
-        "title": None,
-        "content": "c",
-        "url": None,
-        "trust": {"level": "conversational", "rank": 3},
-        "trust_reason": None,
-        "synthesized": True,
-        "meta": {"k": 1},
-    }
+    assert d["items"] == [
+        {"ref": "m1", "title": "T", "content": "c", "url": "https://x", "synthesized": True, "meta": {"k": 1}},
+        {"ref": "", "content": ""},  # like the text form: empty fields and the source's own trust are left out
+    ]
 
 
 def test_effective_trust_of_an_item():
@@ -90,7 +87,7 @@ def test_mixed_envelope_keeps_the_trust_of_each_item():
     )
     d = env.to_dict()
     assert d["trust"] is None
-    levels = [(i["trust"]["level"], i["trust_reason"]) for i in d["items"]]
+    levels = [(i["trust"]["level"], i.get("trust_reason")) for i in d["items"]]
     assert levels == [("curated", None), ("unverified", "draft")]
     with pytest.raises(ValueError):
         Envelope(source="memory_search_all", trust=None, items=[Item(ref="c", content="z")]).to_dict()

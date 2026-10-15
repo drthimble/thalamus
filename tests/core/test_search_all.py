@@ -158,7 +158,7 @@ async def test_hits_are_reranked_together_with_source_trust_and_score(make):
         ("b1", "beta", 0.2),
         ("a1", "alpha", 0.1),
     ]
-    assert [(i["trust"]["level"], i["trust_reason"]) for i in data["items"]] == [
+    assert [(i["trust"]["level"], i.get("trust_reason")) for i in data["items"]] == [
         ("unverified", "draft"),
         ("conversational", None),
         ("curated", None),

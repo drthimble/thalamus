@@ -228,15 +228,18 @@ Textstellen sind Originaltext.
   "trust": {"level": "curated", "rank": 1},
   "freshness": {"as_of": "2026-10-05T10:12:00+00:00", "stale": false},
   "warnings": [{"code": "upstream_drift", "message": "…"}],
-  "items": [{
-    "ref": "homelab/ports.md", "title": "Ports", "content": "…", "url": "https://…",
-    "trust": {"level": "curated", "rank": 1}, "trust_reason": null, "synthesized": false,
-    "meta": {"updated": "2026-09-03"}
-  }]
+  "items": [
+    {"ref": "homelab/ports.md", "title": "Ports", "content": "…", "url": "https://…", "meta": {"updated": "2026-09-03"}},
+    {"ref": "drafts/idea.md", "title": "Idea", "content": "…", "url": "https://…",
+     "trust": {"level": "unverified", "rank": 4}, "trust_reason": "draft", "meta": {"status": "draft"}}
+  ]
 }
 ```
-Der Item-`trust` ist immer gesetzt: der Quell-Trust oder, bei Herabstufung, der schlechtere der
-beiden; `trust_reason` steht nur bei Herabstufung. Ausnahme `memory_search_all` (§11a): Sein Envelope mischt Quellen
+Ein Item trägt nur, was etwas aussagt, wie im Textblock (seit 2026-10-15; vorher jedes Feld, auch `null`/`false`, was
+in Claude Code 8–13 % eines Hindsight-Ergebnisses ausmachte): `ref` und `content` immer, `title`, `url`, `meta` nur
+gefüllt, `synthesized` nur als `true`, `trust` nur, wenn er vom Quell-Trust abweicht (bei Herabstufung der schlechtere
+der beiden, mit `trust_reason`). Fehlt `trust`, gilt der der Quelle. Die Tools erklären kein `output_schema`, die
+Schlüssel sind also optional. Ausnahme `memory_search_all` (§11a): Sein Envelope mischt Quellen
 und hat `trust` `null`; jedes Item trägt dann den wirksamen Trust seiner Quelle samt `trust_reason`, dazu
 `meta.source`, und der Textblock zeigt den Kopf ohne `trust`/`rank` und an jedem Item `trust`. Ein Feld `review_overdue` gibt es nicht (Kürzung
 in Plan 3): Für search, read und list liest die Quelle `wiki-schema.toml` nicht (es lesen nur der Wiki-Check im

@@ -24,8 +24,7 @@ Jede neue Etappe startet in einer neuen Session; vor dem ersten Task fragen.
 
 **Reihenfolge jetzt:** Etappe 5 ist am 2026-10-14 bewusst zurückgestellt (unten „Stand Etappe 5“); die Werte bleiben.
 Keine Etappe fest geplant. Kandidaten (vor dem ersten Schritt fragen): die Anbindung von `knowledge-radar` als
-Upstream, sobald es dort so weit ist, die offenen Punkte der Pläne 6 bis 8 und die leeren Item-Felder (unten „Stand
-`hindsight_explore`“).
+Upstream, sobald es dort so weit ist, und die offenen Punkte der Pläne 6 bis 8.
 
 **Stand `hindsight_explore` (2026-10-15):** Die Ausgabe (~66–95k Zeichen, in Claude Code als Datei) bleibt, wie sie
 ist. Gemessen per Wegwerf-Spike (Scores in `meta`) mit drei Fragen: Hindsights `max_tokens` füllt auf (lange, oft
@@ -40,9 +39,10 @@ aus der Podman-Zeit auf Rang 1; Q3: „immer Opus“ auf Rang 3, die neuere Sonn
 untereinander bleiben redundant (Q3: 33-mal dieselbe Vorliebe). Folgefrage Zeitstempel, per zweitem Spike geklärt:
 `meta.date` (`occurred_start`, sonst `mentioned_at`) ist bei Observations der Anfang des abgedeckten Zeitraums,
 `mentioned_at` ihre letzte Überarbeitung; deshalb tragen Observations jetzt `meta.updated` (Spec §8). Alt gegen neu
-gewichtet der Agent: Wie stark das Alter zählt, hängt an Frage und Thema. Idee für später: leere Felder
-in jedem Item (`title: null`, `url: null`, `trust_reason: null`, `synthesized: false`, ~65 Zeichen je Treffer in allen
-Tools; der User will das im Hinterkopf behalten).
+gewichtet der Agent: Wie stark das Alter zählt, hängt an Frage und Thema. Danach (2026-10-15, auf
+Wunsch des Users): Die JSON-Form (`structuredContent`, die Claude Code dem Modell gibt) lässt leere Item-Felder weg
+wie der Textblock: `title`/`url`/`meta` nur gefüllt, `synthesized` nur `true`, `trust` nur, wenn er vom Quell-Trust
+abweicht (spart 8–13 % eines Hindsight-Ergebnisses; Spec §5).
 
 **Wiki-Front-Matter (2026-10-14, `20d57bc`, in `main`):** Schreibende Wiki-Tools setzen `updated: <heute>` selbst: jede
 Seite, deren Bytes ein `put` oder `edit` ändert, nach der letzten Änderung, auch über Moves hinweg (`page.with_updated`).
