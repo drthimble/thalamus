@@ -84,10 +84,14 @@ class HindsightTools:
             source=self.name, trust=self.config.trust, items=items, warnings=self._warnings() + (extra or [])
         )
 
-    async def _recall(self, query: str, budget: str, max_tokens: int | None = None) -> list[Item]:
+    async def _recall(
+        self, query: str, budget: str, max_tokens: int | None = None, prefer_observations: bool = False
+    ) -> list[Item]:
         arguments: dict[str, Any] = {"query": query, "budget": budget}
         if max_tokens:
             arguments["max_tokens"] = max_tokens
+        if prefer_observations:
+            arguments["prefer_observations"] = True
         data = await self.upstream.call("recall", arguments, timeout=self.config.timeout)
         results = data.get("results")
         if not isinstance(results, list):
@@ -127,8 +131,9 @@ class HindsightTools:
         warnings: list[Notice] = []
         summary, queries = await self._orient(question, warnings)
         targets = queries or [question]
-        budget = self.config.explore.followup_budget
-        results = await asyncio.gather(*(self._recall(q, budget) for q in targets), return_exceptions=True)
+        cfg = self.config.explore
+        recalls = (self._recall(q, cfg.followup_budget, prefer_observations=cfg.prefer_observations) for q in targets)
+        results = await asyncio.gather(*recalls, return_exceptions=True)
         for result in results:
             if isinstance(result, BaseException) and not isinstance(result, SourceError):
                 raise result  # programming errors stay masked by the interface, never shown as warnings
@@ -179,8 +184,10 @@ class HindsightTools:
                 f"{n}_explore",
                 "Entry point for questions about past conversations, decisions and experience. Runs a "
                 "small orienting reflection first, then targeted recalls, and returns the orientation "
-                "(synthesized) plus the supporting memories. "
-                f"Can take up to {int(cfg.explore.timeout + cfg.timeout)} s. For one specific detail use {n}_recall.",
+                "(synthesized) plus the supporting memories; individual facts that an observation (a consolidated "
+                "summary) already restates are left out. "
+                f"Can take up to {int(cfg.explore.timeout + cfg.timeout)} s. For one specific detail or the latest "
+                f"individual facts use {n}_recall.",
                 f"{n}:read",
                 explore,
                 timeout=cfg.explore.timeout + cfg.timeout + 10,

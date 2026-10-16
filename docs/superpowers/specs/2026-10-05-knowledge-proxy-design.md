@@ -310,7 +310,7 @@ smoke_query = "Which projects are currently active?"
 timeout     = "60s"                       # pro recall-Aufruf (Default 60s; recall brauchte mit dem CPU-Reranker ~30 s, am 2026-10-14 1,6–2,0 s im Fan-out mit Budget mid und 2000 Tokens, 3,3 s in `kp smoke`; 60 s bleibt für einen langsamen Reranker), siehe §8
 reflect_timeout = "120s"                  # pro reflect-Aufruf (Default 120s)
 drift_check_interval = "1h"               # Abstand der Drift-Prüfungen, siehe §11 (Default 1h)
-explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", timeout = "90s" }
+explore     = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", prefer_observations = true, timeout = "90s" }
 
 [sources.facts_wiki]
 type        = "wiki"
@@ -448,12 +448,15 @@ Knowledge Base der Bank `knowledge` ist derzeit leer (Stand 2026-10-05).
    `summary` (String) und `queries` (String-Array, höchstens `max_followups`, Default 3), beide
    Pflicht, beide mit Beschreibung (`capabilities.py` `ORIENTATION_CONTEXT`, `orientation_schema`).
    Findet relevante Bereiche, Tags, Dokumente.
-2. Gezielt: `recall(…, budget=followup_budget)` (Default `mid`) nur für die vorgeschlagenen Queries
-   (untereinander parallel), nach Memory-ID dedupliziert. Liefert `reflect` eine Zusammenfassung
-   ohne Queries, wird stattdessen die Frage selbst recallt.
+2. Gezielt: `recall(…, budget=followup_budget, prefer_observations=…)` (Defaults `mid`, `true`) nur für die
+   vorgeschlagenen Queries (untereinander parallel), nach Memory-ID dedupliziert. Liefert `reflect` eine
+   Zusammenfassung ohne Queries, wird stattdessen die Frage selbst recallt. `prefer_observations` lässt Welt-Fakten
+   weg, die eine Observation schon wiedergibt (Hindsight dedupliziert Observations teilweise, Fakten bewusst nicht).
+   Arbeitsteilung: explore liefert den Überblick aus Observations, `hindsight_recall` (ohne `prefer_observations`)
+   die einzelnen, auch neuesten Fakten; die Tool-Beschreibung von explore sagt das.
 3. Envelope: ein Item „Orientierung“ (`synthesized: true`) plus die Belege.
 4. Fallback: Liefert `reflect` nichts Brauchbares, schlägt fehl oder überschreitet `explore.timeout`,
-   dann `recall(question, budget=followup_budget)` (Default `mid`), Warnung `explore_degraded`. Bewusst sequenziell: Ein
+   dann `recall(question, budget=followup_budget, prefer_observations=…)` (Default `mid`), Warnung `explore_degraded`. Bewusst sequenziell: Ein
    paralleles Roh-`recall` wäre genau der Einzel-Recall, den die Policy vermeiden will, und
    kostete bei jedem Aufruf Hindsight- und TEI-Last; `recall` ist ohne LLM schnell, der Fallback
    kostet also nur Sekunden. Gemessen: ein `reflect` mit Budget `low` brauchte im Test länger
@@ -466,7 +469,10 @@ halbierter Größe die meisten wichtigen Memories (Rang 15–25), die Schwelle m
 ohne Deckel (`prefer_observations`, Reißverschluss nach Rang, `meta.query`/`meta.score`) war live und wurde
 zurückgenommen: `prefer_observations` blendet Welt-Fakten hinter veralteten Observations aus (aus „von Podman auf
 Apple Container gewechselt“ wurde eine Observation aus der Podman-Zeit auf Rang 1), Observations untereinander
-bleiben redundant, der Rest brachte keinen klaren Gewinn. Hindsights `scores` (0.10.2): `final`, `reranker`,
+bleiben redundant, der Rest brachte keinen klaren Gewinn. `prefer_observations` allein kam am 2026-10-16 auf Wunsch
+des Users zurück (Schritt 2, mit der Arbeitsteilung explore/recall): Es entfernt das Echo der Welt-Fakten (Q2: 52
+statt 108 Treffer, keine wortgleiche Dublette mehr), und `meta.updated` zeigt das Alter einer Observation; der Preis
+bleibt, dass ein neuerer Fakt hinter einer veralteten Observation in explore fehlen kann. Hindsights `scores` (0.10.2): `final`, `reranker`,
 `semantic`, `keyword`; `final` ist der Reranker-Score mit Boosts, kann über 1 liegen, die Liste ist danach sortiert.
 Zeitfelder (Spike 2026-10-15, 33 Observations): Bei Observations ist `occurred_start`/`occurred_end` der abgedeckte
 Zeitraum, `mentioned_at` die letzte Überarbeitung (nennt der Text ein Datum, „Stand 2026-07-06“, passt es zu

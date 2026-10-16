@@ -54,6 +54,7 @@ async def test_recall_returns_memories(hindsight_server):
     assert env.items[0].ref == "m-ports"
     assert env.items[0].meta["date"] == "2026-06-06"
     assert state["calls"][-1] == ("recall", "ports", "low")
+    assert state["observations"] == [False]  # the latest individual facts: no world fact left out
 
 
 async def test_reflect_returns_a_synthesized_item(hindsight_server):
@@ -85,6 +86,7 @@ async def test_explore_orients_then_recalls_only_the_followups(hindsight_server)
     assert state["calls"][0][0] == "reflect"
     assert recall_queries(state) == ["detail a", "detail b"]
     assert all(budget == "mid" for kind, _, budget in state["calls"] if kind == "recall")
+    assert state["observations"] == [True, True]
     assert env.warnings == []
 
 
@@ -95,6 +97,13 @@ async def test_explore_without_followups_recalls_the_question(hindsight_server):
     env = await tools(url)["explore"].handler(question="Q?")
     assert [i.ref for i in env.items] == ["orientation", "m-Q?"]
     assert recall_queries(state) == ["Q?"]
+    assert state["observations"] == [True]
+
+
+async def test_explore_can_leave_out_prefer_observations(hindsight_server):
+    url, state = await hindsight_server()
+    await tools(url, explore={"prefer_observations": False})["explore"].handler(question="Q?")
+    assert state["observations"] == [False]
 
 
 async def test_explore_caps_the_followups(hindsight_server):

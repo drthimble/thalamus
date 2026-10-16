@@ -36,7 +36,10 @@ statt Stichwort-Queries halfen nur, wenn die Frage das Thema genau trifft. Ein U
 und wurde auf Wunsch des Users zurückgenommen (Revert): wenig Gewinn für mehr Code, und `prefer_observations` blendet
 Welt-Fakten hinter veralteten Observations aus (Q2: „von Podman auf Apple Container gewechselt“ weg, eine Observation
 aus der Podman-Zeit auf Rang 1; Q3: „immer Opus“ auf Rang 3, die neuere Sonnet-Regel auf Rang 78). Observations
-untereinander bleiben redundant (Q3: 33-mal dieselbe Vorliebe). Folgefrage Zeitstempel, per zweitem Spike geklärt:
+untereinander bleiben redundant (Q3: 33-mal dieselbe Vorliebe). `explore.prefer_observations` allein kam am
+2026-10-16 auf Wunsch des Users zurück (Default `true`, Spec §8 Schritt 2): Arbeitsteilung explore = Überblick aus
+Observations, `hindsight_recall` = einzelne, auch neueste Fakten; Hindsight dedupliziert Observations teilweise,
+Fakten bewusst nicht. Folgefrage Zeitstempel, per zweitem Spike geklärt:
 `meta.date` (`occurred_start`, sonst `mentioned_at`) ist bei Observations der Anfang des abgedeckten Zeitraums,
 `mentioned_at` ihre letzte Überarbeitung; deshalb tragen Observations jetzt `meta.updated` (Spec §8). Alt gegen neu
 gewichtet der Agent: Wie stark das Alter zählt, hängt an Frage und Thema. Danach (2026-10-15, auf

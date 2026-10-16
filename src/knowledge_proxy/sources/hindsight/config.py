@@ -15,6 +15,7 @@ class ExploreConfig(StrictModel):
     reflect_max_tokens: int = 800
     max_followups: int = Field(3, ge=0, le=5)
     followup_budget: Literal["low", "mid", "high"] = "mid"
+    prefer_observations: bool = True  # the overview: world facts an observation already restates are left out
     timeout: PositiveDuration = 90.0
 
 
