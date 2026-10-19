@@ -36,6 +36,9 @@ def test_source_satisfies_protocols(tmp_path):
     assert source.used_by == {
         "recall": ["hindsight_recall", "hindsight_explore"],
         "reflect": ["hindsight_reflect", "hindsight_explore"],
+        "get_knowledge_base_tree": ["hindsight_pages_tree"],
+        "search_knowledge_base": ["hindsight_pages_search"],
+        "get_knowledge_page": ["hindsight_pages_read"],
     }
 
 
@@ -153,6 +156,21 @@ async def test_smoke_fails_on_missing_upstream_tools(hindsight_server, tmp_path)
     result = await make_source(url, tmp_path).smoke()
     assert not result.ok
     assert "upstream tools missing: ['reflect']" in result.detail
+
+
+async def test_smoke_fails_without_the_knowledge_base_tools(hindsight_server, tmp_path):
+    url, _ = await hindsight_server(include_pages=False)
+    source = make_source(url, tmp_path)
+    result = await source.smoke()
+    assert not result.ok
+    assert (
+        "upstream tools missing: ['get_knowledge_base_tree', 'get_knowledge_page', 'search_knowledge_base']"
+        in result.detail
+    )
+    await source.drift.check()
+    recall = next(c for c in source.capabilities() if c.name == "hindsight_recall")
+    env = await recall.handler(query="q")
+    assert env.items and env.warnings[0].code == "upstream_drift"  # recall keeps working
 
 
 def test_build_token_error_names_the_source(monkeypatch, tmp_path):

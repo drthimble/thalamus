@@ -19,6 +19,9 @@ from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 USED_BY: dict[str, tuple[str, ...]] = {
     "recall": ("recall", "explore"),
     "reflect": ("reflect", "explore"),
+    "get_knowledge_base_tree": ("pages_tree",),
+    "search_knowledge_base": ("pages_search",),
+    "get_knowledge_page": ("pages_read",),
 }
 
 ORIENTATION_CONTEXT = (

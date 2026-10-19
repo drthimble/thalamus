@@ -192,7 +192,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 **Hindsight**
 - [ ] Container only in `ai_internal`; no LAN port. If a host process (e.g. the pipeline) needs
       access: `-p 127.0.0.1:30007:8888`. Its web UI, if used, on `127.0.0.1` as well.
-- [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` limited to read tools; the proxy needs only `recall` and `reflect` (the exact upstream tool definitions are pinned in `contract.lock.json`).
+- [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` limited to read tools; the proxy needs `recall`, `reflect`, `get_knowledge_base_tree`, `search_knowledge_base` and `get_knowledge_page` (the exact upstream tool definitions are pinned in `contract.lock.json`).
 - [ ] Rotate the API key; the new key goes only to the proxy and the pipeline (and to the web UI's
       `HINDSIGHT_CP_DATAPLANE_API_KEY`, if set).
 
