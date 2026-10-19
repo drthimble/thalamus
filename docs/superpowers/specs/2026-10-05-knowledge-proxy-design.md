@@ -64,7 +64,8 @@ entworfen 2026-10-13 aus der Skizze unten).
 
 **Später (Design berücksichtigt es, Bau erst mit Auslöser):**
 News-Radar, Radar-Submit, weitere Forges (GitHub, GitLab; §9.6), Maintenance-Jobs,
-Anreicherung in `memory_search_all` (§11a), Hindsight-Knowledge-Base-Tools und weitere Read-Tools, Forgejo Action für den
+Anreicherung in `memory_search_all` (§11a), weitere Read-Tools (die Hindsight-Knowledge-Base-Tools sind in Plan 9 gebaut,
+`2026-10-19-hindsight-pages-design.md`), Forgejo Action für den
 Validator, Baseline für PR-Gates, seitenübergreifende Regeln (z. B. Ports nur in `ports.md`),
 Anbindung der Websuche als Upstream (ausgelagert ins eigene Projekt `knowledge-radar`), Dokumente in LightRAG einspielen
 (eher über die knowledge-pipeline als über MCP, §8a). Lokale Kopien selten geänderter Upstream-Daten (z. B. eine
@@ -1256,8 +1257,8 @@ eigene Zeile (`job`, `outcome`, `ms`, ggf. `error` und `items`; siehe
 **Hindsight**
 - [ ] Container nur in `ai_internal`; kein LAN-Port mehr. Braucht ein Host-Prozess (z. B. die
       Pipeline) Zugriff: `-p 127.0.0.1:30007:8888`.
-- [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` auf Read-Tools beschränken; die Facade braucht nur
-      `recall` und `reflect`.
+- [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` auf Read-Tools beschränken; die Facade braucht
+      `recall`, `reflect`, `get_knowledge_base_tree`, `search_knowledge_base` und `get_knowledge_page`.
 - [ ] API-Key rotieren; neuer Key nur in Facade und Pipeline.
 
 **LightRAG**

@@ -194,7 +194,13 @@ class HindsightTools:
             return self._envelope(hit_items(data))
 
         async def pages_read(page_id: Annotated[str, Field(min_length=1)]) -> Envelope:
-            data = await self.upstream.call("get_knowledge_page", {"page_id": page_id}, timeout=cfg.timeout)
+            try:
+                data = await self.upstream.call("get_knowledge_page", {"page_id": page_id}, timeout=cfg.timeout)
+            except SourceError as exc:
+                raise SourceError(
+                    f"{exc}; an unknown page_id fails the same way: "
+                    f"use the ref of a {n}_pages_tree or {n}_pages_search item"
+                ) from exc
             return self._envelope([page_item(data)])
 
         return [
@@ -251,8 +257,8 @@ class HindsightTools:
                 f"{n}_pages_read",
                 "Read one knowledge page in full: a markdown overview Hindsight synthesized from memory on a chosen "
                 "topic and refreshes as memories arrive (synthesized, not a stored fact). updated is the last "
-                f"refresh; for the latest individual facts use {n}_recall. page_id comes from {n}_pages_tree or "
-                f"{n}_pages_search.",
+                f"refresh; for the latest individual facts use {n}_recall. page_id is the ref of a {n}_pages_tree "
+                f"or {n}_pages_search item.",
                 f"{n}:read",
                 pages_read,
                 timeout=cfg.timeout + 5,

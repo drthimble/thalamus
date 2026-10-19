@@ -399,3 +399,5 @@ Expected: 760 passed.
 ```
 
 - [ ] **Step 10 (User): Betrieb.** Image bauen, Container `knowledge` neu starten, `kp smoke` im Container grün; in einem Client `hindsight_pages_tree` aufrufen und die zwei Seiten aus Task 1 sehen.
+
+**Ergebnis 2026-10-19 (Steps 1–9 erledigt, Commit `39ab6b8`; Step 10 ist Sache des Users).** `kp upstream diff hindsight` meldete gegen die laufende Instanz nur die drei neuen Tools (`get_knowledge_base_tree`, `get_knowledge_page`, `search_knowledge_base`); `recall` und `reflect` waren unverändert. Der Lock änderte dabei `server_version` von 0.10.2 auf 1.0.0 (Hindsight war inzwischen aktualisiert worden). `kp upstream accept hindsight` lief, danach 760 Tests grün. Der Fix-Wave des Abschluss-Reviews (dieser Commit) ändert die Beschreibung von `pages_read` (`page_id` ist die `ref` eines Items aus `pages_tree` oder `pages_search`) und hängt an den Fehler von `pages_read` einen Hinweis auf unbekannte IDs.

@@ -81,7 +81,10 @@ async def test_pages_read_of_an_unknown_page_is_a_generic_error(hindsight_server
     url, _ = await hindsight_server()
     with pytest.raises(SourceError) as exc:
         await tools(url)["pages_read"].handler(page_id="kp-gone")
-    assert str(exc.value) == "hindsight get_knowledge_page failed (upstream error)"
+    assert str(exc.value) == (
+        "hindsight get_knowledge_page failed (upstream error); an unknown page_id fails the same way: "
+        "use the ref of a hindsight_pages_tree or hindsight_pages_search item"
+    )
     assert "not found" not in str(exc.value)
 
 
