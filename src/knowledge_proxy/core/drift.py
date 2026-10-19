@@ -60,6 +60,7 @@ class DriftWatch:
         return compare(load_lock(source.lock_path), await source.contract(), set(source.used_by))
 
     async def check(self) -> DriftReport:
+        """`current`, kept for `notices` and logged; raises like `current` (the loop retries)."""
         report = await self.current()
         self.report = report
         name = self._source.name
@@ -84,7 +85,8 @@ class DriftWatch:
         return self._task is not None
 
     def start(self) -> None:
-        self._task = asyncio.create_task(self._loop())
+        if self._task is None:  # a second loop would outlive stop()
+            self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
         if self._task is not None:

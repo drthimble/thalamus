@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
-from knowledge_proxy.core.config import PositiveDuration, StrictModel
+from knowledge_proxy.core.config import PositiveDuration, StrictModel, no_credentials
 from knowledge_proxy.core.envelope import Trust
 
 
@@ -23,3 +23,5 @@ class LightRagConfig(StrictModel):
     max_tokens: int = Field(8000, ge=1, le=30000)  # default budget of <name>_search
     smoke_query: str = Field("overview", min_length=3)  # runs as mode naive: no LLM
     drift_check_interval: PositiveDuration = 3600.0
+
+    _url = field_validator("url")(no_credentials)

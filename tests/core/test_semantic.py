@@ -29,6 +29,9 @@ def test_semantic_defaults():
         {"embed_model": ""},
         {"embed_url": "tei:1"},
         {"embed_url": "http://"},
+        {"embed_url": "http://key@e/v1/embeddings"},
+        {"rerank_url": "http://user:pw@r/v1/rerank"},
+        {"rerank_url": "http:///key@r/v1/rerank"},  # empty host: would fail only at the first request
     ],
 )
 def test_semantic_rejects(override):

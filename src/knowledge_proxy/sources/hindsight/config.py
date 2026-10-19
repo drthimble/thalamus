@@ -4,9 +4,9 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
-from knowledge_proxy.core.config import PositiveDuration, StrictModel
+from knowledge_proxy.core.config import PositiveDuration, StrictModel, no_credentials
 from knowledge_proxy.core.envelope import Trust
 
 
@@ -31,3 +31,5 @@ class HindsightConfig(StrictModel):
     reflect_timeout: PositiveDuration = 120.0
     drift_check_interval: PositiveDuration = 3600.0
     explore: ExploreConfig = Field(default_factory=ExploreConfig)
+
+    _url = field_validator("url")(no_credentials)

@@ -255,7 +255,9 @@ Modell nur diesen Kanal geben (in Task 15 beobachtet).
 
 TOML-Datei (Pfad per `--config` vor dem Befehl, sonst `KP_CONFIG`, sonst `./knowledge-proxy.toml`),
 Secrets nie in der Datei, nur Verweise per `*_env` (gültiger Env-Variablenname, sonst Fehler ohne
-Echo des Werts) oder `*_file`. Der Datenpfad kommt fest aus `KP_DATA_DIR` (ohne Variable `./data`). Zeitangaben als Strings mit Einheit (`30s`, `5m`, `1h`).
+Echo des Werts) oder `*_file`. Upstream-URLs (`url` von Hindsight und LightRAG, `embed_url`, `rerank_url`, die
+Wiki-URLs aus §9.2) tragen keine Zugangsdaten und brauchen einen Host, sonst Fehler ohne Echo der URL
+(`no_credentials` in `core/config.py`). Der Datenpfad kommt fest aus `KP_DATA_DIR` (ohne Variable `./data`). Zeitangaben als Strings mit Einheit (`30s`, `5m`, `1h`).
 
 ```toml
 [server]
@@ -586,7 +588,7 @@ Interna oder fremde Anweisungen enthalten kann. `<op>` ist `search`, `ask`, `doc
 | keine Verbindung | `lightrag <op> failed (unreachable)` |
 | Timeout | `lightrag <op> failed (timeout after <N>s)` |
 | HTTP 401/403 | `lightrag <op> failed (HTTP <code>, check the API key)` |
-| andere HTTP-Fehler, `status: failure` (außer mit `metadata.failure_reason: no_results`: das ist kein Fehler, sondern ein leeres Ergebnis ohne Treffer), unlesbare Antwort | `lightrag <op> failed (upstream error)` |
+| andere HTTP-Fehler, `status: failure` (außer mit `metadata.failure_reason: no_results`: das ist kein Fehler, sondern ein leeres Ergebnis ohne Treffer), unlesbare Antwort (kein JSON, kaputter gzip-Body) | `lightrag <op> failed (upstream error)` |
 
 **Drift (§11).** Vertrag: `server_version` (`info.version` der OpenAPI, heute `0344`) und die drei genutzten
 Operationen unter den Schlüsseln `POST /query/data`, `POST /query` und `POST /documents/paginated`, je mit

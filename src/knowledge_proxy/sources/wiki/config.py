@@ -3,24 +3,12 @@
 from __future__ import annotations
 
 from typing import Literal
-from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator, model_validator
 
-from knowledge_proxy.core.config import Duration, StrictModel
+from knowledge_proxy.core.config import Duration, StrictModel, no_credentials
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.sources.wiki.forge import FORGES
-
-
-def _no_credentials(value: str) -> str:
-    # Tokens belong in token_env/token_file; a URL ends up in git argv, .git/config, logs and client output.
-    parts = urlsplit(value)
-    if parts.username or parts.password:
-        raise ValueError("put credentials in token_env or token_file, not in the URL")
-    # `https:///tok@host/x` has no netloc for urlsplit, but git and curl read `tok@host` as userinfo.
-    if parts.scheme != "file" and not parts.hostname:
-        raise ValueError("the URL needs a host")
-    return value
 
 
 class ForgeConfig(StrictModel):
@@ -36,7 +24,7 @@ class ForgeConfig(StrictModel):
             raise ValueError(f"unknown forge type; known: {sorted(FORGES)}")
         return value
 
-    _api_url = field_validator("api_url")(_no_credentials)
+    _api_url = field_validator("api_url")(no_credentials)
 
     @field_validator("api_url")
     @classmethod
@@ -65,7 +53,7 @@ class WikiConfig(StrictModel):
     max_changes: int = Field(20, ge=1, le=100)  # changes per write call
     max_page_kb: int = Field(100, ge=1, le=1024)  # size of every changed page after the change
 
-    _urls = field_validator("repo_url", "web_url")(_no_credentials)
+    _urls = field_validator("repo_url", "web_url")(no_credentials)
 
     @model_validator(mode="after")
     def _write_mode_rules(self) -> WikiConfig:

@@ -13,9 +13,9 @@ from collections.abc import Callable
 from typing import Any
 
 import httpx2
-from pydantic import Field
+from pydantic import Field, field_validator
 
-from knowledge_proxy.core.config import PositiveDuration, StrictModel, parse_section, section_secret
+from knowledge_proxy.core.config import PositiveDuration, StrictModel, no_credentials, parse_section, section_secret
 
 log = logging.getLogger(__name__)
 
@@ -52,6 +52,8 @@ class SemanticConfig(StrictModel):
     # Raise both with a faster reranker.
     rerank_candidates: int = Field(20, ge=2, le=200)  # FTS top N/2 plus vector top N/2
     rerank_max_chars: int = Field(1000, ge=20)  # each candidate text is cut to this length
+
+    _urls = field_validator("embed_url", "rerank_url")(no_credentials)
 
 
 class SemanticError(Exception):

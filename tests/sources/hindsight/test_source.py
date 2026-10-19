@@ -116,6 +116,16 @@ def test_build_rejects_invalid_section(tmp_path):
     assert "purpose" in str(exc.value)
 
 
+@pytest.mark.parametrize("url", ["http://bank:SECRET@h/mcp/", "http:///SECRET@h/mcp/"])
+def test_build_rejects_credentials_in_the_url_without_echoing_them(monkeypatch, tmp_path, url):
+    monkeypatch.setenv("KP_TEST_HS_TOKEN", "secret")
+    section = {"type": "hindsight", "purpose": "p", "url": url, "token_env": "KP_TEST_HS_TOKEN"}
+    with pytest.raises(ConfigError) as exc:
+        build("hindsight", section, app(tmp_path, {"hindsight": section}))
+    assert "url" in str(exc.value)
+    assert "SECRET" not in str(exc.value)
+
+
 def test_registry_knows_hindsight(monkeypatch, tmp_path):
     monkeypatch.setenv("KP_TEST_HS_TOKEN", "secret")
     section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}

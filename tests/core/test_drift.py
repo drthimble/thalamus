@@ -168,8 +168,10 @@ class Contracted:
         self.lock_path = tmp_path / "contract.lock.json"
         self.used_by = {"recall": ["up_recall"], "reflect": ["up_reflect"]}
         self.result = contract
+        self.calls = 0
 
     async def contract(self):
+        self.calls += 1
         if isinstance(self.result, Exception):
             raise self.result
         return copy.deepcopy(self.result)
@@ -274,3 +276,14 @@ def test_smoke_warnings_for_a_missing_lock_and_changed_tools():
         "upstream changed ['recall', 'reflect'] – run `kp upstream diff up`"
     ]
     assert smoke_warnings("up", DriftReport()) == []
+
+
+async def test_a_second_start_runs_no_second_loop(tmp_path):
+    source = Contracted(tmp_path)
+    watch = DriftWatch(source, interval=3600.0)
+    watch.start()
+    watch.start()  # a second loop would be orphaned: stop() cancels only the last one
+    await asyncio.sleep(0)
+    assert source.calls == 1
+    await watch.stop()
+    assert not watch.running

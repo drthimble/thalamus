@@ -29,13 +29,18 @@ def test_config_defaults():
     "overrides",
     [
         {"url": "rag:9621"},
+        {"url": "http://user:pw@rag:9621"},
+        {"url": "http:///key@rag:9621"},
         {"workspace": "two words"},
         {"max_tokens": 0},
         {"max_tokens": 30001},
         {"smoke_query": "ab"},
         {"tokn_file": "/run/secrets/x"},
     ],
-    ids=["url", "workspace", "max-tokens-0", "max-tokens-high", "smoke-query", "unknown-key"],
+    ids=[
+        "url", "url-credentials", "url-no-host", "workspace", "max-tokens-0", "max-tokens-high", "smoke-query",
+        "unknown-key",
+    ],
 )
 def test_config_rejects(overrides):
     with pytest.raises(ValidationError):
@@ -77,8 +82,10 @@ async def test_without_token_and_workspace_no_such_headers(fake_lightrag):
         (lambda f: f.raw.update({"/query/data": b"[1, 2]"}), "lightrag search failed (upstream error)"),
         (lambda f: setattr(f, "error", httpx2.ConnectError("refused")), "lightrag search failed (unreachable)"),
         (lambda f: setattr(f, "error", httpx2.ReadTimeout("slow")), "lightrag search failed (timeout after 5s)"),
+        # a broken gzip body: httpx raises DecodingError, which is no TransportError
+        (lambda f: setattr(f, "error", httpx2.DecodingError("bad gzip")), "lightrag search failed (upstream error)"),
     ],
-    ids=["403", "401", "500", "not-json", "not-an-object", "unreachable", "read-timeout"],
+    ids=["403", "401", "500", "not-json", "not-an-object", "unreachable", "read-timeout", "undecodable"],
 )
 async def test_failures_become_generic_source_errors(fake_lightrag, caplog, setup, message):
     setup(fake_lightrag)

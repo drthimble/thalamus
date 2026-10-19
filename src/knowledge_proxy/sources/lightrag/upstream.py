@@ -68,6 +68,9 @@ class LightRagUpstream:
         except httpx2.TransportError as exc:
             log.warning("lightrag %s unreachable: %r", op, exc)
             raise SourceError(f"lightrag {op} failed (unreachable)") from exc
+        except httpx2.DecodingError as exc:  # a broken compressed body; no TransportError
+            log.warning("lightrag %s returned an undecodable body: %r", op, exc)
+            raise SourceError(f"lightrag {op} failed (upstream error)") from exc
         status = response.status_code
         if status in (401, 403):
             log.warning("lightrag %s answered HTTP %s: %s", op, status, one_line(response.text))

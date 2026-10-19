@@ -10,6 +10,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationError, model_validator
 
@@ -43,6 +44,19 @@ def parse_duration(value: Any) -> float:
 def valid_name(name: str) -> bool:
     """Rule for client and source names (TOML keys, tool and scope prefixes)."""
     return bool(_NAME.fullmatch(name))
+
+
+def no_credentials(value: str) -> str:
+    """Field validator for upstream URLs: no userinfo, and a host (file:// needs none). Tokens belong in
+    `*_env`/`*_file`; a URL ends up in logs and error texts (wikis: also in git argv, .git/config and, for web_url,
+    client output)."""
+    parts = urlsplit(value)
+    if parts.username or parts.password:
+        raise ValueError("put credentials in the token setting (*_env or *_file), not in the URL")
+    # `https:///tok@host/x` has no netloc for urlsplit, but git and curl read `tok@host` as userinfo.
+    if parts.scheme != "file" and not parts.hostname:
+        raise ValueError("the URL needs a host")
+    return value
 
 
 Duration = Annotated[float, BeforeValidator(parse_duration)]
