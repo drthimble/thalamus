@@ -105,6 +105,14 @@ Expected: Ausgabe ohne Traceback. Prüfen gegen Spec §3:
 
 - [ ] **Step 6: Abweichungen festhalten.** Weicht etwas ab, eine Notiz unter diesem Task ergänzen („Probe 2026-…: …“) und die Testdaten bzw. die Abbildung in Task 2 daran anpassen. Abweichungen gehen vor Spec §3.
 
+**Ergebnis 2026-10-19 (Steps 1, 3, 5, 6 erledigt; Step 2 nicht gesetzt, die Seiten haben den Default-Trigger).** Der User hat Hindsight direkt für den Laptop freigegeben und als MCP-Server `hindsight-dev` in Claude eingetragen; die Probe lief über dessen Tools statt über das Skript aus Step 4. Zwei Seiten: „Home Architecture“ auf oberster Ebene (mit Inhalt), „Thimo's Engineering Process“ im Ordner `testfolder` (noch ohne Inhalt). Alle Formen wie in Spec §3; für Task 2 relevant:
+- Baum: Wurzeln in Hindsights Reihenfolge (hier Seite vor Ordner). Seiten-IDs `kp-<32 hex>`, Ordner-IDs `kf-<32 hex>`. Seiten-Knoten haben `trigger` (Dict) und `is_stale` (bool); `tags` ist `[]`.
+- Zeitstempel sind ISO mit Mikrosekunden (`2026-10-19T19:42:33.148943+00:00`), die ersten 10 Zeichen sind das Datum.
+- Treffer-`id` = Knoten-ID = `page_id` von `get_knowledge_page`; `score` kommt auch als Ganzzahl (`1`).
+- Seite ohne Inhalt: `markdown` = Frontmatter plus `No content yet.`, `snippet` = `No content yet.`; `timestamp` ist dann die Anlagezeit.
+- Seite: `type` ist `"knowledge-page"`; leere `tags` fehlen im Frontmatter.
+- Leere Knowledge Base: `{"roots": []}` bzw. `{"results": [], "total": 0}`; unbekannte ID: `{"error": "Knowledge page '<id>' not found in bank 'knowledge'"}`.
+
 ---
 
 ### Task 2: Die drei Page-Tools
@@ -136,7 +144,8 @@ DEFAULT_TREE = [
           "timestamp": "2026-10-01T08:00:00+00:00", "children": [
               {"id": "kp-ports", "kind": "page", "name": "Ports", "parent_id": "kf-net", "managed": False,
                "mental_model_id": "mm-1", "description": "Which ports do the services use?", "tags": ["homelab"],
-               "timestamp": "2026-10-18T03:00:00+00:00", "is_stale": True},
+               "timestamp": "2026-10-18T03:00:00.148943+00:00", "is_stale": True,
+               "trigger": {"mode": "delta", "refresh_after_consolidation": True}},
           ]},
          {"id": "kf-empty", "kind": "folder", "name": "Empty", "parent_id": "kf-homelab", "managed": False,
           "timestamp": "2026-10-01T08:00:00+00:00", "children": []},
@@ -147,7 +156,7 @@ DEFAULT_TREE = [
 ]
 ```
 
-Default-Treffer: eine Liste mit `{"id": "kp-ports", "name": "Ports", "mental_model_id": "mm-1", "source_query": "Which ports do the services use?", "snippet": f"Ports about {query}", "score": 1.0, "updated_at": "2026-10-18T03:00:00+00:00"}`. Default-Seiten: `{"kp-ports": {"id": "kp-ports", "name": "Ports", "type": "page", "description": "Which ports do the services use?", "tags": ["homelab"], "timestamp": "2026-10-18T03:00:00+00:00", "markdown": "---\nid: kp-ports\ntitle: Ports\n---\n\n# Ports\n\nHindsight listens on 8888."}}`.
+Default-Treffer: eine Liste mit `{"id": "kp-ports", "name": "Ports", "mental_model_id": "mm-1", "source_query": "Which ports do the services use?", "snippet": f"Ports about {query}", "score": 1.0, "updated_at": "2026-10-18T03:00:00+00:00"}`. Default-Seiten: `{"kp-ports": {"id": "kp-ports", "name": "Ports", "type": "knowledge-page", "description": "Which ports do the services use?", "tags": ["homelab"], "timestamp": "2026-10-18T03:00:00+00:00", "markdown": "---\nid: kp-ports\ntitle: Ports\n---\n\n# Ports\n\nHindsight listens on 8888."}}`.
 
 - [ ] **Step 2: Failing Tests für die Abbildung** (`test_pages.py`). `TREE`, `HIT` und `PAGE` sind Modulkonstanten in `test_pages.py`: Kopien von Default-Baum, Default-Treffer (mit `query = "q"`) und Default-Seite aus Step 1, nicht aus `conftest.py` importiert.
 
