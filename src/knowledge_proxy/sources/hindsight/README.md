@@ -7,6 +7,9 @@ Read-only adapter for a bank-scoped Hindsight MCP endpoint (`/mcp/<bank>/`).
 | `<name>_explore` | reflect → recall | reflect-first: orienting reflect (budget low), then recalls of the suggested queries (budget mid, `prefer_observations`: world facts an observation already restates are left out); falls back to a direct recall. The budgets and `prefer_observations` are config defaults (`explore.reflect_budget`, `explore.followup_budget`, `explore.prefer_observations`); the latest individual facts come from `<name>_recall` |
 | `<name>_recall` | recall | no LLM, fast; `meta.date` is `occurred_start`, else `mentioned_at`; observations also get `meta.updated` = `mentioned_at` (their last revision; their `occurred_*` is the period they cover) |
 | `<name>_reflect` | reflect | LLM synthesis, budget capped at low/mid |
+| `<name>_pages_tree` | get_knowledge_base_tree | pages of the knowledge base, flat with meta.path (folders), question, tags, updated (last refresh), stale; empty = none created |
+| `<name>_pages_search` | search_knowledge_base | ranked pages with snippet (synthesized), question, updated; limit 1-50, no tags filter (not in the MCP tool) |
+| `<name>_pages_read` | get_knowledge_page | one page as markdown with frontmatter (synthesized), updated |
 
 Upstream calls use a plain `fastmcp.Client` with the facade's own token; no client header is
 forwarded. Hindsight reports errors as `{"error": ...}` results; the adapter raises `SourceError`.

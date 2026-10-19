@@ -12,6 +12,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Notice
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
+from knowledge_proxy.sources.hindsight.pages import hit_items, page_item, tree_items
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 
 # Upstream tool -> facade tool suffixes that depend on it (drift check and `kp upstream accept` pin these).
@@ -179,6 +180,20 @@ class HindsightTools:
                 raise SourceError("hindsight reflect returned an empty answer")
             return self._envelope([Item(ref="reflect", title="Synthesis", content=text, synthesized=True)])
 
+        async def pages_tree() -> Envelope:
+            data = await self.upstream.call("get_knowledge_base_tree", {}, timeout=cfg.timeout)
+            return self._envelope(tree_items(data))
+
+        async def pages_search(query: str, limit: Annotated[int, Field(ge=1, le=50)] = 10) -> Envelope:
+            data = await self.upstream.call(
+                "search_knowledge_base", {"query": query, "limit": limit}, timeout=cfg.timeout
+            )
+            return self._envelope(hit_items(data))
+
+        async def pages_read(page_id: Annotated[str, Field(min_length=1)]) -> Envelope:
+            data = await self.upstream.call("get_knowledge_page", {"page_id": page_id}, timeout=cfg.timeout)
+            return self._envelope([page_item(data)])
+
         return [
             Capability(
                 f"{n}_explore",
@@ -209,5 +224,34 @@ class HindsightTools:
                 f"{n}:read",
                 reflect,
                 timeout=cfg.reflect_timeout + 5,
+            ),
+            Capability(
+                f"{n}_pages_tree",
+                "Prepared overviews (knowledge pages) that Hindsight keeps on chosen topics, synthesized from memory. "
+                "Lists every page with its folder path, the question it answers, tags and updated (its last "
+                "refresh); stale means memories arrived since then. An empty list means no overviews exist: use "
+                f"{n}_explore instead. Read a page with {n}_pages_read, find one with {n}_pages_search.",
+                f"{n}:read",
+                pages_tree,
+                timeout=cfg.timeout + 5,
+            ),
+            Capability(
+                f"{n}_pages_search",
+                "Find knowledge pages (prepared overviews) by keyword and meaning; fast, no LLM. Returns ranked "
+                "pages with a short snippet, the question each answers and updated (last refresh). limit 1-50. "
+                f"Read a hit in full with {n}_pages_read.",
+                f"{n}:read",
+                pages_search,
+                timeout=cfg.timeout + 5,
+            ),
+            Capability(
+                f"{n}_pages_read",
+                "Read one knowledge page in full: a markdown overview Hindsight synthesized from memory on a chosen "
+                "topic and refreshes as memories arrive (synthesized, not a stored fact). updated is the last "
+                f"refresh; for the latest individual facts use {n}_recall. page_id comes from {n}_pages_tree or "
+                f"{n}_pages_search.",
+                f"{n}:read",
+                pages_read,
+                timeout=cfg.timeout + 5,
             ),
         ]

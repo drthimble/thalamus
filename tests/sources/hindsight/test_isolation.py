@@ -48,3 +48,14 @@ async def test_recall_rejects_non_positive_max_tokens(hindsight_server, tmp_path
         assert state["calls"] == []  # rejected before it reached the upstream
         ok = await client.call_tool("hindsight_recall", {"query": "q", "max_tokens": 100})
     assert ok.structured_content["items"][0]["ref"] == "m-q"
+
+
+@pytest.mark.parametrize("limit", [0, 51])
+async def test_pages_search_rejects_a_limit_out_of_range(hindsight_server, tmp_path, limit):
+    url, state = await hindsight_server()
+    async with asgi_client(facade(url, tmp_path), auth="client-token") as client:
+        result = await client.call_tool(
+            "hindsight_pages_search", {"query": "q", "limit": limit}, raise_on_error=False
+        )
+    assert result.is_error
+    assert not [c for c in state["calls"] if c[0] == "search_knowledge_base"]  # rejected before the upstream

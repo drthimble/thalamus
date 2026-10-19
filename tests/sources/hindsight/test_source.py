@@ -65,7 +65,14 @@ async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_
         listed = sorted(t.name for t in await client.list_tools())
         recall = await client.call_tool("hindsight_recall", {"query": "q"})
         reflect = await client.call_tool("hindsight_reflect", {"question": "q"}, raise_on_error=False)
-    assert listed == ["hindsight_explore", "hindsight_recall", "hindsight_reflect"]
+    assert listed == [
+        "hindsight_explore",
+        "hindsight_pages_read",
+        "hindsight_pages_search",
+        "hindsight_pages_tree",
+        "hindsight_recall",
+        "hindsight_reflect",
+    ]
     assert recall.structured_content["warnings"] == [
         {
             "code": "upstream_drift",

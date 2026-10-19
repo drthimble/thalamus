@@ -304,7 +304,8 @@ purpose     = """Long-term memory distilled from all AI chats (user and agents):
 design discussions, experience, preferences. Experience, not current truth: older design-phase \
 discussions may be outdated, so cross-check the current state in facts_wiki. For past context and \
 decisions Hindsight wins over the wiki. For Hindsight alone, start with hindsight_explore; use \
-hindsight_recall for specifics and hindsight_reflect for analysis."""
+hindsight_recall for specifics and hindsight_reflect for analysis. Prepared overviews on chosen \
+topics, if any were created: hindsight_pages_tree."""
 url         = "http://hindsight:8888/mcp/knowledge/"
 token_file  = "/run/secrets/hindsight_token"
 trust       = "conversational"
@@ -438,9 +439,11 @@ können.
 | `hindsight_explore(question)` | reflect → recall | Einstiegspunkt für Agents (Ablauf unten) |
 | `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` (≥ 1) begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096); `meta.date` = `occurred_start`, sonst `mentioned_at`; Observations zusätzlich `meta.updated` = `mentioned_at` (letzte Überarbeitung) |
 | `hindsight_reflect(question, budget="low")` | `reflect` | explizite Synthese; `budget` ∈ `low`/`mid`, kein `high` |
-Alle mit Scope `hindsight:read`, Trust `conversational`. Die Knowledge-Base-Tools
-(`search_knowledge_base`, `get_knowledge_page`, `get_knowledge_base_tree`) kommen später: Die
-Knowledge Base der Bank `knowledge` ist derzeit leer (Stand 2026-10-05).
+| `hindsight_pages_tree()` | `get_knowledge_base_tree` | Seiten der Knowledge Base flach, mit `meta.path` (Ordner), Frage, Tags, `updated` (letzte Aktualisierung), `stale`; leer = keine angelegt |
+| `hindsight_pages_search(query, limit=10)` | `search_knowledge_base` | gereihte Seiten mit Snippet (`synthesized`), Frage, `updated`; `limit` 1-50, kein Tags-Filter (nicht im MCP-Tool) |
+| `hindsight_pages_read(page_id)` | `get_knowledge_page` | eine Seite als Markdown mit Frontmatter (`synthesized`), `updated` |
+Alle mit Scope `hindsight:read`, Trust `conversational`. Knowledge Pages:
+`2026-10-19-hindsight-pages-design.md`.
 
 **`explore`-Ablauf** (setzt die Reflect-First-Policy aus dem Hermes-Skill um):
 1. Orientierung: `reflect(query=question, context=<feste Orientierungsanweisung>,

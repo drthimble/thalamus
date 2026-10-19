@@ -81,7 +81,13 @@ async def test_contract_lists_tools_and_version(hindsight_server):
     url, _ = await hindsight_server()
     contract = await HindsightUpstream(url, "t", 5.0).contract()
     assert contract["server_version"] == "0.10.2"
-    assert set(contract["tools"]) == {"recall", "reflect"}
+    assert set(contract["tools"]) == {
+        "recall",
+        "reflect",
+        "get_knowledge_base_tree",
+        "search_knowledge_base",
+        "get_knowledge_page",
+    }
     recall = contract["tools"]["recall"]
     assert recall["description"] == "Search memories."
     assert "query" in recall["input_schema"]["properties"]

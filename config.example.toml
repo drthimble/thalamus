@@ -70,7 +70,8 @@ purpose = """Long-term memory distilled from all AI chats (user and agents): pas
 design discussions, experience, preferences. Experience, not current truth: older design-phase \
 discussions may be outdated, so cross-check the current state in facts_wiki. For past context and \
 decisions Hindsight wins over the wiki. For Hindsight alone, start with hindsight_explore; use \
-hindsight_recall for specifics and hindsight_reflect for analysis."""
+hindsight_recall for specifics and hindsight_reflect for analysis. Prepared overviews on chosen \
+topics, if any were created: hindsight_pages_tree."""
 url = "http://hindsight:8888/mcp/knowledge/"
 token_file = "/run/secrets/hindsight_token"
 trust = "conversational"

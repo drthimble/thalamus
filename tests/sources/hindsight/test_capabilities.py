@@ -41,9 +41,48 @@ def test_memory_item_maps_fields():
 
 def test_names_scopes_and_descriptions():
     caps = tools("http://unused/mcp")
-    assert set(caps) == {"explore", "recall", "reflect"}
+    assert set(caps) == {"explore", "recall", "reflect", "pages_tree", "pages_search", "pages_read"}
     assert {cap.scope for cap in caps.values()} == {"hindsight:read"}
     assert "hindsight_recall" in caps["explore"].description
+    assert "hindsight_explore" in caps["pages_tree"].description  # empty base: where to go instead
+    assert "hindsight_pages_tree" in caps["pages_read"].description  # where page ids come from
+
+
+async def test_pages_tree_lists_pages(hindsight_server):
+    url, state = await hindsight_server()
+    env = await tools(url)["pages_tree"].handler()
+    assert env.trust is Trust.CONVERSATIONAL
+    assert [i.ref for i in env.items] == ["kp-ports", "kp-stack"]
+    assert state["calls"][-1] == ("get_knowledge_base_tree", None, None)
+
+
+async def test_pages_tree_of_an_empty_base_is_empty(hindsight_server):
+    url, _ = await hindsight_server(pages_tree=[])
+    assert (await tools(url)["pages_tree"].handler()).items == []
+
+
+async def test_pages_search_passes_query_and_limit(hindsight_server):
+    url, state = await hindsight_server()
+    env = await tools(url)["pages_search"].handler(query="ports", limit=5)
+    assert state["calls"][-1] == ("search_knowledge_base", "ports", 5)
+    assert env.items[0].content == "Ports about ports"
+    assert env.items[0].synthesized
+
+
+async def test_pages_read_returns_the_page(hindsight_server):
+    url, state = await hindsight_server()
+    env = await tools(url)["pages_read"].handler(page_id="kp-ports")
+    assert state["calls"][-1] == ("get_knowledge_page", "kp-ports", None)
+    assert env.items[0].content.startswith("---")
+    assert env.items[0].synthesized
+
+
+async def test_pages_read_of_an_unknown_page_is_a_generic_error(hindsight_server):
+    url, _ = await hindsight_server()
+    with pytest.raises(SourceError) as exc:
+        await tools(url)["pages_read"].handler(page_id="kp-gone")
+    assert str(exc.value) == "hindsight get_knowledge_page failed (upstream error)"
+    assert "not found" not in str(exc.value)
 
 
 async def test_recall_returns_memories(hindsight_server):
