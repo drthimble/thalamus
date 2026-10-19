@@ -235,9 +235,11 @@ auf `399536d`, keine umgeschriebenen SHAs), danach 637 passed auf `main`.
     einzeilig, ein Test pinnt sie, die git-Zeile endet bei Kürzung auf „…“.)
   - Umgebung: `ruff` ist im venv nicht installiert, der Lint lief nicht (keine Abhängigkeit ergänzt).
 - **Bewusst offen** (vom User nicht beauftragt oder ohne Auslöser; IDs aus den Review-Berichten, Berichte nicht
-  eingecheckt): M-1 Zugangsdaten in Hindsight-, LightRAG- und TEI-URLs ablehnen (wie bei den Wiki-URLs, ~10 Zeilen); M-3
-  Warnzeilen im Textblock als eigenes Element rendern; der Guard gegen doppeltes `DriftWatch.start()` und ein Docstring
-  für `check()`; `hindsight_explore` und `<lightrag>_ask` erst nach Messung im Call-Log streichen; gebundene Methoden als
+  eingecheckt): ~~M-1 Zugangsdaten in Hindsight-, LightRAG- und TEI-URLs ablehnen (wie bei den Wiki-URLs, ~10 Zeilen)~~
+  (behoben 2026-10-19, `806e159`: `no_credentials` im Core, auch für `embed_url`/`rerank_url`; offen bleibt, dass ein
+  ungültiger Port wie `http://host:x` erst beim ersten Aufruf auffällt, bei LightRAG als maskierter Fehler, nichts
+  leakt); M-3 Warnzeilen im Textblock als eigenes Element rendern; ~~der Guard gegen doppeltes `DriftWatch.start()` und
+  ein Docstring für `check()`~~ (behoben 2026-10-19, `806e159`); `hindsight_explore` und `<lightrag>_ask` erst nach Messung im Call-Log streichen; gebundene Methoden als
   Handler; das doppelte `_envelope()`; Testlücken T4–T8 und schwache Tests W1, W3–W6; Doku-Funde D3–D10; die übrigen
   Minor-Funde aus Plan 6 (unten). Die Doku-Diät aus dem Review (Pläne archivieren, Übergabe kürzen, Spec entschlacken)
   ist eine offene Entscheidung des Users. `pytest-xdist`: Entscheidung des Users nein. Auslöser, die Wiki-Suche neu zu
@@ -278,11 +280,14 @@ Probe ist Task 6.
 - **Bewusst offen:** Funde der Reviews, alle „Minor“, keiner behoben, nach Thema gebündelt (das Ledger der Session ist
   nicht eingecheckt, deshalb hier):
   - Drift-Schleife (`core/drift.py`, Tests in `tests/core/test_drift.py` und `tests/sources/hindsight/test_source.py`):
-    `DriftWatch.start()` zweimal verwaist die erste Schleife (Guard wie beim Wiki-Check; der Lifespan ruft es einmal);
+    ~~`DriftWatch.start()` zweimal verwaist die erste Schleife (Guard wie beim Wiki-Check; der Lifespan ruft es
+    einmal)~~ (behoben 2026-10-19, `806e159`);
     ~~die Start/Stop-Tests lassen den Schleifenkörper nie laufen (`await asyncio.sleep(0)` nach `start()`)~~ (erledigt in
-    Plan 7 im Core-Test; die Start/Stop-Tests der Quellen prüfen nur die Verdrahtung); `check()` ohne Docstring.
-  - REST-Client (`sources/lightrag/upstream.py`): `httpx2.DecodingError` (kaputter gzip-Body) entkommt als
-    Nicht-`SourceError`, der Client sieht dann den maskierten Text; `contract_from_openapi` nimmt verschachtelte Dicts an
+    Plan 7 im Core-Test; die Start/Stop-Tests der Quellen prüfen nur die Verdrahtung); ~~`check()` ohne Docstring~~
+    (behoben 2026-10-19, `806e159`).
+  - REST-Client (`sources/lightrag/upstream.py`): ~~`httpx2.DecodingError` (kaputter gzip-Body) entkommt als
+    Nicht-`SourceError`, der Client sieht dann den maskierten Text~~ (behoben 2026-10-19, `806e159`: jetzt
+    `upstream error`); `contract_from_openapi` nimmt verschachtelte Dicts an
     (`{'info': 'v'}` wirft `AttributeError`); Geschwisterschlüssel neben `$ref` überschreiben nur auf oberster Ebene
     (Änderungen in referenzierten Properties wären bei FastAPIs `responses=`-Merge nicht gepinnt, ein Fix änderte das
     Lock-Format); ~~`_short` ohne eigenen Test~~ (erledigt in Plan 7); die Dokument-IDs im Fake kollidieren (harmlos).
