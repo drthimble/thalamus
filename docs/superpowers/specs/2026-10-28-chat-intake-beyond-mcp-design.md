@@ -1,12 +1,13 @@
-# Chats ohne Abtippen: Ergebnis des MCP-Tests und ein Sammler-Eingang — Design-Nachtrag
+# Chats ohne Abtippen: Ergebnis des MCP-Tests und die Wege für Claude — Design-Notiz
 
 **Datum:** 2026-10-28
-**Status:** Notiz aus dem Brainstorming mit dem User (2026-10-28); **noch nicht zur Planung freigegeben**. Der User
-will zuerst den Selbst-Export der Mitglieder von claude.ai real sehen und ausprobieren (§5). OpenWebUI als weitere
-Quelle ist im Gespräch und kommt als eigener Abschnitt dazu.
-**Bezug:** Nachtrag zu `2026-10-22-pipeline-chat-intake-design.md` (Plan 10, Branch `claude/bold-dijkstra-cceacf`,
-noch nicht auf `main`), dort §1 (Testfrage), §4 (Tool), §5 (Wiedererkennen), §10 (Später), §11 (Risiken), und zur
-Ergebnis-Notiz von Task 7 in `docs/superpowers/plans/2026-10-26-plan-10-pipeline-chat-intake.md`.
+**Status:** Notiz aus dem Brainstorming mit dem User (2026-10-28); **geparkt**. Das MCP-Experiment (Plan 10) ist
+abgeschlossen: `chats_save` entfällt, der Code bleibt auf dem Branch `experiment/mcp-for-knowledge-pipeline`, gebaut
+wird neu von `main` aus. Weiter geht es mit OpenWebUI (`2026-10-28-openwebui-chat-intake-design.md`). Die Wege für
+Claude (§4) ruhen, bis der User den Selbst-Export der Mitglieder von claude.ai real ausprobiert hat (§5).
+**Bezug:** Ergebnis zu `2026-10-22-pipeline-chat-intake-design.md` (Plan 10), dort §1 (Testfrage), §4 (Tool), §5
+(Wiedererkennen), §10 (Später), §11 (Risiken), und zur Ergebnis-Notiz von Task 7 in
+`docs/superpowers/plans/2026-10-26-plan-10-pipeline-chat-intake.md`.
 
 ## 1. Befund aus Task 7
 
@@ -25,7 +26,9 @@ Ergebnis-Notiz von Task 7 in `docs/superpowers/plans/2026-10-26-plan-10-pipeline
 
 **Antwort auf die Testfrage der Spec** („Wie weit kommen wir mit MCP-Saves allein?“): nur bis zu kurzen Chats. Für
 das eigentliche Ziel (alle Chats einer Person in ihr Gedächtnis, ohne Export/Import) reicht das nicht. Die
-Zusammenfassung ist höchstens eine Notlösung; das Ziel bleibt der ganze Chat.
+Zusammenfassung ist höchstens eine Notlösung; das Ziel bleibt der ganze Chat. **Entscheidung des Users:** Speichern
+per MCP ist erst einmal raus. Es kommt vielleicht als Zusammenfassung zurück; vorher will der User mit Nutzern
+reden, ob ihnen eine automatische Zusammenfassung lieber ist oder eine, die sie selbst schreiben und dann speichern.
 
 ## 2. Grundsätze für jeden Weg
 
@@ -46,11 +49,11 @@ Zusammenfassung ist höchstens eine Notlösung; das Ziel bleibt der ganze Chat.
 
 | Weg | Ergebnis | Grund |
 |---|---|---|
-| Wortgetreuer MCP-Save (Plan 10) | bleibt, für kurze Chats | Filter und Ausgabegrenze bei langen |
+| Wortgetreuer MCP-Save (Plan 10) | entfällt (User, 2026-10-28) | trägt nur kurze Chats: Filter und Ausgabegrenze bei langen |
 | Alten Chat in Stücken per MCP speichern | verworfen | wäre ein Weg um den Schutz herum (§2) |
 | Inkrementeller Save (Spec §10) | keine Lösung | der erste Save eines langen Chats bleibt groß; hilft nur, wer unterwegs speichert |
 | Journal-Modus: jede Runde per MCP mitschreiben, Freigabe am Ende per MCP, sonst Löschen nach 1–2 Tagen ohne Update | zurückgestellt, höchstens nach einem Spike | siehe unten |
-| Gegengelesene Zusammenfassung per MCP | zurückgestellt (Notlösung) | Ziel ist der ganze Chat |
+| Gegengelesene Zusammenfassung per MCP | zurückgestellt (Notlösung) | Ziel ist der ganze Chat; erst mit Nutzern reden |
 | Claude-Code-Transkript von der Platte | **Weg A** (§4) | vollständig, exakt, kein Modell beteiligt |
 | Claude-Code-Plugin mit `/save-chat` | möglich, nicht gewählt | siehe unten; der User bevorzugt eine kleine App |
 | Chrome-Add-on auf die Frontend-API | verworfen | beim Bau des JS-Skripts ging die API aus einem Add-on nicht; inoffiziell |
@@ -79,7 +82,7 @@ stehen vier Punkte:
 - `SessionEnd` hat 1,5 s Budget und taugt nicht zum Hochladen.
 - Hooks feuern laut Doku in CLI und Desktop gleich; für den Code-Tab ist das nicht ausdrücklich belegt.
 
-## 4. Richtung: ein Sammler-Eingang neben `chats_save`
+## 4. Geparkte Richtung für Claude: ein Sammler-Eingang
 
 ### 4.1 Die App beim Nutzer
 
@@ -88,11 +91,16 @@ stehen vier Punkte:
   - Weg B: die Export-Zips von claude.ai im Download-Ordner, und die Dateien des JS-Skripts, die dasselbe Format
     haben.
 - **Was sie schickt, bestimmt der Proxy:** Die App fragt ihn, was er von ihrem Client will: „alles“ oder die Marker
-  der Sinks, in denen der Client steht. *Claudes Entscheidung (vom User noch zu prüfen):* Die Server-Config ist die einzige
-  Wahrheit; die App hat keine eigene Auswahl-Config.
+  der Sinks, in denen der Client steht. *Claudes Entscheidung (vom User noch zu prüfen):* Die Server-Config ist
+  die einzige Wahrheit; die App hat keine eigene Auswahl-Config.
 - **Sie wählt lokal aus** (Suche nach dem Marker als feste Zeichenkette) und lädt nur neue oder geänderte
-  Konversationen hoch, roh und unverändert. Damit verlassen unmarkierte Chats den Rechner nie, und der große
-  Gesamt-Export geht nicht über die Leitung.
+  Konversationen hoch, roh und unverändert. Chats ohne die Marker-Zeichenkette verlassen den Rechner nie, und der
+  große Gesamt-Export geht nicht über die Leitung. *Claudes Entscheidung (vom User noch zu prüfen):* Die exakte
+  Regel aus §4.2 prüft erst der Server, damit die App ohne Format-Logik bleibt. Ein Chat, der den Marker nur im
+  Text erwähnt, geht also hoch und wird dort verworfen. Marker deshalb unverwechselbar wählen.
+- *Claudes Entscheidung (vom User noch zu prüfen):* **Erster Lauf mit „alles“** lädt die ganze vorhandene
+  Historie hoch; bei Claude Code sind das wegen `cleanupPeriodDays` meist 30 Tage. Der Sink arbeitet sie wie in
+  Plan 10 nacheinander ab. Ein Stichtag wäre eine Option für den Builder.
 - **Claude Code löscht Transkripte** standardmäßig nach 30 Tagen (`cleanupPeriodDays`). Die App muss öfter laufen,
   oder man erhöht den Wert.
 - Der User denkt an etwas Simples, für Claude Code allein etwa ein rsync über den Projekte-Ordner (das entspräche dem
@@ -104,32 +112,38 @@ stehen vier Punkte:
 - **Wann sie zählt:** nur als eigene User-Nachricht, die nach dem Trimmen exakt der Marker ist; Groß- und
   Kleinschreibung egal. Im Fließtext zählt sie nicht, sonst wäre schon das Gespräch, aus dem dieser Nachtrag stammt,
   markiert.
-- *Claudes Entscheidung (vom User noch zu prüfen):* Der Marker zählt überall im Chat, nicht nur am Ende. Geht der Chat nach
-  dem Marker weiter, kommt die Fortsetzung beim nächsten Durchlauf mit.
+- *Claudes Entscheidung (vom User noch zu prüfen):* Der Marker zählt überall im Chat, nicht nur am Ende. Geht der
+  Chat nach dem Marker weiter, kommt die Fortsetzung beim nächsten Durchlauf mit.
+- *Claudes Entscheidung (vom User noch zu prüfen):* Vor der Prüfung schneidet der Normalizer
+  `<system-reminder>`-Blöcke aus dem User-Text. Claude Code setzt sie vor echten User-Text; die knowledge-pipeline
+  behält solche Nachrichten deshalb ganz. Hier fliegt nur der Block raus, der Text des Users bleibt. Die
+  Marker-Regel gilt für den Rest.
 - **Vor dem Speichern entfernt:** die Marker-Nachricht und die direkt folgende Antwort des Modells. Das erledigt den
   Nebenbefund aus §1. Welche Marker ein Chat trägt, merkt sich der Proxy deshalb neben dem Chat.
 
 ### 4.3 Im Proxy
 
-- **Ein neuer Eingang** in `sources/pipeline/`: HTTP, Bearer-Token des Clients wie bisher; der Eigentümer kommt aus
-  dem Token, nie aus den Daten. Er nimmt rohe Konversationen an.
+- **Derselbe Eingang wie für OpenWebUI** (dortige Spec §5): HTTP, Bearer-Token des Clients; der Eigentümer kommt
+  aus dem Token, nie aus den Daten. Er nimmt rohe Konversationen an.
 - **Normalisiert wird auf dem Server**, mit den portierten Normalizern der knowledge-pipeline
   (`spine/normalizer/claude_code.py`, 289 Zeilen mit Tests; `spine/normalizer/claude_chat.py`). Grund: Anthropic
   nennt das JSONL-Format ausdrücklich intern, es ändert sich zwischen Versionen. Bricht es, wird an einer Stelle
   repariert statt bei jedem Nutzer. Die Rohdaten werden weder abgelegt noch geloggt.
 - **Echte Lineage:** `uuid`/`parentUuid` bzw. `parent_message_uuid` werden zu `key`/`parent_key`, dazu die
-  Zeitstempel der Quelle. Das ergibt echte Forks und keinen Drift. Store, `saves`, Sinks und Fork-Analyse aus Plan
-  10 bleiben, und die Identität eines Chats folgt der Regel aus Spec §5.
+  Zeitstempel der Quelle. Das ergibt echte Forks und keinen Drift. Store und Sinks wie in der OpenWebUI-Spec.
+- *Claudes Entscheidung (vom User noch zu prüfen):* **Was an Hindsight geht**, bleibt wie in Plan 10 ein Zweig:
+  von der Wurzel bis zum jüngsten Blatt, gemessen am Zeitstempel der Quelle.
+  - **Anforderung:** Eine Kompaktierung in Claude Code darf den Anfang nicht abschneiden. Ob der Abschnitt danach
+    eine neue Wurzel bildet und wie er an den Anfang anschließt, prüft der Builder an einem echten langen
+    Transkript.
 - **Sinks filtern nach Markern:** `markers = ["#memory"]`, `["#Dadeldu"]` oder `"all"`. Ein Sink nimmt einen Chat
-  seiner `clients`, wenn der Chat einen seiner Marker trägt oder der Sink „all“ hat. Ohne den Schlüssel bleibt es
-  wie in Plan 10 („all“). So bildet die Config beide Ziele aus Spec §1 ab: ein Sink fürs persönliche Gedächtnis,
-  einer für die zentrale Wissensbasis, einer mit allem.
-- *Claudes Entscheidung (vom User noch zu prüfen):* Ein MCP-Save zählt wie der Marker aus `save_marker` der Quelle. Ohne ihn
-  erreicht ein MCP-Save nur Sinks mit „all“. Damit landet ein MCP-Save nicht ungefragt in einem Sink für die
-  zentrale Wissensbasis.
-- *Claudes Entscheidung (vom User noch zu prüfen):* **Ruhezeit.** Ein Sink schickt einen Chat erst, wenn dessen letzter Save
-  älter als `settle` ist. Sonst extrahiert Hindsight bei Sinks mit „all“ jede Zwischenfassung neu (Spec §11, Last).
-  Default 0 heißt Verhalten wie in Plan 10.
+  seiner `clients`, wenn der Chat einen seiner Marker trägt oder der Sink „all“ hat. Ein Chat trägt die Marker aus
+  seinen Marker-Nachrichten (§4.2); sie sammeln sich an. So bildet die Config die Ziele ab: Sinks für zentrale
+  Wissensbasen, für persönliche Gedächtnisse und einer mit allem. In der OpenWebUI-Spec ist ein Ziel ein Sink;
+  ein Marker wäre dann ein Schlüssel am Sink (z. B. `marker = "#memory"`).
+- *Claudes Entscheidung (vom User noch zu prüfen):* **Ruhezeit.** Ein Sink schickt einen Chat erst, wenn dessen
+  letzter Save älter als `settle` ist. Sonst extrahiert Hindsight bei Sinks mit „all“ jede Zwischenfassung neu (Spec
+  §11, Last). Default 0 heißt Verhalten wie in Plan 10.
 
 ## 5. Nächster Schritt und Offenes
 
@@ -143,11 +157,16 @@ stehen vier Punkte:
   - Größe.
   - Ob `parent_message_uuid` und Zeitstempel drin sind.
   - Ob Thinking drin ist. Wenn ja, muss der Normalizer es entfernen; das ist am Normalizer zu prüfen.
+  - Ob das Format des JS-Skripts dem offiziellen Export entspricht.
   Erst danach wird entschieden, ob geplant wird.
 - **Haken des Exports**, vom User benannt: Er kommt verzögert, er ist nicht inkrementell (die Dedup im Store fängt
   das ab, die Auswahl in der App hält die Leitung klein), und er enthält alles (die lokale Auswahl, §4.1).
-- **OpenWebUI** als weitere Chat-Quelle: im Gespräch. Der Server ist eigener, und alle potenziellen Nutzer haben
-  Zugriff, nur wenige haben Claude; damit ist OpenWebUI womöglich relevanter als Weg B.
+- **Offen aus dem Builder-Check, Sache des Users, wenn die Claude-Wege wieder aufgenommen werden:**
+  - Woran der Proxy einen hochgeladenen Chat erkennt. An der eigenen ID der Quelle (Session-ID, Konversations-UUID;
+    so macht es die knowledge-pipeline, und Chats mit gleicher Eröffnung verschmelzen nie) oder an der ersten
+    User-Nachricht. Claudes Empfehlung ist die Quell-ID.
+  - Ob Inhalte von `.md`-Dateien, die Claude Code schreibt, und von angehängten Dateien mitkommen. Die Pipeline
+    behält beides bewusst. Claudes Empfehlung: `.md`-Inhalte behalten, Anhänge weglassen.
 - **Später:**
   - Löschen bzw. ein Gegen-Marker für Sinks mit „all“.
   - Cowork-Transkripte: `audit.jsonl` unter `~/Library/Application Support/Claude/local-agent-mode-sessions/`,
