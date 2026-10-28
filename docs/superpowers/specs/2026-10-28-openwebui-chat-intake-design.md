@@ -1,8 +1,8 @@
 # OpenWebUI-Chats in Hindsight-Banken — Design
 
 **Datum:** 2026-10-28
-**Status:** Im Brainstorming mit dem User abgestimmt (2026-10-28); Builder-Check läuft; noch nicht zur Planung
-freigegeben.
+**Status:** Im Brainstorming mit dem User abgestimmt (2026-10-28); Builder-Check gelaufen, Antworten eingearbeitet
+(§4, §5.1, §5.3, §5.4, §5.5, §8); noch nicht zur Planung freigegeben.
 **Bezug:** Löst das MCP-Experiment ab: Plan 10, Spec `2026-10-22-pipeline-chat-intake-design.md`, Code auf dem
 Branch `experiment/mcp-for-knowledge-pipeline`, nicht gemergt. Warum es endet und welche Wege für Claude geprüft
 wurden, steht in `2026-10-28-chat-intake-beyond-mcp-design.md`. Vorbild für Lineage und Forks ist die
@@ -37,7 +37,8 @@ passen (§7).
   in der knowledge-pipeline).
 - Rückweg ohne neuen Code: eine normale `type = "hindsight"`-Quelle pro Bank, wie bisher.
 - Entfernbar: eigener Ordner im Proxy, eine Zeile in der Registry, Config-Abschnitt, Doku, und die Function in
-  OpenWebUI.
+  OpenWebUI. Einzige Änderung am Core ist ein allgemeiner Haken für HTTP-Routen (§5.1); er darf beim Entfernen
+  bleiben.
 
 **Nicht-Ziele**
 - **Speichern per MCP** (`chats_save`) entfällt. Es kommt vielleicht später zurück, als Zusammenfassung. Vorher will
@@ -81,13 +82,14 @@ Lesen: [sources.<bank>] type = "hindsight" (bestehender Code)
     kurzen Dialog nach einem davon.
   - Sie schickt den Chat mit dem gewählten Ziel. Die Oberfläche meldet sofort, wohin gespeichert wurde, oder warum
     nicht.
-  - Geht der Chat weiter, klickt der Nutzer erneut (Entscheidung des Users). Der Proxy übernimmt nur, was neu oder
-    geändert ist.
+  - Geht der Chat weiter, klickt der Nutzer erneut (Entscheidung des Users). Eine Bank bekommt Neues nur durch
+    einen Klick für genau diese Bank (§5.5).
 - **„Alles speichern“** (Filter, `outlet`, nach jeder Antwort; Entscheidung des Users):
   - Eine persönliche Einstellung der Function (UserValve) nennt ein Ziel, z. B. die Bank eines Core-Users. Standard:
-    aus.
-  - Ist sie gesetzt, schickt der Filter nach jeder Antwort den Chat mit diesem Ziel. Die Ruhezeit des Sinks (§5.5)
-    hält ihn zurück, bis der Chat ruht.
+    aus. Zur Wahl stehen nur Sinks, die das erlauben (`auto = true`, §5.5).
+  - Ist sie gesetzt, schickt der Filter nach jeder Antwort den Chat mit diesem Ziel, als automatischer Upload
+    gekennzeichnet. Die Ruhezeit des Sinks (§5.5) hält ihn zurück, bis der Chat ruht.
+  - Temporäre Chats überspringt der Filter.
 - **Identität** (*Claudes Entscheidung, vom User noch zu prüfen*):
   - Jeder Nutzer trägt einmal sein eigenes Proxy-Token in die persönlichen Einstellungen der Function ein.
   - Der Proxy bleibt damit, wie er ist: Identität aus dem Token, Rechte aus der Config.
@@ -96,8 +98,10 @@ Lesen: [sources.<bank>] type = "hindsight" (bestehender Code)
   - Das Token liegt in der Datenbank von OpenWebUI und ist für dessen Admin lesbar. Für den Prototyp ist das
     vertretbar, der Admin ist der User selbst.
 - **Was geschickt wird:** der Chat-Datensatz, wie OpenWebUI ihn hält: der ganze Baum mit IDs, `parentId`,
-  Zeitstempeln und `currentId`, unverändert. Gefiltert wird im Proxy. Kann die Function den Datensatz nicht lesen,
-  schickt sie den Zweig aus dem Request; das klärt die Probe (§8).
+  Zeitstempeln und `currentId`, unverändert. Gefiltert wird im Proxy. Ob die Function den Datensatz lesen kann,
+  klärt die Probe (§8). *Claudes Entscheidung (vom User noch zu prüfen):* Geht das nicht, endet die Planung dort und
+  es geht zurück ins Design. Einen Rückfall auf den Zweig aus dem Request, mit der Inhalts-Hashkette aus Plan 10,
+  plant der Builder nicht mit.
 - **Die Function bleibt klein.** Sie hängt an der Function-API von OpenWebUI; die eigentliche Arbeit macht der
   Proxy.
 - **Verworfen: Der Proxy holt per Tag.** Ein Admin-Key liest die Chats, Zustimmung wäre ein Tag am Chat. Dagegen
@@ -114,9 +118,18 @@ Lesen: [sources.<bank>] type = "hindsight" (bestehender Code)
 - **Ort** (*Claudes Entscheidung, vom User noch zu prüfen*): im knowledge-proxy, als eigener Ordner wie Plan 10.
   Hier liegen Tokens, Scopes, Config, `kp smoke` und der Rückweg zu den Banken; dasselbe Token schreibt und liest.
   Die knowledge-pipeline hat kein Mehrbenutzer-Modell.
-- **Eingang:** zwei HTTP-Routen am Proxy, neben `/mcp`, mit Bearer-Token wie bisher und Scope `<name>:write`:
+- **Eingang:** zwei HTTP-Routen am Proxy, neben `/mcp`, auf demselben Port, mit Bearer-Token wie bisher und Scope
+  `<name>:write`:
   - die Ziele des Clients abfragen;
   - einen Chat mit einem Ziel schicken.
+- **Haken im Core** (*Claudes Entscheidung, vom User noch zu prüfen*): Heute kennt der Core nur MCP-Tools. Eine
+  Quelle ohne Tool kann weder Routen anmelden noch `<name>:write` anbieten; die Scope-Prüfung beim Start würde
+  einen Client mit diesem Scope ablehnen. Deshalb kommt ein kleines, optionales Protokoll dazu, neben `HasContract`:
+  Eine Quelle meldet darüber Routen und Scopes an. Das ist dieselbe Art Ausnahme wie der Log-Haken in Plan 10, und
+  er darf beim Entfernen bleiben.
+  - Routen über FastMCP gehen am Token-Prüfer vorbei. Sie prüfen das Token deshalb selbst
+    (`ClientRegistry.verify`) und setzen `CLIENT`.
+  - Ein zweiter Port ist verworfen, weil der Container ihn zusätzlich veröffentlichen müsste.
 - **Eigentümer** ist der Client aus dem Token, nie ein Feld in den Daten. Ein Ziel, in dessen Sink der Client nicht
   steht, wird abgelehnt.
 
@@ -143,6 +156,11 @@ Lesen: [sources.<bank>] type = "hindsight" (bestehender Code)
     every-fork-wins schickte ihn als Beinahe-Doppel an Hindsight.
 - **Ein Upload ist idempotent.** Bekannte Nachrichten mit gleichem Text ändern nichts, neue kommen dazu, geänderte
   werden aktualisiert. Nachrichten, die in OpenWebUI gelöscht wurden, bleiben im Proxy (Löschen ist ein Nicht-Ziel).
+- *Claudes Entscheidung (vom User noch zu prüfen):* **Der zuerst gespeicherte Vorgänger einer Nachricht gilt.**
+  Hängt OpenWebUI beim Löschen einer Nachricht deren Kinder um, kommt eine bekannte Nachricht mit anderem `parentId`.
+  Der Proxy bleibt dann beim alten Baum. Sonst verschöben sich Fork-Suffixe und Dokument-IDs, und alte Dokumente
+  blieben in Hindsight verwaist. Maßgeblich ist der Baum von OpenWebUI also für neue Nachrichten und für Texte, nicht
+  für die Lage bekannter Nachrichten.
 
 ### 5.4 Was an Hindsight geht
 
@@ -154,7 +172,17 @@ Lesen: [sources.<bank>] type = "hindsight" (bestehender Code)
   - **Dokument-ID eines Zweigs** wie dort: Der zuerst gesehene Zweig behält die `document_id` des Chats, spätere
     hängen einen Suffix aus den IDs ihrer Fork-Entscheidungen an. Das ist stabil, auch wenn der Zweig weiterwächst.
     Die Logik wird aus `spine/sink/branches.py` portiert, 55 Zeilen.
+- *Claudes Entscheidung (vom User noch zu prüfen):* **Welche Zweige ein Dokument werden.** Ein Baum aus OpenWebUI
+  enthält mehr als echte Forks. Nach dem Normalisieren gilt deshalb:
+  - Leere Knoten fallen weg: abgebrochene oder fehlgeschlagene Antworten, leere Platzhalter, Antworten nur aus
+    Reasoning oder Tool-Aufrufen.
+  - Eine unbeantwortete User-Nachricht am Ende eines Zweigs wird abgeschnitten.
+  - Ein Zweig, der nur der Anfang eines anderen ist, wird kein eigenes Dokument.
+  - Ein Chat mit nur einem Zweig behält ihn.
 - **Sink-Option `branches = "current"`:** nur der Zweig, den der Nutzer in OpenWebUI sieht (`currentId`).
+  *Claudes Entscheidung (vom User noch zu prüfen):* Das Dokument trägt dann die `document_id` des Chats. Ein neuer
+  sichtbarer Zweig ersetzt den alten wie in Plan 10, statt daneben ein Beinahe-Doppel zu bilden. Es gilt die
+  `currentId` des Uploads, der den Sink auslöst (§5.5); sie wird pro Upload gespeichert.
 - **Darstellung** wie in Plan 10: `User: …` / `Assistant: …`, durch Leerzeilen getrennt. `context` ist der Titel des
   Chats, `timestamp` die Zeit der letzten Nachricht des Zweigs, dazu das Tag `client:<name>`.
 
@@ -165,9 +193,19 @@ Lesen: [sources.<bank>] type = "hindsight" (bestehender Code)
   - Ein Chat merkt sich die Ziele, die für ihn gewählt wurden; sie sammeln sich an.
   - Ein Sink nimmt einen Chat, wenn er für ihn gewählt wurde. Ein Sink mit `all = true` nimmt jeden Chat seiner
     Clients, egal für welches Ziel er geschickt wurde. Das ist der „Sink mit allem“ des Users.
-- **Ruhezeit `settle`** pro Sink: Ein Chat geht erst raus, wenn sein letzter Upload älter ist als `settle`. Für Banken
-  mit „alles speichern“ verhindert das, dass Hindsight jede Zwischenfassung neu extrahiert. Standard 0: Ein geteilter
-  Chat geht sofort raus.
+- **Ein Sink handelt nur auf Uploads, die ihn nennen.** Ein Sink mit `all = true` handelt auf jeden Upload seiner
+  Clients. Das folgt aus der Entscheidung des Users „erneut klicken“.
+  - Der Sink schickt den Chat mit den Nachrichten, die dieser Upload enthielt.
+  - Was danach über Uploads für andere Ziele dazukommt, etwa über „alles speichern“ in die eigene Bank oder über
+    einen Klick für eine zweite Bank, rückt diesen Sink nicht weiter. Eine zentrale Bank wächst nur durch einen
+    Klick für sie.
+  - Wie der Store den freigegebenen Stand pro Sink festhält, bleibt dem Builder überlassen.
+- *Claudes Entscheidung (vom User noch zu prüfen):* **„Alles speichern“ nur in erlaubte Sinks.** Automatische
+  Uploads gehen nur an Sinks mit `auto = true` (Standard aus); für alle anderen lehnt der Proxy sie ab. Sonst könnte
+  jeder Token-Inhaber alle seine Chats in eine zentrale Bank leiten, mit den Risiken aus §9.
+- **Ruhezeit `settle`** pro Sink: Ein Chat geht erst raus, wenn der letzte Upload, der diesen Sink nennt, älter ist
+  als `settle`. Für Banken mit „alles speichern“ verhindert das, dass Hindsight jede Zwischenfassung neu extrahiert.
+  Standard 0: Ein geteilter Chat geht sofort raus.
 - **Nur geänderte Zweige** werden neu geschickt. Jeder Retain extrahiert den ganzen Zweig neu.
 - **Vom Sink aus Plan 10 bleibt:**
   - ein Dokument zur Zeit;
@@ -199,6 +237,7 @@ url = "http://hindsight:8888"
 bank = "tc_memory"
 token_env = "KP_HINDSIGHT_TOKEN"
 clients = ["tc"]
+auto = true                             # erlaubt „alles speichern“
 settle = "30m"
 # all = true
 # branches = "current"
@@ -223,11 +262,11 @@ scopes = ["chats:write", "kb_netzwerk:read"]
 | `sink/hindsight.py` (REST-Retain, Operation abfragen) | übernehmen |
 | `sink/runner.py` (Schleife, Backoff, eins nach dem anderen) | übernehmen; Ruhezeit, Ziele, Zweige dazu |
 | `sink/render.py` | übernehmen |
-| `config.py` | anpassen: `label`, `all`, `settle`, `branches` |
+| `config.py` | anpassen: `label`, `all`, `auto`, `settle`, `branches` |
 | `__init__.py` (Anbindung, Smoke) | anpassen: HTTP-Routen statt MCP-Tool |
 | `capabilities.py` (`chats_save`), Anker über die erste Nachricht | entfällt |
 | `forks.py` und `kp pipeline forks` | entfällt |
-| Core-Haken für die Log-Zusammenfassung (`Capability`) | entfällt (kein MCP-Tool) |
+| Core-Haken für die Log-Zusammenfassung (`Capability`) | entfällt (kein MCP-Tool); stattdessen der Routen-Haken (§5.1) |
 | Branch-Logik | neu, portiert aus `spine/sink/branches.py` der knowledge-pipeline |
 
 ## 8. Reihenfolge
@@ -237,8 +276,10 @@ scopes = ["chats:write", "kb_netzwerk:read"]
    - Kann die Function den ganzen Datensatz lesen, mit Baum, IDs, Zeitstempeln und `currentId`?
    - Wie sieht ein Dialog mit Auswahl aus?
    - Wie zeigen sich im Baum Bearbeiten (an Ort und Stelle oder als Kopie), Neu-Generieren und mehrere Modelle?
+   - Hängt OpenWebUI beim Löschen einer Nachricht deren Kinder um (§5.3)?
    - Wie stehen Reasoning, Tool-Aufrufe, RAG-Quellen und Dateien im Datensatz?
-   - Abweichungen von dieser Spec gehen vor.
+   - Abweichungen von dieser Spec gehen vor. Kann die Function den Datensatz mit IDs nicht lesen, geht es zurück
+     ins Design (§4).
 2. **Bau gegen Fakes:** Proxy-Seite mit aufgezeichneten Datensätzen aus der Probe, dazu die Function.
 3. **Live Ende-zu-Ende** auf dem Mac Mini mit OpenWebUI:
    - einen Chat in eine zentrale Bank teilen;
@@ -264,6 +305,9 @@ scopes = ["chats:write", "kb_netzwerk:read"]
 - Wie die Function den Chat liest (Datensatz oder Request), nach der Probe.
 - Zuschnitt des `openwebui`-Normalizers, nach der Probe.
 - Sink-Zustand pro Zweig, Defaults und Grenzen von `settle` und Backoff.
+- Welcher Zweig als zuerst gesehen gilt, wenn schon der erste Upload Forks hat, z. B. nach Zeitstempel, dann nach
+  `childrenIds`. Ob ein neuer Titel allein ein erneutes Senden auslöst. Pfad der Datenbank und Name in der Config,
+  getrennt von der Datenbank des Experiments.
 - Was `kp smoke` prüft: mindestens die Datenbank, ob die Sink-Ziele erreichbar sind, und offene oder scheiternde
   Chats als Warnung.
 - Verteilung und Installation der Function in OpenWebUI.
