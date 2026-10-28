@@ -130,8 +130,8 @@ def make_fake_hindsight(
     state: dict[str, list] = {"headers": [], "calls": [], "reflect_args": [], "recall_tokens": [], "observations": []}
 
     @mcp.tool(description=recall_description, annotations={"readOnlyHint": True})
-    async def recall(
-        query: str, max_tokens: int = 4096, budget: str = "high", prefer_observations: bool = False
+    async def recall(  # Hindsight >= 1.1.0: an omitted prefer_observations (None) takes the bank's default
+        query: str, max_tokens: int = 4096, budget: str = "high", prefer_observations: bool | None = None
     ) -> dict:
         state["headers"].append(get_http_headers(include_all=True))
         state["calls"].append(("recall", query, budget))

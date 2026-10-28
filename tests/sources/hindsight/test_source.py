@@ -193,3 +193,4 @@ async def test_search_hits_recall_mid_with_a_smaller_budget(hindsight_server, tm
     env = await make_source(url, tmp_path).search_hits("ports")
     assert (env.source, env.items[0].ref, env.items[0].meta["date"]) == ("hindsight", "m-ports", "2026-06-06")
     assert (state["calls"][-1], state["recall_tokens"][-1]) == (("recall", "ports", "mid"), 2000)
+    assert state["observations"] == [False]  # sent explicitly, not left to the bank's default

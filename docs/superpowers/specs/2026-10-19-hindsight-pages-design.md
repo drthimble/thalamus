@@ -83,6 +83,7 @@ Call-Log nachsehen, ob Agenten die Tools nutzen.
 
 Geprüft am Quellcode von Hindsight `main` (Commit `7f18b6f`, 2026-10-19), `hindsight_api/mcp_tools.py`; die laufende
 Instanz ist laut `contract.lock.json` 0.10.2 (seit dem Lock vom 2026-10-19 steht sie auf 1.0.0; `recall` und `reflect`
+unverändert; seit dem Lock vom 2026-10-28 auf 1.1.0, nur `recall` und `reflect` geändert, die drei Tools hier
 unverändert). Am bank-gebundenen Endpoint (`/mcp/knowledge/`) haben die Tools keinen
 `bank_id`-Parameter und liefern ein Objekt. Alle drei sind upstream `readOnlyHint`.
 
@@ -161,7 +162,8 @@ nennen Tree bzw. Search als Quelle der IDs.
 
 Der Plan beginnt mit einem Schritt des Users in Hindsight: die drei Tools in `HINDSIGHT_API_MCP_ENABLED_TOOLS`
 aufnehmen, zwei Seiten anlegen (eine davon in einem Ordner) und einen Refresh abwarten. Danach prüft eine Live-Probe
-gegen 0.10.2 (seit dem Lock vom 2026-10-19 läuft die Instanz auf 1.0.0, `recall`/`reflect` unverändert) die Formen aus §3 (Tree-Knoten, Treffer, Seite, Format von `timestamp`/`updated_at`, ob `is_stale` und
+gegen 0.10.2 (seit dem Lock vom 2026-10-19 läuft die Instanz auf 1.0.0, `recall`/`reflect` unverändert; seit dem Lock
+vom 2026-10-28 auf 1.1.0, die drei Tools unverändert) die Formen aus §3 (Tree-Knoten, Treffer, Seite, Format von `timestamp`/`updated_at`, ob `is_stale` und
 `trigger` vorkommen); Abweichungen gehen vor. Code und Tests entstehen gegen den Fake-Server der bestehenden Tests mit
 den so bestätigten Formen; `kp upstream accept hindsight` kommt am Ende.
 

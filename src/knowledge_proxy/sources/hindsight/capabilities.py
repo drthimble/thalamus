@@ -91,11 +91,10 @@ class HindsightTools:
     async def _recall(
         self, query: str, budget: str, max_tokens: int | None = None, prefer_observations: bool = False
     ) -> list[Item]:
-        arguments: dict[str, Any] = {"query": query, "budget": budget}
+        # prefer_observations always goes along: since Hindsight 1.1.0 an omitted value takes the bank's default.
+        arguments: dict[str, Any] = {"query": query, "budget": budget, "prefer_observations": prefer_observations}
         if max_tokens:
             arguments["max_tokens"] = max_tokens
-        if prefer_observations:
-            arguments["prefer_observations"] = True
         data = await self.upstream.call("recall", arguments, timeout=self.config.timeout)
         results = data.get("results")
         if not isinstance(results, list):

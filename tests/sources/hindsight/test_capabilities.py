@@ -96,7 +96,7 @@ async def test_recall_returns_memories(hindsight_server):
     assert env.items[0].ref == "m-ports"
     assert env.items[0].meta["date"] == "2026-06-06"
     assert state["calls"][-1] == ("recall", "ports", "low")
-    assert state["observations"] == [False]  # the latest individual facts: no world fact left out
+    assert state["observations"] == [False]  # the latest individual facts, whatever the bank's default
 
 
 async def test_reflect_returns_a_synthesized_item(hindsight_server):
