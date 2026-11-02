@@ -1,8 +1,8 @@
 # Hindsight: volle Metadaten und Herkunft — Design
 
 **Datum:** 2026-11-02
-**Status:** Mit dem User abgestimmt und freigegeben (Brainstorming 2026-11-02); Umsetzung in
-`docs/superpowers/plans/2026-11-02-plan-12-hindsight-sources.md`. Ergänzt
+**Status:** Mit dem User abgestimmt und freigegeben (Brainstorming 2026-11-02); umgesetzt mit Plan 12
+(`docs/superpowers/plans/2026-11-02-plan-12-hindsight-sources.md`, Live-Probe dort). Ergänzt
 `2026-10-05-knowledge-proxy-design.md` (§8 Hindsight) und baut auf Hindsight 1.1.0 auf (Lock seit `09c1f2a`).
 
 ## 1. Worum es geht

@@ -369,3 +369,16 @@ Expected: 784 passed.
 ```
 
 - [ ] **Step 5 (User): Betrieb.** Merge und Push auf Wort des Users; Image bauen, Container `knowledge` neu starten, `kp smoke`; danach die Claude-Apps neu starten (sie cachen Tool-Schemas, Spec §7).
+
+**Ergebnis 2026-11-02 (Tasks 1–4 erledigt, inline ausgeführt; Step 5 ist Sache des Users).** 784 Tests grün. Live-Probe
+über die Capabilities gegen die Mini-Instanz (Hindsight 1.1.0, lokale Config):
+- `hindsight_recall` ohne `sources` („Does Thimo use LiteLLM?“, Budget `mid`): 2,1 s, 29 Items (21 Observations,
+  8 Fakten), 26,7k Zeichen; `until` an 4, `context` an 6 Items, `mentioned` an keinem (kein Fakt mit
+  Ereignisdatum an einem anderen Tag in dieser Auswahl).
+- Mit `sources`: 1,8 s, 71 Items: 21 Observations mit `sources`, 44 gelieferte Quellfakten mit `source_of` und
+  `document` (2 davon auch Ergebnisse), 63k Zeichen, Warnung `truncated` (Limit 4096).
+- `hindsight_reflect` mit `sources` („How is the knowledge proxy deployed on the Mac Mini?“, Budget `low`): 17,5 s,
+  Antwort plus 32 Belege (15 Fakten, 12 Observations, 5 Mental Models als `synthesized`), keine Directives,
+  46k Zeichen.
+Keine Abweichung von Spec §3.
+
