@@ -30,3 +30,38 @@ def memory_item(memory: dict[str, Any]) -> Item:
         content=str(memory.get("text") or ""),
         meta={key: value for key, value in meta.items() if value},
     )
+
+
+def _ids(memory: dict[str, Any]) -> list[str]:
+    ids = memory.get("source_fact_ids")
+    return [str(i) for i in ids if i] if isinstance(ids, list) else []
+
+
+def linked_items(results: list[Any], facts: Any) -> list[Item]:
+    """Recall results, then the source facts of their observations (recall with include_source_facts). An
+    observation lists every source id Hindsight names in `sources`; each fact names its observations in `source_of`.
+    A fact that is also a result is shown once, as the result; an id without a returned fact gets no item."""
+    memories = [m for m in results if isinstance(m, dict)]
+    items = [memory_item(m) for m in memories]
+    by_ref = {item.ref: item for item in items}
+    facts = facts if isinstance(facts, dict) else {}
+    cited: dict[str, list[str]] = {}  # fact id -> observation refs, in first-mention order
+    for memory, item in zip(memories, items):
+        ids = _ids(memory)
+        if ids:
+            item.meta["sources"] = ", ".join(ids)
+        for fact_id in ids:
+            refs = cited.setdefault(fact_id, [])
+            if item.ref not in refs:
+                refs.append(item.ref)
+    extra = []
+    for fact_id, refs in cited.items():
+        target = by_ref.get(fact_id)
+        if target is None:
+            fact = facts.get(fact_id)
+            if not isinstance(fact, dict):
+                continue
+            target = memory_item(fact)
+            extra.append(target)
+        target.meta["source_of"] = ", ".join(refs)
+    return items + extra

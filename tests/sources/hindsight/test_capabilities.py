@@ -29,6 +29,7 @@ def test_names_scopes_and_descriptions():
     assert "hindsight_recall" in caps["explore"].description
     assert "hindsight_explore" in caps["pages_tree"].description  # empty base: where to go instead
     assert "hindsight_pages_tree" in caps["pages_read"].description  # where page ids come from
+    assert "sources=true" in caps["recall"].description
 
 
 async def test_pages_tree_lists_pages(hindsight_server):
@@ -233,3 +234,38 @@ async def test_recall_with_bad_shape_is_a_source_error(hindsight_server):
     url, _ = await hindsight_server(memories=lambda q: None)
     with pytest.raises(SourceError):
         await tools(url)["recall"].handler(query="q")
+
+
+SOURCED = [{"id": "o-1", "text": "obs", "fact_type": "observation", "source_fact_ids": ["f-1"]}]
+FACT = {"f-1": {"id": "f-1", "text": "fact", "fact_type": "world", "document_id": "hermes:abc"}}
+
+
+async def test_recall_without_sources_asks_for_none(hindsight_server):
+    url, state = await hindsight_server()
+    await tools(url)["recall"].handler(query="q")
+    assert state["source_args"] == [(None, None)]
+
+
+async def test_recall_with_sources_returns_the_facts_behind_observations(hindsight_server):
+    url, state = await hindsight_server(memories=lambda q: SOURCED, source_facts=FACT)
+    env = await tools(url, sources_max_tokens=1000)["recall"].handler(query="q", sources=True)
+    assert state["source_args"] == [(True, 1000)]
+    assert state["observations"] == [False]  # sources change what results bring, not which results come
+    assert [(i.ref, i.meta.get("sources"), i.meta.get("source_of")) for i in env.items] == [
+        ("o-1", "f-1", None),
+        ("f-1", None, "o-1"),
+    ]
+    assert env.warnings == []
+
+
+async def test_recall_warns_when_hindsight_cut_the_sources(hindsight_server):
+    url, _ = await hindsight_server(memories=lambda q: SOURCED, source_facts={}, sources_truncated=True)
+    env = await tools(url)["recall"].handler(query="q", sources=True)
+    assert [w.code for w in env.warnings] == ["truncated"]
+    assert "sources_max_tokens=4096" in env.warnings[0].message
+
+
+async def test_explore_never_asks_for_sources(hindsight_server):
+    url, state = await hindsight_server()
+    await tools(url)["explore"].handler(question="Q?")
+    assert set(state["source_args"]) == {(None, None)}

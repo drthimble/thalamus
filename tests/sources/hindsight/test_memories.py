@@ -1,6 +1,6 @@
 import pytest
 
-from knowledge_proxy.sources.hindsight.memories import memory_item
+from knowledge_proxy.sources.hindsight.memories import linked_items, memory_item
 
 
 def test_memory_item_maps_fields():
@@ -90,3 +90,36 @@ def test_memory_item_adds_until_mentioned_and_context():
 )
 def test_memory_item_leaves_out_what_says_nothing(memory, absent):
     assert absent not in memory_item({"id": "x", "text": "t", **memory}).meta
+
+
+OBS_A = {"id": "o-a", "text": "A", "fact_type": "observation", "source_fact_ids": ["f-1", "f-2"]}
+OBS_B = {"id": "o-b", "text": "B", "fact_type": "observation", "source_fact_ids": ["f-2", "w-1", "f-gone"]}
+WORLD = {"id": "w-1", "text": "W", "fact_type": "world"}
+FACTS = {
+    "f-1": {"id": "f-1", "text": "one", "fact_type": "world", "document_id": "claude-code:x"},
+    "f-2": {"id": "f-2", "text": "two", "fact_type": "experience"},
+    "w-1": {"id": "w-1", "text": "W", "fact_type": "world"},
+}
+
+
+def test_linked_items_link_observations_and_their_facts():
+    items = linked_items([OBS_A, OBS_B, WORLD], FACTS)
+    assert [i.ref for i in items] == ["o-a", "o-b", "w-1", "f-1", "f-2"]
+    meta = {i.ref: i.meta for i in items}
+    assert meta["o-a"]["sources"] == "f-1, f-2"
+    assert meta["o-b"]["sources"] == "f-2, w-1, f-gone"  # every id Hindsight names, also one it did not return
+    assert (meta["f-1"]["source_of"], meta["f-2"]["source_of"]) == ("o-a", "o-a, o-b")
+    assert meta["w-1"]["source_of"] == "o-b"  # also a result: shown once, as the result
+    assert meta["f-1"]["document"] == "claude-code:x"
+
+
+@pytest.mark.parametrize("facts", [None, {}, "odd", {"f-1": "not a dict"}])
+def test_linked_items_without_returned_facts_keep_the_ids(facts):
+    items = linked_items([OBS_A], facts)
+    assert [(i.ref, i.meta["sources"]) for i in items] == [("o-a", "f-1, f-2")]
+
+
+def test_linked_items_ignore_odd_source_lists():
+    items = linked_items([{**OBS_A, "source_fact_ids": None}, {**OBS_B, "source_fact_ids": "f-1"}, "junk"], FACTS)
+    assert [i.ref for i in items] == ["o-a", "o-b"]
+    assert not any("sources" in i.meta for i in items)

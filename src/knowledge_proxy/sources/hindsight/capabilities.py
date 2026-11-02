@@ -12,7 +12,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Notice
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.hindsight.memories import memory_item
+from knowledge_proxy.sources.hindsight.memories import linked_items, memory_item
 from knowledge_proxy.sources.hindsight.pages import hit_items, page_item, tree_items
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 
@@ -71,18 +71,31 @@ class HindsightTools:
             source=self.name, trust=self.config.trust, items=items, warnings=self._warnings() + (extra or [])
         )
 
-    async def _recall(
-        self, query: str, budget: str, max_tokens: int | None = None, prefer_observations: bool = False
-    ) -> list[Item]:
+    async def _recall_data(
+        self,
+        query: str,
+        budget: str,
+        max_tokens: int | None = None,
+        prefer_observations: bool = False,
+        sources: bool = False,
+    ) -> dict[str, Any]:
         # prefer_observations always goes along: since Hindsight 1.1.0 an omitted value takes the bank's default.
         arguments: dict[str, Any] = {"query": query, "budget": budget, "prefer_observations": prefer_observations}
         if max_tokens:
             arguments["max_tokens"] = max_tokens
+        if sources:
+            arguments["include_source_facts"] = True
+            arguments["max_source_facts_tokens"] = self.config.sources_max_tokens
         data = await self.upstream.call("recall", arguments, timeout=self.config.timeout)
-        results = data.get("results")
-        if not isinstance(results, list):
+        if not isinstance(data.get("results"), list):
             raise SourceError("hindsight recall returned no result list")
-        return [memory_item(m) for m in results if isinstance(m, dict)]
+        return data
+
+    async def _recall(
+        self, query: str, budget: str, max_tokens: int | None = None, prefer_observations: bool = False
+    ) -> list[Item]:
+        data = await self._recall_data(query, budget, max_tokens, prefer_observations)
+        return [memory_item(m) for m in data["results"] if isinstance(m, dict)]
 
     async def search_hits(self, query: str) -> Envelope:
         """Candidates for memory_search_all: recall with budget mid and a smaller size (spec §11a)."""
@@ -153,8 +166,21 @@ class HindsightTools:
             query: str,
             budget: Literal["low", "mid", "high"] = "mid",
             max_tokens: Annotated[int, Field(ge=1)] | None = None,
+            sources: bool = False,
         ) -> Envelope:
-            return self._envelope(await self._recall(query, budget, max_tokens))
+            if not sources:
+                return self._envelope(await self._recall(query, budget, max_tokens))
+            data = await self._recall_data(query, budget, max_tokens, sources=True)
+            extra = []
+            if data.get("source_facts_truncated") is True:
+                extra.append(
+                    Notice(
+                        "truncated",
+                        f"Hindsight cut the source facts at sources_max_tokens={cfg.sources_max_tokens}: "
+                        "not every id in sources has an item",
+                    )
+                )
+            return self._envelope(linked_items(data["results"], data.get("source_facts")), extra)
 
         async def reflect(question: str, budget: Literal["low", "mid"] = "low") -> Envelope:
             data = await self.upstream.call(
@@ -200,10 +226,14 @@ class HindsightTools:
             ),
             Capability(
                 f"{n}_recall",
-                "Targeted memory search without LLM synthesis (fast). Returns stored memories with type, "
-                "date and tags; observations (consolidated summaries) also carry updated, their last revision. "
-                "budget (low|mid|high) controls how thoroughly Hindsight searches; "
-                "max_tokens caps the total size of the returned memories (upstream default 4096).",
+                "Targeted memory search without LLM synthesis (fast). Returns stored memories with type, date "
+                "and tags, and where Hindsight knows them until (end of the period), mentioned (when it was said, "
+                "if date is the event date), context and document (the conversation it came from); observations "
+                "(consolidated summaries) also carry updated, their last revision. budget (low|mid|high) controls "
+                "how thoroughly Hindsight searches; max_tokens caps the total size of the returned memories "
+                "(upstream default 4096). sources=true adds the facts each observation was built from, as items "
+                "after the results (an observation's sources lists their refs, each fact's source_of the "
+                "observations); the result gets much larger.",
                 f"{n}:read",
                 recall,
                 timeout=cfg.timeout + 5,

@@ -122,26 +122,39 @@ def make_fake_hindsight(
     pages_hits=None,
     pages=None,
     recall_description="Search memories.",
+    source_facts=None,
+    sources_truncated=False,
 ):
     mcp = FastMCP("fake-hindsight", version="0.10.2")
     tree = DEFAULT_TREE if pages_tree is None else pages_tree
     hits = default_page_hits if pages_hits is None else pages_hits
     page_store = DEFAULT_PAGES if pages is None else pages
-    state: dict[str, list] = {"headers": [], "calls": [], "reflect_args": [], "recall_tokens": [], "observations": []}
+    state: dict[str, list] = {
+        "headers": [], "calls": [], "reflect_args": [], "recall_tokens": [], "observations": [], "source_args": []
+    }
 
     @mcp.tool(description=recall_description, annotations={"readOnlyHint": True})
     async def recall(  # Hindsight >= 1.1.0: an omitted prefer_observations (None) takes the bank's default
-        query: str, max_tokens: int = 4096, budget: str = "high", prefer_observations: bool | None = None
+        query: str,
+        max_tokens: int = 4096,
+        budget: str = "high",
+        prefer_observations: bool | None = None,
+        include_source_facts: bool | None = None,  # None: not sent (Hindsight's default is false)
+        max_source_facts_tokens: int | None = None,
     ) -> dict:
         state["headers"].append(get_http_headers(include_all=True))
         state["calls"].append(("recall", query, budget))
         state["recall_tokens"].append(max_tokens)
         state["observations"].append(prefer_observations)
+        state["source_args"].append((include_source_facts, max_source_facts_tokens))
         if raise_recall:
             raise RuntimeError("recall crashed: postgres://user:pw@db/hindsight")  # reaches us as is_error
         if fail_recall(query) if callable(fail_recall) else fail_recall:
             return {"error": "recall exploded", "results": []}
-        return {"results": memories(query)}
+        if not include_source_facts:  # Hindsight 1.1.0 always sends the keys, null unless asked for
+            return {"results": memories(query), "source_facts": None, "source_facts_truncated": None}
+        facts = source_facts(query) if callable(source_facts) else source_facts
+        return {"results": memories(query), "source_facts": facts, "source_facts_truncated": sources_truncated}
 
     if include_reflect:
 

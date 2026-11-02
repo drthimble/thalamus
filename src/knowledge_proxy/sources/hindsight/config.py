@@ -29,6 +29,7 @@ class HindsightConfig(StrictModel):
     smoke_query: str = "Which projects are currently active?"
     timeout: PositiveDuration = 60.0  # per recall call; ~30 s with a CPU reranker, 1.6-2.0 s on 2026-10-14
     reflect_timeout: PositiveDuration = 120.0
+    sources_max_tokens: int = Field(4096, ge=1)  # recall with sources: size limit of the source facts
     drift_check_interval: PositiveDuration = 3600.0
     explore: ExploreConfig = Field(default_factory=ExploreConfig)
 
