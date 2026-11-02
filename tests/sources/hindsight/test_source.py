@@ -194,3 +194,18 @@ async def test_search_hits_recall_mid_with_a_smaller_budget(hindsight_server, tm
     assert (env.source, env.items[0].ref, env.items[0].meta["date"]) == ("hindsight", "m-ports", "2026-06-06")
     assert (state["calls"][-1], state["recall_tokens"][-1]) == (("recall", "ports", "mid"), 2000)
     assert state["observations"] == [False]  # sent explicitly, not left to the bank's default
+
+
+async def test_search_hits_carry_the_new_memory_fields(hindsight_server, tmp_path):
+    memory = {
+        "id": "m",
+        "text": "t",
+        "fact_type": "world",
+        "occurred_start": "2026-07-01T00:00:00Z",
+        "occurred_end": "2026-10-14T00:00:00Z",
+        "mentioned_at": "2026-07-09T00:00:00Z",
+        "context": "a test",
+    }
+    url, _ = await hindsight_server(memories=lambda q: [memory])
+    meta = (await make_source(url, tmp_path).search_hits("q")).items[0].meta
+    assert (meta["until"], meta["mentioned"], meta["context"]) == ("2026-10-14", "2026-07-09", "a test")

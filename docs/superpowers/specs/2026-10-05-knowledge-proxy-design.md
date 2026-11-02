@@ -413,7 +413,7 @@ nicht als MCP-Fehler, sondern als normales Ergebnis mit Feld `error`
 (`{"error": "…", "results": []}`); der Adapter wandelt das (wie `is_error`) in einen `SourceError` mit
 generischem Text um (`hindsight <tool> failed (upstream error)`), der Upstream-Text steht nur im
 Log, weil er interne URLs, Keys oder fremde Anweisungen enthalten kann. `recall` liefert
-`{"results": [{id, text, fact_type, mentioned_at, occurred_start, document_id, tags, scores, …}]}`,
+`{"results": [{id, text, fact_type, mentioned_at, occurred_start, occurred_end, document_id, tags, context, scores, …}]}`,
 `reflect` liefert `{"text": …}` plus `structured_output`, wenn ein `response_schema` übergeben
 wurde.
 
@@ -438,7 +438,7 @@ können.
 | Facade-Tool | Upstream | Zweck |
 |---|---|---|
 | `hindsight_explore(question)` | reflect → recall | Einstiegspunkt für Agents (Ablauf unten) |
-| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` (≥ 1) begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096); `meta.date` = `occurred_start`, sonst `mentioned_at`; Observations zusätzlich `meta.updated` = `mentioned_at` (letzte Überarbeitung) |
+| `hindsight_recall(query, budget="mid", max_tokens?)` | `recall` | gezieltes Nachfassen, ohne LLM, schnell; `budget` ∈ `low`/`mid`/`high`; `max_tokens` (≥ 1) begrenzt die Gesamtgröße der Treffer (Upstream-Default 4096); `meta.date` = `occurred_start`, sonst `mentioned_at`; Observations zusätzlich `meta.updated` = `mentioned_at` (letzte Überarbeitung); `meta.until` = `occurred_end`, `meta.mentioned` = `mentioned_at`, wo `date` das Ereignisdatum zeigt (nicht bei Observations, entfällt am selben Tag), `meta.context` = Hindsights `context` (Plan 12) |
 | `hindsight_reflect(question, budget="low")` | `reflect` | explizite Synthese; `budget` ∈ `low`/`mid`, kein `high` |
 | `hindsight_pages_tree()` | `get_knowledge_base_tree` | Seiten der Knowledge Base flach, mit `meta.path` (Ordner), Frage, Tags, `updated` (letzte Aktualisierung), `stale`; leer = keine angelegt |
 | `hindsight_pages_search(query, limit=10)` | `search_knowledge_base` | gereihte Seiten mit Snippet (`synthesized`), Frage, `updated`; `limit` 1-50, kein Tags-Filter (nicht im MCP-Tool) |
@@ -482,7 +482,7 @@ bleibt, dass ein neuerer Fakt hinter einer veralteten Observation in explore feh
 `semantic`, `keyword`; `final` ist der Reranker-Score mit Boosts, kann über 1 liegen, die Liste ist danach sortiert.
 Zeitfelder (Spike 2026-10-15, 33 Observations): Bei Observations ist `occurred_start`/`occurred_end` der abgedeckte
 Zeitraum, `mentioned_at` die letzte Überarbeitung (nennt der Text ein Datum, „Stand 2026-07-06“, passt es zu
-`mentioned_at`, nicht zu `occurred_end`); `metadata` war leer, `source_fact_ids` kam nicht mit. Daher `meta.updated`.
+`mentioned_at`, nicht zu `occurred_end`); `metadata` war leer, `source_fact_ids` kam nicht mit. Daher `meta.updated`. Seit Plan 12 (2026-11-02) zeigt jedes Item auch `until` (`occurred_end`) und bei Fakten mit Ereignisdatum `mentioned` (`mentioned_at`), damit kein Datum Hindsights verloren geht.
 Alt gegen neu gewichtet der Agent, nicht der Proxy: Wie stark das Alter zählt, hängt an Frage und Thema („wie ist es
 jetzt?“ gegen „warum damals?“); Hindsight gibt Aktualität nur als kleinen Bonus in `final` (etwa ±20 %).
 

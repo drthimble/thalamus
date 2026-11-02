@@ -12,6 +12,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Notice
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
+from knowledge_proxy.sources.hindsight.memories import memory_item
 from knowledge_proxy.sources.hindsight.pages import hit_items, page_item, tree_items
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 
@@ -50,24 +51,6 @@ def orientation_schema(max_queries: int) -> dict[str, Any]:
 
 
 SEARCH_ALL_TOKENS = 2000  # memory_search_all (spec §11a): about 15 memories instead of the tool's 4096 tokens
-
-
-def memory_item(memory: dict[str, Any]) -> Item:
-    when = memory.get("occurred_start") or memory.get("mentioned_at") or ""
-    tags = memory.get("tags")
-    meta = {
-        "type": memory.get("fact_type"),
-        "date": str(when)[:10] or None,
-        "tags": ", ".join(str(t) for t in tags if t) if isinstance(tags, list) else None,
-        "document": memory.get("document_id"),
-        # An observation is dated by the period it covers; Hindsight stamps mentioned_at when it refines it.
-        "updated": str(memory.get("mentioned_at") or "")[:10] if memory.get("fact_type") == "observation" else None,
-    }
-    return Item(
-        ref=str(memory.get("id") or ""),
-        content=str(memory.get("text") or ""),
-        meta={key: value for key, value in meta.items() if value},
-    )
 
 
 class HindsightTools:
