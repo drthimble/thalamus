@@ -12,7 +12,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Notice
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.hindsight.memories import linked_items, memory_item
+from knowledge_proxy.sources.hindsight.memories import evidence_items, linked_items, memory_item
 from knowledge_proxy.sources.hindsight.pages import hit_items, page_item, tree_items
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 
@@ -182,14 +182,16 @@ class HindsightTools:
                 )
             return self._envelope(linked_items(data["results"], data.get("source_facts")), extra)
 
-        async def reflect(question: str, budget: Literal["low", "mid"] = "low") -> Envelope:
-            data = await self.upstream.call(
-                "reflect", {"query": question, "budget": budget}, timeout=cfg.reflect_timeout
-            )
+        async def reflect(question: str, budget: Literal["low", "mid"] = "low", sources: bool = False) -> Envelope:
+            arguments: dict[str, Any] = {"query": question, "budget": budget}
+            if sources:
+                arguments["include_based_on"] = True
+            data = await self.upstream.call("reflect", arguments, timeout=cfg.reflect_timeout)
             text = str(data.get("text") or "").strip()
             if not text:
                 raise SourceError("hindsight reflect returned an empty answer")
-            return self._envelope([Item(ref="reflect", title="Synthesis", content=text, synthesized=True)])
+            answer = Item(ref="reflect", title="Synthesis", content=text, synthesized=True)
+            return self._envelope([answer, *(evidence_items(data.get("based_on")) if sources else [])])
 
         async def pages_tree() -> Envelope:
             data = await self.upstream.call("get_knowledge_base_tree", {}, timeout=cfg.timeout)
@@ -241,7 +243,9 @@ class HindsightTools:
             Capability(
                 f"{n}_reflect",
                 "Reasoned synthesis across all memories (LLM, slow). Use for analysis or 'what should I ...' questions, typically "
-                f"after {n}_explore. budget low is quicker, mid considers more memories. The answer is synthesized, not a stored fact.",
+                f"after {n}_explore. budget low is quicker, mid considers more memories. The answer is synthesized, not a stored fact."
+                f" sources=true adds the memories the answer is based on, as items after it; mental-model items are synthesized "
+                f"overviews, and their ref is not a page_id for {n}_pages_read.",
                 f"{n}:read",
                 reflect,
                 timeout=cfg.reflect_timeout + 5,

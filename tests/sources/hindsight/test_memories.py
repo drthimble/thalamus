@@ -1,6 +1,6 @@
 import pytest
 
-from knowledge_proxy.sources.hindsight.memories import linked_items, memory_item
+from knowledge_proxy.sources.hindsight.memories import evidence_items, linked_items, memory_item
 
 
 def test_memory_item_maps_fields():
@@ -123,3 +123,33 @@ def test_linked_items_ignore_odd_source_lists():
     items = linked_items([{**OBS_A, "source_fact_ids": None}, {**OBS_B, "source_fact_ids": "f-1"}, "junk"], FACTS)
     assert [i.ref for i in items] == ["o-a", "o-b"]
     assert not any("sources" in i.meta for i in items)
+
+
+BASED_ON = {
+    "world": [{"id": "w-1", "text": "world fact", "fact_type": "world", "document_id": "claude-chat:abc"}],
+    "experience": [],
+    "observation": [
+        {"id": "o-1", "text": "obs", "fact_type": "observation"},
+        {"id": "w-1", "text": "same id again", "fact_type": "world"},
+    ],
+    "mental-models": [{"id": "homelab-arch", "text": "Homelab Architecture: ## Host", "fact_type": "mental-models"}],
+    "directives": [{"id": "d-1", "name": "Currency over staleness", "content": "Prefer recent facts."}],
+    "future-kind": [{"id": "x-1", "text": "a later group", "fact_type": "future"}],
+}
+
+
+def test_evidence_items_map_every_memory_but_directives():
+    items = evidence_items(BASED_ON)
+    assert [(i.ref, i.synthesized) for i in items] == [
+        ("w-1", False),
+        ("o-1", False),
+        ("homelab-arch", True),
+        ("x-1", False),
+    ]
+    assert items[0].meta["document"] == "claude-chat:abc"
+    assert items[2].meta["type"] == "mental-models"
+
+
+@pytest.mark.parametrize("based_on", [None, "odd", {"world": None}, {"world": ["junk", {"text": "no id"}]}])
+def test_evidence_items_tolerate_odd_shapes(based_on):
+    assert evidence_items(based_on) == []

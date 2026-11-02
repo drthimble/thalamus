@@ -165,11 +165,18 @@ def make_fake_hindsight(
             budget: str = "low",
             max_tokens: int = 4096,
             response_schema: dict | None = None,
+            include_based_on: bool | None = None,  # None: not sent
         ) -> dict:
             state["headers"].append(get_http_headers(include_all=True))
             state["calls"].append(("reflect", query, budget))
             state["reflect_args"].append(
-                {"context": context, "budget": budget, "max_tokens": max_tokens, "response_schema": response_schema}
+                {
+                    "context": context,
+                    "budget": budget,
+                    "max_tokens": max_tokens,
+                    "response_schema": response_schema,
+                    "include_based_on": include_based_on,
+                }
             )
             if reflect_delay:
                 await asyncio.sleep(reflect_delay)

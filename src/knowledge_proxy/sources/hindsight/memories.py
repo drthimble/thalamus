@@ -65,3 +65,25 @@ def linked_items(results: list[Any], facts: Any) -> list[Item]:
             extra.append(target)
         target.meta["source_of"] = ", ".join(refs)
     return items + extra
+
+
+def evidence_items(based_on: Any) -> list[Item]:
+    """Reflect's based_on (include_based_on) as items, groups in Hindsight's order. Directives are the bank's
+    instructions to Hindsight's LLM, no source of content: as items they would read like instructions to the agent."""
+    if not isinstance(based_on, dict):
+        return []
+    items: list[Item] = []
+    seen: set[str] = set()
+    for group, entries in based_on.items():
+        if group == "directives" or not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict) or not entry.get("id"):
+                continue
+            item = memory_item(entry)
+            if item.ref in seen:
+                continue
+            seen.add(item.ref)
+            item.synthesized = group == "mental-models"  # Hindsight's synthesized overviews
+            items.append(item)
+    return items

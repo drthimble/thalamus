@@ -30,6 +30,8 @@ def test_names_scopes_and_descriptions():
     assert "hindsight_explore" in caps["pages_tree"].description  # empty base: where to go instead
     assert "hindsight_pages_tree" in caps["pages_read"].description  # where page ids come from
     assert "sources=true" in caps["recall"].description
+    assert "sources=true" in caps["reflect"].description
+    assert "hindsight_pages_read" in caps["reflect"].description  # evidence refs are no page ids
 
 
 async def test_pages_tree_lists_pages(hindsight_server):
@@ -195,6 +197,7 @@ async def test_explore_sends_the_orientation_request(hindsight_server):
     assert args["max_tokens"] == 800
     assert args["context"]
     assert args["response_schema"]["properties"]["queries"]["maxItems"] == 2
+    assert args["include_based_on"] is None
 
 
 async def test_explore_ignores_malformed_queries(hindsight_server):
@@ -269,3 +272,21 @@ async def test_explore_never_asks_for_sources(hindsight_server):
     url, state = await hindsight_server()
     await tools(url)["explore"].handler(question="Q?")
     assert set(state["source_args"]) == {(None, None)}
+
+
+async def test_reflect_without_sources_asks_for_no_evidence(hindsight_server):
+    url, state = await hindsight_server(reflect_result={"text": "answer"})
+    env = await tools(url)["reflect"].handler(question="Q?")
+    assert state["reflect_args"][-1]["include_based_on"] is None
+    assert [i.ref for i in env.items] == ["reflect"]
+
+
+async def test_reflect_with_sources_lists_its_evidence_after_the_answer(hindsight_server):
+    based_on = {
+        "world": [{"id": "w-1", "text": "fact", "fact_type": "world"}],
+        "directives": [{"id": "d", "name": "n", "content": "c"}],
+    }
+    url, state = await hindsight_server(reflect_result={"text": "answer", "based_on": based_on})
+    env = await tools(url)["reflect"].handler(question="Q?", sources=True)
+    assert state["reflect_args"][-1]["include_based_on"] is True
+    assert [(i.ref, i.synthesized) for i in env.items] == [("reflect", True), ("w-1", False)]
