@@ -176,8 +176,9 @@ class HindsightTools:
                 extra.append(
                     Notice(
                         "truncated",
-                        f"Hindsight cut the source facts at sources_max_tokens={cfg.sources_max_tokens}: "
-                        "not every id in sources has an item",
+                        f"Hindsight cut the source facts (proxy setting sources_max_tokens={cfg.sources_max_tokens}): "
+                        "not every id in sources has an item; a narrower query or a smaller max_tokens leaves room "
+                        "for more",
                     )
                 )
             return self._envelope(linked_items(data["results"], data.get("source_facts")), extra)
@@ -229,8 +230,9 @@ class HindsightTools:
             Capability(
                 f"{n}_recall",
                 "Targeted memory search without LLM synthesis (fast). Returns stored memories with type, date "
-                "and tags, and where Hindsight knows them until (end of the period), mentioned (when it was said, "
-                "if date is the event date), context and document (the conversation it came from); observations "
+                "and tags and, where Hindsight has them, until (end of the period), mentioned (when it was said, "
+                "if date is the event date), context (the occasion it was noted in) and document (the conversation "
+                "it came from); observations "
                 "(consolidated summaries) also carry updated, their last revision. budget (low|mid|high) controls "
                 "how thoroughly Hindsight searches; max_tokens caps the total size of the returned memories "
                 "(upstream default 4096). sources=true adds the facts each observation was built from, as items "

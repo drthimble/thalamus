@@ -30,6 +30,8 @@ def test_names_scopes_and_descriptions():
     assert "hindsight_explore" in caps["pages_tree"].description  # empty base: where to go instead
     assert "hindsight_pages_tree" in caps["pages_read"].description  # where page ids come from
     assert "sources=true" in caps["recall"].description
+    assert "where Hindsight has them, until (end of the period)" in caps["recall"].description
+    assert "context (the occasion it was noted in)" in caps["recall"].description
     assert "sources=true" in caps["reflect"].description
     assert "hindsight_pages_read" in caps["reflect"].description  # evidence refs are no page ids
 
@@ -265,7 +267,9 @@ async def test_recall_warns_when_hindsight_cut_the_sources(hindsight_server):
     url, _ = await hindsight_server(memories=lambda q: SOURCED, source_facts={}, sources_truncated=True)
     env = await tools(url)["recall"].handler(query="q", sources=True)
     assert [w.code for w in env.warnings] == ["truncated"]
-    assert "sources_max_tokens=4096" in env.warnings[0].message
+    message = env.warnings[0].message
+    assert "proxy setting sources_max_tokens=4096" in message  # not a tool parameter
+    assert "narrower query or a smaller max_tokens" in message  # what the agent itself can do
 
 
 async def test_explore_never_asks_for_sources(hindsight_server):
