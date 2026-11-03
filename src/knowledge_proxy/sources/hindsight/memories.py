@@ -52,7 +52,7 @@ def linked_items(results: list[Any], facts: Any) -> list[Item]:
             item.meta["sources"] = ", ".join(ids)
         for fact_id in ids:
             refs = cited.setdefault(fact_id, [])
-            if item.ref not in refs:
+            if item.ref and item.ref not in refs:
                 refs.append(item.ref)
     extra = []
     for fact_id, refs in cited.items():
@@ -61,9 +61,10 @@ def linked_items(results: list[Any], facts: Any) -> list[Item]:
             fact = facts.get(fact_id)
             if not isinstance(fact, dict):
                 continue
-            target = memory_item(fact)
+            target = memory_item({**fact, "id": fact_id})  # the ref an agent follows from `sources`
             extra.append(target)
-        target.meta["source_of"] = ", ".join(refs)
+        if refs:
+            target.meta["source_of"] = ", ".join(refs)
     return items + extra
 
 
@@ -78,8 +79,8 @@ def evidence_items(based_on: Any) -> list[Item]:
         if group == "directives" or not isinstance(entries, list):
             continue
         for entry in entries:
-            if not isinstance(entry, dict) or not entry.get("id"):
-                continue
+            if not isinstance(entry, dict) or not entry.get("id") or not str(entry.get("text") or "").strip():
+                continue  # only memory-shaped entries: an id and a text
             item = memory_item(entry)
             if item.ref in seen:
                 continue

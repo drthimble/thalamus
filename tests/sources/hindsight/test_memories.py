@@ -153,3 +153,20 @@ def test_evidence_items_map_every_memory_but_directives():
 @pytest.mark.parametrize("based_on", [None, "odd", {"world": None}, {"world": ["junk", {"text": "no id"}]}])
 def test_evidence_items_tolerate_odd_shapes(based_on):
     assert evidence_items(based_on) == []
+
+
+@pytest.mark.parametrize("fact", [{"text": "no id", "fact_type": "world"}, {"id": "other", "text": "t"}])
+def test_linked_items_name_a_fact_by_the_id_the_observation_lists(fact):
+    items = linked_items([OBS_A], {"f-1": fact})
+    assert [i.ref for i in items] == ["o-a", "f-1"]  # the ref an agent follows from sources
+
+
+def test_linked_items_link_no_observation_without_an_id():
+    items = linked_items([{**OBS_A, "id": None}, OBS_B], FACTS)
+    meta = {i.ref: i.meta for i in items}
+    assert meta["f-2"]["source_of"] == "o-b"  # no empty ref in the list
+    assert "source_of" not in meta["f-1"]  # cited only by the observation without an id
+
+
+def test_evidence_items_skip_entries_without_text():
+    assert evidence_items({"rules": [{"id": "r-1", "name": "n", "content": "c"}], "world": [{"id": "w", "text": " "}]}) == []

@@ -1115,7 +1115,7 @@ keine importiert eine andere (§4).
 | Quelle | Aufruf | Kandidaten | Datum |
 |---|---|---|---|
 | Wiki | `hybrid_search(query, 10, …)` wie `<wiki>_search`, mit eigenem Rerank | bester Abschnitt je Seite, als Inhalt der ganze Abschnitt statt des Ausschnitts; `meta` und URL wie `<wiki>_search`, Drafts herabgestuft | `updated` (zuletzt geprüft) |
-| Hindsight | `recall(query, budget="mid", max_tokens=2000)` | Erinnerungen, Abbildung wie `hindsight_recall` (gemessen: `mid` mit 4.096 Tokens 31 Treffer in ~2 s) | `date` (Ereignis oder Erwähnung) |
+| Hindsight | `recall(query, budget="mid", max_tokens=2000)` | Erinnerungen, Abbildung wie `hindsight_recall` (gemessen: `mid` mit 4.096 Tokens 31 Treffer in ~2 s) | `date` (Ereignis oder Erwähnung), `until` (Ende des Zeitraums), `mentioned` (Erwähnung, wo `date` das Ereignis zeigt; Plan 12) |
 | LightRAG | `POST /query/data` mit `mode="mix"` und dem Budget `max_tokens` der Config (8.000) wie `<name>_search`, samt dessen Zeichensicherung | Entitäten und Beziehungen (`synthesized`), Textstellen | `indexed` an Entitäten und Beziehungen (eingespielt); Textstellen ohne Datum |
 
 - Die Daten bleiben unter ihren eigenen Schlüsseln: Ein gemeinsames `date` würde den Unterschied verwischen, den der

@@ -279,7 +279,8 @@ async def test_explore_never_asks_for_sources(hindsight_server):
 
 
 async def test_reflect_without_sources_asks_for_no_evidence(hindsight_server):
-    url, state = await hindsight_server(reflect_result={"text": "answer"})
+    based_on = {"world": [{"id": "w-1", "text": "fact", "fact_type": "world"}]}  # even if Hindsight sent it unasked
+    url, state = await hindsight_server(reflect_result={"text": "answer", "based_on": based_on})
     env = await tools(url)["reflect"].handler(question="Q?")
     assert state["reflect_args"][-1]["include_based_on"] is None
     assert [i.ref for i in env.items] == ["reflect"]
