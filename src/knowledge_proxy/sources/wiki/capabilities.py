@@ -175,7 +175,8 @@ class WikiTools:
             state = "the current page is the same"
         else:
             state = "the current page differs"
-        notices.append(Notice("historical", f"version of {stamp} (commit {commit[:10]}), not the current page; {state}"))
+        what = f"version of {stamp} (commit {commit[:10]}), not the current page; {state}"
+        notices.append(Notice("historical", what))
         meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts, "version_date": stamp}
         return self._envelope([self._item(page, page.text, meta, commit, url=False)], notices)
 
@@ -245,8 +246,8 @@ class WikiTools:
                 f"{n}_read",
                 f"Full page by path (from {n}_search or {n}_list): the whole file including its front matter, the "
                 "scalar front matter fields, structured facts (meta.facts), commit, URL. Old paths of moved pages are "
-                "followed (warning 'moved'). `at` (a date YYYY-MM-DD or a commit id) returns the page as it was then, marked "
-                "with the warning 'historical'; use it only when the user asks about an earlier state or when "
+                "followed (warning 'moved'). `at` (a date YYYY-MM-DD or a commit id) returns the page as it was "
+                "then, marked with the warning 'historical'; use it only when the user asks about an earlier state or when "
                 f"{n}_history shows a commit whose whole version you need.",
                 f"{n}:read",
                 read,

@@ -313,7 +313,11 @@ async def test_read_at_today_is_a_normal_read(htools):
 @pytest.mark.parametrize(
     ("path", "at", "message"),
     [
-        ("howto/guide.md", "2026-10-31", "no version on or before 2026-10-31: the wiki's first commit is of 2026-11-01"),
+        (
+            "howto/guide.md",
+            "2026-10-31",
+            "no version on or before 2026-10-31: the wiki's first commit is of 2026-11-01",
+        ),
         ("howto/guide.md", "yesterday", "at must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)"),
         ("howto/never.md", "2026-11-01", "page did not exist at 2026-11-01 12:00 ({H1}): howto/never.md"),
         (
