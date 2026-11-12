@@ -138,11 +138,10 @@ nicht mehr, beginnt ihre Historie mit dem Löschen als eigenem Eintrag.
 
 **Mit `text`:** die Commits, in denen sich die Zahl der Vorkommen des Texts ändert (git Pickaxe `-S`). Der Text ist
 fester Text (kein Regex), Groß-/Kleinschreibung egal (`-i`; geprüft: `lateinisch` findet ohne `-i` nichts, mit `-i`
-den PR „Lateinisch“), auch bei Umlauten (jeder Nicht-ASCII-Buchstabe als Alternative beider Schreibweisen, §9).
-Durchsucht werden alle
-`.md`-Seiten außerhalb der `ignore`-Muster der Quelle, mit `path` nur diese Seite, auch wenn sie unter `ignore` fällt.
-Jeder Eintrag nennt die betroffenen Seiten und ob der Text dort dazukam oder wegfiel; der Diff zeigt nur die Hunks mit
-dem Text. `text` ist eine Zeile mit 3–200 Zeichen, ohne Steuer- und Formatzeichen.
+den PR „Lateinisch“), auch bei Umlauten (Buchstaben mit anderer Schreibweise als Alternative, §9). Durchsucht werden
+alle `.md`-Seiten außerhalb der `ignore`-Muster der Quelle, mit `path` nur diese Seite, auch wenn sie unter `ignore`
+fällt. Jeder Eintrag nennt die betroffenen Seiten und ob der Text dort dazukam oder wegfiel; der Diff zeigt nur die
+Hunks mit dem Text, ausgewählt nach derselben Regel wie die git-Suche. `text` ist eine Zeile mit 3–200 Zeichen, ohne Steuer- und Formatzeichen.
 
 **Kein Treffer:** leeres Ergebnis mit einem Hinweis, was durchsucht wurde (Seite oder ganzes Wiki, Zeitraum); kein
 Fehler.
@@ -232,8 +231,10 @@ der Umsetzung (Plan 13):**
 - `text` ohne Groß-/Kleinschreibung auch für Nicht-ASCII-Buchstaben: git faltet mit `-i` nur ASCII-Buchstaben, und
   `LC_ALL=C.UTF-8` half im Alpine-Container nicht (live geprüft 2026-11-12: „goldparmÄne“ fand nichts). Darum wird ein
   Text mit Nicht-ASCII-Buchstaben zu einem maskierten erweiterten Regex (`--pickaxe-regex`), in dem jeder solche
-  Buchstabe mit einer einbuchstabigen anderen Schreibweise eine Alternative wird, etwa `(ä|Ä)`; ASCII-Text bleibt fester
-  Text. Das trifft in jeder Locale dasselbe (`LC_ALL=C` bleibt für alle git-Aufrufe) (§5).
+  Buchstabe eine Alternative seiner Formen wird (Klein-, Groß-, Titelform, `ß`/`ẞ`; nie ein ASCII-Buchstabe), etwa
+  `(ä|Ä)`; ASCII-Text bleibt fester Text. Das hängt nicht von der Unicode-Unterstützung der Regex-Bibliothek ab
+  (`LC_ALL=C` bleibt für alle git-Aufrufe). Die angezeigten Hunks wählt Python nach derselben Regel aus (nicht mit
+  `casefold`, das für „Maße“ auch „Masse“ träfe) (§5).
 
 ## 10. Doku
 

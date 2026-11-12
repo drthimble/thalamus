@@ -56,24 +56,43 @@ def parse_when(value: str, name: str, commits: bool = True) -> date | str:
     raise SourceError(f"{name} must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)")
 
 
-_ERE_SPECIAL = set("\\.[]()*+?{}|^$")
+_ERE_SPECIAL = set("\\.[()*+?{|^$")  # `]` and `}` are plain characters in an extended regex
+_CAPITALS = {"ß": "ẞ"}  # a capital that is not `upper()` (ß.upper() is "SS")
+
+
+def _case_forms(char: str) -> list[str]:
+    """The forms a character of a search text matches in: an ASCII character itself (git's `-i` and re.ASCII fold its
+    case), another its one-letter lower and upper case, itself (titlecase ǅ) and a capital of its own (ß, ẞ), never an
+    ASCII letter (dotless ı stays ı)."""
+    if char.isascii():
+        return [char]
+    forms = (char.lower(), char.upper(), char, _CAPITALS.get(char, ""))
+    return list(dict.fromkeys(form for form in forms if len(form) == 1 and not form.isascii()))
 
 
 def pickaxe_args(text: str) -> tuple[str, ...]:
     """git arguments that find `text` as a fixed text in any case. git's `-i` folds ASCII letters only (and in the
-    Alpine container a UTF-8 locale does not help), so a non-ASCII letter with a one-letter other case becomes an
-    alternation such as `(ä|Ä)` in an escaped extended regex: the same matches in every locale. Each is one argv
-    element, never read as an option."""
+    Alpine container a UTF-8 locale does not help), so a text with other letters becomes an escaped extended regex in
+    which each such letter is an alternation of its forms, e.g. `(ä|Ä)`: independent of the regex library's Unicode
+    support. Each is one argv element, never read as an option."""
     if text.isascii():
         return "-i", f"-S{text}"
     parts = []
     for char in text:
-        cases = dict.fromkeys(c for c in (char.lower(), char.upper()) if len(c) == 1)  # ß: no one-letter capital
-        if not char.isascii() and len(cases) > 1:
-            parts.append("(" + "|".join(cases) + ")")
+        forms = _case_forms(char)
+        if len(forms) > 1:
+            parts.append("(" + "|".join(forms) + ")")
         else:
             parts.append("\\" + char if char in _ERE_SPECIAL else char)
     return "-i", "--pickaxe-regex", "-S" + "".join(parts)
+
+
+def text_pattern(text: str) -> re.Pattern[str]:
+    """`text` as pickaxe_args lets git find it, for Python: the hunk lines that hold it (not `casefold`, which would
+    also match "Masse" for "Maße")."""
+    parts = (_case_forms(char) for char in text)
+    alternatives = ("(?:" + "|".join(forms) + ")" if len(forms) > 1 else re.escape(forms[0]) for forms in parts)
+    return re.compile("".join(alternatives), re.IGNORECASE | re.ASCII)
 
 
 def literal(path: str) -> str:
@@ -267,11 +286,12 @@ class WikiHistory:
             # a hit outside the page's life, or of another page under one of its names, drops out here or below
             candidates = [(commit, own[commit]) for commit in found if commit in own]
         ignore = self.ignore if path is None else []  # a page named by `path` counts even if it is ignored
+        pattern = text_pattern(text)
         entries: list[Entry] = []
         for commit, pathspec in candidates:
             if len(entries) == limit:
                 return Log(entries, True)  # `again` waits for the last page, as in page_log
-            entry = await self._text_entry(commit, pickaxe, text.casefold(), pathspec, ignore)
+            entry = await self._text_entry(commit, pickaxe, pattern, pathspec, ignore)
             if entry is not None:
                 entries.append(entry)
         return Log(entries, False, again)
@@ -310,17 +330,22 @@ class WikiHistory:
         return out.decode().split()
 
     async def _text_entry(
-        self, commit: str, pickaxe: tuple[str, ...], needle: str, pathspec: tuple[str, ...], ignore: list[str]
+        self,
+        commit: str,
+        pickaxe: tuple[str, ...],
+        pattern: re.Pattern[str],
+        pathspec: tuple[str, ...],
+        ignore: list[str],
     ) -> Entry | None:
         """The entry of `commit` for its pages in `pathspec` (outside the globs `ignore`) where the count of the text
-        changes, sorted by path; None if there is none. `needle` is the text casefolded."""
+        changes, sorted by path; None if there is none. `pattern` is the text as text_pattern finds it."""
         out = await self._git(*_SHOW_DIFF, *pickaxe, "--name-status", "-z", commit, "--", *pathspec)
         changes = sorted((c for c in _name_status(out) if not is_ignored(c[2], ignore)), key=lambda c: c[2])
         if not changes:
             return None
         labels, diff = [], []
         for status, old, new in changes[:MAX_PAGES]:  # the pages beyond are only counted
-            kind, hunks = _text_hunks(await self._hunks(commit, *_paths(status, old, new)), needle)
+            kind, hunks = _text_hunks(await self._hunks(commit, *_paths(status, old, new)), pattern)
             labels.append(f"{new} (text {kind})")
             diff += [f"=== {labels[-1]}", *hunks]
         rest = [new for _, _, new in changes[MAX_PAGES:]]
@@ -447,12 +472,12 @@ def _since(since: date | None) -> list[str]:
     return [f"--since={day_start(since).isoformat()}"] if since else []
 
 
-def _text_hunks(lines: list[str], needle: str) -> tuple[str, list[str]]:
-    """From a page's hunk lines (`_hunks`): whether the text `needle` (casefolded) was added, removed or changed there,
-    by the number of `+` and `-` lines that hold it, and only the hunks with such a line."""
+def _text_hunks(lines: list[str], pattern: re.Pattern[str]) -> tuple[str, list[str]]:
+    """From a page's hunk lines (`_hunks`): whether the text (`pattern`, from text_pattern) was added, removed or
+    changed there, by the number of `+` and `-` lines that hold it, and only the hunks with such a line."""
 
     def holds(line: str) -> bool:
-        return line[0] in "+-" and needle in line[1:].casefold()
+        return line[0] in "+-" and pattern.search(line[1:]) is not None
 
     hunks: list[list[str]] = []
     for line in lines:  # each hunk starts with its `@@` line

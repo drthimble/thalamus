@@ -117,10 +117,11 @@ tool they first sync the mirror when it is due; the history itself fetches and s
 - Slow searches end with an error that asks to narrow the search with `since`; a git failure is a generic error (git's
   own text goes to the log).
 
-The text search ignores case for non-ASCII letters too ("äpfel" finds "Äpfel"): git's `-i` folds ASCII letters only,
-and a UTF-8 locale did not help in the Alpine container, so a text with such letters is searched as an escaped
-extended regex (`--pickaxe-regex`) in which each of them is an alternation of both cases, e.g. `(ä|Ä)`; a letter
-without a one-letter other case (`ß`) stays as it is. All git calls run with `LC_ALL=C`.
+The text search ignores case for non-ASCII letters too ("äpfel" finds "Äpfel", "Maße" finds "MAẞE"): git's `-i` folds
+ASCII letters only, and a UTF-8 locale did not help in the Alpine container, so a text with such letters is searched
+as an escaped extended regex (`--pickaxe-regex`) in which each of them is an alternation of its forms, e.g. `(ä|Ä)`,
+`(ß|ẞ)`; a letter whose other case is ASCII (dotless `ı`) stays as it is. The hunks shown are picked with the same
+rule in Python (not `casefold`, so "Maße" does not show "Masse"). All git calls run with `LC_ALL=C`.
 
 Known limits: a rename with less than 50% similarity shows as delete plus create. A page that is very similar to an
 existing page when it is created can be labelled "copied from <page>". The earlier page of a reused name needs the

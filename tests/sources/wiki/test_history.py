@@ -332,8 +332,27 @@ async def test_text_log_treats_text_literally(hist, head):
 def test_pickaxe_args_spell_out_the_case_of_non_ascii_letters():
     assert pickaxe_args("nginx") == ("-i", "-Snginx")  # ASCII only: a plain fixed text, git folds the case itself
     assert pickaxe_args("goldparmÄne") == ("-i", "--pickaxe-regex", "-Sgoldparm(ä|Ä)ne")
-    # regex characters stay literal; ß has no single-letter capital, so it stays as it is
-    assert pickaxe_args("Größe (cm). a|b") == ("-i", "--pickaxe-regex", r"-SGr(ö|Ö)ße \(cm\)\. a\|b")
+    # regex characters stay literal (`]` and `}` are plain in an extended regex); ß and the capital ẞ find each other
+    assert pickaxe_args("Größe (cm). a|b") == ("-i", "--pickaxe-regex", r"-SGr(ö|Ö)(ß|ẞ)e \(cm\)\. a\|b")
+    assert pickaxe_args("ä\\[x]{2}^$*+?") == ("-i", "--pickaxe-regex", r"-S(ä|Ä)\\\[x]\{2}\^\$\*\+\?")
+    # a titlecase letter keeps its own form; a letter whose other case is ASCII (dotless ı) stays as it is
+    assert pickaxe_args("ǅı") == ("-i", "--pickaxe-regex", "-S(ǆ|Ǆ|ǅ)ı")
+
+
+async def test_text_log_matches_umlaut_text_as_written(history_remote, tmp_path):
+    r = history_remote
+    lines = [f"- line {i}" for i in range(20)]
+    lines[15] = "Masse: 3 kg"
+    r.commit("add", {"lager.md": "# Lager\n\n" + "\n".join(lines) + "\n"}, when="2026-11-07T12:00:00+00:00")
+    lines[2], lines[15] = "MAẞE (Ä) in cm", "Masse: 4 kg"  # two hunks apart: only the first holds the text
+    changed = r.commit("edit", {"lager.md": "# Lager\n\n" + "\n".join(lines) + "\n"}, when="2026-11-08T12:00:00+00:00")
+    hist, head = await fresh_history(r, tmp_path)
+    for text in ("Maße", "maße (ä)"):  # casefold would also match "Masse", git does not
+        (entry,), more, _ = await hist.text_log(head, text, None, None, None, 10)
+        assert (entry.commit, entry.pages, more) == (changed, ["lager.md (text added)"], False)
+        assert "+MAẞE (Ä) in cm" in entry.diff and not any("Masse" in line for line in entry.diff)
+    for text in ("maße [ä]", "maße .ä)"):  # regex characters next to umlauts match only themselves
+        assert await hist.text_log(head, text, None, None, None, 10) == ([], False, None)
 
 
 async def test_text_log_folds_the_case_of_umlauts(history_remote, tmp_path):
