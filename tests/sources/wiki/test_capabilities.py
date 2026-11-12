@@ -460,3 +460,31 @@ async def test_history_tool_rejects_bad_input(htools, args, message):
         await htools.history(*args)
     if message:
         assert str(exc.value) == message
+
+
+async def test_history_tool_names_an_earlier_page_of_the_same_name(empty_remote, tmp_path, utc_tz):
+    r = empty_remote
+    add = r.commit("add", {"x.md": "# X\n\n## Body\noriginal text\n"}, when="2026-11-01T12:00:00+00:00")
+    edited = {"x.md": "# X\n\n## Body\noriginal text, edited\n"}
+    edit = r.commit("edit", edited, when="2026-11-02T12:00:00+00:00")
+    drop = r.commit("pipeline drops x", delete=["x.md"], when="2026-11-03T12:00:00+00:00")
+    restore = r.commit("restore x", edited, when="2026-11-04T12:00:00+00:00")[:10]
+    tools = make_tools(r, tmp_path / "tools")
+    notice = (
+        "earlier_page",
+        f"x.md was created again in {restore} (2026-11-04 12:00); an earlier page had this name: call again with "
+        f"until={restore}",
+    )
+    env = await tools.history("x.md", "", "", "", 10)
+    assert [(i.ref, i.meta["pages"]) for i in env.items] == [(restore, "x.md (created)")]
+    assert [(w.code, w.message) for w in env.warnings] == [notice]
+    text = await tools.history("x.md", "edited", "", "", 10)
+    assert [(i.ref, i.meta["pages"]) for i in text.items] == [(restore, "x.md (text added)")]
+    assert [(w.code, w.message) for w in text.warnings] == [notice]
+    earlier = await tools.history("x.md", "", "", restore, 10)
+    assert [(i.ref, i.meta["pages"]) for i in earlier.items] == [
+        (drop[:10], "x.md (deleted)"),
+        (edit[:10], "x.md (modified)"),
+        (add[:10], "x.md (created)"),
+    ]
+    assert earlier.warnings == []

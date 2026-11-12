@@ -11,6 +11,7 @@ from knowledge_proxy.sources.wiki.history import (
     MAX_PAGES,
     UNAVAILABLE,
     Entry,
+    Version,
     WikiHistory,
     cap_pages,
     cut,
@@ -130,7 +131,7 @@ async def test_page_paths_are_no_pathspecs(history_remote, tmp_path):
 
 
 async def test_page_log_lists_landed_changes_with_merged_commits(hist, head, ids):
-    entries, more = await hist.page_log(head, "howto/guide.md", None, None, 10)
+    entries, more, _ = await hist.page_log(head, "howto/guide.md", None, None, 10)
     assert [e.commit for e in entries] == [ids["H7"], ids["H3"], ids["H2"], ids["H1"]] and not more
     merge, drop, _, first = entries
     assert merge.subject == "Merge pull request 'move guide' (#1) from kp/desktop/move-guide into main"
@@ -147,7 +148,7 @@ async def test_page_log_lists_landed_changes_with_merged_commits(hist, head, ids
 
 
 async def test_page_log_of_a_deleted_page(hist, head, ids):
-    entries, _ = await hist.page_log(head, "notes/x.md", None, None, 10)
+    entries, _, _ = await hist.page_log(head, "notes/x.md", None, None, 10)
     assert [(e.commit, e.pages) for e in entries] == [
         (ids["H8"], ["notes/x.md (deleted)"]),
         (ids["H6"], ["notes/x.md (modified)"]),
@@ -156,15 +157,15 @@ async def test_page_log_of_a_deleted_page(hist, head, ids):
 
 
 async def test_page_log_filters_and_pages(hist, head, ids):
-    since, _ = await hist.page_log(head, "howto/guide.md", date(2026, 11, 2), None, 10)
+    since, _, _ = await hist.page_log(head, "howto/guide.md", date(2026, 11, 2), None, 10)
     assert [e.commit for e in since] == [ids["H7"], ids["H3"], ids["H2"]]
-    until, _ = await hist.page_log(head, "howto/guide.md", None, date(2026, 11, 2), 10)
+    until, _, _ = await hist.page_log(head, "howto/guide.md", None, date(2026, 11, 2), 10)
     assert [e.commit for e in until] == [ids["H3"], ids["H2"], ids["H1"]]
-    first, more = await hist.page_log(head, "howto/guide.md", None, None, 1)
+    first, more, _ = await hist.page_log(head, "howto/guide.md", None, None, 1)
     assert [e.commit for e in first] == [ids["H7"]] and more
-    nxt, _ = await hist.page_log(head, "howto/guide.md", None, ids["H3"], 1)  # same-day neighbour of H3
+    nxt, _, _ = await hist.page_log(head, "howto/guide.md", None, ids["H3"], 1)  # same-day neighbour of H3
     assert [e.commit for e in nxt] == [ids["H2"]]
-    root, more = await hist.page_log(head, "howto/guide.md", None, ids["H1"], 10)
+    root, more, _ = await hist.page_log(head, "howto/guide.md", None, ids["H1"], 10)
     assert root == [] and not more
 
 
@@ -187,24 +188,46 @@ async def test_page_log_ends_where_the_page_begins(history_remote, tmp_path):
     r.rename("x.md", "y.md", when="2026-11-08T11:00:00+00:00")
     x3 = r.commit("new x", {"x.md": "# Another X\n\nNothing alike.\n"}, when="2026-11-08T12:00:00+00:00")
     hist, head = await fresh_history(r, tmp_path)
-    entries, more = await hist.page_log(head, "homelab/b.md", None, None, 10)  # a.md's commits are no part of it
+    entries, more, again = await hist.page_log(head, "homelab/b.md", None, None, 10)  # without a.md's commits
     copied = "homelab/b.md (copied from homelab/a.md)"
     assert [(e.commit, e.pages) for e in entries] == [(b2, ["homelab/b.md (modified)"]), (b1, [copied])] and not more
+    assert again is None  # a copy is no earlier page of this name
     assert entries[1].diff[:3] == [f"=== {copied}", "@@ -0,0 +1,9 @@", "+---"]
-    first, more = await hist.page_log(head, "homelab/b.md", None, None, 1)
+    first, more, _ = await hist.page_log(head, "homelab/b.md", None, None, 1)
     assert [e.commit for e in first] == [b2] and more
-    rest, more = await hist.page_log(head, "homelab/b.md", None, b2, 1)
+    rest, more, _ = await hist.page_log(head, "homelab/b.md", None, b2, 1)
     assert [e.commit for e in rest] == [b1] and not more
-    reused, more = await hist.page_log(head, "x.md", None, None, 10)  # the page that had this name before is y.md
-    assert [(e.commit, e.pages) for e in reused] == [(x3, ["x.md (created)"])] and not more
+    reused, more, again = await hist.page_log(head, "x.md", None, None, 10)  # the earlier page of this name is y.md
+    assert [(e.commit, e.pages) for e in reused] == [(x3, ["x.md (created)"])] and not more and again.commit == x3
+
+
+async def test_logs_name_the_creation_that_ends_a_reused_name(empty_remote, tmp_path):
+    r = empty_remote
+    add = r.commit("add", {"x.md": "# X\n\n## Body\noriginal text\n"}, when="2026-11-01T12:00:00+00:00")
+    edited = {"x.md": "# X\n\n## Body\noriginal text, edited\n"}
+    edit = r.commit("edit", edited, when="2026-11-02T12:00:00+00:00")
+    drop = r.commit("pipeline drops x", delete=["x.md"], when="2026-11-03T12:00:00+00:00")
+    restore = r.commit("restore x", edited, when="2026-11-04T12:00:00+00:00")
+    hist, head = await fresh_history(r, tmp_path)
+    again = Version(restore, datetime(2026, 11, 4, 12, tzinfo=UTC))
+    page = await hist.page_log(head, "x.md", None, None, 10)
+    assert ([e.commit for e in page.entries], page.more, page.created_again) == ([restore], False, again)
+    text = await hist.text_log(head, "edited", "x.md", None, None, 10)
+    assert ([e.commit for e in text.entries], text.more, text.created_again) == ([restore], False, again)
+    earlier = await hist.page_log(head, "x.md", None, restore, 10)  # the earlier page's own life
+    assert ([e.commit for e in earlier.entries], earlier.created_again) == ([drop, edit, add], None)
+    earlier = await hist.text_log(head, "edited", "x.md", None, restore, 10)
+    assert ([e.commit for e in earlier.entries], earlier.created_again) == ([drop, edit], None)
+    assert (await hist.text_log(head, "edited", None, None, None, 10)).created_again is None  # no page, no life
+
 
 async def test_page_log_keeps_umlaut_paths(hist, head, ids):
-    entries, _ = await hist.page_log(head, "notes/größe.md", None, None, 10)
+    entries, _, _ = await hist.page_log(head, "notes/größe.md", None, None, 10)
     assert entries[0].pages == ["notes/größe.md (created)"] and entries[0].diff[0] == "=== notes/größe.md (created)"
 
 
 async def test_page_log_stops_at_the_given_head(hist, ids):
-    entries, _ = await hist.page_log(ids["H3"], "guide.md", None, None, 10)
+    entries, _, _ = await hist.page_log(ids["H3"], "guide.md", None, None, 10)
     assert [e.commit for e in entries] == [ids["H3"], ids["H2"], ids["H1"]]
 
 
@@ -213,7 +236,7 @@ async def test_page_log_until_a_day_after_a_deletion(history_remote, tmp_path):
     later = {"howto/later.md": "# Later\n\n## Body\nChanged.\n"}
     history_remote.commit("later", later, when="2026-11-07T12:00:00+00:00")
     hist, head = await fresh_history(history_remote, tmp_path)
-    entries, _ = await hist.page_log(head, "notes/x.md", None, date(2026, 11, 6), 10)  # no page at that day's version
+    entries = (await hist.page_log(head, "notes/x.md", None, date(2026, 11, 6), 10)).entries  # gone on that day
     assert [e.commit for e in entries] == [ids["H8"], ids["H6"], ids["H1"]]
 
 
@@ -225,7 +248,7 @@ async def test_page_log_cuts_long_entries(history_remote, tmp_path):
     reasons = "\n".join(f"reason {i}" for i in range(30))
     merge = history_remote.merge("bulk", f"merge bulk\n\n{reasons}\n\nClient: pipeline", "2026-11-08T12:00:00+00:00")
     hist, head = await fresh_history(history_remote, tmp_path)
-    (entry,), more = await hist.page_log(head, "long.md", None, None, 10)
+    (entry,), more, _ = await hist.page_log(head, "long.md", None, None, 10)
     assert (entry.commit, entry.client, more) == (merge, "pipeline", False)
     assert len(entry.merged) == MAX_MERGED + 1 and entry.merged[-1] == "… and 1 more"
     assert entry.merged[0].endswith(" Test: step 5")
@@ -248,7 +271,7 @@ def test_cap_pages():
 
 
 async def test_text_log_finds_added_and_removed_text(hist, head, ids):
-    entries, more = await hist.text_log(head, "NGINX", None, None, None, 10)
+    entries, more, _ = await hist.text_log(head, "NGINX", None, None, None, 10)
     assert [(e.commit, e.pages) for e in entries] == [
         (ids["H8"], ["notes/x.md (text removed)"]),
         (ids["H3"], ["guide.md (text removed)"]),
@@ -259,15 +282,15 @@ async def test_text_log_finds_added_and_removed_text(hist, head, ids):
 
 
 async def test_text_log_through_merges_renames_and_deletions(hist, head, ids):
-    merged, _ = await hist.text_log(head, "caddy", None, None, None, 10)  # the merge renames guide.md, adds a caddy
+    merged, _, _ = await hist.text_log(head, "caddy", None, None, None, 10)  # the merge renames guide.md, adds a caddy
     assert [(e.commit, e.pages) for e in merged] == [
         (ids["H7"], ["howto/guide.md (text added)"]),
         (ids["H3"], ["guide.md (text added)"]),
     ]
     assert merged[0].merged[0].endswith("Test: edit guide") and "+- step 11: reload caddy" in merged[0].diff
-    moved, more = await hist.text_log(head, "keep the config", None, None, None, 1)  # a rename alone is no entry
+    moved, more, _ = await hist.text_log(head, "keep the config", None, None, None, 1)  # a rename alone is no entry
     assert [(e.commit, e.pages) for e in moved] == [(ids["H1"], ["guide.md (text added)"])] and not more
-    deleted, _ = await hist.text_log(head, "nginx", "notes/x.md", None, None, 10)
+    deleted, _, _ = await hist.text_log(head, "nginx", "notes/x.md", None, None, 10)
     assert [(e.commit, e.pages) for e in deleted] == [
         (ids["H8"], ["notes/x.md (text removed)"]),
         (ids["H1"], ["notes/x.md (text added)"]),
@@ -275,13 +298,13 @@ async def test_text_log_through_merges_renames_and_deletions(hist, head, ids):
 
 
 async def test_text_log_on_one_page_follows_its_old_name(hist, head, ids):
-    entries, _ = await hist.text_log(head, "nginx", "howto/guide.md", None, None, 10)
+    entries, _, _ = await hist.text_log(head, "nginx", "howto/guide.md", None, None, 10)
     assert [e.commit for e in entries] == [ids["H3"], ids["H1"]]
 
 
 async def test_text_log_treats_text_literally(hist, head):
     for text in ["--all", "ngi.x", "n*x"]:
-        assert await hist.text_log(head, text, None, None, None, 10) == ([], False)
+        assert await hist.text_log(head, text, None, None, None, 10) == ([], False, None)
 
 
 async def test_text_log_folds_the_case_of_umlauts(history_remote, tmp_path):
@@ -292,7 +315,7 @@ async def test_text_log_folds_the_case_of_umlauts(history_remote, tmp_path):
     hist, head = await fresh_history(r, tmp_path)
     for text in ("äpfel", "ÜBERWINTERN"):  # git folds only ASCII letters unless it runs in a UTF-8 locale
         for path in (None, "obst.md"):
-            entries, more = await hist.text_log(head, text, path, None, None, 10)
+            entries, more, _ = await hist.text_log(head, text, path, None, None, 10)
             assert [(e.commit, e.pages) for e in entries] == [
                 (removed, ["obst.md (text removed)"]),
                 (added, ["obst.md (text added)"]),
@@ -303,7 +326,7 @@ async def test_text_log_caps_pages_and_lines(history_remote, tmp_path):
     files = {f"bulk/p{i:02}.md": f"# P{i}\n\n## Body\n" + "kiwi line\n" * 5 for i in range(25)}
     history_remote.commit("bulk import", files, when="2026-11-07T12:00:00+00:00")
     hist, head = await fresh_history(history_remote, tmp_path)
-    (entry,), _ = await hist.text_log(head, "kiwi", None, None, None, 10)
+    (entry,), _, _ = await hist.text_log(head, "kiwi", None, None, None, 10)
     assert len(entry.pages) == 21 and entry.pages[-1] == "… and 5 more pages"
     assert len(entry.diff) == 61 and entry.diff[-1].startswith("… ") and "read the version with at=" in entry.diff[-1]
 
@@ -320,7 +343,7 @@ async def test_text_log_shows_only_hunks_with_the_text(history_remote, tmp_path)
     changed = r.commit("more", twice, when="2026-11-07T12:00:00+00:00")
     r.commit("template", {"_template.md": "# T\n\nkiwi\n"}, when="2026-11-07T13:00:00+00:00")  # ignored: no entry
     hist, head = await fresh_history(r, tmp_path)
-    entries, more = await hist.text_log(head, "kiwi", None, None, None, 2)
+    entries, more, _ = await hist.text_log(head, "kiwi", None, None, None, 2)
     assert [(e.commit, e.pages) for e in entries] == [
         (changed, ["long.md (text changed)"]),  # as many lines with the text added as removed
         (added, ["long.md (text added)"]),
@@ -331,15 +354,15 @@ async def test_text_log_shows_only_hunks_with_the_text(history_remote, tmp_path)
 
 
 async def test_text_log_filters_and_pages(hist, head, ids):
-    since, _ = await hist.text_log(head, "nginx", None, date(2026, 11, 2), None, 10)
+    since, _, _ = await hist.text_log(head, "nginx", None, date(2026, 11, 2), None, 10)
     assert [e.commit for e in since] == [ids["H8"], ids["H3"]]
-    until, _ = await hist.text_log(head, "nginx", None, None, date(2026, 11, 2), 10)
+    until, _, _ = await hist.text_log(head, "nginx", None, None, date(2026, 11, 2), 10)
     assert [e.commit for e in until] == [ids["H3"], ids["H1"]]
-    first, more = await hist.text_log(head, "nginx", None, None, None, 1)
+    first, more, _ = await hist.text_log(head, "nginx", None, None, None, 1)
     assert [e.commit for e in first] == [ids["H8"]] and more
-    rest, more = await hist.text_log(head, "nginx", None, None, ids["H8"], 10)
+    rest, more, _ = await hist.text_log(head, "nginx", None, None, ids["H8"], 10)
     assert [e.commit for e in rest] == [ids["H3"], ids["H1"]] and not more
-    old_name, _ = await hist.text_log(head, "nginx", "howto/guide.md", None, date(2026, 11, 2), 10)
+    old_name, _, _ = await hist.text_log(head, "nginx", "howto/guide.md", None, date(2026, 11, 2), 10)
     assert [(e.commit, e.pages) for e in old_name] == [
         (ids["H3"], ["guide.md (text removed)"]),
         (ids["H1"], ["guide.md (text added)"]),
@@ -356,14 +379,14 @@ async def test_text_log_on_one_page_stays_in_its_own_life(history_remote, tmp_pa
     r.commit("edit both", both, when="2026-11-07T13:00:00+00:00")  # a.md loses the text, b.md keeps it
     b3 = r.commit("edit b", {"homelab/b.md": host("B", "32 GB")}, when="2026-11-07T14:00:00+00:00")
     hist, head = await fresh_history(r, tmp_path)
-    (*_, copy), _ = await hist.page_log(head, "homelab/b.md", None, None, 10)
+    (*_, copy), _, _ = await hist.page_log(head, "homelab/b.md", None, None, 10)
     assert copy.pages == ["homelab/b.md (copied from homelab/a.md)"]  # git sees the copy
-    entries, more = await hist.text_log(head, "zebra", "homelab/b.md", None, None, 10)
+    entries, more, _ = await hist.text_log(head, "zebra", "homelab/b.md", None, None, 10)
     added, removed = ["homelab/b.md (text added)"], ["homelab/b.md (text removed)"]
     assert [(e.commit, e.pages) for e in entries] == [(b3, removed), (b1, added)] and not more  # no commit of a.md
-    first, more = await hist.text_log(head, "zebra", "homelab/b.md", None, None, 1)
+    first, more, _ = await hist.text_log(head, "zebra", "homelab/b.md", None, None, 1)
     assert [e.commit for e in first] == [b3] and more
-    rest, more = await hist.text_log(head, "zebra", "homelab/b.md", None, b3, 1)
+    rest, more, _ = await hist.text_log(head, "zebra", "homelab/b.md", None, b3, 1)
     assert [e.commit for e in rest] == [b1] and not more
 
 

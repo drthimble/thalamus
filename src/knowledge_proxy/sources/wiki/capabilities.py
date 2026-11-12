@@ -212,12 +212,16 @@ class WikiTools:
                 notices.append(Notice("moved", f"{rel} → {target}"))
                 rel = target
         if needle:
-            entries, more = await self.history_reader.text_log(head, needle, rel, first, last, limit)
+            log = await self.history_reader.text_log(head, needle, rel, first, last, limit)
         else:
-            entries, more = await self.history_reader.page_log(head, rel or "", first, last, limit)
-        items = [self._history_item(entry) for entry in spend(entries)]
-        if more:
-            notices.append(Notice("more", f"more entries: call again with until={entries[-1].commit[:10]}"))
+            log = await self.history_reader.page_log(head, rel or "", first, last, limit)
+        items = [self._history_item(entry) for entry in spend(log.entries)]
+        if log.more:
+            notices.append(Notice("more", f"more entries: call again with until={log.entries[-1].commit[:10]}"))
+        if log.created_again is not None:
+            again, when = log.created_again.commit[:10], local_time(log.created_again.date)
+            what = f"{rel} was created again in {again} ({when}); an earlier page had this name: "
+            notices.append(Notice("earlier_page", what + f"call again with until={again}"))
         if not items:
             what = f"no commit added or removed '{needle}'" if needle else f"no change of {rel}"
             if needle and rel:

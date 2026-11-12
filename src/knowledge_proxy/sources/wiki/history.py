@@ -12,6 +12,7 @@ import contextlib
 import re
 from dataclasses import dataclass, replace
 from datetime import date, datetime, time
+from typing import NamedTuple
 
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.pages import is_ignored
@@ -135,6 +136,15 @@ class Entry:
     omitted: bool = False  # the diff was left out for the answer's budget
 
 
+class Log(NamedTuple):
+    """Entries of the history, newest first."""
+
+    entries: list[Entry]
+    more: bool  # there are older entries: the next call takes until=<commit of the last entry>
+    # with a path, on the last page: the version that created the page while an earlier page had its name
+    created_again: Version | None = None
+
+
 class WikiHistory:
     """Read-only git queries in the mirror of one wiki. Failures are SourceErrors: git's own text goes to the log only.
 
@@ -199,15 +209,13 @@ class WikiHistory:
         found = await self._versions(*_FIRST_PARENT, "-s", "--diff-filter=A", head, "--", literal(path))
         return found[-1] if found else None
 
-    async def page_log(
-        self, head: str, path: str, since: date | None, until: date | str | None, limit: int
-    ) -> tuple[list[Entry], bool]:
+    async def page_log(self, head: str, path: str, since: date | None, until: date | str | None, limit: int) -> Log:
         """The changes of a page on the first-parent line of `head`, newest first: at most `limit` entries, and whether
         there are more. `path` is the page's name at `head` or, for a deleted page, its last name; renames are followed
-        backwards, and the page's creation (or a copy git sees) ends its history. `since` and `until` are days (both
-        included); `until` as a full commit id of the first-parent line lists only the entries older than that commit.
-        """
-        found = await self._life(head, path, since, until, f"-n{limit + 1}")
+        backwards, and the page's creation (or a copy git sees) ends its history: `created_again` names a creation
+        after which git followed an earlier page of the same name. `since` and `until` are days (both included);
+        `until` as a full commit id of the first-parent line lists only the entries older than that commit."""
+        found, again = await self._life(head, path, since, until, f"-n{limit + 1}")
         entries = []
         for commit, status, old, new in found[:limit]:
             if status in ("R", "C"):
@@ -216,24 +224,26 @@ class WikiHistory:
                 label = f"{new} ({_LABELS.get(status, 'modified')})"
             hunks = await self._hunks(commit, *_paths(status, old, new))
             entries.append(await self._entry(commit, [label], cut([f"=== {label}", *hunks], ENTRY_LINES, commit)))
-        return entries, len(found) > limit
+        return Log(entries, len(found) > limit, again)
 
     async def text_log(
         self, head: str, text: str, path: str | None, since: date | None, until: date | str | None, limit: int
-    ) -> tuple[list[Entry], bool]:
+    ) -> Log:
         """The commits on the first-parent line of `head` that change how often `text` occurs (a fixed text, in any
         case), newest first: at most `limit` entries, and whether there are more. Searched are the pages outside
-        `ignore`; with `path` only that page, in its own life as page_log follows it. `since` and `until` as there."""
+        `ignore`; with `path` only that page, in its own life as page_log follows it (`created_again` as there).
+        `since` and `until` as there."""
         pickaxe = ("-i", f"-S{text}")  # one argv element: never read as an option, never as a regex
+        again = None
         if path is None:
             start = await self._start(head, until)
             if start is None:
-                return [], False
+                return Log([], False)
             candidates = [(commit, ("*.md",)) for commit in await self._pickaxe(pickaxe, since, start, "*.md")]
         else:
-            life = await self._life(head, path, since, until)
+            life, again = await self._life(head, path, since, until)
             if not life:
-                return [], False
+                return Log([], False)
             own = {commit: tuple(map(literal, _paths(status, old, new))) for commit, status, old, new in life}
             found = await self._pickaxe(pickaxe, since, life[0][0], *sorted(set().union(*own.values())))
             # a hit outside the page's life, or of another page under one of its names, drops out here or below
@@ -241,21 +251,22 @@ class WikiHistory:
         entries: list[Entry] = []
         for commit, pathspec in candidates:
             if len(entries) == limit:
-                return entries, True
+                return Log(entries, True)  # `again` waits for the last page, as in page_log
             entry = await self._text_entry(commit, pickaxe, text.casefold(), pathspec)
             if entry is not None:
                 entries.append(entry)
-        return entries, False
+        return Log(entries, False, again)
 
     async def _life(
         self, head: str, path: str, since: date | None, until: date | str | None, *limits: str
-    ) -> list[tuple[str, str, str, str]]:
+    ) -> tuple[list[tuple[str, str, str, str]], Version | None]:
         """The changes of the page `path` (as in page_log) from `until` back, newest first: (commit, status letter, old
         path, new path) from the follow log. Its creation, or a copy git sees, is the last: older commits git follows
-        there belong to another page (or another life)."""
+        there belong to another page (or another life). Second: the version of that creation if git followed past it
+        into an earlier page of the same name, else None."""
         start = await self._start(head, until)
         if start is None:
-            return []
+            return [], None
         name = path
         if start != head:  # the page may have had another name then; a page deleted before `start` keeps its last name
             name = await self.name_at(head, start, path) or path
@@ -265,7 +276,10 @@ class WikiHistory:
             start, "--", literal(name),
         )
         found = _follow_log(out)
-        return found[: next((i + 1 for i, change in enumerate(found) if change[1] in ("A", "C")), len(found))]
+        end = next((i for i, change in enumerate(found) if change[1] in ("A", "C")), len(found) - 1)
+        if end + 1 < len(found) and found[end][1] == "A":
+            return found[: end + 1], (await self._versions("-1", found[end][0]))[0]
+        return found[: end + 1], None
 
     async def _pickaxe(self, pickaxe: tuple[str, ...], since: date | None, start: str, *pathspec: str) -> list[str]:
         """The commits on the first-parent line from `start` back whose diff to the first parent (renames detected)
