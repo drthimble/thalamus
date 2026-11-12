@@ -35,6 +35,8 @@ _SHOW_DIFF = ("show", "--diff-merges=first-parent", "-M", "--format=")
 _META = "%H%x1f%cI%x1f%an%x1f%P%x1f%s%x1f%(trailers:key=Client,valueonly,separator=%x2C)%x1f%b"
 _MERGED = "%H%x1f%an%x1f%s%x1f%(trailers:key=Client,valueonly,separator=%x2C)"
 _LABELS = {"A": "created", "D": "deleted"}  # any other change of a page's content: modified
+# `-i -S` folds the case of non-ASCII letters in a UTF-8 locale only: in the runner's `C` locale ASCII letters only
+_PICKAXE_ENV = {"LC_ALL": "C.UTF-8"}
 OFF_MAIN_LINE = "until must be a commit on the wiki's main line (the commit of an entry, not a merged one)"
 # git reads dates of the years 1970 to 2099 only (`--before=2100-01-01` matches nothing), and a local time needs a year
 # in 1 to 9999. The range starts on 1970-01-02 so that its first second lies after the epoch in every time zone.
@@ -270,7 +272,7 @@ class WikiHistory:
         changes how often the text occurs in `pathspec`, newest first."""
         out = await self._git(
             "log", *_FIRST_PARENT, "-M", "-s", *pickaxe, "--format=%H", *_since(since), start, "--", *pathspec,
-            slow=SLOW,
+            slow=SLOW, env=_PICKAXE_ENV,
         )
         return out.decode().split()
 
@@ -279,7 +281,7 @@ class WikiHistory:
     ) -> Entry | None:
         """The entry of `commit` for its pages in `pathspec` (outside `ignore`) where the count of the text changes,
         sorted by path; None if there is none. `needle` is the text casefolded."""
-        out = await self._git(*_SHOW_DIFF, *pickaxe, "--name-status", "-z", commit, "--", *pathspec)
+        out = await self._git(*_SHOW_DIFF, *pickaxe, "--name-status", "-z", commit, "--", *pathspec, env=_PICKAXE_ENV)
         changes = sorted((c for c in _name_status(out) if not is_ignored(c[2], self.ignore)), key=lambda c: c[2])
         if not changes:
             return None
@@ -360,10 +362,13 @@ class WikiHistory:
         rows = (line.split("\x1f") for line in out.decode().splitlines())
         return [Version(commit, datetime.fromisoformat(stamp)) for commit, stamp in rows]
 
-    async def _git(self, *args: str, failure: str = UNAVAILABLE, slow: str | None = None) -> bytes:
-        """git in the mirror; a GitError becomes SourceError(failure), a timeout SourceError(slow) if that is given."""
+    async def _git(
+        self, *args: str, failure: str = UNAVAILABLE, slow: str | None = None, env: dict[str, str] | None = None
+    ) -> bytes:
+        """git in the mirror (`env` as in Git.run); a GitError becomes SourceError(failure), a timeout SourceError(slow)
+        if that is given."""
         try:
-            return await self.mirror.git.run(*args, cwd=self.mirror.directory)
+            return await self.mirror.git.run(*args, cwd=self.mirror.directory, env=env)
         except GitError as exc:
             raise SourceError(slow if slow and "timed out" in str(exc) else failure) from None
 

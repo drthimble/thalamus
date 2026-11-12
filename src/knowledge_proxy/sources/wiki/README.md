@@ -106,8 +106,10 @@ leading `/` are normalized away.
 - Slow searches end with an error that asks to narrow the search with `since`; a git failure is a generic error (git's
   own text goes to the log).
 
-Known limits: git's case-insensitive text search folds ASCII letters only (git runs with `LC_ALL=C`), so "Äpfel" does
-not find "äpfel". A rename with less than 50% similarity shows as delete plus create. A page that is very similar to an
+Known limits: the text search folds the case of non-ASCII letters ("äpfel" finds "Äpfel") only because its git calls
+run in the system's `C.UTF-8` locale (every other git call runs with `LC_ALL=C`); verified on macOS. musl (Alpine)
+ships `C.UTF-8` too, but this is not yet verified in the container: without that locale git silently folds ASCII
+letters only. A rename with less than 50% similarity shows as delete plus create. A page that is very similar to an
 existing page when it is created can be labelled "copied from <page>". A page's history ends at its creation: a name
 that was deleted and created again shows only its current life.
 

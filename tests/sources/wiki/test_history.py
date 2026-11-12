@@ -284,6 +284,21 @@ async def test_text_log_treats_text_literally(hist, head):
         assert await hist.text_log(head, text, None, None, None, 10) == ([], False)
 
 
+async def test_text_log_folds_the_case_of_umlauts(history_remote, tmp_path):
+    r = history_remote
+    page = {"obst.md": "# Obst\n\n## Body\nÄpfel überwintern im Keller.\n"}
+    added = r.commit("add", page, when="2026-11-07T12:00:00+00:00")
+    removed = r.commit("drop", {"obst.md": "# Obst\n\n## Body\nBirnen.\n"}, when="2026-11-08T12:00:00+00:00")
+    hist, head = await fresh_history(r, tmp_path)
+    for text in ("äpfel", "ÜBERWINTERN"):  # git folds only ASCII letters unless it runs in a UTF-8 locale
+        for path in (None, "obst.md"):
+            entries, more = await hist.text_log(head, text, path, None, None, 10)
+            assert [(e.commit, e.pages) for e in entries] == [
+                (removed, ["obst.md (text removed)"]),
+                (added, ["obst.md (text added)"]),
+            ] and not more
+
+
 async def test_text_log_caps_pages_and_lines(history_remote, tmp_path):
     files = {f"bulk/p{i:02}.md": f"# P{i}\n\n## Body\n" + "kiwi line\n" * 5 for i in range(25)}
     history_remote.commit("bulk import", files, when="2026-11-07T12:00:00+00:00")

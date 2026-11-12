@@ -124,11 +124,16 @@ class Git:
                 "GIT_COMMITTER_EMAIL": email,
             }
 
-    async def run(self, *args: str, cwd: Path | None = None, timeout: float = FETCH_TIMEOUT) -> bytes:
+    async def run(
+        self, *args: str, cwd: Path | None = None, timeout: float = FETCH_TIMEOUT, env: dict[str, str] | None = None
+    ) -> bytes:
+        """git `args` in `cwd`; `env` replaces variables of the isolated environment for this call only (a locale)."""
         command = args[0]
-        # git walks up from cwd to find a repository: with a damaged mirror it would otherwise act on an
-        # enclosing one (e.g. a data dir inside a checkout). The ceiling stops the search at cwd itself.
-        env = self._env if cwd is None else {**self._env, "GIT_CEILING_DIRECTORIES": str(Path(cwd).absolute().parent)}
+        env = {**self._env, **(env or {})}
+        if cwd is not None:
+            # git walks up from cwd to find a repository: with a damaged mirror it would otherwise act on an
+            # enclosing one (e.g. a data dir inside a checkout). The ceiling stops the search at cwd itself.
+            env["GIT_CEILING_DIRECTORIES"] = str(Path(cwd).absolute().parent)
         try:
             self.home.mkdir(parents=True, exist_ok=True)
             proc = await asyncio.create_subprocess_exec(
