@@ -1,7 +1,7 @@
 # Wiki-Historie: Stand zu einem Zeitpunkt und Änderungen — Design
 
 **Datum:** 2026-11-12
-**Status:** Im Brainstorming mit dem User abgestimmt und vom User freigegeben (2026-11-12); Umsetzung mit Plan 13
+**Status:** Im Brainstorming mit dem User abgestimmt und vom User freigegeben (2026-11-12); umgesetzt mit Plan 13
 (`docs/superpowers/plans/2026-11-12-plan-13-wiki-history.md`). Ergänzt
 `2026-10-05-knowledge-proxy-design.md` §9 (Quelle Wiki).
 
@@ -159,8 +159,30 @@ entscheidet der User.
   Tool-Timeout wie `_read`. `text`, Pfade und Commits gehen als eigene argv-Elemente an git, Optionen vor `--`, nie
   über eine Shell.
 - Kosten: Pickaxe liest jeden Diff der durchsuchten Historie. Beim heutigen Facts-Wiki (43 Commits) unmerklich; bei
-  Jahren häufiger Pipeline-Commits mehr. Der Builder misst einmal gegen ein synthetisches Repo (etwa 5.000 Commits) und
-  hält das Ergebnis in dieser Spec fest. Reicht der Timeout nicht, nennt der Fehler `since` als Ausweg.
+  Jahren häufiger Pipeline-Commits mehr. Gemessen (2026-11-12, Apple M3, git 2.54.0, Mirror per `file://`
+  nach einem Sync, ein Aufruf je Zeile, Sekunden): siehe unten. Reicht der Timeout nicht, nennt der Fehler `since` als Ausweg.
+
+  Synthetisches Repo: 5.000 Commits auf der ersten Elternlinie über 200 Seiten (je Commit eine Seite geändert), jeder
+  50. als `--no-ff`-Merge eines Ein-Commit-Branches (5.099 Commits gesamt, 99 Merges).
+
+  | Aufruf | Zeit |
+  | --- | --- |
+  | `text_log`, Text in den ersten 10 Commits verschwunden (limit 10, 2 Treffer) | 0,26 s |
+  | `text_log`, Text nirgends vorhanden (voller Durchlauf) | 0,17 s |
+  | `page_log` einer Seite, ohne Grenzen (limit 50, 25 Einträge) | 0,72 s |
+  | `page_log` derselben Seite, limit 10 | 0,30 s |
+  | `resolve` eines Datums in der Mitte | 0,02 s |
+
+  Alles weit unter dem Timeout von 15 s und unter 5 s; der Hinweis auf `since` bleibt Ausweg, nicht Regelfall.
+
+  Echtes Facts-Wiki (Kopie des lokalen Spiegels, 43 Commits, `ignore` wie in `config.example.toml`), Größe der Antwort
+  als Zeichen des gerenderten Textblocks (`render_text`, mit Hinweiszeile und Tags):
+
+  | Aufruf | Zeit | Antwort |
+  | --- | --- | --- |
+  | `history("", "Lateinisch", "", "", 10)` (2 Einträge: Merge `c6bb959` mit 12 Seiten, Merge `3cda2e0` mit 18 Seiten und gekürztem Diff) | 0,58 s | 6.771 |
+  | `history("garden/lavendel.md", "", "", "", 10)` (2 Einträge) | 0,13 s | 1.801 |
+  | `read("garden/lavendel.md", at="2026-10-13")` | 0,12 s | 818 |
 - Claude-Clients cachen Tool-Schemas: nach dem Deploy die Apps neu starten.
 
 ## 8. Dem Builder überlassen
