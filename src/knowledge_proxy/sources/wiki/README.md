@@ -86,23 +86,34 @@ leading `/` are normalized away.
 
 ## History
 
-`<name>_history` and `<name>_read(at=...)` read the wiki's git history from the mirror; nothing is fetched or stored.
+`<name>_history` and `<name>_read(at=...)` read the wiki's git history from the mirror's objects. Like every read
+tool they first sync the mirror when it is due; the history itself fetches and stores nothing.
 
 - Time axis: the first-parent line of the commit the mirror serves, so a merged pull request counts as one entry at
   its merge (its merged commits are named in the entry). An entry's date is its committer date. A date
   `YYYY-MM-DD` means the end of that day in the time zone of the process (the zone the write tools take `updated`
   from); `since` starts at the beginning of its day.
-- Every call reads the served commit `head` once and works on that commit only: a sync meanwhile does not change
-  the answer.
+- Every call reads the served commit `head` once and runs its git queries against that commit: a sync meanwhile does
+  not change the entries or versions it returns. Only the lookup of an old path's later name (`moved`) uses the
+  mirror's newest rename table and working tree.
 - `path`: the changes of that page, with renames followed backwards; an old path that no longer exists is followed to
-  its new name (warning `moved`), a deleted page keeps its name. Each entry carries the commit message, the `Client`
-  trailer of agent writes and the changed lines (at most 60 per entry, 600 per answer: entries after the budget are
-  named without their diff and point to `<name>_read` with `at`).
+  its new name (warning `moved`), also when the page was deleted later (then to its last name); a deleted page that
+  was never renamed keeps its name. A page's history ends at its creation (or a copy git sees): if an earlier page had
+  the same name, the warning `earlier_page` names that creation and the call that lists the earlier page
+  (`until=<commit>`). Each entry carries the commit message, the `Client` trailer of agent writes and the changed
+  lines (at most 60 per entry).
 - `text`: the commits that added or removed the text (3 to 200 characters, one line, case-insensitive, fixed text, no
-  regex), on all pages or only on `path`; the diff shows the hunks that hold the text.
+  regex), on all pages outside `ignore` or only on `path` (an ignored page too); the diff shows the hunks that hold
+  the text.
+- Budget, in both modes: about 600 diff lines per answer. The entry that crosses it comes whole; the entries after it
+  come without their diff and name the call that returns one of them with its diff (the same arguments,
+  `until=<the newer entry>`, `limit=1`), and `<name>_read` with `at` for a whole page.
 - Paging: at most `limit` entries (1 to 50); if there are more, the warning `more` names the commit to pass as
   `until`. `until` must be the commit of an entry (main line), not a merged commit. `nothing_found` says that an
-  empty answer is empty, and for which path, text and bounds. `read(at=...)` marks an old version with `historical`.
+  empty answer is empty, and for which path, text and bounds.
+- `read(at=...)` marks an old version with `historical` and says whether the current page differs or no longer
+  exists. An old path is read under the name the page had then (warning `moved`): later renames are followed
+  forwards, for a deleted page to its last name ("the page no longer exists (last at <name>)").
 - Slow searches end with an error that asks to narrow the search with `since`; a git failure is a generic error (git's
   own text goes to the log).
 
@@ -110,8 +121,8 @@ Known limits: the text search folds the case of non-ASCII letters ("äpfel" find
 run in the system's `C.UTF-8` locale (every other git call runs with `LC_ALL=C`); verified on macOS. musl (Alpine)
 ships `C.UTF-8` too, but this is not yet verified in the container: without that locale git silently folds ASCII
 letters only. A rename with less than 50% similarity shows as delete plus create. A page that is very similar to an
-existing page when it is created can be labelled "copied from <page>". A page's history ends at its creation: a name
-that was deleted and created again shows only its current life.
+existing page when it is created can be labelled "copied from <page>". The earlier page of a reused name needs the
+second call that `earlier_page` names.
 
 ## Format v2
 

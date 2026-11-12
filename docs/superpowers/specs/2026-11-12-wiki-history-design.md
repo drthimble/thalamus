@@ -85,13 +85,16 @@ Branch landete. `_read(at)` und `_history` benutzen dieselbe Achse: Was `_histor
 - **Pfad:** geprüft wie heute (`page_path`). Gibt es den Pfad in diesem Stand nicht, ermittelt `read` per git, wie die
   Datei damals hieß (Umbenennungen rückwärts, `--follow` vom ausgelieferten Commit aus). Die Umbenennungstabelle von
   §9.5 taugt dafür nicht: Sie kennt je alten Pfad nur den neuesten Namen. Hieß die Seite damals anders, liefert `read`
-  die damalige Datei mit Warnung `moved` (neuer → damaliger Pfad).
+  die damalige Datei mit Warnung `moved` (neuer → damaliger Pfad). Ist `path` ein veralteter Name, den die Seite in
+  diesem Stand nicht trug, folgt `read` späteren Umbenennungen bis zum heutigen Namen, bei einer später gelöschten Seite
+  bis zu ihrem letzten Namen, und sucht von dort zurück.
   Sonst Fehler „page did not exist at <date> (<commit>)“, mit dem Datum ihres ersten Stands, wenn sie später entstand.
   Eine heute gelöschte Seite ist mit ihrem alten Pfad lesbar.
 - **Antwort:** dasselbe Item wie heute (ganze Datei, skalare Front-Matter-Felder, `facts`, `updated`), aus dem alten
   Stand geparst. `meta.commit` ist der aufgelöste Commit (10 Zeichen), dazu sein Datum in `meta`.
-- **Warnung `historical`:** „version of <date> (commit <c>), not the current page“, ergänzt um einen von drei Sätzen:
-  die aktuelle Seite ist anders, ist gleich, oder es gibt sie unter diesem Pfad nicht mehr.
+- **Warnung `historical`:** „version of <date> (commit <c>), not the current page“, ergänzt um einen Satz: die
+  aktuelle Seite (gegebenenfalls unter ihrem neuen Pfad) ist anders, ist gleich, oder es gibt sie nicht mehr (mit
+  ihrem letzten Namen, wenn sie vor dem Löschen umbenannt wurde).
 - **Weggelassen:** kein `url`, weil sich die Forgejo-Adresse eines alten Stands nicht sicher aus `web_url` ableiten
   lässt. Keine `wiki_issues`-Notiz, weil der Wiki-Check dem aktuellen Stand gilt.
 - **Trust:** der der Quelle, mit derselben Herabstufung wie heute nach dem damaligen Front Matter (`status: draft` →
@@ -104,9 +107,10 @@ Branch landete. `_read(at)` und `_history` benutzen dieselbe Achse: Was `_histor
 
 Mindestens eins von `path` und `text`, sonst Fehler. Einträge neueste zuerst, höchstens `limit` (1–50).
 `since`/`until`: Datum `YYYY-MM-DD`, beide einschließlich, Zeitzone wie §3. `until` nimmt auch einen Commit (Form wie
-`at`); dann kommen nur Einträge, die älter sind als dieser Commit. Gibt es über `limit` hinaus weitere Einträge, sagt
-die Antwort das und nennt den Aufruf für die nächsten: `until=<Commit des ältesten Eintrags>`. So bleibt das Blättern
-auch bei vielen Commits an einem Tag nicht hängen.
+`at`, aber auf der ersten Elternlinie: der Commit eines Eintrags, kein gemergter Commit); dann kommen nur Einträge, die
+älter sind als dieser Commit. Gibt es über `limit` hinaus weitere Einträge, sagt die Antwort das und nennt den Aufruf
+für die nächsten: `until=<Commit des ältesten Eintrags>`. So bleibt das Blättern auch bei vielen Commits an einem Tag
+nicht hängen.
 
 Ein Eintrag ist ein Commit der ersten Elternlinie (§3), der die Seite oder den Text betrifft; sein Diff ist gegen den
 ersten Elternteil gebildet. Jeder Eintrag trägt:
@@ -120,20 +124,24 @@ ersten Elternteil gebildet. Jeder Eintrag trägt:
   Eintrag nennt höchstens 20 Seiten, dann „… and N more pages“.
 
 **Gesamtbudget:** Die Antwort hat zusätzlich ein Budget an Diff-Zeilen über alle Einträge. Ist es aufgebraucht, kommen
-die übrigen Einträge ohne Diff, mit Kopf, Nachricht und Seiten, und mit dem Hinweis, wie man sie einzeln holt (`path`
-oder `_read` mit `at`). So bleibt auch `limit=50` über Merges wie `garden-migration` handhabbar.
+die übrigen Einträge ohne Diff, mit Kopf, Nachricht und Seiten, und mit dem Hinweis, wie man sie einzeln holt
+(derselbe Aufruf mit `until=<Commit des nächstneueren Eintrags>` und `limit=1`, oder `_read` mit `at`). So bleibt auch
+`limit=50` über Merges wie `garden-migration` handhabbar.
 
 **Mit `path`:** die Änderungen dieser Seite. Umbenennungen werden rückwärts verfolgt (`--follow` vom heutigen Namen
 aus); ein Eintrag nennt den damaligen Pfad, wenn er anders war. Ist `path` der alte Name einer umbenannten Seite, gilt
-die Historie der Seite unter ihrem heutigen Namen, mit Warnung `moved` wie bei `_read` (§9.5). Diese Historie reicht über
-die Umbenennung zurück. Gibt es die Seite heute gar nicht mehr, beginnt ihre Historie mit dem Löschen als eigenem
-Eintrag.
+die Historie der Seite unter ihrem heutigen Namen (wurde sie später gelöscht, unter ihrem letzten Namen), mit Warnung
+`moved` wie bei `_read` (§9.5). Diese Historie reicht über die Umbenennung zurück und endet bei der Entstehung der Seite
+oder einer Kopie, die git erkennt. Trug vorher eine andere Seite denselben Namen, nennt die Warnung `earlier_page` den
+Commit, der die Seite neu anlegte, und den Aufruf für die frühere Seite (`until=<Commit>`). Gibt es die Seite heute gar
+nicht mehr, beginnt ihre Historie mit dem Löschen als eigenem Eintrag.
 
 **Mit `text`:** die Commits, in denen sich die Zahl der Vorkommen des Texts ändert (git Pickaxe `-S`). Der Text ist
 fester Text (kein Regex), Groß-/Kleinschreibung egal (`-i`; geprüft: `lateinisch` findet ohne `-i` nichts, mit `-i`
-den PR „Lateinisch“). Durchsucht werden alle `.md`-Seiten außerhalb der `ignore`-Muster der Quelle, mit `path` nur
-diese Seite. Jeder Eintrag nennt die betroffenen Seiten und ob der Text dort dazukam oder wegfiel; der Diff zeigt nur die
-Hunks mit dem Text. `text` ist eine Zeile mit 3–200 Zeichen, ohne Steuer- und Formatzeichen.
+den PR „Lateinisch“), auch bei Umlauten (die Pickaxe-Aufrufe laufen mit `LC_ALL=C.UTF-8`, §9). Durchsucht werden alle
+`.md`-Seiten außerhalb der `ignore`-Muster der Quelle, mit `path` nur diese Seite, auch wenn sie unter `ignore` fällt.
+Jeder Eintrag nennt die betroffenen Seiten und ob der Text dort dazukam oder wegfiel; der Diff zeigt nur die Hunks mit
+dem Text. `text` ist eine Zeile mit 3–200 Zeichen, ohne Steuer- und Formatzeichen.
 
 **Kein Treffer:** leeres Ergebnis mit einem Hinweis, was durchsucht wurde (Seite oder ganzes Wiki, Zeitraum); kein
 Fehler.
@@ -205,7 +213,8 @@ entscheidet der User.
 - Alte Stände behalten den Trust ihres Wikis und sind deutlich als „Stand vom …“ markiert (§4).
 - Gilt für jedes Wiki; `_search` und `_list` bleiben beim aktuellen Stand (§2).
 
-**Vom Autor entschieden (nicht vom User), die letzten drei nach dem Builder-Check vom 2026-11-12:**
+**Vom Autor entschieden (nicht vom User); Punkt 5 bis 7 nach dem Builder-Check vom 2026-11-12, die letzten vier bei
+der Umsetzung (Plan 13):**
 - erste Elternlinie als Zeitachse, Committer-Datum, Tagesende in der Zeitzone des Prozesses (§3);
 - bei Merges die gemergten Commits mit Autor und `Client` (§5);
 - Groß-/Kleinschreibung egal bei `text`, fester Text statt Regex (§5);
@@ -213,7 +222,14 @@ entscheidet der User.
 - Blättern mit `until`, das auch einen Commit nimmt, plus Hinweis auf den nächsten Aufruf (§5);
 - `_history` mit altem Namen zeigt die Historie unter dem heutigen Namen; der damalige Name für `_read(at)` kommt per
   git pro Commit, nicht aus der Umbenennungstabelle (§4, §5);
-- Diff-Kürzung pro Eintrag über alle Seiten, höchstens 20 Seiten pro Eintrag, Gesamtbudget pro Antwort (§5).
+- Diff-Kürzung pro Eintrag über alle Seiten, höchstens 20 Seiten pro Eintrag, Gesamtbudget pro Antwort (§5);
+- `_read(at)` folgt einem veralteten Pfad vorwärts zum heutigen Namen und bei einer später gelöschten Seite zu ihrem
+  letzten Namen (§4);
+- die Historie einer Seite endet bei ihrer Entstehung oder einer Kopie; trug vorher eine andere Seite denselben Namen,
+  nennt die Warnung `earlier_page` den Aufruf mit `until` für sie (§5);
+- `until` als Commit muss auf der ersten Elternlinie liegen, ein gemergter Commit ist ein Fehler (§5);
+- `text` ohne Groß-/Kleinschreibung auch für Nicht-ASCII-Buchstaben: die Pickaxe-Aufrufe laufen mit
+  `LC_ALL=C.UTF-8` statt `C` (geprüft auf macOS; im Container mit musl noch nicht) (§5).
 
 ## 10. Doku
 

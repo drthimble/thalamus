@@ -907,7 +907,7 @@ eines anderen Commits unter dem HEAD des Servers ab. Beides ist selten und heilt
 `<wiki>_read(path, at)` liefert eine Seite, wie sie zu einem Datum oder Commit war (Warnung `historical`), und
 `<wiki>_history(path, text, since, until, limit)` die Änderungen einer Seite oder die Commits, die einen Text
 hinzufügten oder entfernten, neueste zuerst auf der ersten Elternlinie mit Diff, Autor, `Client` und Paging über
-`until`. Beides liest nur die Git-Objekte des Mirrors; Einzelheiten, Grenzen und Entscheidungen stehen in
+`until`. Beides liest nur die Git-Objekte des Spiegels; Einzelheiten, Grenzen und Entscheidungen stehen in
 `docs/superpowers/specs/2026-11-12-wiki-history-design.md`.
 
 ## 10. Wiki-Format v2 und Validator
