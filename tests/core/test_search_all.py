@@ -5,10 +5,11 @@ import time
 
 import httpx2
 import pytest
-from fakes import FakeReranker, FakeSource, HitSource
+from fake_tei import FakeTei, count_matches
+from fakes import FakeSource, HitSource, app
 
 from knowledge_proxy.core.auth import CLIENT
-from knowledge_proxy.core.config import AppConfig, ConfigError, ServerConfig
+from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.envelope import Item, Notice, Trust
 from knowledge_proxy.core.search_all import (
     SCOPE,
@@ -32,7 +33,8 @@ SCOPES = {"laptop": frozenset({"alpha:read", "beta:read", "gamma:read", SCOPE}),
 
 @pytest.fixture
 def reranker():
-    return FakeReranker()
+    """The fake reranker: a text scores a tenth per "match" in it."""
+    return FakeTei(score=count_matches)
 
 
 @pytest.fixture
@@ -41,7 +43,8 @@ async def make(reranker):
     made = []
 
     def build(*sources, rerank_max_chars=1000, **config):
-        semantic = SemanticConfig(embed_url="http://tei", rerank_url="http://rerank", rerank_max_chars=rerank_max_chars)
+        urls = {"embed_url": "http://tei/v1/embeddings", "rerank_url": "http://rerank/v1/rerank"}
+        semantic = SemanticConfig(**urls, rerank_max_chars=rerank_max_chars)
         tei = TeiClient(semantic, transport=httpx2.MockTransport(reranker.handler))
         made.append(tei)
         settings = SearchAllConfig(**{"purpose": "Everything.", **config})
@@ -182,7 +185,8 @@ LONG = " ".join("match" if i == 20 else f"w{i:02d}" for i in range(60))  # the q
 
 @pytest.mark.parametrize("down", [False, True])
 async def test_a_hit_that_keeps_one_window_keeps_the_one_with_the_query_words(make, reranker, down):
-    reranker.down = down  # down: the fallback shows the same window
+    if down:  # the fallback shows the same window
+        reranker.down.add("rerank")
     alpha = HitSource("alpha", items=[Item(ref="a", title="T", content=LONG)])
     pieces = windows(LONG, 40 - len("T\n"))
     assert len(pieces) > 3 and [i for i, piece in enumerate(pieces) if "match" in piece] == [2]
@@ -270,7 +274,7 @@ def test_source_min_score_is_optional_and_unbounded():
     assert SearchAllConfig(purpose="All.", source_min_score=-2.5).source_min_score == -2.5
 
 
-@pytest.mark.parametrize("setup", [lambda r: setattr(r, "down", True), lambda r: setattr(r, "delay", 1.0)])
+@pytest.mark.parametrize("setup", [lambda r: r.down.add("rerank"), lambda r: setattr(r, "delay", 1.0)])
 async def test_a_failed_rerank_falls_back_to_trust_order(make, reranker, setup):
     setup(reranker)
     alpha = HitSource("alpha", items=[Item(ref="a1", content="one two three", title="T"), Item(ref="a2", content="x")])
@@ -300,31 +304,38 @@ async def test_slow_and_failing_sources_become_warnings(make, caplog):
 
 
 class StubbornSource(HitSource):
-    """Hangs; records that it was cancelled, cleans up slowly after the cancel and fails while doing so (like a
-    session teardown)."""
+    """Hangs until it is cancelled; then holds its cleanup until `release` is set and fails while doing so (like a
+    session teardown). `started`, `cancelled` and `done` (the cleanup ended) mark the steps."""
 
-    def __init__(self, name, trust=Trust.CURATED, teardown=0.4):
+    def __init__(self, name, trust=Trust.CURATED):
         super().__init__(name, trust)
-        self.teardown, self.cancelled = teardown, False
+        self.started, self.cancelled = asyncio.Event(), asyncio.Event()
+        self.release, self.done = asyncio.Event(), asyncio.Event()
 
     async def search_hits(self, query):
+        self.started.set()
         try:
-            await asyncio.sleep(5)
+            await asyncio.Event().wait()  # never set
         except asyncio.CancelledError:
-            self.cancelled = True
-            await asyncio.sleep(self.teardown)
+            self.cancelled.set()
+            try:
+                await self.release.wait()
+            finally:
+                self.done.set()
             raise RuntimeError("teardown failed") from None
 
 
 async def test_a_hanging_source_is_not_awaited_and_its_late_error_is_not_logged(make, caplog):
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
     beta = StubbornSource("beta", Trust.CONVERSATIONAL)
-    started = time.perf_counter()
-    result = await run(make(alpha, beta, timeout="0.1s"))
-    assert time.perf_counter() - started < 0.4  # the teardown is not awaited
-    assert [w.code for w in result.warnings] == ["source_timeout"]
-    await asyncio.sleep(0.5)  # the teardown ends and fails
-    assert beta.cancelled  # the source was cancelled, not left running
+    async with asyncio.timeout(10):  # a wait for something that never comes fails instead of hanging
+        result = await run(make(alpha, beta, timeout="0.1s"))  # returns while beta's cleanup is held
+        assert [w.code for w in result.warnings] == ["source_timeout"]
+        await beta.cancelled.wait()  # the source was cancelled, not left running
+        assert not beta.done.is_set()
+        beta.release.set()
+        await beta.done.wait()  # the cleanup ends and fails
+    await asyncio.sleep(0)  # one loop pass: the done callback fetches the error
     gc.collect()
     assert "never retrieved" not in caplog.text
 
@@ -332,14 +343,17 @@ async def test_a_hanging_source_is_not_awaited_and_its_late_error_is_not_logged(
 async def test_the_errors_of_failed_sources_are_not_logged_when_the_caller_is_cancelled(make, caplog):
     failing = HitSource("alpha", error=RuntimeError("boom"))
     refusing = HitSource("beta", Trust.SELECTED, error=SourceError("beta is down"))
-    hanging = StubbornSource("gamma", Trust.CONVERSATIONAL, teardown=0.01)
-    call = asyncio.create_task(run(make(failing, refusing, hanging)))
-    await asyncio.sleep(0.1)  # alpha and beta have failed, gamma hangs
-    call.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await call
-    await asyncio.sleep(0.1)  # gamma's teardown ends and fails, the done callbacks have run
-    assert hanging.cancelled  # the caller's cancel reached the source
+    hanging = StubbornSource("gamma", Trust.CONVERSATIONAL)
+    async with asyncio.timeout(10):
+        call = asyncio.create_task(run(make(failing, refusing, hanging)))
+        await hanging.started.wait()  # gamma hangs; alpha and beta failed in the same loop pass
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        await hanging.cancelled.wait()  # the caller's cancel reached the source
+        hanging.release.set()
+        await hanging.done.wait()  # gamma's cleanup ends and fails
+    await asyncio.sleep(0)  # one loop pass: the done callback fetches the error
     gc.collect()
     assert "never retrieved" not in caplog.text
 
@@ -416,15 +430,11 @@ async def test_capability_name_scope_timeout_and_description(make):
 SEMANTIC = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
 
 
-def app(tmp_path, search_all=None, semantic=SEMANTIC):
-    return AppConfig(
-        server=ServerConfig(), clients={}, sources={}, data_dir=tmp_path, semantic=semantic, search_all=search_all
-    )
-
-
 async def test_build_search_all_takes_the_searchable_sources(tmp_path):
-    assert build_search_all(app(tmp_path), [HitSource("alpha")], SCOPES.get) is None  # no [search_all]
-    built = build_search_all(app(tmp_path, {"purpose": "All."}), [HitSource("alpha"), FakeSource("beta")], SCOPES.get)
+    no_section = app(tmp_path, semantic=SEMANTIC)
+    assert build_search_all(no_section, [HitSource("alpha")], SCOPES.get) is None  # no [search_all]
+    with_section = app(tmp_path, semantic=SEMANTIC, search_all={"purpose": "All."})
+    built = build_search_all(with_section, [HitSource("alpha"), FakeSource("beta")], SCOPES.get)
     assert [s.name for s in built.sources] == ["alpha"]  # FakeSource has no search_hits
     config = built.config
     assert (built.purpose, config.timeout, config.rerank_timeout, config.rerank_texts, config.source_min_score) == (
@@ -450,6 +460,7 @@ async def test_build_search_all_takes_the_searchable_sources(tmp_path):
     ],
 )
 def test_build_search_all_rejects(tmp_path, section, semantic, names, needle):
+    config = app(tmp_path, semantic=semantic, search_all=section)
     with pytest.raises(ConfigError) as exc:
-        build_search_all(app(tmp_path, section, semantic), [HitSource(n) for n in names], SCOPES.get)
+        build_search_all(config, [HitSource(n) for n in names], SCOPES.get)
     assert needle in str(exc.value)

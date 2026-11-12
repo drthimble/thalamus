@@ -1,17 +1,14 @@
 import asyncio
 
 import pytest
-from fakes import FakeForge
+from fakes import FakeForge, app, serve
 from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.core.auth import ClientRegistry, hash_token
-from knowledge_proxy.core.config import AppConfig, ClientConfig, ConfigError, ServerConfig
+from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.drift import HasContract
-from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources
 from knowledge_proxy.core.search_all import Searchable
 from knowledge_proxy.core.source import Source, SourceError
-from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.wiki import WikiSource, build
 from knowledge_proxy.sources.wiki.forge import ForgejoForge
 from knowledge_proxy.sources.wiki.repo import auth_header
@@ -28,13 +25,9 @@ def section(url, **extra):
     return {"type": "wiki", "purpose": "Curated facts.", "repo_url": url, "web_url": WEB, **extra}
 
 
-def app(tmp_path, sources, semantic=None):
-    return AppConfig(server=ServerConfig(), clients={}, sources=sources, data_dir=tmp_path / "data", semantic=semantic)
-
-
 def make_source(remote, tmp_path, url=None, semantic=None, **extra) -> WikiSource:
     raw = section(url or remote.url, **extra)
-    return build("facts_wiki", raw, app(tmp_path, {"facts_wiki": raw}, semantic))
+    return build("facts_wiki", raw, app(tmp_path / "data", {"facts_wiki": raw}, semantic=semantic))
 
 
 def with_fake_tei(remote, tmp_path, make_semantic, **extra) -> WikiSource:
@@ -128,7 +121,7 @@ def test_build_rejects_invalid_sections(remote, tmp_path):
 
 def test_registry_knows_wiki(remote, tmp_path):
     raw = section(remote.url)
-    assert [type(s).__name__ for s in build_sources(app(tmp_path, {"facts_wiki": raw}))] == ["WikiSource"]
+    assert [type(s).__name__ for s in build_sources(app(tmp_path / "data", {"facts_wiki": raw}))] == ["WikiSource"]
 
 
 async def test_refresh_rebuilds_only_on_a_new_head(remote, tmp_path):
@@ -280,13 +273,7 @@ async def test_smoke_checks_the_forge(remote, tmp_path):
 
 async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
     source = make_source(remote, tmp_path)
-    registry = ClientRegistry(
-        {
-            "hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["facts_wiki:read"]),
-            "other": ClientConfig(token_sha256=hash_token("tok-other"), scopes=[]),
-        }
-    )
-    mcp = build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
+    mcp = serve([source], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki:read"], "other": []})
     async with asgi_client(mcp, auth="tok-other") as client:
         assert await client.list_tools() == []
     async with asgi_client(mcp, auth="tok-hermes") as client:
@@ -304,10 +291,7 @@ async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
 @pytest.mark.usefixtures("utc_tz")
 async def test_history_and_check_through_the_mcp_server(history_remote, tmp_path):
     short = {key: commit[:10] for key, commit in history_remote.ids.items()}
-    registry = ClientRegistry(
-        {"hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["facts_wiki:read"])}
-    )
-    mcp = build_server([make_source(history_remote, tmp_path)], registry, CallLog(tmp_path / "calls.jsonl"))
+    mcp = serve([make_source(history_remote, tmp_path)], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki:read"]})
     async with asgi_client(mcp, auth="tok-hermes") as client:
         # H1 (11-01) lies before the window, the merge H7 (11-05) after it; swapped bounds would find nothing
         window = {"path": "howto/guide.md", "since": "2026-11-02", "until": "2026-11-04"}

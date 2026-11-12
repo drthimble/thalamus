@@ -441,6 +441,33 @@ async def test_history_tool_old_name_and_text(htools, history_remote):
     assert env.items == [] and env.warnings[-1].message == "no commit added or removed 'caddy' since 2026-11-06"
 
 
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (("howto/guide.md", "", "2026-11-06", "", 10), "no change of howto/guide.md since 2026-11-06"),
+        (
+            ("howto/guide.md", "postgres", "2026-11-02", "2026-11-04", 10),
+            "no commit added or removed 'postgres' in howto/guide.md since 2026-11-02 until 2026-11-04",
+        ),
+    ],
+    ids=["path", "text-and-path"],
+)
+async def test_history_tool_says_what_it_did_not_find(htools, args, message):
+    env = await htools.history(*args)
+    assert env.items == []
+    assert [(w.code, w.message) for w in env.warnings] == [("nothing_found", message)]
+
+
+async def test_read_at_a_version_that_is_no_utf8_text_is_an_error(empty_remote, tmp_path, utc_tz):
+    r = empty_remote
+    (r.work / "x.md").write_bytes("# Größe\n".encode("latin-1"))
+    latin = r.commit("latin-1 page", when="2026-11-01T12:00:00+00:00")
+    r.commit("the page as UTF-8", {"x.md": "# Größe\n"}, when="2026-11-02T12:00:00+00:00")
+    with pytest.raises(SourceError) as exc:
+        await make_tools(r, tmp_path / "tools").read("x.md", at=latin[:10])
+    assert str(exc.value) == "page not readable: x.md"
+
+
 async def test_history_tool_pages_with_until_commit_and_budget(htools, history_remote, monkeypatch):
     ids = history_remote.ids
     env = await htools.history("howto/guide.md", "", "", ids["H7"][:10], 10)

@@ -21,7 +21,7 @@ def found(issues):
 
 def test_valid_wiki_reports_only_real_findings(wiki):
     # README.md needs no front matter; skill/** and _template.md are ignored; skill links do not index host.md
-    assert found(validate_repo(wiki.root, today=TODAY)) == [
+    assert found(validate_repo(wiki.work, today=TODAY)) == [
         ("homelab/host.md", "INDEX"),
         ("homelab/host.md", "PLACEHOLDER"),
     ]
@@ -30,7 +30,7 @@ def test_valid_wiki_reports_only_real_findings(wiki):
 def test_issues_are_sorted_by_path_severity_and_line(wiki):
     wiki.write({"garden/lavendel.md": "# Lavendel\n\n[x](gone.md)\n"})
     wiki.write({"garden/README.md": "no title\n- [L](lavendel.md)\n"})
-    assert [(i.path, i.code, i.severity) for i in validate_repo(wiki.root, today=TODAY)] == [
+    assert [(i.path, i.code, i.severity) for i in validate_repo(wiki.work, today=TODAY)] == [
         ("garden/README.md", "TITLE", "error"),
         ("garden/lavendel.md", "FM", "error"),
         ("garden/lavendel.md", "SECTION", "error"),
@@ -45,7 +45,7 @@ def test_link_fix_hint_comes_from_the_rename_history(wiki):
     wiki.commit("init")
     wiki.git("mv", "homelab/host.md", "homelab/server.md")
     wiki.commit("rename")
-    issues = [i for i in validate_repo(wiki.root, today=TODAY) if i.code == "LINK"]
+    issues = [i for i in validate_repo(wiki.work, today=TODAY) if i.code == "LINK"]
     assert [(i.path, i.message, i.fix) for i in issues] == [
         ("homelab/ports.md", "link target missing: host.md", "moved to server.md"),
     ]
@@ -55,7 +55,7 @@ def test_link_targets_must_match_the_case_exactly(wiki):
     # macOS finds homelab/Host.md for homelab/host.md; Forgejo (case-sensitive) does not
     page = "---\ntype: fact\nupdated: 2026-06-03\n---\n# Ports\n\n[h](Host.md) [g](../garden/)\n"
     wiki.write({"homelab/ports.md": page})
-    issues = [i for i in validate_repo(wiki.root, today=TODAY) if i.code == "LINK"]
+    issues = [i for i in validate_repo(wiki.work, today=TODAY) if i.code == "LINK"]
     assert [(i.path, i.message) for i in issues] == [("homelab/ports.md", "link target missing: Host.md")]
 
 
@@ -63,8 +63,8 @@ def test_without_git_there_are_no_hints(wiki):
     wiki.commit("init")
     wiki.git("mv", "homelab/host.md", "homelab/server.md")
     wiki.commit("rename")
-    shutil.rmtree(wiki.root / ".git")
-    issues = [i for i in validate_repo(wiki.root, today=TODAY) if i.code == "LINK"]
+    shutil.rmtree(wiki.work / ".git")
+    issues = [i for i in validate_repo(wiki.work, today=TODAY) if i.code == "LINK"]
     assert [(i.path, i.fix) for i in issues] == [("homelab/ports.md", None)]
 
 
@@ -74,7 +74,7 @@ def test_changed_since_checks_changed_pages_and_their_linkers(wiki):
     base = wiki.commit("init")
     wiki.write({"homelab/host.md": "# Host\n\n[x](gone.md)\n"})
     wiki.commit("edit host")
-    assert found(validate_repo(wiki.root, changed_since=base, today=TODAY)) == [
+    assert found(validate_repo(wiki.work, changed_since=base, today=TODAY)) == [
         ("homelab/host.md", "FM"),
         ("homelab/host.md", "LINK"),
         ("homelab/host.md", "INDEX"),
@@ -85,14 +85,14 @@ def test_changed_since_sees_deleted_targets(wiki):
     base = wiki.commit("init")
     wiki.git("rm", "-q", "garden/lavendel.md")
     wiki.commit("delete")
-    assert found(validate_repo(wiki.root, changed_since=base, today=TODAY)) == [("garden/README.md", "LINK")]
+    assert found(validate_repo(wiki.work, changed_since=base, today=TODAY)) == [("garden/README.md", "LINK")]
 
 
 def test_changed_since_sees_renamed_targets(wiki):
     base = wiki.commit("init")
     wiki.git("mv", "garden/lavendel.md", "garden/lavendel-alt.md")
     wiki.commit("rename")
-    issues = validate_repo(wiki.root, changed_since=base, today=TODAY)
+    issues = validate_repo(wiki.work, changed_since=base, today=TODAY)
     assert [(i.path, i.code, i.fix) for i in issues] == [
         ("garden/README.md", "LINK", "moved to lavendel-alt.md"),
         ("garden/lavendel-alt.md", "INDEX", "link it from its folder's README.md"),
@@ -101,24 +101,24 @@ def test_changed_since_sees_renamed_targets(wiki):
 
 def test_changed_schema_rechecks_every_page(wiki):
     base = wiki.commit("init")
-    wiki.write({"wiki-schema.toml": (wiki.root / "wiki-schema.toml").read_text() + "\n# tweak\n"})
+    wiki.write({"wiki-schema.toml": (wiki.work / "wiki-schema.toml").read_text() + "\n# tweak\n"})
     wiki.commit("schema")
-    full = validate_repo(wiki.root, today=TODAY)
-    assert full and validate_repo(wiki.root, changed_since=base, today=TODAY) == full
+    full = validate_repo(wiki.work, today=TODAY)
+    assert full and validate_repo(wiki.work, changed_since=base, today=TODAY) == full
 
 
 @pytest.mark.parametrize("since", ["no-such-commit", "--output=/tmp/x"])
 def test_changed_since_rejects_bad_revisions(wiki, since):
     wiki.commit("init")
     with pytest.raises(ValidateError):
-        validate_repo(wiki.root, changed_since=since)
+        validate_repo(wiki.work, changed_since=since)
 
 
 def test_changed_since_never_uses_an_enclosing_repository(wiki):
-    wiki.write({"sub/wiki-schema.toml": (wiki.root / "wiki-schema.toml").read_text()})
+    wiki.write({"sub/wiki-schema.toml": (wiki.work / "wiki-schema.toml").read_text()})
     wiki.commit("init")  # the wiki in sub/ is a folder of this repository, not a clone of its own
     with pytest.raises(ValidateError, match="needs a git repository"):
-        validate_repo(wiki.root / "sub", changed_since="HEAD")
+        validate_repo(wiki.work / "sub", changed_since="HEAD")
 
 
 ISSUES = [

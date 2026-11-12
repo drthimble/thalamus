@@ -1,16 +1,14 @@
 import copy
 
 import pytest
+from fakes import app, serve
 from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.core.auth import ClientRegistry, hash_token
-from knowledge_proxy.core.config import AppConfig, ClientConfig, ConfigError, ServerConfig
+from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
-from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources
 from knowledge_proxy.core.search_all import Searchable
 from knowledge_proxy.core.source import Source
-from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.hindsight import LOCK_PATH, HindsightSource, build
 from knowledge_proxy.sources.hindsight.capabilities import USED_BY
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
@@ -22,10 +20,6 @@ def make_source(url, tmp_path, **overrides):
     source = HindsightSource("hindsight", cfg, HindsightUpstream(url, "UPSTREAM-SECRET", cfg.timeout))
     source.lock_path = tmp_path / "contract.lock.json"
     return source
-
-
-def app(tmp_path, sources):
-    return AppConfig(server=ServerConfig(), clients={}, sources=sources, data_dir=tmp_path)
 
 
 def test_source_satisfies_protocols(tmp_path):
@@ -60,11 +54,8 @@ async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_
     url, _ = await hindsight_server(include_reflect=False)
     source = make_source(url, tmp_path)
     await source.drift.check()
-    registry = ClientRegistry(
-        {"hermes": ClientConfig(token_sha256=hash_token("client-token"), scopes=["hindsight:read"])}
-    )
-    mcp = build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
-    async with asgi_client(mcp, auth="client-token") as client:
+    mcp = serve([source], tmp_path / "calls.jsonl", {"hermes": ["hindsight:read"]})
+    async with asgi_client(mcp, auth="tok-hermes") as client:
         listed = sorted(t.name for t in await client.list_tools())
         recall = await client.call_tool("hindsight_recall", {"query": "q"})
         reflect = await client.call_tool("hindsight_reflect", {"question": "q"}, raise_on_error=False)
@@ -114,11 +105,12 @@ async def test_start_and_stop_do_not_hang(hindsight_server, tmp_path):
     assert not source.drift.running
 
 
-def test_build_reads_token_from_env(monkeypatch, tmp_path):
-    monkeypatch.setenv("KP_TEST_HS_TOKEN", "secret")
-    section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}
-    source = build("hindsight", section, app(tmp_path, {"hindsight": section}))
-    assert isinstance(source, HindsightSource)
+async def test_build_sends_the_token_from_the_environment(hindsight_server, monkeypatch, tmp_path):
+    url, state = await hindsight_server()
+    monkeypatch.setenv("KP_TEST_HS_TOKEN", "hs-secret")
+    section = {"type": "hindsight", "purpose": "p", "url": url, "token_env": "KP_TEST_HS_TOKEN"}
+    await build("hindsight", section, app(tmp_path, {"hindsight": section})).search_hits("q")
+    assert state["headers"][-1]["authorization"] == "Bearer hs-secret"
 
 
 def test_build_rejects_invalid_section(tmp_path):

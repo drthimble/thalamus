@@ -4,49 +4,56 @@ import re
 import time
 
 import pytest
-from fakes import FakeSource
+from fakes import FakeSource, WhoAmISource, serve
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
-from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
 from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import ClientConfig, ServerConfig
+from knowledge_proxy.core.config import ServerConfig
 from knowledge_proxy.core.envelope import Envelope, Item
-from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.interfaces.mcp import server as server_module
 from knowledge_proxy.interfaces.mcp.render import NOTICE
-from knowledge_proxy.interfaces.mcp.server import build_server
 
-WAIT = 0.1  # `wait` of the clients desktop and phone
-SLOW = 0.3  # a call this long gets a ticket; fetch_result waits WAIT per call
+WAIT = 0.1  # `wait` of the clients desktop and phone: a call that runs longer gets a ticket
+PATIENT = 30.0  # `wait` of the client patient: no call in these tests runs that long
+FOREVER = 60.0  # `seconds` of a call that runs until the server shuts down
 
 
 class SlowSource(FakeSource):
-    """Tools that take `seconds`: `alpha_slow` echoes, `alpha_fail` raises SourceError, `alpha_bug` a bug,
-    `alpha_stubborn` swallows the first cancellation and waits again."""
+    """Tools that wait until `release` is set (`hold`) or take `seconds`: `alpha_slow` echoes, `alpha_fail` raises
+    SourceError, `alpha_bug` a bug, `alpha_stubborn` swallows the first cancellation and waits again."""
 
     def __init__(self, name="alpha", timeout=30.0):
         super().__init__(name)
         self.timeout = timeout
+        self.release = asyncio.Event()
         self.calls = []  # texts of the started slow calls
         self.cancelled = []  # per cancelled slow call: did the source still run?
+        self.cancel_seen = asyncio.Event()  # set when a slow call is cancelled
+
+    async def take(self, seconds: float, hold: bool) -> None:
+        if hold:
+            await self.release.wait()
+        else:
+            await asyncio.sleep(seconds)
 
     def capabilities(self):
-        async def slow(text: str, seconds: float = 0.0) -> Envelope:
+        async def slow(text: str, seconds: float = 0.0, hold: bool = False) -> Envelope:
             self.calls.append(text)
             try:
-                await asyncio.sleep(seconds)
+                await self.take(seconds, hold)
             except asyncio.CancelledError:
                 self.cancelled.append(not self.stopped)
+                self.cancel_seen.set()
                 raise
             return Envelope(source=self.name, trust=self.trust, items=[Item(ref="slow", content=text)])
 
-        async def fail(text: str, seconds: float = 0.0) -> Envelope:
-            await asyncio.sleep(seconds)
+        async def fail(text: str, seconds: float = 0.0, hold: bool = False) -> Envelope:
+            await self.take(seconds, hold)
             raise SourceError("upstream down")
 
-        async def bug(text: str, seconds: float = 0.0) -> Envelope:
-            await asyncio.sleep(seconds)
+        async def bug(text: str, seconds: float = 0.0, hold: bool = False) -> Envelope:
+            await self.take(seconds, hold)
             raise RuntimeError("secret-detail")
 
         async def stubborn(text: str, seconds: float = 0.0) -> Envelope:
@@ -65,24 +72,16 @@ class SlowSource(FakeSource):
         ]
 
 
-@pytest.fixture
-def log_path(tmp_path):
-    return tmp_path / "calls.jsonl"
-
-
 def server(log_path, source=None, **config):
-    registry = ClientRegistry(
-        {
-            "hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["alpha:read"]),
-            "desktop": ClientConfig(token_sha256=hash_token("tok-desktop"), scopes=["alpha:read"], wait=WAIT),
-            "phone": ClientConfig(token_sha256=hash_token("tok-phone"), scopes=["alpha:read"], wait=WAIT),
-        }
-    )
-    return build_server([source or SlowSource()], registry, CallLog(log_path), config=ServerConfig(**config))
+    """Clients hermes (no wait), desktop and phone (WAIT) and patient (PATIENT), all with scope alpha:read."""
+    clients = {name: ["alpha:read"] for name in ("hermes", "desktop", "phone", "patient")}
+    waits = {"desktop": WAIT, "phone": WAIT, "patient": PATIENT}
+    return serve([source or SlowSource()], log_path, clients, waits, config=ServerConfig(**config))
 
 
-async def ticket(client, tool="alpha_slow", text="hi", seconds=SLOW):
-    result = await client.call_tool(tool, {"text": text, "seconds": seconds})
+async def ticket(client, tool="alpha_slow", text="hi", **args):
+    """Call `tool` with `args`, by default held until the source's `release`; return the code of its ticket."""
+    result = await client.call_tool(tool, {"text": text, **(args or {"hold": True})})
     assert result.structured_content["status"] == "pending"
     return result.structured_content["job"]
 
@@ -104,31 +103,32 @@ def without_time(result):
     return re.sub(r' as_of="[^"]*"', "", result.content[0].text), data
 
 
-class WhoAmISource(SlowSource):
-    def capabilities(self):
-        async def whoami(text: str, seconds: float = 0.0) -> Envelope:
-            await asyncio.sleep(seconds)
-            return Envelope(source=self.name, trust=self.trust, items=[Item(ref="who", content=str(CLIENT.get()))])
-
-        return [Capability(f"{self.name}_whoami", "Names the caller.", f"{self.name}:read", whoami, timeout=10.0)]
-
-
 async def test_jobs_keep_the_calling_client(log_path):
+    source = WhoAmISource()
     async with (
-        asgi_server(server(log_path, WhoAmISource())) as srv,
+        asgi_server(server(log_path, source)) as srv,
         srv.client(auth="tok-desktop") as desktop,
         srv.client(auth="tok-hermes") as hermes,
     ):
         code = await ticket(desktop, tool="alpha_whoami")
-        other = await hermes.call_tool("alpha_whoami", {"text": "x"})  # runs while the desktop job still sleeps
+        other = await hermes.call_tool("alpha_whoami", {"text": "x"})  # runs while the desktop job is held
+        source.release.set()
         fetched = await fetch(desktop, code)
     assert other.structured_content["items"][0]["content"] == "hermes"
     assert fetched.structured_content["items"][0]["content"] == "desktop"
 
 
 async def test_client_without_wait_gets_slow_results_directly(log_path):
-    async with asgi_client(server(log_path), auth="tok-hermes") as client:
-        result = await client.call_tool("alpha_slow", {"text": "hi", "seconds": SLOW})
+    source = SlowSource()
+    async with (
+        asgi_server(server(log_path, source)) as srv,
+        srv.client(auth="tok-hermes") as hermes,
+        srv.client(auth="tok-desktop") as desktop,
+    ):
+        call = asyncio.create_task(hermes.call_tool("alpha_slow", {"text": "hi", "hold": True}))
+        await ticket(desktop)  # the same call is slow enough for a ticket
+        source.release.set()
+        result = await call
     assert result.structured_content["items"][0]["content"] == "hi"
 
 
@@ -139,10 +139,12 @@ async def test_fast_call_with_wait_is_answered_directly(log_path):
 
 
 async def test_slow_call_returns_a_ticket_and_fetch_result_delivers_it(log_path):
-    async with asgi_client(server(log_path), auth="tok-desktop") as client:
-        result = await client.call_tool("alpha_slow", {"text": "hi", "seconds": SLOW})
+    source = SlowSource()
+    async with asgi_client(server(log_path, source), auth="tok-desktop") as client:
+        result = await client.call_tool("alpha_slow", {"text": "hi", "hold": True})
         code = result.structured_content["job"]
-        again = await client.call_tool("fetch_result", {"job": code})  # still running after WAIT more
+        again = await client.call_tool("fetch_result", {"job": code})  # still held after WAIT more
+        source.release.set()
         fetched = await fetch(client, code)
         direct = await client.call_tool("alpha_slow", {"text": "hi"})
     assert result.structured_content == {
@@ -159,14 +161,16 @@ async def test_slow_call_returns_a_ticket_and_fetch_result_delivers_it(log_path)
 
 
 async def test_codes_are_private_and_forgiving(log_path):
+    source = SlowSource()
     async with (
-        asgi_server(server(log_path)) as srv,
+        asgi_server(server(log_path, source)) as srv,
         srv.client(auth="tok-desktop") as desktop,
         srv.client(auth="tok-phone") as phone,
     ):
         code = await ticket(desktop)
         foreign = await phone.call_tool("fetch_result", {"job": code}, raise_on_error=False)
         unknown = await desktop.call_tool("fetch_result", {"job": "000000"}, raise_on_error=False)
+        source.release.set()
         own = await fetch(desktop, f"  {code.upper()} ")
     assert foreign.is_error
     assert "unknown or expired job" in unknown.content[0].text
@@ -176,15 +180,17 @@ async def test_codes_are_private_and_forgiving(log_path):
 
 
 async def test_fetch_result_without_code_lists_own_jobs_newest_first(log_path):
+    source = SlowSource()
     async with (
-        asgi_server(server(log_path)) as srv,
+        asgi_server(server(log_path, source)) as srv,
         srv.client(auth="tok-desktop") as desktop,
         srv.client(auth="tok-phone") as phone,
     ):
         first = await ticket(desktop, text="first   question\n")
-        second = await ticket(desktop, text="x" * 100, seconds=5)
+        second = await ticket(desktop, text="x" * 100, seconds=FOREVER)
+        source.release.set()
         await fetch(desktop, first)
-        await ticket(phone, seconds=5)
+        await ticket(phone, seconds=FOREVER)
         listed = await desktop.call_tool("fetch_result", {})
     jobs = listed.structured_content["jobs"]
     assert next(iter(listed.structured_content)) == "notice"
@@ -199,6 +205,7 @@ async def test_too_many_running_jobs_fail_before_the_handler_starts(log_path):
         code = await ticket(client, text="a")
         refused = await client.call_tool("alpha_slow", {"text": "b"}, raise_on_error=False)
         listed = await client.call_tool("fetch_result", {})  # fetch_result itself is not limited
+        source.release.set()
         await fetch(client, code)
         after = await client.call_tool("alpha_slow", {"text": "c"})
     assert "too many running jobs" in refused.content[0].text
@@ -212,7 +219,7 @@ async def test_calls_still_inside_wait_count_towards_the_limit(log_path):
     source = SlowSource()
     async with asgi_client(server(log_path, source, max_running_jobs=2), auth="tok-desktop") as client:
         results = await asyncio.gather(
-            *(client.call_tool("alpha_slow", {"text": t, "seconds": 5}, raise_on_error=False) for t in "abc")
+            *(client.call_tool("alpha_slow", {"text": t, "hold": True}, raise_on_error=False) for t in "abc")
         )
     refused = [r.content[0].text for r in results if r.is_error]
     assert len(refused) == 1
@@ -221,9 +228,11 @@ async def test_calls_still_inside_wait_count_towards_the_limit(log_path):
 
 
 async def test_background_errors_read_like_direct_errors(log_path, caplog):
+    source = SlowSource()
     tools = ("alpha_fail", "alpha_bug")
-    async with asgi_client(server(log_path), auth="tok-desktop") as client:
+    async with asgi_client(server(log_path, source), auth="tok-desktop") as client:
         codes = [await ticket(client, tool) for tool in tools]
+        source.release.set()
         fetched = [await fetch(client, code) for code in codes]
         direct = [await client.call_tool(tool, {"text": "x"}, raise_on_error=False) for tool in tools]
     assert [r.content[0].text for r in fetched] == [r.content[0].text for r in direct]
@@ -236,7 +245,7 @@ async def test_background_errors_read_like_direct_errors(log_path, caplog):
 
 async def test_tool_limit_applies_in_the_background(log_path):
     async with asgi_client(server(log_path, SlowSource(timeout=0.2)), auth="tok-desktop") as client:
-        fetched = await fetch(client, await ticket(client, seconds=5))
+        fetched = await fetch(client, await ticket(client))  # never released: only the limit ends it
     assert fetched.is_error
     assert "timed out" in fetched.content[0].text
 
@@ -244,11 +253,11 @@ async def test_tool_limit_applies_in_the_background(log_path):
 async def test_tool_limit_stops_a_direct_call_of_a_client_without_wait(log_path):
     async with asgi_client(server(log_path, SlowSource(timeout=0.2)), auth="tok-hermes") as client:
         started = time.monotonic()
-        result = await client.call_tool("alpha_slow", {"text": "hi", "seconds": 5}, raise_on_error=False)
+        result = await client.call_tool("alpha_slow", {"text": "hi", "hold": True}, raise_on_error=False)
         elapsed = time.monotonic() - started
     assert result.is_error
     assert "alpha_slow timed out after 0.2 s" in result.content[0].text  # same text as in the background
-    assert elapsed < 1
+    assert elapsed < 5  # held, the call never ends by itself
     entry = log_lines(log_path)[-1]
     assert (entry["tool"], entry["outcome"], entry["error"]) == ("alpha_slow", "error", "TimeoutError")
 
@@ -257,23 +266,25 @@ async def test_fastmcp_limit_is_the_hard_bound_for_a_handler_that_swallows_one_c
     monkeypatch.setattr(server_module, "TIMEOUT_GRACE", 0.3)
     async with asgi_client(server(log_path, SlowSource(timeout=0.2)), auth="tok-hermes") as client:
         started = time.monotonic()
-        result = await client.call_tool("alpha_stubborn", {"text": "hi", "seconds": 5}, raise_on_error=False)
+        result = await client.call_tool("alpha_stubborn", {"text": "hi", "seconds": FOREVER}, raise_on_error=False)
         elapsed = time.monotonic() - started
     assert result.is_error  # masked: anyio's limit fired, not ours
-    assert elapsed < 1.5
+    assert elapsed < 10  # 0.2 s + 0.3 s grace; without the hard bound the handler sleeps FOREVER after the cancel
 
 
 async def test_call_log_has_a_pending_line_and_one_when_the_job_ends(log_path):
-    async with asgi_client(server(log_path), auth="tok-desktop") as client:
+    source = SlowSource()
+    async with asgi_client(server(log_path, source), auth="tok-desktop") as client:
         code = await ticket(client)
+        source.release.set()
         await fetch(client, code)
     lines = log_lines(log_path)
     first, last = lines[0], lines[-1]
     assert (first["tool"], first["outcome"], first["job"]) == ("alpha_slow", "pending", code)
-    assert (first["client"], first["args"]) == ("desktop", {"text": "hi", "seconds": SLOW})
+    assert (first["client"], first["args"]) == ("desktop", {"text": "hi", "hold": True})
     [end] = [line for line in lines if line["tool"] == "alpha_slow" and line["outcome"] == "ok"]
     assert (end["client"], end["job"], end["items"]) == ("desktop", code, 1)
-    assert end["ms"] >= 250
+    assert end["ms"] >= WAIT * 1000 - 1  # the job outlived the WAIT before its ticket (-1: ms are cut to whole ones)
     # the fields of a direct call (test_server), but no arguments: those are in the ticket's line
     assert set(end) == {"ts", "client", "tool", "job", "outcome", "ms", "items", "warnings", "stale"}
     assert (last["tool"], last["args"], last["outcome"], last["items"]) == ("fetch_result", {"job": code}, "ok", 1)
@@ -282,7 +293,7 @@ async def test_call_log_has_a_pending_line_and_one_when_the_job_ends(log_path):
 async def test_shutdown_cancels_running_jobs_before_sources_stop(log_path):
     source = SlowSource()
     async with asgi_client(server(log_path, source), auth="tok-desktop") as client:
-        code = await ticket(client, seconds=5)
+        code = await ticket(client)  # never released
     assert source.cancelled == [True]
     assert source.stopped
     end = log_lines(log_path)[-1]
@@ -291,10 +302,11 @@ async def test_shutdown_cancels_running_jobs_before_sources_stop(log_path):
 
 async def test_a_call_abandoned_before_its_ticket_is_cancelled(log_path):
     source = SlowSource()
-    async with asgi_client(server(log_path, source), auth="tok-desktop") as client:
-        with pytest.raises(Exception, match="timed out"):  # the client gives up after 0.05 s
-            await client.call_tool("alpha_slow", {"text": "hi", "seconds": 5}, timeout=0.05)
-        await asyncio.sleep(0.05)  # the server notices the abandoned request
+    async with asgi_client(server(log_path, source), auth="tok-patient") as client:
+        with pytest.raises(Exception, match="timed out"):  # the client gives up long before its wait ends
+            await client.call_tool("alpha_slow", {"text": "hi", "hold": True}, timeout=0.2)
+        async with asyncio.timeout(10):
+            await source.cancel_seen.wait()  # the server noticed the abandoned request
         listed = await client.call_tool("fetch_result", {})
     assert source.cancelled == [True]
     assert listed.structured_content["jobs"] == []
@@ -305,6 +317,6 @@ async def test_fetch_result_exists_only_if_a_client_has_wait(log_path):
         assert "fetch_result" in [t.name for t in await client.list_tools()]
         listed = await client.call_tool("fetch_result", {})  # no scope needed
     assert "No jobs" in listed.content[0].text
-    registry = ClientRegistry({"hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["alpha:read"])})
-    async with asgi_client(build_server([SlowSource()], registry, CallLog(log_path)), auth="tok-hermes") as client:
+    without_wait = serve([SlowSource()], log_path, {"hermes": ["alpha:read"]})
+    async with asgi_client(without_wait, auth="tok-hermes") as client:
         assert "fetch_result" not in [t.name for t in await client.list_tools()]
