@@ -33,6 +33,7 @@ _SHOW_DIFF = ("show", "--diff-merges=first-parent", "-M", "--format=")
 _META = "%H%x1f%cI%x1f%an%x1f%P%x1f%s%x1f%(trailers:key=Client,valueonly,separator=%x2C)%x1f%b"
 _MERGED = "%H%x1f%an%x1f%s%x1f%(trailers:key=Client,valueonly,separator=%x2C)"
 _LABELS = {"A": "created", "D": "deleted"}  # any other change of a page's content: modified
+OFF_MAIN_LINE = "until must be a commit on the wiki's main line (the commit of an entry, not a merged one)"
 # git reads dates of the years 1970 to 2099 only (`--before=2100-01-01` matches nothing), and a local time needs a year
 # in 1 to 9999. The range starts on 1970-01-02 so that its first second lies after the epoch in every time zone.
 _FIRST_DAY, _LAST_DAY = date(1970, 1, 2), date(2099, 12, 31)
@@ -178,8 +179,9 @@ class WikiHistory:
     ) -> tuple[list[Entry], bool]:
         """The changes of a page on the first-parent line of `head`, newest first: at most `limit` entries, and whether
         there are more. `path` is the page's name at `head` or, for a deleted page, its last name; renames are followed
-        backwards. `since` and `until` are days (both included); `until` as a full commit id lists only the entries
-        older than that commit."""
+        backwards, and the page's creation (or a copy git sees) ends its history. `since` and `until` are days (both
+        included); `until` as a full commit id of the first-parent line lists only the entries older than that commit.
+        """
         start = await self._start(head, until)
         if start is None:
             return [], False
@@ -189,51 +191,47 @@ class WikiHistory:
         # `--until` would drop the newer commits before `--follow` sees their renames: the log starts at `start` instead
         bounds = [f"--since={day_start(since).isoformat()}"] if since else []
         out = await self._git(
-            "log", *_FIRST_PARENT, "--follow", "-M", "-s", "--format=%H", f"-n{limit + 1}", *bounds, start,
-            "--", literal(name),
+            "log", *_FIRST_PARENT, "--follow", "-M", "--name-status", "-z", "--format=%H", f"-n{limit + 1}", *bounds,
+            start, "--", literal(name),
         )
-        commits = out.decode().split()
+        found = _follow_log(out)
         entries = []
-        for commit in commits[:limit]:
-            changes = await self._changes(commit)
-            # git listed the commit for `name`: the change that leaves the page under it
-            status, old, new = next((c for c in changes if c[2] == name), ("M", name, name))
-            label = f"{new} (renamed from {old})" if status == "R" else f"{new} ({_LABELS.get(status, 'modified')})"
-            hunks = await self._hunks(commit, *dict.fromkeys((old, new)))
+        for commit, status, old, new in found[:limit]:
+            if status in ("R", "C"):
+                label = f"{new} ({'renamed' if status == 'R' else 'copied'} from {old})"
+            else:
+                label = f"{new} ({_LABELS.get(status, 'modified')})"
+            hunks = await self._hunks(commit, *((old, new) if status == "R" else (new,)))
             entries.append(await self._entry(commit, [label], cut([f"=== {label}", *hunks], ENTRY_LINES, commit)))
-            name = old
-        return entries, len(commits) > limit
+            if status in ("A", "C"):  # older commits git follows here belong to another page (or another life)
+                return entries, False
+        return entries, len(found) > limit
 
     async def _start(self, head: str, until: date | str | None) -> str | None:
         """Where a log up to `until` starts: `head`, the last version up to the end of the day `until`, or the first
-        parent of the commit `until`; None if there is none."""
+        parent of the commit `until`; None if there is none. A commit `until` off the first-parent line is a
+        SourceError."""
         if until is None:
             return head
         if isinstance(until, date):
             version = await self._last_version(head, until)
             return version.commit if version else None
-        parents = (await self._git("log", "-1", "--format=%P", until)).decode().split()
+        return await self._main_line_parent(head, until)
+
+    async def _main_line_parent(self, head: str, commit: str) -> str | None:
+        """The first parent of `commit` (full id), None for a root commit; SourceError(OFF_MAIN_LINE) unless `commit` is
+        on the first-parent line of `head` (a commit of a merged pull request is not)."""
+        parents = (await self._git("log", "-1", "--format=%P", commit)).decode().split()
+        # the first-parent line of `head` down to the parents of `commit`: it holds `commit` if it is on that line
+        line = (await self._git("rev-list", "--first-parent", head, "--not", *parents)).decode().split()
+        if commit not in line:
+            raise SourceError(OFF_MAIN_LINE)
         return parents[0] if parents else None
 
     async def _last_version(self, head: str, day: date) -> Version | None:
         """The last version on the first-parent line of `head` up to the end of `day`; None if there is none."""
         found = await self._versions("-1", "--first-parent", f"--before={day_end(day).isoformat()}", head)
         return found[0] if found else None
-
-    async def _changes(self, commit: str) -> list[tuple[str, str, str]]:
-        """The files `commit` changed against its first parent: (status letter, old path, new path), the paths equal
-        unless renamed."""
-        tokens = (await self._git(*_SHOW_DIFF, "--name-status", "-z", commit)).decode("utf-8", "replace").split("\0")
-        changes, i = [], 0
-        while i + 1 < len(tokens) and tokens[i].strip():
-            status = tokens[i].strip()[0]
-            if status in "RC":  # R094 old new
-                changes.append((status, tokens[i + 1], tokens[i + 2]))
-                i += 3
-            else:
-                changes.append((status, tokens[i + 1], tokens[i + 1]))
-                i += 2
-        return changes
 
     async def _hunks(self, commit: str, *paths: str) -> list[str]:
         """The hunk lines of `commit`'s diff to its first parent for `paths` (-U1): no file headers, no `\\ No newline`
@@ -284,6 +282,23 @@ class WikiHistory:
             return await self.mirror.git.run(*args, cwd=self.mirror.directory)
         except GitError:
             raise SourceError(failure) from None
+
+
+def _follow_log(raw: bytes) -> list[tuple[str, str, str, str]]:
+    """Output of `log --follow --name-status -z --format=%H` -> [(commit, status letter, old path, new path)], newest
+    first; the paths are equal unless renamed or copied. Each commit carries the one change of the followed file:
+    `<id>\\0\\n<status>\\0<path>[\\0<new path>]\\0`."""
+    tokens = raw.decode("utf-8", "replace").split("\0")
+    found, i = [], 0
+    while i + 2 < len(tokens):
+        commit, status = tokens[i].strip(), tokens[i + 1].strip()[:1]
+        if status in ("R", "C"):  # R094 old new
+            found.append((commit, status, tokens[i + 2], tokens[i + 3]))
+            i += 4
+        else:
+            found.append((commit, status, tokens[i + 2], tokens[i + 2]))
+            i += 3
+    return found
 
 
 def _body(text: str) -> str:

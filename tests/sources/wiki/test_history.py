@@ -156,6 +156,40 @@ async def test_page_log_filters_and_pages(hist, head, ids):
     assert root == [] and not more
 
 
+
+async def test_page_log_until_must_be_on_the_main_line(hist, head, ids):
+    merged = await hist.page_log(head, "howto/guide.md", None, ids["H7"], 10)  # a merge is on the main line
+    assert [e.commit for e in merged[0]] == [ids["H3"], ids["H2"], ids["H1"]]
+    off = r"^until must be a commit on the wiki's main line \(the commit of an entry, not a merged one\)$"
+    with pytest.raises(SourceError, match=off):
+        await hist.page_log(head, "howto/guide.md", None, ids["H5"], 10)  # a commit of the merged pull request
+
+
+async def test_page_log_ends_where_the_page_begins(history_remote, tmp_path):
+    def host(name: str, ram: str) -> str:  # pages alike enough for git to see a copy
+        front = "---\ntype: fact\nupdated: 2026-10-01\n---\n"
+        return f"{front}# Host {name}\n\n## Facts\n- **CPU**: M4\n- **RAM**: {ram}\n"
+
+    r = history_remote
+    r.commit("add a", {"homelab/a.md": host("A", "16 GB")}, when="2026-11-07T10:00:00+00:00")
+    r.commit("edit a", {"homelab/a.md": host("A", "32 GB")}, when="2026-11-07T11:00:00+00:00")
+    b1 = r.commit("add b", {"homelab/b.md": host("B", "24 GB")}, when="2026-11-07T12:00:00+00:00")
+    b2 = r.commit("edit b", {"homelab/b.md": host("B", "64 GB")}, when="2026-11-07T13:00:00+00:00")
+    r.commit("add x", {"x.md": "# X\n\n## Body\nThe first page of this name.\n"}, when="2026-11-08T10:00:00+00:00")
+    r.rename("x.md", "y.md", when="2026-11-08T11:00:00+00:00")
+    x3 = r.commit("new x", {"x.md": "# Another X\n\nNothing alike.\n"}, when="2026-11-08T12:00:00+00:00")
+    hist, head = await fresh_history(r, tmp_path)
+    entries, more = await hist.page_log(head, "homelab/b.md", None, None, 10)  # a.md's commits are no part of it
+    copied = "homelab/b.md (copied from homelab/a.md)"
+    assert [(e.commit, e.pages) for e in entries] == [(b2, ["homelab/b.md (modified)"]), (b1, [copied])] and not more
+    assert entries[1].diff[:3] == [f"=== {copied}", "@@ -0,0 +1,9 @@", "+---"]
+    first, more = await hist.page_log(head, "homelab/b.md", None, None, 1)
+    assert [e.commit for e in first] == [b2] and more
+    rest, more = await hist.page_log(head, "homelab/b.md", None, b2, 1)
+    assert [e.commit for e in rest] == [b1] and not more
+    reused, more = await hist.page_log(head, "x.md", None, None, 10)  # the page that had this name before is y.md
+    assert [(e.commit, e.pages) for e in reused] == [(x3, ["x.md (created)"])] and not more
+
 async def test_page_log_keeps_umlaut_paths(hist, head, ids):
     entries, _ = await hist.page_log(head, "notes/größe.md", None, None, 10)
     assert entries[0].pages == ["notes/größe.md (created)"] and entries[0].diff[0] == "=== notes/größe.md (created)"
