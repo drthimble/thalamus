@@ -18,6 +18,7 @@ from knowledge_proxy.sources.wiki.repo import (
     follow_rename,
     git_env,
     parse_renames,
+    rename_steps,
 )
 
 TOKEN = "SECRET-TOKEN-123"
@@ -131,6 +132,11 @@ def test_parse_renames_newest_wins():
     raw = b"R100\0b.md\0c.md\0R098\0a.md\0b.md\0\nR090\0a.md\0old.md\0"
     assert parse_renames(raw) == {"b.md": "c.md", "a.md": "b.md"}
     assert parse_renames(b"") == {}
+
+
+def test_rename_steps_keep_the_order():
+    raw = b"R100\0b.md\0c.md\0R090\0a.md\0b.md\0"
+    assert rename_steps(raw) == [("b.md", "c.md"), ("a.md", "b.md")]
 
 
 def test_follow_rename_needs_an_existing_target():
