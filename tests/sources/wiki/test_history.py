@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 
@@ -47,8 +47,14 @@ def test_parse_when():
 
 
 def test_day_bounds_are_local():
-    assert day_start(date(2026, 11, 2)) == datetime(2026, 11, 2, 0, 0, 0, tzinfo=timezone.utc)
-    assert day_end(date(2026, 11, 2)) == datetime(2026, 11, 2, 23, 59, 59, tzinfo=timezone.utc)
+    assert day_start(date(2026, 11, 2)) == datetime(2026, 11, 2, 0, 0, 0, tzinfo=UTC)
+    assert day_end(date(2026, 11, 2)) == datetime(2026, 11, 2, 23, 59, 59, tzinfo=UTC)
+
+
+def test_day_bounds_stay_in_the_years_git_reads():
+    for day, inside in [(date(1, 1, 1), date(1970, 1, 2)), (date(9999, 12, 31), date(2099, 12, 31))]:
+        assert day_start(day) == datetime(inside.year, inside.month, inside.day, tzinfo=UTC)
+        assert day_end(day) == datetime(inside.year, inside.month, inside.day, 23, 59, 59, tzinfo=UTC)
 
 
 async def test_resolve_dates(hist, head, ids):
@@ -58,9 +64,12 @@ async def test_resolve_dates(hist, head, ids):
     assert (await hist.resolve(head, date(2026, 11, 5))).commit == ids["H7"]
     v = await hist.resolve(head, date(2030, 1, 1))
     assert v.commit == head and local_time(v.date) == "2026-11-06 12:00"
-    too_early = r"^no version on or before 2026-10-31: the wiki's first commit is of 2026-11-01$"
-    with pytest.raises(SourceError, match=too_early):
-        await hist.resolve(head, date(2026, 10, 31))
+    for late in (date(2100, 1, 1), date(9999, 12, 31)):  # git reads no date from 2100 on
+        assert (await hist.resolve(head, late)).commit == head
+    for early in ("2026-10-31", "0001-01-01"):
+        too_early = rf"^no version on or before {early}: the wiki's first commit is of 2026-11-01$"
+        with pytest.raises(SourceError, match=too_early):
+            await hist.resolve(head, date.fromisoformat(early))
 
 
 async def test_resolve_commit_ids(hist, head, ids):
@@ -82,3 +91,17 @@ async def test_page_at_and_names(hist, head, ids):
     assert await hist.name_at(head, ids["H1"], "howto/never.md") is None
     assert await hist.blob_id(ids["H3"], "guide.md") != await hist.blob_id(head, "howto/guide.md")
     assert local_time((await hist.first_version(head, "howto/later.md")).date) == "2026-11-04 12:00"
+
+
+async def test_page_paths_are_no_pathspecs(history_remote, tmp_path):
+    plain = history_remote.commit("plain name", {"ab.md": "# AB\n"})
+    brackets = history_remote.commit("brackets", {"a[b].md": "# A[b]\n\n## Body\nBrackets in the name.\n"})
+    history_remote.rename("a[b].md", "c[d].md")
+    hist, head = await fresh_history(history_remote, tmp_path)
+    assert (await hist.first_version(head, "a[b].md")).commit == brackets  # the glob a[b].md would match ab.md too
+    assert (await hist.first_version(head, "ab.md")).commit == plain
+    assert "Brackets in the name." in await hist.page_at(brackets, "a[b].md")
+    assert await hist.name_at(head, brackets, "c[d].md") == "a[b].md"
+    for magic in (":!nothere.md", "*.md", ":(glob)**/*.md"):
+        assert await hist.first_version(head, magic) is None
+        assert await hist.name_at(head, brackets, magic) is None

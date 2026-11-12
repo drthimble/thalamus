@@ -28,6 +28,9 @@ _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _PAGE_MODES = {"100644", "100755"}  # regular files; a symlink (120000) or a submodule is no page
 _FIRST_PARENT = ("--first-parent", "--diff-merges=first-parent")  # a merge counts with its diff to the first parent
+# git reads dates of the years 1970 to 2099 only (`--before=2100-01-01` matches nothing), and a local time needs a year
+# in 1 to 9999. The range starts on 1970-01-02 so that its first second lies after the epoch in every time zone.
+_FIRST_DAY, _LAST_DAY = date(1970, 1, 2), date(2099, 12, 31)
 
 
 def parse_when(value: str, name: str, commits: bool = True) -> date | str:
@@ -44,14 +47,25 @@ def parse_when(value: str, name: str, commits: bool = True) -> date | str:
     raise SourceError(f"{name} must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)")
 
 
+def literal(path: str) -> str:
+    """`path` as a git pathspec without magic: `[`, `*`, `?` or a leading `:` in a page name stay plain characters."""
+    return f":(literal){path}"
+
+
+def _git_day(day: date) -> date:
+    """`day` moved into the years git reads; no commit lies outside them, so a bound there selects the same commits."""
+    return min(max(day, _FIRST_DAY), _LAST_DAY)
+
+
 def day_start(day: date) -> datetime:
-    """The first second of `day` in the time zone of the process."""
-    return datetime.combine(day, time.min).astimezone()
+    """The first second of `day` in the time zone of the process, for git (a day outside 1970 to 2099 is clamped)."""
+    return datetime.combine(_git_day(day), time.min).astimezone()
 
 
 def day_end(day: date) -> datetime:
-    """The last second of `day` in the time zone of the process (git dates are whole seconds)."""
-    return datetime.combine(day, time(23, 59, 59)).astimezone()
+    """The last second of `day` in the time zone of the process, for git (a day outside 1970 to 2099 is clamped; git
+    dates are whole seconds)."""
+    return datetime.combine(_git_day(day), time(23, 59, 59)).astimezone()
 
 
 def local_time(when: datetime) -> str:
@@ -95,7 +109,7 @@ class WikiHistory:
 
     async def blob_id(self, commit: str, path: str) -> str | None:
         """Id of the page `path` in `commit`; None if the path is missing there or no regular file."""
-        out = await self._git("ls-tree", "-z", commit, "--", path)
+        out = await self._git("ls-tree", "-z", commit, "--", literal(path))
         entry = out.split(b"\t", 1)[0].decode().split()  # "<mode> <type> <id>", [] if missing
         return entry[2] if len(entry) == 3 and entry[0] in _PAGE_MODES else None
 
@@ -116,7 +130,7 @@ class WikiHistory:
             return path
         raw = await self._git(
             "log", *_FIRST_PARENT, "--follow", "-M", "--diff-filter=R", "--name-status", "-z", "--format=",
-            f"{commit}..{head}", "--", path,
+            f"{commit}..{head}", "--", literal(path),
         )
         name = path
         for old, new in rename_steps(raw):  # newest first
@@ -128,7 +142,7 @@ class WikiHistory:
 
     async def first_version(self, head: str, path: str) -> Version | None:
         """The first version on the first-parent line of `head` that added `path` under this name; None if none did."""
-        found = await self._versions(*_FIRST_PARENT, "-s", "--diff-filter=A", head, "--", path)
+        found = await self._versions(*_FIRST_PARENT, "-s", "--diff-filter=A", head, "--", literal(path))
         return found[-1] if found else None
 
     async def _versions(self, *args: str) -> list[Version]:
