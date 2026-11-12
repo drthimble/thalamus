@@ -1,10 +1,10 @@
-"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list, <name>_check and, with a write mode,
-<name>_propose or <name>_write. Tool texts live here."""
+"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list, <name>_check, <name>_history and, with a write
+mode, <name>_propose or <name>_write. Tool texts live here."""
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any
 from urllib.parse import quote
@@ -15,7 +15,7 @@ from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.check import WikiCheck
-from knowledge_proxy.sources.wiki.config import WikiConfig
+from knowledge_proxy.sources.wiki.config import WRITE_TOOLS, WikiConfig, fix_hint
 from knowledge_proxy.sources.wiki.history import Entry, Version, WikiHistory, local_time, parse_when, spend
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, parse_page
@@ -24,7 +24,7 @@ from knowledge_proxy.sources.wiki.repo import CLONE_TIMEOUT, FETCH_TIMEOUT, Wiki
 from knowledge_proxy.sources.wiki.schema import MAX_REPORT, SCHEMA_FILE, SEVERITIES, issue_lines
 from knowledge_proxy.sources.wiki.search import hybrid_search, snippet
 from knowledge_proxy.sources.wiki.semantic import Semantic
-from knowledge_proxy.sources.wiki.write import Change, WikiWriter
+from knowledge_proxy.sources.wiki.write import MAX_LINE, Change, WikiWriter
 
 SYNC_FAILED = "wiki sync failed; serving the last good state"
 SEARCH_ALL_LIMIT = 10  # memory_search_all (spec §11a): hits like the default of <wiki>_search
@@ -44,6 +44,23 @@ def _scalars(frontmatter: dict[str, Any]) -> dict[str, Any]:
 def _trust(page: Page) -> dict[str, Any]:
     """Item trust fields: a draft page is downgraded to unverified, any other keeps the source trust."""
     return {"trust": Trust.UNVERIFIED, "trust_reason": "draft"} if page.status == "draft" else {}
+
+
+def _history_args(
+    path: str, text: str, since: str, until: str
+) -> tuple[str | None, str, date | None, date | str | None]:
+    """The checked arguments of <name>_history: the page path (None without one), the text ("" without one), `since`
+    as a date and `until` as a date or a commit id (None if not given)."""
+    needle = text.strip()
+    if not path.strip() and not needle:
+        raise SourceError("give path, text or both")
+    rel = page_path(path) if path.strip() else None
+    bad_text = not 3 <= len(needle) <= 200 or has_hidden_characters(needle)  # control characters break lines
+    if needle and bad_text:
+        raise SourceError("text must be one line of 3 to 200 characters")
+    first = parse_when(since, "since", commits=False) if since.strip() else None
+    last = parse_when(until, "until") if until.strip() else None
+    return rel, needle, first, last
 
 
 class WikiTools:
@@ -142,7 +159,7 @@ class WikiTools:
         notices = []
         file = self._file(rel)
         if file is None:
-            target = follow_rename(rel, await self.mirror.renames(), lambda p: self._file(p) is not None)
+            target, _ = await self._moved(rel)
             if target is None:
                 raise SourceError(f"page not found: {rel[:200]}")
             notices.append(Notice("moved", f"{rel} → {target}"))
@@ -161,15 +178,12 @@ class WikiTools:
         commit = version.commit
         stamp = local_time(version.date)
         gone = await history.blob_id(head, rel) is None
-        target = None  # where `rel` lives on at head, if it was renamed since
-        last = None  # else, for a page renamed and later deleted: its last name
-        if gone:
-            renames = await self.mirror.renames()
-            target = follow_rename(rel, renames, lambda p: self._file(p) is not None)
-            last = None if target else last_name(rel, renames)
+        target, last = await self._moved(rel) if gone else (None, None)
         name = await history.name_at(head, commit, rel)
         if name is None and (target or last):
             name = await history.name_at(head, commit, target or last)
+        elif name == rel and (target or last) and await history.name_at(head, commit, target or last) != rel:
+            target = last = None  # `rel` named another page then, one that reused the name and is gone now
         if name is None:
             message = f"page did not exist at {stamp} ({commit[:10]}): {rel[:200]}"
             first = await history.first_version(head, rel)
@@ -192,26 +206,25 @@ class WikiTools:
         meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts, "version_date": stamp}
         return self._envelope([self._item(page, page.text, meta, commit, url=False)], notices)
 
+    async def _moved(self, rel: str) -> tuple[str | None, str | None]:
+        """For a path no page has at HEAD: the page it was renamed to that exists now, else None; and, without such a
+        page, the last name of a page renamed and later deleted, else None."""
+        renames = await self.mirror.renames()
+        target = follow_rename(rel, renames, lambda p: self._file(p) is not None)
+        return target, None if target else last_name(rel, renames)
+
     async def history(self, path: str, text: str, since: str, until: str, limit: int) -> Envelope:
         """The changes of a page, or the commits that added or removed a text, newest first (spec §5, §6)."""
-        needle = text.strip()
-        if not path.strip() and not needle:
-            raise SourceError("give path, text or both")
-        rel = page_path(path) if path.strip() else None
-        bad_text = not 3 <= len(needle) <= 200 or has_hidden_characters(needle)  # control characters break lines
-        if needle and bad_text:
-            raise SourceError("text must be one line of 3 to 200 characters")
-        first = parse_when(since, "since", commits=False) if since.strip() else None
-        last = parse_when(until, "until") if until.strip() else None
+        rel, needle, first, last = _history_args(path, text, since, until)
         await self.refresh()
         head = self.mirror.head or ""
         if isinstance(last, str):  # the log takes the full id of a commit on the main line
             last = (await self.history_reader.resolve(head, last)).commit
         notices = []
         if rel is not None and await self.history_reader.blob_id(head, rel) is None:
-            renames = await self.mirror.renames()
             # a page renamed and later deleted goes on under its last name; a deleted page never renamed keeps its name
-            target = follow_rename(rel, renames, lambda p: self._file(p) is not None) or last_name(rel, renames)
+            current, last_known = await self._moved(rel)
+            target = current or last_known
             if target is not None:
                 notices.append(Notice("moved", f"{rel} → {target}"))
                 rel = target
@@ -228,11 +241,11 @@ class WikiTools:
             what = f"{rel} was created again in {again} ({when}); an earlier page had this name: "
             notices.append(Notice("earlier_page", what + f"call again with until={again}"))
         if not items:
-            what = f"no commit added or removed '{needle}'" if needle else f"no change of {rel}"
-            if needle and rel:
-                what += f" in {rel}"
-            what += f" since {first}" if first else ""
-            what += f" until {last if not isinstance(last, str) else until.strip()}" if last else ""
+            what = f"no change of {rel}"
+            if needle:
+                what = f"no commit added or removed '{needle}'" + (f" in {rel}" if rel else "")
+            for name, value in (("since", since), ("until", until)):
+                what += f" {name} {value.strip()}" if value.strip() else ""  # as given: a date or a short commit
             notices.append(Notice("nothing_found", what))
         return self._envelope(items, notices)
 
@@ -315,12 +328,7 @@ class WikiTools:
             return await self.history(path, text, since, until, limit)
 
         how = "lexical (trigram, finds parts of words)" + (" and semantic, reranked" if tei else "")
-        fix_tool = {"pr_only": f"{n}_propose", "direct_write": f"{n}_write"}.get(self.config.mode)
-        fix = (
-            f"Fix findings with {fix_tool} if you have it, otherwise tell the user."
-            if fix_tool
-            else "Tell the user about findings."
-        )
+        fix = f"Findings: {fix_hint(n, self.config.mode)}."
         tools = [
             Capability(
                 f"{n}_search",
@@ -335,8 +343,9 @@ class WikiTools:
                 f"Full page by path (from {n}_search or {n}_list): the whole file including its front matter, the "
                 "scalar front matter fields, structured facts (meta.facts), commit, URL. Old paths of moved pages are "
                 "followed (warning 'moved'). `at` (a date YYYY-MM-DD or a commit id) returns the page as it was "
-                "then, marked with the warning 'historical'; use it only when the user asks about an earlier state or "
-                f"when {n}_history shows a commit whose whole version you need.",
+                "then, marked with the warning 'historical' (dates and times in the server's time zone); use it only "
+                f"when the user asks about an earlier state or when {n}_history shows a commit whose whole version "
+                "you need.",
                 f"{n}:read",
                 read,
                 timeout=FETCH_TIMEOUT + 15 + 5,
@@ -365,11 +374,12 @@ class WikiTools:
                 "counts at its merge). With `path`: the changes of that page (date, author, commit message, `Client` "
                 "of agent writes, merged commits, the changed lines). With `text`: the commits that added or removed "
                 "this text (case-insensitive, fixed text), on all pages or only on `path`. `since`/`until` are dates "
-                "(YYYY-MM-DD); `until` also takes a commit to page on (see the warning 'more'). Use this only when "
-                "the user asks about an earlier state or about something no longer in the wiki: read the current page "
-                "first and, if it keeps its own change log, that log; the history also shows changes the log does not "
-                "mention. Commit messages vary in quality: if the reason for a change is not clear from them, tell the "
-                f"user so instead of guessing. The whole version at a commit: {n}_read with `at`.",
+                "(YYYY-MM-DD) in the server's time zone, as are the times shown; `until` also takes a commit to page "
+                "on (see the warning 'more'). Use this only when the user asks about an earlier state or about "
+                "something no longer in the wiki: read the current page first and, if it keeps its own change log, "
+                "that log; the history also shows changes the log does not mention. Commit messages vary in quality: "
+                "if the reason for a change is not clear from them, tell the user so instead of guessing. The whole "
+                f"version at a commit: {n}_read with `at`.",
                 f"{n}:read",
                 history,
                 timeout=FETCH_TIMEOUT + 45,
@@ -381,12 +391,14 @@ class WikiTools:
 
     def _write_capability(self) -> Capability:
         n, writer = self.name, self.writer
+        tool = f"{n}_{WRITE_TOOLS[self.config.mode]}"
         rules = (
             f"Read the pages first ({n}_read) and pass meta.commit of that read as `base`: the call fails if a touched "
             "page changed since. Pages need front matter like the existing pages of the same folder (see SCHEMA.md if "
             "present). `updated` is set to today's date on every page whose text the call changes: leave it as it is. "
             "The wiki validator runs before anything is pushed and reports all findings in one answer. "
-            f"At most {self.config.max_changes} changes per call. "
+            f"At most {self.config.max_changes} changes per call and {self.config.max_page_kb} KB per written page; "
+            f"the title or commit message is one line of at most {MAX_LINE} characters. "
             "A timeout does not stop a write: it finishes in the background, so read the pages before calling again "
             "(for a proposal, calling again opens another pull request; ask the user)."
         )
@@ -402,7 +414,7 @@ class WikiTools:
 
             text = "Propose a change as a pull request for human review; nothing changes until a human merges it. "
             text += CHANGES_HELP + rules + " Returns the pull request URL."
-            return Capability(f"{n}_propose", text, f"{n}:write", propose, timeout=WRITE_TIMEOUT)
+            return Capability(tool, text, f"{n}:write", propose, timeout=WRITE_TIMEOUT)
 
         async def write(
             message: str,
@@ -413,4 +425,4 @@ class WikiTools:
 
         text = "Write a change directly to the wiki: one commit, no review. `message` is the commit message. "
         text += CHANGES_HELP + rules + " Returns the commit."
-        return Capability(f"{n}_write", text, f"{n}:write", write, timeout=WRITE_TIMEOUT)
+        return Capability(tool, text, f"{n}:write", write, timeout=WRITE_TIMEOUT)

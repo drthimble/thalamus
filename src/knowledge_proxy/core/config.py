@@ -188,3 +188,8 @@ def section_secret(section: Mapping[str, Any], key: str, where: str) -> str:
         return resolve_secret(section, key)
     except ConfigError as exc:
         raise ConfigError(f"{where}: {exc}") from None
+
+
+def optional_secret(section: Mapping[str, Any], key: str, where: str) -> str | None:
+    """`section_secret` for a secret a section may leave out: None if it names neither `<key>_env` nor `<key>_file`."""
+    return section_secret(section, key, where) if section.get(f"{key}_env") or section.get(f"{key}_file") else None

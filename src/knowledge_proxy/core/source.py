@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import time
 from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
@@ -22,6 +24,14 @@ def elapsed_ms(started: float) -> int:
 def describe(exc: BaseException) -> str:
     """An exception for `kp smoke` and CLI output: `Type: message`, the bare type without a message."""
     return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+
+
+async def cancel(task: asyncio.Task | None) -> None:
+    """Cancel a background task and wait for its end; nothing for None. The caller drops its reference."""
+    if task is not None:
+        task.cancel()
+        with contextlib.suppress(asyncio.CancelledError):
+            await task
 
 
 def one_line(text: object, limit: int = 300) -> str:

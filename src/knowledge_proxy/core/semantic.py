@@ -15,7 +15,7 @@ from typing import Any
 import httpx2
 from pydantic import Field, field_validator
 
-from knowledge_proxy.core.config import PositiveDuration, StrictModel, no_credentials, parse_section, section_secret
+from knowledge_proxy.core.config import PositiveDuration, StrictModel, no_credentials, optional_secret, parse_section
 
 log = logging.getLogger(__name__)
 
@@ -182,9 +182,6 @@ def semantic_client(section: dict[str, Any]) -> TeiClient:
     """The client of a raw `[semantic]` section, with the server keys that are configured; errors start with
     "[semantic]". Each user (every wiki, memory_search_all) builds its own: own connections, own slots."""
     config = parse_section(SemanticConfig, section, "[semantic]")
-    embed_token = rerank_token = None
-    if config.embed_token_env or config.embed_token_file:
-        embed_token = section_secret(section, "embed_token", "[semantic]")
-    if config.rerank_token_env or config.rerank_token_file:
-        rerank_token = section_secret(section, "rerank_token", "[semantic]")
+    embed_token = optional_secret(section, "embed_token", "[semantic]")
+    rerank_token = optional_secret(section, "rerank_token", "[semantic]")
     return TeiClient(config, embed_token=embed_token, rerank_token=rerank_token)

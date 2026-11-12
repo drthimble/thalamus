@@ -10,6 +10,14 @@ from knowledge_proxy.core.config import Duration, StrictModel, no_credentials
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.sources.wiki.forge import FORGES
 
+WRITE_TOOLS = {"pr_only": "propose", "direct_write": "write"}  # the write tool <name>_<tool> of each write mode
+
+
+def fix_hint(name: str, mode: str) -> str:
+    """What an agent does about the findings of the wiki check: fix them with the wiki's write tool or tell the user."""
+    tool = WRITE_TOOLS.get(mode)
+    return f"fix them with {name}_{tool} if you have it, otherwise tell the user" if tool else "tell the user"
+
 
 class ForgeConfig(StrictModel):
     """`forge = { type, api_url }`: where pull requests are opened. api_url is the repository's full API address."""

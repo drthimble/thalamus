@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import difflib
 import json
 import logging
@@ -14,6 +13,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.envelope import Notice
+from knowledge_proxy.core.source import cancel
 
 log = logging.getLogger(__name__)
 
@@ -89,11 +89,8 @@ class DriftWatch:
             self._task = asyncio.create_task(self._loop())
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        await cancel(self._task)
+        self._task = None
 
     async def _loop(self) -> None:
         while True:

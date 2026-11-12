@@ -3,22 +3,20 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 import time
 from typing import Any
 
 from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import AppConfig, parse_section, section_secret
+from knowledge_proxy.core.config import AppConfig, optional_secret, parse_section
 from knowledge_proxy.core.envelope import Envelope
 from knowledge_proxy.core.semantic import semantic_client
-from knowledge_proxy.core.source import SmokeResult, SourceError, describe, elapsed_ms
+from knowledge_proxy.core.source import SmokeResult, SourceError, cancel, describe, elapsed_ms
 from knowledge_proxy.sources.wiki.capabilities import WikiTools
 from knowledge_proxy.sources.wiki.check import WikiCheck
 from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.forge import FORGES, Forge
 from knowledge_proxy.sources.wiki.index import SectionIndex
-from knowledge_proxy.sources.wiki.page import Page
 from knowledge_proxy.sources.wiki.pages import load_pages
 from knowledge_proxy.sources.wiki.repo import Git, WikiMirror
 from knowledge_proxy.sources.wiki.search import hybrid_search
@@ -48,9 +46,8 @@ class WikiSource:
         self.semantic = semantic
         self.writer = writer
         self.forge = forge  # `kp smoke` checks the token's rights with it
-        self._pages: dict[str, Page] = {}
         self._index: SectionIndex | None = None
-        self._head: str | None = None  # HEAD that _pages and _index were built from
+        self._head: str | None = None  # HEAD that _index was built from
         self._started = False
         self._task: asyncio.Task | None = None
         self.check = WikiCheck(name, mirror, config.mode)
@@ -69,11 +66,11 @@ class WikiSource:
         if head is None:
             raise SourceError(f"{self.name} is unavailable (no successful sync yet)")
         if self._index is None or head != self._head:
-            self._pages = load_pages(self.mirror.directory, self.config.ignore)
-            self._index = SectionIndex(self._pages)
+            pages = load_pages(self.mirror.directory, self.config.ignore)
+            self._index = SectionIndex(pages)
             self._head = head
             sections = len(self._index.sections)
-            log.info("%s: indexed %d pages (%d sections) at %s", self.name, len(self._pages), sections, head[:10])
+            log.info("%s: indexed %d pages (%d sections) at %s", self.name, len(pages), sections, head[:10])
             if self.semantic is not None:
                 self.semantic.use(self._index)
         if self._started:
@@ -94,11 +91,8 @@ class WikiSource:
 
     async def stop(self) -> None:
         self._started = False
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        await cancel(self._task)
+        self._task = None
         await self.check.stop()
         if self.semantic is not None:
             await self.semantic.stop()
@@ -137,13 +131,13 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     where = f"source {name!r}"
     config = parse_section(WikiConfig, section, where)
     tei = semantic_client(app.semantic) if app.semantic is not None else None
-    token = section_secret(section, "token", where) if config.token_env or config.token_file else None  # optional
+    token = optional_secret(section, "token", where)
     data = app.data_dir.absolute()
     git = Git(data / "git-home", token)
     mirror = WikiMirror(name, config.repo_url, config.branch, data / "wikis" / name, git, config.pull_ttl)
     semantic = None
     if tei is not None:
-        semantic = Semantic(tei.config, tei, EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite"))
+        semantic = Semantic(tei, EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite"))
     forge = FORGES[config.forge.type](config.forge.api_url, token) if config.forge is not None else None
     writer = None
     if config.mode != "read":  # writes go through a clone of their own, never the read mirror (spec §9.6)

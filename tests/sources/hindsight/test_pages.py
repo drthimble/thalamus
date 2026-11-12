@@ -1,88 +1,12 @@
 import pytest
+from fake_hindsight import DEFAULT_PAGES, DEFAULT_TREE, default_page_hits
 
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.hindsight.pages import hit_items, page_item, tree_items
 
-TREE = [
-    {
-        "id": "kf-homelab",
-        "kind": "folder",
-        "name": "Homelab",
-        "parent_id": None,
-        "managed": False,
-        "timestamp": "2026-10-01T08:00:00+00:00",
-        "children": [
-            {
-                "id": "kf-net",
-                "kind": "folder",
-                "name": "Network",
-                "parent_id": "kf-homelab",
-                "managed": False,
-                "timestamp": "2026-10-01T08:00:00+00:00",
-                "children": [
-                    {
-                        "id": "kp-ports",
-                        "kind": "page",
-                        "name": "Ports",
-                        "parent_id": "kf-net",
-                        "managed": False,
-                        "mental_model_id": "mm-1",
-                        "description": "Which ports do the services use?",
-                        "tags": ["homelab"],
-                        "timestamp": "2026-10-18T03:00:00.148943+00:00",
-                        "is_stale": True,
-                        "trigger": {"mode": "delta", "refresh_after_consolidation": True},
-                    },
-                ],
-            },
-            {
-                "id": "kf-empty",
-                "kind": "folder",
-                "name": "Empty",
-                "parent_id": "kf-homelab",
-                "managed": False,
-                "timestamp": "2026-10-01T08:00:00+00:00",
-                "children": [],
-            },
-        ],
-    },
-    {
-        "id": "kp-stack",
-        "kind": "page",
-        "name": "Stack",
-        "parent_id": None,
-        "managed": False,
-        "mental_model_id": "mm-2",
-        "description": "What runs where?",
-        "tags": [],
-        "timestamp": "2026-10-17T03:00:00+00:00",
-        "is_stale": False,
-    },
-]
-
-HIT = {
-    "id": "kp-ports",
-    "name": "Ports",
-    "mental_model_id": "mm-1",
-    "source_query": "Which ports do the services use?",
-    "snippet": "Ports about q",
-    "score": 1.0,
-    "updated_at": "2026-10-18T03:00:00+00:00",
-}
-
-PAGE = {
-    "id": "kp-ports",
-    "name": "Ports",
-    "type": "knowledge-page",
-    "description": "Which ports do the services use?",
-    "tags": ["homelab"],
-    "timestamp": "2026-10-18T03:00:00+00:00",
-    "markdown": "---\nid: kp-ports\ntitle: Ports\n---\n\n# Ports\n\nHindsight listens on 8888.",
-}
-
 
 def test_tree_items_flatten_pages_with_folder_path():
-    items = tree_items({"roots": TREE})  # TREE: Homelab/Network/Ports (stale), empty folder, Stack on top
+    items = tree_items({"roots": DEFAULT_TREE})  # Homelab/Network/Ports (stale), empty folder, Stack on top
     assert [i.ref for i in items] == ["kp-ports", "kp-stack"]
     ports, stack = items
     assert (ports.title, ports.content) == ("Ports", "Which ports do the services use?")
@@ -113,7 +37,7 @@ def test_tree_items_reject_a_missing_tree(data):
 
 
 def test_hit_items_map_snippet_question_and_date():
-    [item] = hit_items({"results": [HIT], "total": 1})  # HIT like the default hit, snippet "Ports about q"
+    [item] = hit_items({"results": default_page_hits("q"), "total": 1})
     assert (item.ref, item.title, item.content) == ("kp-ports", "Ports", "Ports about q")
     assert item.synthesized
     assert item.meta == {"question": "Which ports do the services use?", "updated": "2026-10-18"}  # no score
@@ -126,7 +50,7 @@ def test_hit_items_reject_a_missing_list(data):
 
 
 def test_page_item_keeps_the_markdown():
-    item = page_item(PAGE)  # PAGE like the default page
+    item = page_item(DEFAULT_PAGES["kp-ports"])
     assert (item.ref, item.title) == ("kp-ports", "Ports")
     assert item.content.startswith("---\nid: kp-ports")
     assert item.synthesized

@@ -16,7 +16,7 @@ from typing import NamedTuple
 
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.pages import is_ignored
-from knowledge_proxy.sources.wiki.repo import GitError, WikiMirror, rename_steps
+from knowledge_proxy.sources.wiki.repo import COMMIT_ID, GitError, WikiMirror, literal, name_status, rename_steps
 
 ENTRY_LINES = 60  # diff lines of one history entry, over all its pages
 ANSWER_LINES = 600  # diff lines of one answer, over all its entries
@@ -28,7 +28,6 @@ UNAVAILABLE = "the wiki history is unavailable (git failed); try again"
 SLOW = "the history search took too long; narrow it with since"
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
-_COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _PAGE_MODES = {"100644", "100755"}  # regular files; a symlink (120000) or a submodule is no page
 _FIRST_PARENT = ("--first-parent", "--diff-merges=first-parent")  # a merge counts with its diff to the first parent
 # A commit's diff to its first parent (to the empty tree for a root commit), renames detected.
@@ -51,7 +50,7 @@ def parse_when(value: str, name: str, commits: bool = True) -> date | str:
             return date.fromisoformat(text)
     if not commits:
         raise SourceError(f"{name} must be a date (YYYY-MM-DD)")
-    if _COMMIT.fullmatch(text.lower()):
+    if COMMIT_ID.fullmatch(text.lower()):
         return text.lower()
     raise SourceError(f"{name} must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)")
 
@@ -95,11 +94,6 @@ def text_pattern(text: str) -> re.Pattern[str]:
     return re.compile("".join(alternatives), re.IGNORECASE | re.ASCII)
 
 
-def literal(path: str) -> str:
-    """`path` as a git pathspec without magic: `[`, `*`, `?` or a leading `:` in a page name stay plain characters."""
-    return f":(literal){path}"
-
-
 def _git_day(day: date) -> date:
     """`day` moved into the years git reads; no commit lies outside them, so a bound there selects the same commits."""
     return min(max(day, _FIRST_DAY), _LAST_DAY)
@@ -135,10 +129,10 @@ def cap_pages(labels: list[str]) -> list[str]:
     return [*labels[:MAX_PAGES], f"… and {len(labels) - MAX_PAGES} more pages"]
 
 
-def spend(entries: list[Entry], budget: int | None = None) -> list[Entry]:
-    """`entries` within a budget of diff lines (default ANSWER_LINES, read now): an entry that crosses the budget is
-    still given whole, the entries after it lose their diff (`omitted`)."""
-    left = ANSWER_LINES if budget is None else budget
+def spend(entries: list[Entry]) -> list[Entry]:
+    """`entries` within the budget of ANSWER_LINES diff lines: an entry that crosses the budget is still given whole,
+    the entries after it lose their diff (`omitted`)."""
+    left = ANSWER_LINES
     spent = []
     for entry in entries:
         if left <= 0:
@@ -289,11 +283,12 @@ class WikiHistory:
         pattern = text_pattern(text)
         entries: list[Entry] = []
         for commit, pathspec in candidates:
+            changes = await self._text_changes(commit, pickaxe, pathspec, ignore)
+            if not changes:  # e.g. only ignored pages: no entry, and no reason for `more`
+                continue
             if len(entries) == limit:
                 return Log(entries, True)  # `again` waits for the last page, as in page_log
-            entry = await self._text_entry(commit, pickaxe, pattern, pathspec, ignore)
-            if entry is not None:
-                entries.append(entry)
+            entries.append(await self._text_entry(commit, changes, pattern))
         return Log(entries, False, again)
 
     async def _life(
@@ -315,7 +310,7 @@ class WikiHistory:
             "log", *_FIRST_PARENT, "--follow", "-M", "--name-status", "-z", "--format=%H", *limits, *_since(since),
             start, "--", literal(name),
         )
-        found = _follow_log(out)
+        found = name_status(out, commits=True)  # newest first, one change of the followed file per commit
         end = next((i for i, change in enumerate(found) if change[1] in ("A", "C")), len(found) - 1)
         if end + 1 < len(found) and found[end][1] == "A" and found[end][3] == name:
             return found[: end + 1], (await self._versions("-1", found[end][0]))[0]
@@ -330,20 +325,18 @@ class WikiHistory:
         )
         return out.decode().split()
 
-    async def _text_entry(
-        self,
-        commit: str,
-        pickaxe: tuple[str, ...],
-        pattern: re.Pattern[str],
-        pathspec: tuple[str, ...],
-        ignore: list[str],
-    ) -> Entry | None:
-        """The entry of `commit` for its pages in `pathspec` (outside the globs `ignore`) where the count of the text
-        changes, sorted by path; None if there is none. `pattern` is the text as text_pattern finds it."""
+    async def _text_changes(
+        self, commit: str, pickaxe: tuple[str, ...], pathspec: tuple[str, ...], ignore: list[str]
+    ) -> list[tuple[str, str, str]]:
+        """The changes (status letter, old path, new path) of `commit` to its pages in `pathspec` (outside the globs
+        `ignore`) where the count of the text changes, sorted by path."""
         out = await self._git(*_SHOW_DIFF, *pickaxe, "--name-status", "-z", commit, "--", *pathspec)
-        changes = sorted((c for c in _name_status(out) if not is_ignored(c[2], ignore)), key=lambda c: c[2])
-        if not changes:
-            return None
+        changes = [(status, old, new) for _, status, old, new in name_status(out) if not is_ignored(new, ignore)]
+        return sorted(changes, key=lambda c: c[2])
+
+    async def _text_entry(self, commit: str, changes: list[tuple[str, str, str]], pattern: re.Pattern[str]) -> Entry:
+        """The entry of `commit` for its `changes` (from _text_changes). `pattern` is the text as text_pattern finds
+        it."""
         labels, diff = [], []
         for status, old, new in changes[:MAX_PAGES]:  # the pages beyond are only counted
             kind, hunks = _text_hunks(await self._hunks(commit, *_paths(status, old, new)), pattern)
@@ -427,39 +420,6 @@ class WikiHistory:
             return await self.mirror.git.run(*args, cwd=self.mirror.directory)
         except GitError as exc:
             raise SourceError(slow if slow and "timed out" in str(exc) else failure) from None
-
-
-def _follow_log(raw: bytes) -> list[tuple[str, str, str, str]]:
-    """Output of `log --follow --name-status -z --format=%H` -> [(commit, status letter, old path, new path)], newest
-    first; the paths are equal unless renamed or copied. Each commit carries the one change of the followed file:
-    `<id>\\0\\n<status>\\0<path>[\\0<new path>]\\0`."""
-    tokens = raw.decode("utf-8", "replace").split("\0")
-    found, i = [], 0
-    while i + 2 < len(tokens):
-        commit, status = tokens[i].strip(), tokens[i + 1].strip()[:1]
-        if status in ("R", "C"):  # R094 old new
-            found.append((commit, status, tokens[i + 2], tokens[i + 3]))
-            i += 4
-        else:
-            found.append((commit, status, tokens[i + 2], tokens[i + 2]))
-            i += 3
-    return found
-
-
-def _name_status(raw: bytes) -> list[tuple[str, str, str]]:
-    """Output of `--name-status -z --format=` for one commit -> [(status letter, old path, new path)]; the paths are
-    equal unless renamed or copied."""
-    tokens = raw.decode("utf-8", "replace").split("\0")
-    found, i = [], 0
-    while i + 1 < len(tokens):
-        status = tokens[i].strip()[:1]
-        if status in ("R", "C"):  # R094 old new
-            found.append((status, tokens[i + 1], tokens[i + 2]))
-            i += 3
-        else:
-            found.append((status, tokens[i + 1], tokens[i + 1]))
-            i += 2
-    return found
 
 
 def _paths(status: str, old: str, new: str) -> tuple[str, ...]:

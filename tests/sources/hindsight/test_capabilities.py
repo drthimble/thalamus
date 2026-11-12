@@ -145,18 +145,18 @@ async def test_explore_caps_the_followups(hindsight_server):
 
 
 @pytest.mark.parametrize(
-    "options,limit,message",
+    "options,message",
     [
-        ({"reflect_delay": 0.6}, "0.2s", None),  # only this case needs the tight limit; the others must not hit it
-        ({"reflect_result": {"text": "", "structured_output": {"summary": "", "queries": []}}}, "5s", None),
-        ({"reflect_result": {"error": "llm down", "text": ""}}, "5s", "orientation failed; direct recall instead"),
-        ({"reflect_result": {"text": "", "structured_output": "not a dict"}}, "5s", None),
+        ({"reflect_result": {"text": "", "structured_output": {"summary": "", "queries": []}}}, None),
+        # a timeout fails the reflect call like this upstream error does (test_call_deadline_is_enforced)
+        ({"reflect_result": {"error": "llm down", "text": ""}}, "orientation failed; direct recall instead"),
+        ({"reflect_result": {"text": "", "structured_output": "not a dict"}}, None),
     ],
-    ids=["timeout", "empty-orientation", "reflect-error", "bad-structured-output"],
+    ids=["empty-orientation", "reflect-error", "bad-structured-output"],
 )
-async def test_explore_falls_back_to_a_direct_recall(hindsight_server, options, limit, message):
+async def test_explore_falls_back_to_a_direct_recall(hindsight_server, options, message):
     url, state = await hindsight_server(**options)
-    env = await tools(url, explore={"timeout": limit})["explore"].handler(question="Q?")
+    env = await tools(url)["explore"].handler(question="Q?")
     assert [i.ref for i in env.items] == ["m-Q?"]
     assert not any(i.synthesized for i in env.items)
     assert [w.code for w in env.warnings] == ["explore_degraded"]
@@ -167,7 +167,7 @@ async def test_explore_falls_back_to_a_direct_recall(hindsight_server, options, 
 
 async def test_explore_fails_when_everything_fails(hindsight_server):
     url, _ = await hindsight_server(fail_recall=True, reflect_result={"error": "llm down", "text": ""})
-    with pytest.raises(SourceError):
+    with pytest.raises(SourceError, match=r"^hindsight recall failed \(upstream error\)$"):
         await tools(url)["explore"].handler(question="Q?")
 
 
@@ -178,17 +178,32 @@ async def test_explore_keeps_the_orientation_when_recalls_fail(hindsight_server)
     assert [w.code for w in env.warnings] == ["partial_failure"]
 
 
-async def test_explore_waits_for_a_reflect_slower_than_the_base_timeout(hindsight_server):
-    url, _ = await hindsight_server(reflect_delay=0.5)
-    env = await tools(url, timeout="0.2s", explore={"timeout": "5s"})["explore"].handler(question="Q?")
-    assert env.items[0].ref == "orientation"
-    assert env.warnings == []
+async def test_every_call_gets_the_timeout_of_its_capability(hindsight_server, monkeypatch):
+    url, _ = await hindsight_server()
+    timeouts = []
+    call = HindsightUpstream.call
 
+    async def recording(self, tool, arguments, timeout):
+        timeouts.append((tool, timeout))
+        return await call(self, tool, arguments, timeout)
 
-async def test_reflect_may_take_longer_than_the_base_timeout(hindsight_server):
-    url, _ = await hindsight_server(reflect_delay=0.3, reflect_result={"text": "slow answer"})
-    env = await tools(url, timeout="0.1s", reflect_timeout="5s")["reflect"].handler(question="Q?")
-    assert env.items[0].content == "slow answer"
+    monkeypatch.setattr(HindsightUpstream, "call", recording)
+    caps = tools(url, timeout="11s", reflect_timeout="22s", explore={"timeout": "33s"})
+    await caps["recall"].handler(query="q")
+    await caps["reflect"].handler(question="Q?")
+    await caps["explore"].handler(question="Q?")  # orientation, then one recall of its follow-up
+    await caps["pages_tree"].handler()
+    await caps["pages_search"].handler(query="q")
+    await caps["pages_read"].handler(page_id="kp-ports")
+    assert timeouts == [
+        ("recall", 11.0),
+        ("reflect", 22.0),
+        ("reflect", 33.0),
+        ("recall", 11.0),
+        ("get_knowledge_base_tree", 11.0),
+        ("search_knowledge_base", 11.0),
+        ("get_knowledge_page", 11.0),
+    ]
 
 
 async def test_explore_sends_the_orientation_request(hindsight_server):
@@ -231,13 +246,13 @@ async def test_explore_reports_partial_failures(hindsight_server):
 
 async def test_reflect_with_empty_answer_is_an_error(hindsight_server):
     url, _ = await hindsight_server(reflect_result={"text": None})
-    with pytest.raises(SourceError):
+    with pytest.raises(SourceError, match="^hindsight reflect returned an empty answer$"):
         await tools(url)["reflect"].handler(question="Q?")
 
 
 async def test_recall_with_bad_shape_is_a_source_error(hindsight_server):
     url, _ = await hindsight_server(memories=lambda q: None)
-    with pytest.raises(SourceError):
+    with pytest.raises(SourceError, match="^hindsight recall returned no result list$"):
         await tools(url)["recall"].handler(query="q")
 
 

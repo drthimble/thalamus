@@ -19,12 +19,9 @@ from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
 
 log = logging.getLogger(__name__)
 
+SEARCH, ASK, DOCUMENTS = "POST /query/data", "POST /query", "POST /documents/paginated"  # upstream operations
 # Upstream operation -> facade tool suffixes that depend on it (drift check and `kp upstream accept` pin these).
-USED_BY: dict[str, tuple[str, ...]] = {
-    "POST /query/data": ("search",),
-    "POST /query": ("ask",),
-    "POST /documents/paginated": ("documents",),
-}
+USED_BY: dict[str, tuple[str, ...]] = {SEARCH: ("search",), ASK: ("ask",), DOCUMENTS: ("documents",)}
 
 Mode = Literal["local", "global", "hybrid", "naive", "mix"]  # no "bypass": it only relays to the LLM
 SEP = "<SEP>"  # LightRAG's separator inside merged graph values
@@ -174,11 +171,17 @@ class LightRagTools:
             source=self.name, trust=self.config.trust, items=items, warnings=self._warnings() + (extra or [])
         )
 
+    async def _request(self, operation: str, timeout: float, body: dict[str, Any], **options: bool) -> dict[str, Any]:
+        """The upstream `operation` (a key of USED_BY, so the drift check pins exactly what is called), named by the
+        tool that uses it."""
+        method, path = operation.split(" ", 1)
+        return await self.upstream.request(USED_BY[operation][0], method, path, timeout, body, **options)
+
     async def search(self, query: str, mode: Mode = "mix", max_tokens: int | None = None) -> Envelope:
         _check_query(query)
         tokens = max_tokens or self.config.max_tokens
         body = {"query": query, "mode": mode, **budget(tokens)}
-        data = await self.upstream.request("search", "POST", "/query/data", self.config.timeout, body)
+        data = await self._request(SEARCH, self.config.timeout, body)
         if data.get("status") == "failure":
             meta = data.get("metadata")
             if isinstance(meta, dict) and meta.get("failure_reason") == "no_results":
@@ -205,7 +208,7 @@ class LightRagTools:
     async def ask(self, question: str, mode: Mode = "mix") -> Envelope:
         _check_query(question)
         body = {"query": question, "mode": mode, "include_references": True}
-        data = await self.upstream.request("ask", "POST", "/query", self.config.ask_timeout, body)
+        data = await self._request(ASK, self.config.ask_timeout, body)
         answer = data.get("response")
         if not isinstance(answer, str) or not answer.strip():
             raise SourceError("lightrag ask returned an empty answer")
@@ -218,9 +221,7 @@ class LightRagTools:
 
     async def documents(self, default_workspace: bool = False) -> Envelope:
         body = {"page": 1, "page_size": PAGE_SIZE, "sort_field": "file_path", "sort_direction": "asc"}
-        data = await self.upstream.request(
-            "documents", "POST", "/documents/paginated", self.config.timeout, body, default_workspace=default_workspace
-        )
+        data = await self._request(DOCUMENTS, self.config.timeout, body, default_workspace=default_workspace)
         if not isinstance(data.get("documents"), list):
             log.warning("lightrag documents returned no document list: %s", one_line(data))
             raise SourceError("lightrag documents failed (upstream error)")
@@ -273,7 +274,8 @@ class LightRagTools:
             Capability(
                 f"{n}_documents",
                 "List the documents of this collection: file, processing status, size in characters, chunks, "
-                "indexed date and the first lines of the text (often the title page). Fast, no LLM.",
+                "indexed date and the first lines of the text (often the title page). Fast, no LLM. At most the "
+                f"first {PAGE_SIZE} documents by file name (warning 'truncated' if there are more).",
                 f"{n}:read",
                 documents,
                 timeout=cfg.timeout + 5,

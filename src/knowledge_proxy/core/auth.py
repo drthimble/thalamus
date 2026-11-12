@@ -66,7 +66,7 @@ class ClientRegistry:
         return bool(self._waits)
 
     def check_scopes(self, offered: set[str]) -> None:
-        """Fail if a client holds a scope the server does not offer (typo, removed source, v1 ':write')."""
+        """Fail if a client holds a scope the server does not offer (typo, removed source, ':write' of a wiki without a write mode)."""
         for name, _, scopes in self._clients:
             unknown = scopes - offered
             if unknown:

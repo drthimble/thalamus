@@ -7,7 +7,6 @@ query: vectors are filled in one background task per index; a search uses the ve
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import hashlib
 import heapq
 import logging
@@ -17,7 +16,8 @@ import time
 from array import array
 from pathlib import Path
 
-from knowledge_proxy.core.semantic import SemanticConfig, SemanticError, TeiClient, Vector
+from knowledge_proxy.core.semantic import SemanticError, TeiClient, Vector
+from knowledge_proxy.core.source import cancel
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, Section
 
@@ -71,8 +71,8 @@ class EmbeddingCache:
 class Semantic:
     """Vectors of the current index, the background fill and the nearest-neighbour search."""
 
-    def __init__(self, config: SemanticConfig, tei: TeiClient, cache: EmbeddingCache):
-        self.config = config
+    def __init__(self, tei: TeiClient, cache: EmbeddingCache):
+        self.config = tei.config
         self.tei = tei
         self.cache = cache
         self.vectors: dict[int, Vector] = {}  # section id of the current index -> vector
@@ -143,10 +143,7 @@ class Semantic:
         return [i for _, i in heapq.nlargest(k, scored)]
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        await cancel(self._task)
+        self._task = None
         await self.tei.close()
         self.cache.close()

@@ -18,6 +18,7 @@ from knowledge_proxy.sources.wiki.repo import (
     follow_rename,
     git_env,
     last_name,
+    name_status,
     parse_renames,
     rename_steps,
 )
@@ -133,6 +134,16 @@ def test_parse_renames_newest_wins():
     raw = b"R100\0b.md\0c.md\0R098\0a.md\0b.md\0\nR090\0a.md\0old.md\0"
     assert parse_renames(raw) == {"b.md": "c.md", "a.md": "b.md"}
     assert parse_renames(b"") == {}
+
+
+def test_name_status_reads_a_diff_and_a_follow_log():
+    diff = b"M\0R.md\0R100\0a.md\0b.md\0C075\0b.md\0copy.md\0"
+    assert name_status(diff) == [
+        ("", "M", "R.md", "R.md"), ("", "R", "a.md", "b.md"), ("", "C", "b.md", "copy.md"),
+    ]
+    follow = b"c2\0\nR100\0b.md\0c.md\0c1\0\nA\0b.md\0"  # `--format=%H`: each change after its commit
+    assert name_status(follow, commits=True) == [("c2", "R", "b.md", "c.md"), ("c1", "A", "b.md", "b.md")]
+    assert name_status(b"") == [] and name_status(b"", commits=True) == []
 
 
 def test_rename_steps_keep_the_order():

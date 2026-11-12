@@ -95,6 +95,13 @@ async def test_failures_become_generic_source_errors(fake_lightrag, caplog, setu
     assert "RAG-KEY" not in caplog.text
 
 
+async def test_the_fake_refuses_body_fields_the_lock_does_not_know(fake_lightrag, caplog):
+    # LightRAG ignores unknown fields; the fake refuses them, so a misspelled field name fails the tests
+    with pytest.raises(SourceError, match=r"^lightrag search failed \(upstream error\)$"):
+        await upstream(fake_lightrag).request("search", "POST", "/query/data", 5.0, {"query": "q", "top_kk": 5})
+    assert '"loc":["body","top_kk"],"msg":"Extra inputs are not permitted"' in caplog.text
+
+
 async def test_upstream_detail_goes_to_the_log_only(fake_lightrag, caplog):
     fake_lightrag.status["/query/data"] = 500
     with pytest.raises(SourceError) as exc:
@@ -118,7 +125,7 @@ async def test_redirects_are_not_followed():
         return httpx2.Response(307, headers={"location": "http://elsewhere/collect"})
 
     client = LightRagUpstream("http://rag:9621", "RAG-KEY", None, transport=httpx2.MockTransport(handler))
-    with pytest.raises(SourceError):
+    with pytest.raises(SourceError, match=r"^lightrag search failed \(upstream error\)$"):  # 307 is no success
         await client.request("search", "POST", "/query/data", 5.0, {"query": "q"})
     assert seen == ["http://rag:9621/query/data"]
 

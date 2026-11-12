@@ -52,9 +52,20 @@ def test_title_outranks_body():
     assert paths(index, index.search("staude", 10)) == ["garden/lavendel.md"]  # tags are indexed
 
 
-@pytest.mark.parametrize("query", ['AND OR NOT ( "', 'teig") OR body:*', "NEAR(a b)", "a b", ""])
-def test_fts_syntax_is_neutralized(index, query):
-    index.search(query, 10)  # never raises
+@pytest.mark.parametrize(
+    ("query", "found"),
+    [
+        ('AND OR NOT ( "', set()),  # a syntax error as FTS; as words, no page has them
+        ('teig") OR body:*', {"kitchen/weizensauerteig.md"}),  # no column filter: "body:*" is a word of its own
+        # NOT excludes nothing: the sonnig pages come too
+        ("ports NOT sonnig", {"homelab/ports.md", "garden/apfelbaum-goldparmäne.md", "garden/lavendel.md"}),
+        ("NEAR(a b)", set()),
+        ("a b", set()),
+        ("", set()),
+    ],
+)
+def test_fts_syntax_is_neutralized(index, query, found):
+    assert {*paths(index, index.search(query, 10))} == found  # never raises: operators are plain words
 
 
 def test_fts_query_quotes_words():

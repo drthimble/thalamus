@@ -26,7 +26,7 @@ from knowledge_proxy.sources.wiki.config import WikiConfig
 from knowledge_proxy.sources.wiki.forge import Forge
 from knowledge_proxy.sources.wiki.page import with_updated
 from knowledge_proxy.sources.wiki.pages import has_hidden_characters, is_ignored, page_path
-from knowledge_proxy.sources.wiki.repo import GitError, WikiMirror
+from knowledge_proxy.sources.wiki.repo import COMMIT_ID, GitError, WikiMirror, literal
 from knowledge_proxy.sources.wiki.schema import (
     SCHEMA_FILE,
     Issue,
@@ -43,7 +43,6 @@ MAX_LINE = 200  # title or commit message: one line
 MAX_DESCRIPTION = 10_000
 IDENTITY = ("knowledge-proxy", "knowledge-proxy@localhost")  # author and committer of every write (repo.Git)
 PUSH_HINT = "(write permission or branch protection?)"  # the first thing to check when a push is refused
-_COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _FIELDS = {"put": {"content"}, "edit": {"old", "new"}, "move": {"to"}, "delete": set()}
 
 
@@ -87,7 +86,7 @@ def _one_line(text: str, field: str) -> str:
 
 def _base(base: str) -> str:
     base = base.strip().lower()
-    if base and not _COMMIT.fullmatch(base):
+    if base and not COMMIT_ID.fullmatch(base):
         raise SourceError("base must be a commit id (7 to 40 hex characters), e.g. meta.commit of a read")
     return base
 
@@ -371,7 +370,7 @@ class WikiWriter:
             await git.run("rev-parse", "--quiet", "--verify", f"{base}^{{commit}}", cwd=root)
         except GitError:
             raise SourceError(f"unknown base commit {base}: read the pages again and pass their meta.commit") from None
-        pathspecs = [f":(literal){path}" for path in sorted(paths)]  # no pathspec magic from page names
+        pathspecs = [literal(path) for path in sorted(paths)]  # no pathspec magic from page names
         diff = ("diff", "--name-only", "--no-renames", "-z", base, origin, "--", *pathspecs)
         moved = _paths(await git.run(*diff, cwd=root))
         if moved:
