@@ -1,12 +1,9 @@
-"""Wiki fixtures: a real git remote and a fake TEI embed server plus llama.cpp reranker (httpx2.MockTransport)."""
+"""Wiki fixtures: a real git remote, and Semantic on the fake TEI (`fake_tei` from tests/conftest.py)."""
 
-import asyncio
 import json
-import math
 import shutil
 import subprocess
 import time
-from collections import defaultdict
 from collections.abc import Iterable
 from pathlib import Path
 
@@ -319,80 +316,6 @@ def utc_tz():
 def index() -> SectionIndex:
     """SectionIndex over PAGES (without the template), no git involved."""
     return SectionIndex({p: parse_page(p, t) for p, t in PAGES.items() if not p.startswith("_")})
-
-
-# Words of one "concept" share a vector, so "apple tree pruning" and "Apfelbaum schneiden" match.
-CONCEPTS = {"apple": 0, "apfel": 0, "pruning": 0, "schneiden": 0, "proxy": 1, "nginx": 1, "teig": 2, "bread": 2}
-
-
-def concept_vector(text: str) -> list[float]:
-    vector = [0.0] * 4
-    for word, dim in CONCEPTS.items():
-        if word in text.lower():
-            vector[dim] = 1.0
-    if not any(vector):
-        vector[3] = 1.0
-    norm = math.sqrt(sum(x * x for x in vector))
-    return [x / norm for x in vector]
-
-
-ENDPOINTS = {"/v1/embeddings": "embed", "/v1/rerank": "rerank"}  # any other path answers 404
-
-
-class FakeTei:
-    """TEI 1.9's OpenAI route /v1/embeddings (batch limit 32 -> HTTP 422) plus llama.cpp's /v1/rerank, recording
-    every request."""
-
-    def __init__(self):
-        self.requests: list[tuple[str, int]] = []  # (endpoint, number of texts)
-        self.bodies: list[dict] = []  # the JSON body of every embed/rerank request
-        self.auth: defaultdict[str, list[str | None]] = defaultdict(list)  # endpoint -> Authorization headers
-        self.api_keys: dict[str, str] = {}  # endpoint -> key: it answers 401 unless the request carries `Bearer <key>`
-        self.active = self.max_active = 0
-        self.delay = 0.0
-        self.down: set[str] = set()  # endpoints answering 503
-        self.reply = None  # if set: the JSON body of every embed/rerank answer (malformed on purpose)
-        self.score = lambda query, text: math.sumprod(concept_vector(query), concept_vector(text))
-
-    async def handler(self, request: httpx2.Request) -> httpx2.Response:
-        endpoint = ENDPOINTS.get(request.url.path)
-        if endpoint is None:
-            return httpx2.Response(404)
-        self.auth[endpoint].append(request.headers.get("authorization"))
-        body = json.loads(request.content)
-        self.bodies.append(body)
-        texts = body["input"] if endpoint == "embed" else body["documents"]
-        self.requests.append((endpoint, len(texts)))
-        self.active += 1
-        self.max_active = max(self.max_active, self.active)
-        try:
-            await asyncio.sleep(self.delay)
-        finally:
-            self.active -= 1
-        if endpoint in self.down:
-            return httpx2.Response(503)
-        key = self.api_keys.get(endpoint)
-        if key and self.auth[endpoint][-1] != f"Bearer {key}":
-            return httpx2.Response(401, json={"error": {"message": "Invalid API Key", "type": "authentication_error"}})
-        if self.reply is not None:
-            return httpx2.Response(200, json=self.reply)
-        if endpoint == "embed":
-            if len(texts) > 32:
-                error = f"batch size {len(texts)} > maximum allowed batch size 32"
-                return httpx2.Response(422, json={"error": error, "error_type": "Validation"})
-            data = [{"object": "embedding", "embedding": concept_vector(t), "index": i} for i, t in enumerate(texts)]
-            return httpx2.Response(200, json={"object": "list", "data": data, "model": "fake/bge-m3"})
-        scores = [self.score(body["query"], t) for t in texts]
-        order = sorted(range(len(texts)), key=lambda i: -scores[i])
-        return httpx2.Response(200, json={"results": [{"index": i, "relevance_score": scores[i]} for i in order]})
-
-    def count(self, endpoint: str) -> int:
-        return sum(1 for e, _ in self.requests if e == endpoint)
-
-
-@pytest.fixture
-def fake_tei() -> FakeTei:
-    return FakeTei()
 
 
 @pytest.fixture

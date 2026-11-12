@@ -5,7 +5,8 @@ import time
 
 import httpx2
 import pytest
-from fakes import FakeReranker, FakeSource, HitSource, app
+from fake_tei import FakeTei, count_matches
+from fakes import FakeSource, HitSource, app
 
 from knowledge_proxy.core.auth import CLIENT
 from knowledge_proxy.core.config import ConfigError
@@ -32,7 +33,8 @@ SCOPES = {"laptop": frozenset({"alpha:read", "beta:read", "gamma:read", SCOPE}),
 
 @pytest.fixture
 def reranker():
-    return FakeReranker()
+    """The fake reranker: a text scores a tenth per "match" in it."""
+    return FakeTei(score=count_matches)
 
 
 @pytest.fixture
@@ -41,7 +43,8 @@ async def make(reranker):
     made = []
 
     def build(*sources, rerank_max_chars=1000, **config):
-        semantic = SemanticConfig(embed_url="http://tei", rerank_url="http://rerank", rerank_max_chars=rerank_max_chars)
+        urls = {"embed_url": "http://tei/v1/embeddings", "rerank_url": "http://rerank/v1/rerank"}
+        semantic = SemanticConfig(**urls, rerank_max_chars=rerank_max_chars)
         tei = TeiClient(semantic, transport=httpx2.MockTransport(reranker.handler))
         made.append(tei)
         settings = SearchAllConfig(**{"purpose": "Everything.", **config})
@@ -182,7 +185,8 @@ LONG = " ".join("match" if i == 20 else f"w{i:02d}" for i in range(60))  # the q
 
 @pytest.mark.parametrize("down", [False, True])
 async def test_a_hit_that_keeps_one_window_keeps_the_one_with_the_query_words(make, reranker, down):
-    reranker.down = down  # down: the fallback shows the same window
+    if down:  # the fallback shows the same window
+        reranker.down.add("rerank")
     alpha = HitSource("alpha", items=[Item(ref="a", title="T", content=LONG)])
     pieces = windows(LONG, 40 - len("T\n"))
     assert len(pieces) > 3 and [i for i, piece in enumerate(pieces) if "match" in piece] == [2]
@@ -270,7 +274,7 @@ def test_source_min_score_is_optional_and_unbounded():
     assert SearchAllConfig(purpose="All.", source_min_score=-2.5).source_min_score == -2.5
 
 
-@pytest.mark.parametrize("setup", [lambda r: setattr(r, "down", True), lambda r: setattr(r, "delay", 1.0)])
+@pytest.mark.parametrize("setup", [lambda r: r.down.add("rerank"), lambda r: setattr(r, "delay", 1.0)])
 async def test_a_failed_rerank_falls_back_to_trust_order(make, reranker, setup):
     setup(reranker)
     alpha = HitSource("alpha", items=[Item(ref="a1", content="one two three", title="T"), Item(ref="a2", content="x")])

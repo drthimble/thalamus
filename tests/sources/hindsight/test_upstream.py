@@ -3,28 +3,9 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from pydantic import ValidationError
 
-from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.hindsight.config import HindsightConfig
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream, _http_client, _payload
-
-
-def test_config_defaults_and_durations():
-    cfg = HindsightConfig(
-        type="hindsight", purpose="p", url="http://h/mcp/", timeout="10s", explore={"timeout": "45s"}
-    )
-    assert cfg.trust is Trust.CONVERSATIONAL
-    assert cfg.timeout == 10.0
-    assert cfg.explore.timeout == 45.0
-    assert cfg.explore.followup_budget == "mid"
-    assert cfg.drift_check_interval == 3600.0
-
-
-def test_config_rejects_unknown_keys():
-    with pytest.raises(ValidationError):
-        HindsightConfig(type="hindsight", purpose="p", url="http://h/mcp/", tokn_env="X")
 
 
 async def test_call_returns_payload_and_sends_only_own_token(hindsight_server):
@@ -94,15 +75,6 @@ async def test_contract_lists_tools_and_version(hindsight_server):
     assert "query" in recall["input_schema"]["properties"]
     assert recall["output_schema"] == {"type": "object", "additionalProperties": True}
     assert recall["annotations"]["readOnlyHint"] is True
-
-
-@pytest.mark.parametrize(
-    "override", [{"timeout": "0s"}, {"drift_check_interval": 0}, {"url": "hindsight:8888"}, {"explore": {"timeout": "0s"}}]
-)
-def test_config_rejects_zero_durations_and_bad_urls(override):
-    section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", **override}
-    with pytest.raises(ValidationError):
-        HindsightConfig(**section)
 
 
 def fake_result(structured=None, text=""):

@@ -2,7 +2,8 @@ import json
 
 import httpx2
 import pytest
-from fakes import FakeReranker, FakeSource, HitSource, WhoAmISource, registry, serve
+from fake_tei import FakeTei, count_matches
+from fakes import FakeSource, HitSource, WhoAmISource, registry, serve
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
 from knowledge_proxy.core.capability import Capability
@@ -203,10 +204,10 @@ def test_build_server_turns_off_trace_propagation(log_path):
     assert fastmcp.settings.telemetry_mode == "off"
 
 
-def search_all_server(log_path, reranker, delay=0.0):
+def search_all_server(log_path, delay=0.0):
     tei = TeiClient(
-        SemanticConfig(embed_url="http://tei", rerank_url="http://rerank"),
-        transport=httpx2.MockTransport(reranker.handler),
+        SemanticConfig(embed_url="http://tei/v1/embeddings", rerank_url="http://rerank/v1/rerank"),
+        transport=httpx2.MockTransport(FakeTei(score=count_matches).handler),
     )
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")], delay=delay)
     beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b", content="match match")])
@@ -219,7 +220,7 @@ def search_all_server(log_path, reranker, delay=0.0):
 
 
 async def test_memory_search_all_needs_memory_read(log_path):
-    mcp, _ = search_all_server(log_path, FakeReranker())
+    mcp, _ = search_all_server(log_path)
     async with asgi_client(mcp, auth="tok-hermes") as client:
         assert "memory_search_all" not in [t.name for t in await client.list_tools()]
     async with asgi_client(mcp, auth="tok-laptop") as client:
@@ -230,7 +231,7 @@ async def test_memory_search_all_needs_memory_read(log_path):
 
 
 async def test_memory_search_all_returns_hits_of_mixed_trust(log_path):
-    mcp, _ = search_all_server(log_path, FakeReranker())
+    mcp, _ = search_all_server(log_path)
     async with asgi_client(mcp, auth="tok-laptop") as client:
         result = await client.call_tool("memory_search_all", {"query": "apple tree"})
     assert [(i["ref"], i["trust"]["level"]) for i in result.structured_content["items"]] == [
@@ -243,7 +244,7 @@ async def test_memory_search_all_returns_hits_of_mixed_trust(log_path):
 
 
 async def test_lifespan_closes_the_search_all_client(log_path):
-    mcp, search_all = search_all_server(log_path, FakeReranker())
+    mcp, search_all = search_all_server(log_path)
     async with asgi_client(mcp, auth="tok-laptop") as client:
         await client.list_tools()
         assert not search_all.tei._http.is_closed
@@ -251,7 +252,7 @@ async def test_lifespan_closes_the_search_all_client(log_path):
 
 
 async def test_a_slow_search_all_keeps_the_callers_sources_in_its_job(log_path):
-    mcp, _ = search_all_server(log_path, FakeReranker(), delay=0.3)
+    mcp, _ = search_all_server(log_path, delay=0.3)
     async with asgi_client(mcp, auth="tok-desktop") as client:
         first = await client.call_tool("memory_search_all", {"query": "apple tree"})
         assert first.structured_content["status"] == "pending"
@@ -263,7 +264,7 @@ async def test_a_slow_search_all_keeps_the_callers_sources_in_its_job(log_path):
 
 
 async def test_memory_search_all_rejects_arguments_out_of_range(log_path):
-    mcp, search_all = search_all_server(log_path, FakeReranker())
+    mcp, search_all = search_all_server(log_path)
     async with asgi_client(mcp, auth="tok-laptop") as client:
         for args, text in (
             ({"query": "apple", "limit": 0}, "greater than or equal to 1"),

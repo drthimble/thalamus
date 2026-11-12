@@ -1,0 +1,31 @@
+import pytest
+from pydantic import ValidationError
+
+from knowledge_proxy.core.envelope import Trust
+from knowledge_proxy.sources.hindsight.config import HindsightConfig
+
+BASE = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/"}
+
+
+def test_config_defaults_and_durations():
+    cfg = HindsightConfig(**BASE, timeout="10s", explore={"timeout": "45s"})
+    assert cfg.trust is Trust.CONVERSATIONAL
+    assert cfg.timeout == 10.0
+    assert cfg.explore.timeout == 45.0
+    assert cfg.explore.followup_budget == "mid"
+    assert cfg.drift_check_interval == 3600.0
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"timeout": "0s"},
+        {"drift_check_interval": 0},
+        {"url": "hindsight:8888"},
+        {"explore": {"timeout": "0s"}},
+        {"tokn_env": "X"},  # an unknown key
+    ],
+)
+def test_config_rejects_zero_durations_bad_urls_and_unknown_keys(override):
+    with pytest.raises(ValidationError):
+        HindsightConfig(**{**BASE, **override})

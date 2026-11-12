@@ -1,10 +1,8 @@
 """Shared test doubles; importable as `fakes` through `pythonpath` in pyproject.toml."""
 
 import asyncio
-import json
 from pathlib import Path
 
-import httpx2
 from fastmcp import FastMCP
 
 from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
@@ -117,22 +115,3 @@ class HitSource:
         if self.error is not None:
             raise self.error
         return Envelope(self.name, self.trust, items=self.items, warnings=self.warnings, stale=self.stale)
-
-
-class FakeReranker:
-    """The Cohere/Jina rerank API: the score of a text is how often it contains "match"; may be down or slow."""
-
-    def __init__(self):
-        self.documents: list[str] = []
-        self.down = False
-        self.delay = 0.0
-
-    async def handler(self, request: httpx2.Request) -> httpx2.Response:
-        body = json.loads(request.content)
-        self.documents += body["documents"]
-        await asyncio.sleep(self.delay)
-        if self.down:
-            return httpx2.Response(503)
-        scores = [text.count("match") / 10 for text in body["documents"]]
-        results = [{"index": i, "relevance_score": score} for i, score in enumerate(scores)]
-        return httpx2.Response(200, json={"results": results})
