@@ -157,7 +157,9 @@ class WikiTools:
 
     async def _read_at(self, rel: str, head: str, version: Version) -> Envelope:
         """The page `rel` of `head` as it was in `version`, an older commit."""
-        history, commit, stamp = self.history_reader, version.commit, local_time(version.date)
+        history = self.history_reader
+        commit = version.commit
+        stamp = local_time(version.date)
         gone = await history.blob_id(head, rel) is None
         target = None  # where `rel` lives on at head, if it was renamed since
         last = None  # else, for a page renamed and later deleted: its last name
@@ -175,7 +177,9 @@ class WikiTools:
                 message += f"; its first version is of {local_time(first.date)}"
             raise SourceError(message)
         text = await history.page_at(commit, name)
-        page = parse_page(name, text or "")
+        if text is None:  # name_at saw a page there
+            raise SourceError(f"page not readable: {name}")
+        page = parse_page(name, text)
         notices = [Notice("moved", f"{rel} → {name} (at {commit[:10]})")] if name != rel else []
         if gone and target is None:
             state = f"the page no longer exists (last at {last})" if last else "the page no longer exists at this path"
@@ -194,7 +198,7 @@ class WikiTools:
         if not path.strip() and not needle:
             raise SourceError("give path, text or both")
         rel = page_path(path) if path.strip() else None
-        bad_text = not 3 <= len(needle) <= 200 or "\n" in needle or "\r" in needle or has_hidden_characters(needle)
+        bad_text = not 3 <= len(needle) <= 200 or has_hidden_characters(needle)  # control characters break lines
         if needle and bad_text:
             raise SourceError("text must be one line of 3 to 200 characters")
         first = parse_when(since, "since", commits=False) if since.strip() else None
@@ -215,7 +219,8 @@ class WikiTools:
             log = await self.history_reader.text_log(head, needle, rel, first, last, limit)
         else:
             log = await self.history_reader.page_log(head, rel or "", first, last, limit)
-        items = [self._history_item(entry) for entry in spend(log.entries)]
+        spent = spend(log.entries)
+        items = [self._history_item(entry, newer) for entry, newer in zip(spent, [None, *spent], strict=False)]
         if log.more:
             notices.append(Notice("more", f"more entries: call again with until={log.entries[-1].commit[:10]}"))
         if log.created_again is not None:
@@ -231,11 +236,14 @@ class WikiTools:
             notices.append(Notice("nothing_found", what))
         return self._envelope(items, notices)
 
-    def _history_item(self, entry: Entry) -> Item:
+    def _history_item(self, entry: Entry, newer: Entry | None) -> Item:
+        """`newer`: the entry before this one in the answer; until its commit, limit=1 returns exactly this entry."""
         n, short = self.name, entry.commit[:10]
         if entry.omitted:
+            bounds = f"until={newer.commit[:10]} and limit=1" if newer else "limit=1"
             diff = (
-                f"(diff left out: the answer is full; call {n}_history with path=… or {n}_read with at={short})"
+                f"(diff left out: the answer is full. For this entry with its diff, call {n}_history again with the "
+                f"same arguments but {bounds}; for a whole page as it was then, {n}_read with at={short})"
             )
         else:
             diff = "\n".join(entry.diff)

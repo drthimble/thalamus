@@ -436,8 +436,15 @@ async def test_history_tool_pages_with_until_commit_and_budget(htools, history_r
     with pytest.raises(SourceError, match="commit not found"):
         await htools.history("howto/guide.md", "", "", "0" * 12, 10)
     monkeypatch.setattr("knowledge_proxy.sources.wiki.history.ANSWER_LINES", 1)
-    env = await htools.history("howto/guide.md", "", "", "", 10)
-    assert "(diff left out: the answer is full; call facts_wiki_history with path=" in env.items[-1].content
+    for path, text, label in [("howto/guide.md", "", "guide.md (modified)"), ("", "nginx", "guide.md (text removed)")]:
+        newer, entry = (await htools.history(path, text, "", "", 10)).items[:2]  # the newest entry keeps its diff
+        assert "diff left out" not in newer.content and entry.content.endswith(
+            "(diff left out: the answer is full. For this entry with its diff, call facts_wiki_history again with the "
+            f"same arguments but until={newer.ref} and limit=1; for a whole page as it was then, facts_wiki_read with "
+            f"at={entry.ref})"
+        )
+        alone = await htools.history(path, text, "", newer.ref, 1)
+        assert [i.ref for i in alone.items] == [entry.ref] and f"=== {label}" in alone.items[0].content
 
 
 @pytest.mark.parametrize(
@@ -446,6 +453,8 @@ async def test_history_tool_pages_with_until_commit_and_budget(htools, history_r
         (("", "", "", "", 10), "give path, text or both"),
         (("", "ng", "", "", 10), "text must be one line of 3 to 200 characters"),
         (("", "a\nb", "", "", 10), "text must be one line of 3 to 200 characters"),
+        (("", "a\rbc", "", "", 10), "text must be one line of 3 to 200 characters"),
+        (("", "ab\u200bc", "", "", 10), "text must be one line of 3 to 200 characters"),  # a format character
         (("", "x" * 201, "", "", 10), "text must be one line of 3 to 200 characters"),
         (("howto/guide.md", "", "abcdef1", "", 10), "since must be a date (YYYY-MM-DD)"),
         (

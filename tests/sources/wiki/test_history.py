@@ -1,4 +1,5 @@
 import re
+import time
 from datetime import UTC, date, datetime
 
 import pytest
@@ -72,6 +73,20 @@ def test_parse_when():
 def test_day_bounds_are_local():
     assert day_start(date(2026, 11, 2)) == datetime(2026, 11, 2, 0, 0, 0, tzinfo=UTC)
     assert day_end(date(2026, 11, 2)) == datetime(2026, 11, 2, 23, 59, 59, tzinfo=UTC)
+
+
+def test_day_bounds_follow_the_time_zone_of_the_process():
+    try:
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("TZ", "Europe/Berlin")
+            time.tzset()
+            winter = day_start(date(2026, 11, 1)), day_end(date(2026, 11, 1))  # CET, UTC+1
+            summer = day_start(date(2026, 7, 1)), day_end(date(2026, 7, 1))  # CEST, UTC+2
+    finally:
+        time.tzset()  # back to the zone of `utc_tz`
+    assert winter == (datetime(2026, 10, 31, 23, tzinfo=UTC), datetime(2026, 11, 1, 22, 59, 59, tzinfo=UTC))
+    assert summer == (datetime(2026, 6, 30, 22, tzinfo=UTC), datetime(2026, 7, 1, 21, 59, 59, tzinfo=UTC))
+    assert day_end(date(2026, 11, 1)) == datetime(2026, 11, 1, 23, 59, 59, tzinfo=UTC)  # UTC again
 
 
 def test_day_bounds_stay_in_the_years_git_reads():
@@ -167,7 +182,6 @@ async def test_page_log_filters_and_pages(hist, head, ids):
     assert [e.commit for e in nxt] == [ids["H2"]]
     root, more, _ = await hist.page_log(head, "howto/guide.md", None, ids["H1"], 10)
     assert root == [] and not more
-
 
 
 async def test_page_log_until_must_be_on_the_main_line(hist, head, ids):
@@ -300,6 +314,13 @@ async def test_text_log_through_merges_renames_and_deletions(hist, head, ids):
 async def test_text_log_on_one_page_follows_its_old_name(hist, head, ids):
     entries, _, _ = await hist.text_log(head, "nginx", "howto/guide.md", None, None, 10)
     assert [e.commit for e in entries] == [ids["H3"], ids["H1"]]
+
+
+async def test_text_log_searches_an_ignored_page_named_by_path(hist, head, ids):
+    listed = await hist.page_log(head, "_template.md", None, None, 10)
+    assert [(e.commit, e.pages) for e in listed.entries] == [(ids["H1"], ["_template.md (created)"])]
+    found = await hist.text_log(head, "nginx", "_template.md", None, None, 10)  # ignored only in the wiki-wide search
+    assert [(e.commit, e.pages) for e in found.entries] == [(ids["H1"], ["_template.md (text added)"])]
 
 
 async def test_text_log_treats_text_literally(hist, head):

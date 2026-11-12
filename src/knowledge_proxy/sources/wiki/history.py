@@ -248,11 +248,12 @@ class WikiHistory:
             found = await self._pickaxe(pickaxe, since, life[0][0], *sorted(set().union(*own.values())))
             # a hit outside the page's life, or of another page under one of its names, drops out here or below
             candidates = [(commit, own[commit]) for commit in found if commit in own]
+        ignore = self.ignore if path is None else []  # a page named by `path` counts even if it is ignored
         entries: list[Entry] = []
         for commit, pathspec in candidates:
             if len(entries) == limit:
                 return Log(entries, True)  # `again` waits for the last page, as in page_log
-            entry = await self._text_entry(commit, pickaxe, text.casefold(), pathspec)
+            entry = await self._text_entry(commit, pickaxe, text.casefold(), pathspec, ignore)
             if entry is not None:
                 entries.append(entry)
         return Log(entries, False, again)
@@ -291,12 +292,12 @@ class WikiHistory:
         return out.decode().split()
 
     async def _text_entry(
-        self, commit: str, pickaxe: tuple[str, ...], needle: str, pathspec: tuple[str, ...]
+        self, commit: str, pickaxe: tuple[str, ...], needle: str, pathspec: tuple[str, ...], ignore: list[str]
     ) -> Entry | None:
-        """The entry of `commit` for its pages in `pathspec` (outside `ignore`) where the count of the text changes,
-        sorted by path; None if there is none. `needle` is the text casefolded."""
+        """The entry of `commit` for its pages in `pathspec` (outside the globs `ignore`) where the count of the text
+        changes, sorted by path; None if there is none. `needle` is the text casefolded."""
         out = await self._git(*_SHOW_DIFF, *pickaxe, "--name-status", "-z", commit, "--", *pathspec, env=_PICKAXE_ENV)
-        changes = sorted((c for c in _name_status(out) if not is_ignored(c[2], self.ignore)), key=lambda c: c[2])
+        changes = sorted((c for c in _name_status(out) if not is_ignored(c[2], ignore)), key=lambda c: c[2])
         if not changes:
             return None
         labels, diff = [], []
