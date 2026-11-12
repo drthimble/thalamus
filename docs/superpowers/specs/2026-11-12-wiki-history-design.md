@@ -1,7 +1,8 @@
 # Wiki-Historie: Stand zu einem Zeitpunkt und Änderungen — Design
 
 **Datum:** 2026-11-12
-**Status:** Im Brainstorming mit dem User abgestimmt (2026-11-12); Freigabe dieses Dokuments ausstehend. Ergänzt
+**Status:** Im Brainstorming mit dem User abgestimmt und vom User freigegeben (2026-11-12); Umsetzung mit Plan 13
+(`docs/superpowers/plans/2026-11-12-plan-13-wiki-history.md`). Ergänzt
 `2026-10-05-knowledge-proxy-design.md` §9 (Quelle Wiki).
 
 ## 1. Worum es geht
