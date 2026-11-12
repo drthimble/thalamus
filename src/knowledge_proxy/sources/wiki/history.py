@@ -28,6 +28,11 @@ _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
 _PAGE_MODES = {"100644", "100755"}  # regular files; a symlink (120000) or a submodule is no page
 _FIRST_PARENT = ("--first-parent", "--diff-merges=first-parent")  # a merge counts with its diff to the first parent
+# A commit's diff to its first parent (to the empty tree for a root commit), renames detected.
+_SHOW_DIFF = ("show", "--diff-merges=first-parent", "-M", "--format=")
+_META = "%H%x1f%cI%x1f%an%x1f%P%x1f%s%x1f%(trailers:key=Client,valueonly,separator=%x2C)%x1f%b"
+_MERGED = "%H%x1f%an%x1f%s%x1f%(trailers:key=Client,valueonly,separator=%x2C)"
+_LABELS = {"A": "created", "D": "deleted"}  # any other change of a page's content: modified
 # git reads dates of the years 1970 to 2099 only (`--before=2100-01-01` matches nothing), and a local time needs a year
 # in 1 to 9999. The range starts on 1970-01-02 so that its first second lies after the epoch in every time zone.
 _FIRST_DAY, _LAST_DAY = date(1970, 1, 2), date(2099, 12, 31)
@@ -73,12 +78,35 @@ def local_time(when: datetime) -> str:
     return when.astimezone().strftime("%Y-%m-%d %H:%M")
 
 
+def cut(lines: list[str], limit: int, commit: str) -> list[str]:
+    """At most `limit` of `lines`, then a line naming the rest and the version that holds it whole."""
+    if len(lines) <= limit:
+        return lines
+    return [*lines[:limit], f"… {len(lines) - limit} more lines; read the version with at={commit[:10]}"]
+
+
 @dataclass(frozen=True)
 class Version:
     """A state of the wiki: a commit with its committer date."""
 
     commit: str  # full id
     date: datetime  # committer date
+
+
+@dataclass(frozen=True)
+class Entry:
+    """A commit of the first-parent line with what it changed: its pages and their diff to the first parent."""
+
+    commit: str  # full id
+    date: datetime  # committer date
+    author: str
+    subject: str
+    body: str  # without `Client:` lines, at most BODY_LINES lines
+    client: str  # the `Client` trailer, "" without one
+    merged: list[str]  # of a merge: "<id> <author>: <subject>[ (Client: x)]", newest first, at most MAX_MERGED
+    pages: list[str]  # "<path> (created|modified|deleted)" or "<new> (renamed from <old>)"
+    diff: list[str]  # per page "=== <label>" and its hunk lines (-U1), cut to ENTRY_LINES over all pages
+    omitted: bool = False  # the diff was left out for the answer's budget
 
 
 class WikiHistory:
@@ -96,9 +124,9 @@ class WikiHistory:
         the end of that day. A commit id: that commit if `head` contains it (a commit of a merged pull request
         counts)."""
         if isinstance(when, date):
-            found = await self._versions("-1", "--first-parent", f"--before={day_end(when).isoformat()}", head)
-            if found:
-                return found[0]
+            found = await self._last_version(head, when)
+            if found is not None:
+                return found
             first = (await self._versions("--first-parent", "--max-parents=0", head))[-1].date.astimezone()
             raise SourceError(f"no version on or before {when}: the wiki's first commit is of {first:%Y-%m-%d}")
         missing = f"commit not found in the history of this wiki: {when}"
@@ -145,6 +173,105 @@ class WikiHistory:
         found = await self._versions(*_FIRST_PARENT, "-s", "--diff-filter=A", head, "--", literal(path))
         return found[-1] if found else None
 
+    async def page_log(
+        self, head: str, path: str, since: date | None, until: date | str | None, limit: int
+    ) -> tuple[list[Entry], bool]:
+        """The changes of a page on the first-parent line of `head`, newest first: at most `limit` entries, and whether
+        there are more. `path` is the page's name at `head` or, for a deleted page, its last name; renames are followed
+        backwards. `since` and `until` are days (both included); `until` as a full commit id lists only the entries
+        older than that commit."""
+        start = await self._start(head, until)
+        if start is None:
+            return [], False
+        name = path
+        if start != head:  # the page may have had another name then; a page deleted before `start` keeps its last name
+            name = await self.name_at(head, start, path) or path
+        # `--until` would drop the newer commits before `--follow` sees their renames: the log starts at `start` instead
+        bounds = [f"--since={day_start(since).isoformat()}"] if since else []
+        out = await self._git(
+            "log", *_FIRST_PARENT, "--follow", "-M", "-s", "--format=%H", f"-n{limit + 1}", *bounds, start,
+            "--", literal(name),
+        )
+        commits = out.decode().split()
+        entries = []
+        for commit in commits[:limit]:
+            changes = await self._changes(commit)
+            # git listed the commit for `name`: the change that leaves the page under it
+            status, old, new = next((c for c in changes if c[2] == name), ("M", name, name))
+            label = f"{new} (renamed from {old})" if status == "R" else f"{new} ({_LABELS.get(status, 'modified')})"
+            hunks = await self._hunks(commit, *dict.fromkeys((old, new)))
+            entries.append(await self._entry(commit, [label], cut([f"=== {label}", *hunks], ENTRY_LINES, commit)))
+            name = old
+        return entries, len(commits) > limit
+
+    async def _start(self, head: str, until: date | str | None) -> str | None:
+        """Where a log up to `until` starts: `head`, the last version up to the end of the day `until`, or the first
+        parent of the commit `until`; None if there is none."""
+        if until is None:
+            return head
+        if isinstance(until, date):
+            version = await self._last_version(head, until)
+            return version.commit if version else None
+        parents = (await self._git("log", "-1", "--format=%P", until)).decode().split()
+        return parents[0] if parents else None
+
+    async def _last_version(self, head: str, day: date) -> Version | None:
+        """The last version on the first-parent line of `head` up to the end of `day`; None if there is none."""
+        found = await self._versions("-1", "--first-parent", f"--before={day_end(day).isoformat()}", head)
+        return found[0] if found else None
+
+    async def _changes(self, commit: str) -> list[tuple[str, str, str]]:
+        """The files `commit` changed against its first parent: (status letter, old path, new path), the paths equal
+        unless renamed."""
+        tokens = (await self._git(*_SHOW_DIFF, "--name-status", "-z", commit)).decode("utf-8", "replace").split("\0")
+        changes, i = [], 0
+        while i + 1 < len(tokens) and tokens[i].strip():
+            status = tokens[i].strip()[0]
+            if status in "RC":  # R094 old new
+                changes.append((status, tokens[i + 1], tokens[i + 2]))
+                i += 3
+            else:
+                changes.append((status, tokens[i + 1], tokens[i + 1]))
+                i += 2
+        return changes
+
+    async def _hunks(self, commit: str, *paths: str) -> list[str]:
+        """The hunk lines of `commit`'s diff to its first parent for `paths` (-U1): no file headers, no `\\ No newline`
+        notes."""
+        raw = await self._git(*_SHOW_DIFF, "-U1", commit, "--", *map(literal, paths))
+        lines, inside = [], False
+        for line in raw.decode("utf-8", "replace").split("\n"):
+            if line.startswith("diff --git "):
+                inside = False
+            elif line.startswith("@@"):
+                inside = True
+                lines.append(line)
+            elif inside and line[:1] in ("+", "-", " "):
+                lines.append(line)
+        return lines
+
+    async def _entry(self, commit: str, pages: list[str], diff: list[str]) -> Entry:
+        """The entry of `commit` with these pages and diff, plus its date, author, message and merged commits."""
+        out = (await self._git("show", "-s", f"--format={_META}", commit)).decode("utf-8", "replace")
+        full, stamp, author, parents, subject, client, body = out.split("\x1f", 6)
+        merged = await self._merged(full, parents.split())
+        when = datetime.fromisoformat(stamp)
+        return Entry(full, when, author, subject, _body(body), client.strip(), merged, pages, diff)
+
+    async def _merged(self, commit: str, parents: list[str]) -> list[str]:
+        """What the merge `commit` brings to the first-parent line, newest first, at most MAX_MERGED and then a count of
+        the rest: "<id> <author>: <subject>[ (Client: x)]". [] for a commit with fewer than two parents."""
+        if len(parents) < 2:
+            return []
+        out = await self._git("log", "-z", "--no-merges", f"--format={_MERGED}", f"{parents[0]}..{commit}")
+        merged = []
+        for record in filter(None, out.decode("utf-8", "replace").split("\0")):
+            full, author, subject, client = (part.strip() for part in record.split("\x1f", 3))
+            merged.append(f"{full[:10]} {author}: {subject}" + (f" (Client: {client})" if client else ""))
+        if len(merged) > MAX_MERGED:
+            merged[MAX_MERGED:] = [f"… and {len(merged) - MAX_MERGED} more"]
+        return merged
+
     async def _versions(self, *args: str) -> list[Version]:
         """`git log <args>` as versions, newest first."""
         out = await self._git("log", "--format=%H%x1f%cI", *args)
@@ -157,3 +284,13 @@ class WikiHistory:
             return await self.mirror.git.run(*args, cwd=self.mirror.directory)
         except GitError:
             raise SourceError(failure) from None
+
+
+def _body(text: str) -> str:
+    """A commit message body without its `Client:` lines (the trailer is a field of its own), at most BODY_LINES
+    lines: the last one then counts the rest."""
+    kept = "\n".join(line for line in text.split("\n") if not line.lower().startswith("client:"))
+    lines = kept.strip().split("\n")
+    if len(lines) > BODY_LINES:
+        lines[BODY_LINES - 1 :] = [f"… {len(lines) - BODY_LINES + 1} more lines"]
+    return "\n".join(lines)

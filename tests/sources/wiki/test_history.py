@@ -3,7 +3,17 @@ from datetime import UTC, date, datetime
 import pytest
 
 from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.wiki.history import WikiHistory, day_end, day_start, local_time, parse_when
+from knowledge_proxy.sources.wiki.history import (
+    BODY_LINES,
+    ENTRY_LINES,
+    MAX_MERGED,
+    WikiHistory,
+    cut,
+    day_end,
+    day_start,
+    local_time,
+    parse_when,
+)
 from knowledge_proxy.sources.wiki.repo import Git, WikiMirror
 
 pytestmark = pytest.mark.usefixtures("utc_tz")
@@ -105,3 +115,85 @@ async def test_page_paths_are_no_pathspecs(history_remote, tmp_path):
     for magic in (":!nothere.md", "*.md", ":(glob)**/*.md"):
         assert await hist.first_version(head, magic) is None
         assert await hist.name_at(head, brackets, magic) is None
+
+
+async def test_page_log_lists_landed_changes_with_merged_commits(hist, head, ids):
+    entries, more = await hist.page_log(head, "howto/guide.md", None, None, 10)
+    assert [e.commit for e in entries] == [ids["H7"], ids["H3"], ids["H2"], ids["H1"]] and not more
+    merge, drop, _, first = entries
+    assert merge.subject == "Merge pull request 'move guide' (#1) from kp/desktop/move-guide into main"
+    assert merge.pages == ["howto/guide.md (renamed from guide.md)"]
+    assert merge.merged == [
+        f"{ids['H5'][:10]} Test: edit guide",
+        f"{ids['H4'][:10]} Test: move guide (Client: desktop)",
+    ]
+    assert "+- step 11: reload caddy" in merge.diff
+    assert (drop.client, drop.body, drop.author) == ("pipeline", "Summarised from chat 42.", "Test")
+    assert {"-Use nginx for TLS termination.", "+Use caddy for TLS."} <= set(drop.diff)
+    assert drop.diff[0] == "=== guide.md (modified)" and first.pages == ["guide.md (created)"]
+    assert local_time(drop.date) == "2026-11-02 16:00"
+
+
+async def test_page_log_of_a_deleted_page(hist, head, ids):
+    entries, _ = await hist.page_log(head, "notes/x.md", None, None, 10)
+    assert [(e.commit, e.pages) for e in entries] == [
+        (ids["H8"], ["notes/x.md (deleted)"]),
+        (ids["H6"], ["notes/x.md (modified)"]),
+        (ids["H1"], ["notes/x.md (created)"]),
+    ]
+
+
+async def test_page_log_filters_and_pages(hist, head, ids):
+    since, _ = await hist.page_log(head, "howto/guide.md", date(2026, 11, 2), None, 10)
+    assert [e.commit for e in since] == [ids["H7"], ids["H3"], ids["H2"]]
+    until, _ = await hist.page_log(head, "howto/guide.md", None, date(2026, 11, 2), 10)
+    assert [e.commit for e in until] == [ids["H3"], ids["H2"], ids["H1"]]
+    first, more = await hist.page_log(head, "howto/guide.md", None, None, 1)
+    assert [e.commit for e in first] == [ids["H7"]] and more
+    nxt, _ = await hist.page_log(head, "howto/guide.md", None, ids["H3"], 1)  # same-day neighbour of H3
+    assert [e.commit for e in nxt] == [ids["H2"]]
+    root, more = await hist.page_log(head, "howto/guide.md", None, ids["H1"], 10)
+    assert root == [] and not more
+
+
+async def test_page_log_keeps_umlaut_paths(hist, head, ids):
+    entries, _ = await hist.page_log(head, "notes/größe.md", None, None, 10)
+    assert entries[0].pages == ["notes/größe.md (created)"] and entries[0].diff[0] == "=== notes/größe.md (created)"
+
+
+async def test_page_log_stops_at_the_given_head(hist, ids):
+    entries, _ = await hist.page_log(ids["H3"], "guide.md", None, None, 10)
+    assert [e.commit for e in entries] == [ids["H3"], ids["H2"], ids["H1"]]
+
+
+async def test_page_log_until_a_day_after_a_deletion(history_remote, tmp_path):
+    ids = history_remote.ids
+    later = {"howto/later.md": "# Later\n\n## Body\nChanged.\n"}
+    history_remote.commit("later", later, when="2026-11-07T12:00:00+00:00")
+    hist, head = await fresh_history(history_remote, tmp_path)
+    entries, _ = await hist.page_log(head, "notes/x.md", None, date(2026, 11, 6), 10)  # no page at that day's version
+    assert [e.commit for e in entries] == [ids["H8"], ids["H6"], ids["H1"]]
+
+
+async def test_page_log_cuts_long_entries(history_remote, tmp_path):
+    history_remote.git("checkout", "--quiet", "-b", "bulk")
+    for i in range(MAX_MERGED + 1):
+        page = {"long.md": "# Long\n\n" + f"line {i}\n" * 70}
+        history_remote.commit(f"step {i}", page, when=f"2026-11-07T1{i}:00:00+00:00")
+    reasons = "\n".join(f"reason {i}" for i in range(30))
+    merge = history_remote.merge("bulk", f"merge bulk\n\n{reasons}\n\nClient: pipeline", "2026-11-08T12:00:00+00:00")
+    hist, head = await fresh_history(history_remote, tmp_path)
+    (entry,), more = await hist.page_log(head, "long.md", None, None, 10)
+    assert (entry.commit, entry.client, more) == (merge, "pipeline", False)
+    assert len(entry.merged) == MAX_MERGED + 1 and entry.merged[-1] == "… and 1 more"
+    assert entry.merged[0].endswith(" Test: step 5")
+    body = entry.body.split("\n")
+    assert len(body) == BODY_LINES and body[-2] == "reason 18" and body[-1] == "… 11 more lines"
+    assert entry.diff[:2] == ["=== long.md (created)", "@@ -0,0 +1,72 @@"] and len(entry.diff) == ENTRY_LINES + 1
+    assert entry.diff[-1] == f"… 14 more lines; read the version with at={merge[:10]}"
+
+
+def test_cut():
+    assert cut(["a", "b"], 2, "0123456789abc") == ["a", "b"]
+    rest = "… 1 more lines; read the version with at=0123456789"
+    assert cut(["a", "b", "c"], 2, "0123456789abc") == ["a", "b", rest]
