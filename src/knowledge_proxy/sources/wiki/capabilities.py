@@ -158,7 +158,13 @@ class WikiTools:
     async def _read_at(self, rel: str, head: str, version: Version) -> Envelope:
         """The page `rel` of `head` as it was in `version`, an older commit."""
         history, commit, stamp = self.history_reader, version.commit, local_time(version.date)
+        gone = await history.blob_id(head, rel) is None
+        target = None  # where `rel` lives on at head, if it was renamed since
+        if gone:
+            target = follow_rename(rel, await self.mirror.renames(), lambda p: self._file(p) is not None)
         name = await history.name_at(head, commit, rel)
+        if name is None and target is not None:
+            name = await history.name_at(head, commit, target)
         if name is None:
             message = f"page did not exist at {stamp} ({commit[:10]}): {rel[:200]}"
             first = await history.first_version(head, rel)
@@ -168,13 +174,12 @@ class WikiTools:
         text = await history.page_at(commit, name)
         page = parse_page(name, text or "")
         notices = [Notice("moved", f"{rel} → {name} (at {commit[:10]})")] if name != rel else []
-        now = await history.blob_id(head, rel)
-        if now is None:
+        if gone and target is None:
             state = "the page no longer exists at this path"
-        elif now == await history.blob_id(commit, name):
-            state = "the current page is the same"
         else:
-            state = "the current page differs"
+            now = await history.blob_id(head, target or rel)
+            verdict = "is the same" if now == await history.blob_id(commit, name) else "differs"
+            state = f"the current page is at {target} and {verdict}" if target else f"the current page {verdict}"
         what = f"version of {stamp} (commit {commit[:10]}), not the current page; {state}"
         notices.append(Notice("historical", what))
         meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts, "version_date": stamp}

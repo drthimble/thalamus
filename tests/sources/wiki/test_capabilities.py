@@ -332,3 +332,24 @@ async def test_read_at_errors(htools, history_remote, path, at, message):
     with pytest.raises(SourceError) as exc:
         await htools.read(path, at=at)
     assert str(exc.value) == message.format(H1=history_remote.ids["H1"][:10])
+
+
+async def test_read_at_with_an_outdated_path_follows_later_renames(htools, history_remote):
+    h7 = history_remote.ids["H7"][:10]
+    env = await htools.read("guide.md", at="2026-11-05")
+    assert env.items[0].ref == "howto/guide.md"
+    assert [(w.code, w.message) for w in env.warnings] == [
+        ("moved", f"guide.md → howto/guide.md (at {h7})"),
+        (
+            "historical",
+            f"version of 2026-11-05 12:00 (commit {h7}), not the current page; "
+            "the current page is at howto/guide.md and is the same",
+        ),
+    ]
+
+
+async def test_read_at_names_where_the_current_page_lives(htools):
+    env = await htools.read("guide.md", at="2026-11-02")
+    assert env.items[0].ref == "guide.md"
+    assert [w.code for w in env.warnings] == ["historical"]
+    assert env.warnings[0].message.endswith("the current page is at howto/guide.md and differs")
