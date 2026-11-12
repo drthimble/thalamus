@@ -1,3 +1,4 @@
+import re
 from datetime import UTC, date, datetime
 
 import pytest
@@ -7,14 +8,17 @@ from knowledge_proxy.sources.wiki.history import (
     BODY_LINES,
     ENTRY_LINES,
     MAX_MERGED,
+    MAX_PAGES,
+    UNAVAILABLE,
     WikiHistory,
+    cap_pages,
     cut,
     day_end,
     day_start,
     local_time,
     parse_when,
 )
-from knowledge_proxy.sources.wiki.repo import Git, WikiMirror
+from knowledge_proxy.sources.wiki.repo import Git, GitError, WikiMirror
 
 pytestmark = pytest.mark.usefixtures("utc_tz")
 
@@ -24,6 +28,12 @@ async def fresh_history(remote, tmp_path) -> tuple[WikiHistory, str]:
     mirror = WikiMirror("facts_wiki", remote.url, "main", tmp_path / "mirror", Git(tmp_path / "home"), 60.0)
     await mirror.ensure()
     return WikiHistory(mirror, ["_*.md", "**/_*.md"]), mirror.head
+
+
+def host(name: str, ram: str, extra: str = "") -> str:
+    """Host pages alike enough for git to see a copy of one in another."""
+    front = "---\ntype: fact\nupdated: 2026-10-01\n---\n"
+    return f"{front}# Host {name}\n\n## Facts\n- **CPU**: M4\n- **RAM**: {ram}\n{extra}"
 
 
 @pytest.fixture
@@ -166,10 +176,6 @@ async def test_page_log_until_must_be_on_the_main_line(hist, head, ids):
 
 
 async def test_page_log_ends_where_the_page_begins(history_remote, tmp_path):
-    def host(name: str, ram: str) -> str:  # pages alike enough for git to see a copy
-        front = "---\ntype: fact\nupdated: 2026-10-01\n---\n"
-        return f"{front}# Host {name}\n\n## Facts\n- **CPU**: M4\n- **RAM**: {ram}\n"
-
     r = history_remote
     r.commit("add a", {"homelab/a.md": host("A", "16 GB")}, when="2026-11-07T10:00:00+00:00")
     r.commit("edit a", {"homelab/a.md": host("A", "32 GB")}, when="2026-11-07T11:00:00+00:00")
@@ -231,3 +237,136 @@ def test_cut():
     assert cut(["a", "b"], 2, "0123456789abc") == ["a", "b"]
     rest = "… 1 more lines; read the version with at=0123456789"
     assert cut(["a", "b", "c"], 2, "0123456789abc") == ["a", "b", rest]
+
+
+def test_cap_pages():
+    labels = [f"p{i:02}.md (text added)" for i in range(MAX_PAGES)]
+    assert cap_pages(labels) == labels
+    assert cap_pages([*labels, "x.md (text removed)", "y.md (text changed)"]) == [*labels, "… and 2 more pages"]
+
+
+async def test_text_log_finds_added_and_removed_text(hist, head, ids):
+    entries, more = await hist.text_log(head, "NGINX", None, None, None, 10)
+    assert [(e.commit, e.pages) for e in entries] == [
+        (ids["H8"], ["notes/x.md (text removed)"]),
+        (ids["H3"], ["guide.md (text removed)"]),
+        (ids["H1"], ["guide.md (text added)", "notes/x.md (text added)"]),  # _template.md is ignored
+    ] and not more
+    assert "-Use nginx for TLS termination." in entries[1].diff
+    assert all("step 5" not in line for line in entries[1].diff)  # only hunks with the text
+
+
+async def test_text_log_through_merges_renames_and_deletions(hist, head, ids):
+    merged, _ = await hist.text_log(head, "caddy", None, None, None, 10)  # the merge renames guide.md, adds a caddy
+    assert [(e.commit, e.pages) for e in merged] == [
+        (ids["H7"], ["howto/guide.md (text added)"]),
+        (ids["H3"], ["guide.md (text added)"]),
+    ]
+    assert merged[0].merged[0].endswith("Test: edit guide") and "+- step 11: reload caddy" in merged[0].diff
+    moved, more = await hist.text_log(head, "keep the config", None, None, None, 1)  # a rename alone is no entry
+    assert [(e.commit, e.pages) for e in moved] == [(ids["H1"], ["guide.md (text added)"])] and not more
+    deleted, _ = await hist.text_log(head, "nginx", "notes/x.md", None, None, 10)
+    assert [(e.commit, e.pages) for e in deleted] == [
+        (ids["H8"], ["notes/x.md (text removed)"]),
+        (ids["H1"], ["notes/x.md (text added)"]),
+    ]
+
+
+async def test_text_log_on_one_page_follows_its_old_name(hist, head, ids):
+    entries, _ = await hist.text_log(head, "nginx", "howto/guide.md", None, None, 10)
+    assert [e.commit for e in entries] == [ids["H3"], ids["H1"]]
+
+
+async def test_text_log_treats_text_literally(hist, head):
+    for text in ["--all", "ngi.x", "n*x"]:
+        assert await hist.text_log(head, text, None, None, None, 10) == ([], False)
+
+
+async def test_text_log_caps_pages_and_lines(history_remote, tmp_path):
+    files = {f"bulk/p{i:02}.md": f"# P{i}\n\n## Body\n" + "kiwi line\n" * 5 for i in range(25)}
+    history_remote.commit("bulk import", files, when="2026-11-07T12:00:00+00:00")
+    hist, head = await fresh_history(history_remote, tmp_path)
+    (entry,), _ = await hist.text_log(head, "kiwi", None, None, None, 10)
+    assert len(entry.pages) == 21 and entry.pages[-1] == "… and 5 more pages"
+    assert len(entry.diff) == 61 and entry.diff[-1].startswith("… ") and "read the version with at=" in entry.diff[-1]
+
+
+async def test_text_log_shows_only_hunks_with_the_text(history_remote, tmp_path):
+    def page(first: str, five: str, last: str) -> str:
+        steps = "".join(f"- step {i}: {five if i == 5 else 'keep it'}\n" for i in range(1, 11))
+        return f"# Long\n\n## Body\n{first}\n{steps}{last}\n"
+
+    r = history_remote
+    r.commit("long", {"long.md": page("first", "keep it", "last")}, when="2026-11-07T10:00:00+00:00")
+    added = r.commit("add", {"long.md": page("first Kiwi", "reload", "last kiwi")}, when="2026-11-07T11:00:00+00:00")
+    twice = {"long.md": page("first Kiwi", "reload", "last kiwi kiwi")}
+    changed = r.commit("more", twice, when="2026-11-07T12:00:00+00:00")
+    r.commit("template", {"_template.md": "# T\n\nkiwi\n"}, when="2026-11-07T13:00:00+00:00")  # ignored: no entry
+    hist, head = await fresh_history(r, tmp_path)
+    entries, more = await hist.text_log(head, "kiwi", None, None, None, 2)
+    assert [(e.commit, e.pages) for e in entries] == [
+        (changed, ["long.md (text changed)"]),  # as many lines with the text added as removed
+        (added, ["long.md (text added)"]),
+    ] and not more
+    diff = entries[1].diff
+    assert diff[0] == "=== long.md (text added)" and sum(line.startswith("@@") for line in diff) == 2
+    assert {"+first Kiwi", "+last kiwi"} <= set(diff) and "+- step 5: reload" not in diff  # its hunk lacks the text
+
+
+async def test_text_log_filters_and_pages(hist, head, ids):
+    since, _ = await hist.text_log(head, "nginx", None, date(2026, 11, 2), None, 10)
+    assert [e.commit for e in since] == [ids["H8"], ids["H3"]]
+    until, _ = await hist.text_log(head, "nginx", None, None, date(2026, 11, 2), 10)
+    assert [e.commit for e in until] == [ids["H3"], ids["H1"]]
+    first, more = await hist.text_log(head, "nginx", None, None, None, 1)
+    assert [e.commit for e in first] == [ids["H8"]] and more
+    rest, more = await hist.text_log(head, "nginx", None, None, ids["H8"], 10)
+    assert [e.commit for e in rest] == [ids["H3"], ids["H1"]] and not more
+    old_name, _ = await hist.text_log(head, "nginx", "howto/guide.md", None, date(2026, 11, 2), 10)
+    assert [(e.commit, e.pages) for e in old_name] == [
+        (ids["H3"], ["guide.md (text removed)"]),
+        (ids["H1"], ["guide.md (text added)"]),
+    ]
+    with pytest.raises(SourceError, match="^until must be a commit on the wiki's main line"):
+        await hist.text_log(head, "nginx", None, None, ids["H5"], 10)
+
+
+async def test_text_log_on_one_page_stays_in_its_own_life(history_remote, tmp_path):
+    r = history_remote
+    r.commit("add a", {"homelab/a.md": host("A", "16 GB", "Zebra crossing\n")}, when="2026-11-07T10:00:00+00:00")
+    b1 = r.commit("add b", {"homelab/b.md": host("B", "24 GB", "Zebra crossing\n")}, when="2026-11-07T12:00:00+00:00")
+    both = {"homelab/a.md": host("A", "16 GB"), "homelab/b.md": host("B", "32 GB", "Zebra crossing\n")}
+    r.commit("edit both", both, when="2026-11-07T13:00:00+00:00")  # a.md loses the text, b.md keeps it
+    b3 = r.commit("edit b", {"homelab/b.md": host("B", "32 GB")}, when="2026-11-07T14:00:00+00:00")
+    hist, head = await fresh_history(r, tmp_path)
+    (*_, copy), _ = await hist.page_log(head, "homelab/b.md", None, None, 10)
+    assert copy.pages == ["homelab/b.md (copied from homelab/a.md)"]  # git sees the copy
+    entries, more = await hist.text_log(head, "zebra", "homelab/b.md", None, None, 10)
+    added, removed = ["homelab/b.md (text added)"], ["homelab/b.md (text removed)"]
+    assert [(e.commit, e.pages) for e in entries] == [(b3, removed), (b1, added)] and not more  # no commit of a.md
+    first, more = await hist.text_log(head, "zebra", "homelab/b.md", None, None, 1)
+    assert [e.commit for e in first] == [b3] and more
+    rest, more = await hist.text_log(head, "zebra", "homelab/b.md", None, b3, 1)
+    assert [e.commit for e in rest] == [b1] and not more
+
+
+async def test_text_log_names_since_when_git_times_out(hist, head, monkeypatch):
+    run = hist.mirror.git.run
+
+    async def slow(*args, **kwargs):
+        if any(arg.startswith("-S") for arg in args):
+            raise GitError(f"git {args[0]} timed out")
+        return await run(*args, **kwargs)
+
+    monkeypatch.setattr(hist.mirror.git, "run", slow)
+    with pytest.raises(SourceError, match="^the history search took too long; narrow it with since$"):
+        await hist.text_log(head, "nginx", None, None, None, 10)
+    with pytest.raises(SourceError, match="^the history search took too long; narrow it with since$"):
+        await hist.text_log(head, "nginx", "howto/guide.md", None, None, 10)
+
+    async def broken(*args, **kwargs):
+        raise GitError(f"git {args[0]} failed (exit 128)")
+
+    monkeypatch.setattr(hist.mirror.git, "run", broken)
+    with pytest.raises(SourceError, match=f"^{re.escape(UNAVAILABLE)}$"):
+        await hist.text_log(head, "nginx", None, None, None, 10)

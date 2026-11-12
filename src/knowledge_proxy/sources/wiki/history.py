@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, time
 
 from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.sources.wiki.pages import is_ignored
 from knowledge_proxy.sources.wiki.repo import GitError, WikiMirror, rename_steps
 
 ENTRY_LINES = 60  # diff lines of one history entry, over all its pages
@@ -23,6 +24,7 @@ MAX_MERGED = 5  # merged commits named in one merge entry
 BODY_LINES = 20  # lines of a commit message body
 
 UNAVAILABLE = "the wiki history is unavailable (git failed); try again"
+SLOW = "the history search took too long; narrow it with since"
 
 _DATE = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 _COMMIT = re.compile(r"[0-9a-f]{7,40}")
@@ -86,6 +88,13 @@ def cut(lines: list[str], limit: int, commit: str) -> list[str]:
     return [*lines[:limit], f"… {len(lines) - limit} more lines; read the version with at={commit[:10]}"]
 
 
+def cap_pages(labels: list[str]) -> list[str]:
+    """At most MAX_PAGES of `labels`, then a line counting the rest."""
+    if len(labels) <= MAX_PAGES:
+        return labels
+    return [*labels[:MAX_PAGES], f"… and {len(labels) - MAX_PAGES} more pages"]
+
+
 @dataclass(frozen=True)
 class Version:
     """A state of the wiki: a commit with its committer date."""
@@ -105,7 +114,8 @@ class Entry:
     body: str  # without `Client:` lines, at most BODY_LINES lines
     client: str  # the `Client` trailer, "" without one
     merged: list[str]  # of a merge: "<id> <author>: <subject>[ (Client: x)]", newest first, at most MAX_MERGED
-    pages: list[str]  # "<path> (created|modified|deleted)" or "<new> (renamed from <old>)"
+    # "<path> (created|modified|deleted)", "<new> (renamed|copied from <old>)" or "<path> (text added|removed|changed)"
+    pages: list[str]
     diff: list[str]  # per page "=== <label>" and its hunk lines (-U1), cut to ENTRY_LINES over all pages
     omitted: bool = False  # the diff was left out for the answer's budget
 
@@ -182,30 +192,91 @@ class WikiHistory:
         backwards, and the page's creation (or a copy git sees) ends its history. `since` and `until` are days (both
         included); `until` as a full commit id of the first-parent line lists only the entries older than that commit.
         """
-        start = await self._start(head, until)
-        if start is None:
-            return [], False
-        name = path
-        if start != head:  # the page may have had another name then; a page deleted before `start` keeps its last name
-            name = await self.name_at(head, start, path) or path
-        # `--until` would drop the newer commits before `--follow` sees their renames: the log starts at `start` instead
-        bounds = [f"--since={day_start(since).isoformat()}"] if since else []
-        out = await self._git(
-            "log", *_FIRST_PARENT, "--follow", "-M", "--name-status", "-z", "--format=%H", f"-n{limit + 1}", *bounds,
-            start, "--", literal(name),
-        )
-        found = _follow_log(out)
+        found = await self._life(head, path, since, until, f"-n{limit + 1}")
         entries = []
         for commit, status, old, new in found[:limit]:
             if status in ("R", "C"):
                 label = f"{new} ({'renamed' if status == 'R' else 'copied'} from {old})"
             else:
                 label = f"{new} ({_LABELS.get(status, 'modified')})"
-            hunks = await self._hunks(commit, *((old, new) if status == "R" else (new,)))
+            hunks = await self._hunks(commit, *_paths(status, old, new))
             entries.append(await self._entry(commit, [label], cut([f"=== {label}", *hunks], ENTRY_LINES, commit)))
-            if status in ("A", "C"):  # older commits git follows here belong to another page (or another life)
-                return entries, False
         return entries, len(found) > limit
+
+    async def text_log(
+        self, head: str, text: str, path: str | None, since: date | None, until: date | str | None, limit: int
+    ) -> tuple[list[Entry], bool]:
+        """The commits on the first-parent line of `head` that change how often `text` occurs (a fixed text, in any
+        case), newest first: at most `limit` entries, and whether there are more. Searched are the pages outside
+        `ignore`; with `path` only that page, in its own life as page_log follows it. `since` and `until` as there."""
+        pickaxe = ("-i", f"-S{text}")  # one argv element: never read as an option, never as a regex
+        if path is None:
+            start = await self._start(head, until)
+            if start is None:
+                return [], False
+            candidates = [(commit, ("*.md",)) for commit in await self._pickaxe(pickaxe, since, start, "*.md")]
+        else:
+            life = await self._life(head, path, since, until)
+            if not life:
+                return [], False
+            own = {commit: tuple(map(literal, _paths(status, old, new))) for commit, status, old, new in life}
+            found = await self._pickaxe(pickaxe, since, life[0][0], *sorted(set().union(*own.values())))
+            # a hit outside the page's life, or of another page under one of its names, drops out here or below
+            candidates = [(commit, own[commit]) for commit in found if commit in own]
+        entries: list[Entry] = []
+        for commit, pathspec in candidates:
+            if len(entries) == limit:
+                return entries, True
+            entry = await self._text_entry(commit, pickaxe, text.casefold(), pathspec)
+            if entry is not None:
+                entries.append(entry)
+        return entries, False
+
+    async def _life(
+        self, head: str, path: str, since: date | None, until: date | str | None, *limits: str
+    ) -> list[tuple[str, str, str, str]]:
+        """The changes of the page `path` (as in page_log) from `until` back, newest first: (commit, status letter, old
+        path, new path) from the follow log. Its creation, or a copy git sees, is the last: older commits git follows
+        there belong to another page (or another life)."""
+        start = await self._start(head, until)
+        if start is None:
+            return []
+        name = path
+        if start != head:  # the page may have had another name then; a page deleted before `start` keeps its last name
+            name = await self.name_at(head, start, path) or path
+        # `--until` would drop the newer commits before `--follow` sees their renames: the log starts at `start` instead
+        out = await self._git(
+            "log", *_FIRST_PARENT, "--follow", "-M", "--name-status", "-z", "--format=%H", *limits, *_since(since),
+            start, "--", literal(name),
+        )
+        found = _follow_log(out)
+        return found[: next((i + 1 for i, change in enumerate(found) if change[1] in ("A", "C")), len(found))]
+
+    async def _pickaxe(self, pickaxe: tuple[str, ...], since: date | None, start: str, *pathspec: str) -> list[str]:
+        """The commits on the first-parent line from `start` back whose diff to the first parent (renames detected)
+        changes how often the text occurs in `pathspec`, newest first."""
+        out = await self._git(
+            "log", *_FIRST_PARENT, "-M", "-s", *pickaxe, "--format=%H", *_since(since), start, "--", *pathspec,
+            slow=SLOW,
+        )
+        return out.decode().split()
+
+    async def _text_entry(
+        self, commit: str, pickaxe: tuple[str, ...], needle: str, pathspec: tuple[str, ...]
+    ) -> Entry | None:
+        """The entry of `commit` for its pages in `pathspec` (outside `ignore`) where the count of the text changes,
+        sorted by path; None if there is none. `needle` is the text casefolded."""
+        out = await self._git(*_SHOW_DIFF, *pickaxe, "--name-status", "-z", commit, "--", *pathspec)
+        changes = sorted((c for c in _name_status(out) if not is_ignored(c[2], self.ignore)), key=lambda c: c[2])
+        if not changes:
+            return None
+        labels, diff = [], []
+        for status, old, new in changes[:MAX_PAGES]:  # the pages beyond are only counted
+            kind, hunks = _text_hunks(await self._hunks(commit, *_paths(status, old, new)), needle)
+            labels.append(f"{new} (text {kind})")
+            diff += [f"=== {labels[-1]}", *hunks]
+        rest = [new for _, _, new in changes[MAX_PAGES:]]
+        return await self._entry(commit, cap_pages(labels + rest), cut(diff, ENTRY_LINES, commit))
 
     async def _start(self, head: str, until: date | str | None) -> str | None:
         """Where a log up to `until` starts: `head`, the last version up to the end of the day `until`, or the first
@@ -276,12 +347,12 @@ class WikiHistory:
         rows = (line.split("\x1f") for line in out.decode().splitlines())
         return [Version(commit, datetime.fromisoformat(stamp)) for commit, stamp in rows]
 
-    async def _git(self, *args: str, failure: str = UNAVAILABLE) -> bytes:
-        """git in the mirror; a GitError becomes SourceError(failure)."""
+    async def _git(self, *args: str, failure: str = UNAVAILABLE, slow: str | None = None) -> bytes:
+        """git in the mirror; a GitError becomes SourceError(failure), a timeout SourceError(slow) if that is given."""
         try:
             return await self.mirror.git.run(*args, cwd=self.mirror.directory)
-        except GitError:
-            raise SourceError(failure) from None
+        except GitError as exc:
+            raise SourceError(slow if slow and "timed out" in str(exc) else failure) from None
 
 
 def _follow_log(raw: bytes) -> list[tuple[str, str, str, str]]:
@@ -299,6 +370,51 @@ def _follow_log(raw: bytes) -> list[tuple[str, str, str, str]]:
             found.append((commit, status, tokens[i + 2], tokens[i + 2]))
             i += 3
     return found
+
+
+def _name_status(raw: bytes) -> list[tuple[str, str, str]]:
+    """Output of `--name-status -z --format=` for one commit -> [(status letter, old path, new path)]; the paths are
+    equal unless renamed or copied."""
+    tokens = raw.decode("utf-8", "replace").split("\0")
+    found, i = [], 0
+    while i + 1 < len(tokens):
+        status = tokens[i].strip()[:1]
+        if status in ("R", "C"):  # R094 old new
+            found.append((status, tokens[i + 1], tokens[i + 2]))
+            i += 3
+        else:
+            found.append((status, tokens[i + 1], tokens[i + 1]))
+            i += 2
+    return found
+
+
+def _paths(status: str, old: str, new: str) -> tuple[str, ...]:
+    """The paths of a page's change for its diff: both names of a rename, else the page's (a copy's source is another
+    page)."""
+    return (old, new) if status == "R" else (new,)
+
+
+def _since(since: date | None) -> list[str]:
+    """git's bound for the commits from the start of the day `since` on."""
+    return [f"--since={day_start(since).isoformat()}"] if since else []
+
+
+def _text_hunks(lines: list[str], needle: str) -> tuple[str, list[str]]:
+    """From a page's hunk lines (`_hunks`): whether the text `needle` (casefolded) was added, removed or changed there,
+    by the number of `+` and `-` lines that hold it, and only the hunks with such a line."""
+
+    def holds(line: str) -> bool:
+        return line[0] in "+-" and needle in line[1:].casefold()
+
+    hunks: list[list[str]] = []
+    for line in lines:  # each hunk starts with its `@@` line
+        if line.startswith("@@"):
+            hunks.append([])
+        hunks[-1].append(line)
+    kept = [line for hunk in hunks if any(map(holds, hunk)) for line in hunk]
+    signs = [line[0] for line in kept if holds(line)]
+    added, removed = signs.count("+"), signs.count("-")
+    return "added" if added > removed else "removed" if removed > added else "changed", kept
 
 
 def _body(text: str) -> str:
