@@ -117,10 +117,12 @@ tool they first sync the mirror when it is due; the history itself fetches and s
 - Slow searches end with an error that asks to narrow the search with `since`; a git failure is a generic error (git's
   own text goes to the log).
 
-Known limits: the text search folds the case of non-ASCII letters ("äpfel" finds "Äpfel") only because its git calls
-run in the system's `C.UTF-8` locale (every other git call runs with `LC_ALL=C`); verified on macOS. musl (Alpine)
-ships `C.UTF-8` too, but this is not yet verified in the container: without that locale git silently folds ASCII
-letters only. A rename with less than 50% similarity shows as delete plus create. A page that is very similar to an
+The text search ignores case for non-ASCII letters too ("äpfel" finds "Äpfel"): git's `-i` folds ASCII letters only,
+and a UTF-8 locale did not help in the Alpine container, so a text with such letters is searched as an escaped
+extended regex (`--pickaxe-regex`) in which each of them is an alternation of both cases, e.g. `(ä|Ä)`; a letter
+without a one-letter other case (`ß`) stays as it is. All git calls run with `LC_ALL=C`.
+
+Known limits: a rename with less than 50% similarity shows as delete plus create. A page that is very similar to an
 existing page when it is created can be labelled "copied from <page>". The earlier page of a reused name needs the
 second call that `earlier_page` names.
 

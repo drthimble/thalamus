@@ -138,7 +138,8 @@ nicht mehr, beginnt ihre Historie mit dem Löschen als eigenem Eintrag.
 
 **Mit `text`:** die Commits, in denen sich die Zahl der Vorkommen des Texts ändert (git Pickaxe `-S`). Der Text ist
 fester Text (kein Regex), Groß-/Kleinschreibung egal (`-i`; geprüft: `lateinisch` findet ohne `-i` nichts, mit `-i`
-den PR „Lateinisch“), auch bei Umlauten (die Pickaxe-Aufrufe laufen mit `LC_ALL=C.UTF-8`, §9). Durchsucht werden alle
+den PR „Lateinisch“), auch bei Umlauten (jeder Nicht-ASCII-Buchstabe als Alternative beider Schreibweisen, §9).
+Durchsucht werden alle
 `.md`-Seiten außerhalb der `ignore`-Muster der Quelle, mit `path` nur diese Seite, auch wenn sie unter `ignore` fällt.
 Jeder Eintrag nennt die betroffenen Seiten und ob der Text dort dazukam oder wegfiel; der Diff zeigt nur die Hunks mit
 dem Text. `text` ist eine Zeile mit 3–200 Zeichen, ohne Steuer- und Formatzeichen.
@@ -228,8 +229,11 @@ der Umsetzung (Plan 13):**
 - die Historie einer Seite endet bei ihrer Entstehung oder einer Kopie; trug vorher eine andere Seite denselben Namen,
   nennt die Warnung `earlier_page` den Aufruf mit `until` für sie (§5);
 - `until` als Commit muss auf der ersten Elternlinie liegen, ein gemergter Commit ist ein Fehler (§5);
-- `text` ohne Groß-/Kleinschreibung auch für Nicht-ASCII-Buchstaben: die Pickaxe-Aufrufe laufen mit
-  `LC_ALL=C.UTF-8` statt `C` (geprüft auf macOS; im Container mit musl noch nicht) (§5).
+- `text` ohne Groß-/Kleinschreibung auch für Nicht-ASCII-Buchstaben: git faltet mit `-i` nur ASCII-Buchstaben, und
+  `LC_ALL=C.UTF-8` half im Alpine-Container nicht (live geprüft 2026-11-12: „goldparmÄne“ fand nichts). Darum wird ein
+  Text mit Nicht-ASCII-Buchstaben zu einem maskierten erweiterten Regex (`--pickaxe-regex`), in dem jeder solche
+  Buchstabe mit einer einbuchstabigen anderen Schreibweise eine Alternative wird, etwa `(ä|Ä)`; ASCII-Text bleibt fester
+  Text. Das trifft in jeder Locale dasselbe (`LC_ALL=C` bleibt für alle git-Aufrufe) (§5).
 
 ## 10. Doku
 

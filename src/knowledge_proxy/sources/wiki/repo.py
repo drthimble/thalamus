@@ -124,12 +124,9 @@ class Git:
                 "GIT_COMMITTER_EMAIL": email,
             }
 
-    async def run(
-        self, *args: str, cwd: Path | None = None, timeout: float = FETCH_TIMEOUT, env: dict[str, str] | None = None
-    ) -> bytes:
-        """git `args` in `cwd`; `env` replaces variables of the isolated environment for this call only (a locale)."""
+    async def run(self, *args: str, cwd: Path | None = None, timeout: float = FETCH_TIMEOUT) -> bytes:
         command = args[0]
-        env = {**self._env, **(env or {})}
+        env = dict(self._env)
         if cwd is not None:
             # git walks up from cwd to find a repository: with a damaged mirror it would otherwise act on an
             # enclosing one (e.g. a data dir inside a checkout). The ceiling stops the search at cwd itself.

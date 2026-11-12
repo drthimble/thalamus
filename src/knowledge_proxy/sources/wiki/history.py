@@ -36,8 +36,6 @@ _SHOW_DIFF = ("show", "--diff-merges=first-parent", "-M", "--format=")
 _META = "%H%x1f%cI%x1f%an%x1f%P%x1f%s%x1f%(trailers:key=Client,valueonly,separator=%x2C)%x1f%b"
 _MERGED = "%H%x1f%an%x1f%s%x1f%(trailers:key=Client,valueonly,separator=%x2C)"
 _LABELS = {"A": "created", "D": "deleted"}  # any other change of a page's content: modified
-# `-i -S` folds the case of non-ASCII letters in a UTF-8 locale only: in the runner's `C` locale ASCII letters only
-_PICKAXE_ENV = {"LC_ALL": "C.UTF-8"}
 OFF_MAIN_LINE = "until must be a commit on the wiki's main line (the commit of an entry, not a merged one)"
 # git reads dates of the years 1970 to 2099 only (`--before=2100-01-01` matches nothing), and a local time needs a year
 # in 1 to 9999. The range starts on 1970-01-02 so that its first second lies after the epoch in every time zone.
@@ -56,6 +54,26 @@ def parse_when(value: str, name: str, commits: bool = True) -> date | str:
     if _COMMIT.fullmatch(text.lower()):
         return text.lower()
     raise SourceError(f"{name} must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)")
+
+
+_ERE_SPECIAL = set("\\.[]()*+?{}|^$")
+
+
+def pickaxe_args(text: str) -> tuple[str, ...]:
+    """git arguments that find `text` as a fixed text in any case. git's `-i` folds ASCII letters only (and in the
+    Alpine container a UTF-8 locale does not help), so a non-ASCII letter with a one-letter other case becomes an
+    alternation such as `(ä|Ä)` in an escaped extended regex: the same matches in every locale. Each is one argv
+    element, never read as an option."""
+    if text.isascii():
+        return "-i", f"-S{text}"
+    parts = []
+    for char in text:
+        cases = dict.fromkeys(c for c in (char.lower(), char.upper()) if len(c) == 1)  # ß: no one-letter capital
+        if not char.isascii() and len(cases) > 1:
+            parts.append("(" + "|".join(cases) + ")")
+        else:
+            parts.append("\\" + char if char in _ERE_SPECIAL else char)
+    return "-i", "--pickaxe-regex", "-S" + "".join(parts)
 
 
 def literal(path: str) -> str:
@@ -233,7 +251,7 @@ class WikiHistory:
         case), newest first: at most `limit` entries, and whether there are more. Searched are the pages outside
         `ignore`; with `path` only that page, in its own life as page_log follows it (`created_again` as there).
         `since` and `until` as there."""
-        pickaxe = ("-i", f"-S{text}")  # one argv element: never read as an option, never as a regex
+        pickaxe = pickaxe_args(text)
         again = None
         if path is None:
             start = await self._start(head, until)
@@ -287,7 +305,7 @@ class WikiHistory:
         changes how often the text occurs in `pathspec`, newest first."""
         out = await self._git(
             "log", *_FIRST_PARENT, "-M", "-s", *pickaxe, "--format=%H", *_since(since), start, "--", *pathspec,
-            slow=SLOW, env=_PICKAXE_ENV,
+            slow=SLOW,
         )
         return out.decode().split()
 
@@ -296,7 +314,7 @@ class WikiHistory:
     ) -> Entry | None:
         """The entry of `commit` for its pages in `pathspec` (outside the globs `ignore`) where the count of the text
         changes, sorted by path; None if there is none. `needle` is the text casefolded."""
-        out = await self._git(*_SHOW_DIFF, *pickaxe, "--name-status", "-z", commit, "--", *pathspec, env=_PICKAXE_ENV)
+        out = await self._git(*_SHOW_DIFF, *pickaxe, "--name-status", "-z", commit, "--", *pathspec)
         changes = sorted((c for c in _name_status(out) if not is_ignored(c[2], ignore)), key=lambda c: c[2])
         if not changes:
             return None
@@ -377,13 +395,10 @@ class WikiHistory:
         rows = (line.split("\x1f") for line in out.decode().splitlines())
         return [Version(commit, datetime.fromisoformat(stamp)) for commit, stamp in rows]
 
-    async def _git(
-        self, *args: str, failure: str = UNAVAILABLE, slow: str | None = None, env: dict[str, str] | None = None
-    ) -> bytes:
-        """git in the mirror (`env` as in Git.run); a GitError becomes SourceError(failure), a timeout SourceError(slow)
-        if that is given."""
+    async def _git(self, *args: str, failure: str = UNAVAILABLE, slow: str | None = None) -> bytes:
+        """git in the mirror; a GitError becomes SourceError(failure), a timeout SourceError(slow) if that is given."""
         try:
-            return await self.mirror.git.run(*args, cwd=self.mirror.directory, env=env)
+            return await self.mirror.git.run(*args, cwd=self.mirror.directory)
         except GitError as exc:
             raise SourceError(slow if slow and "timed out" in str(exc) else failure) from None
 

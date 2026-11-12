@@ -45,13 +45,6 @@ def test_git_env_is_built_from_scratch(monkeypatch, tmp_path):
     assert with_token["GIT_CONFIG_VALUE_0"] == f"Authorization: {BASIC}"
 
 
-async def test_run_replaces_variables_for_one_call(tmp_path):
-    git = Git(tmp_path / "home", identity=("Kp", "kp@example.invalid"))
-    other = await git.run("var", "GIT_AUTHOR_IDENT", cwd=tmp_path, env={"GIT_AUTHOR_NAME": "Other"})
-    assert other.decode().startswith("Other <kp@example.invalid> ")
-    assert (await git.run("var", "GIT_AUTHOR_IDENT", cwd=tmp_path)).decode().startswith("Kp <kp@example.invalid> ")
-
-
 class Recorder(BaseHTTPRequestHandler):
     seen: list[tuple[str, str | None]] = []
 

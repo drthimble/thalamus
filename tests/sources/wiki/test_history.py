@@ -20,6 +20,7 @@ from knowledge_proxy.sources.wiki.history import (
     day_start,
     local_time,
     parse_when,
+    pickaxe_args,
     spend,
 )
 from knowledge_proxy.sources.wiki.repo import Git, GitError, WikiMirror
@@ -328,13 +329,21 @@ async def test_text_log_treats_text_literally(hist, head):
         assert await hist.text_log(head, text, None, None, None, 10) == ([], False, None)
 
 
+def test_pickaxe_args_spell_out_the_case_of_non_ascii_letters():
+    assert pickaxe_args("nginx") == ("-i", "-Snginx")  # ASCII only: a plain fixed text, git folds the case itself
+    assert pickaxe_args("goldparmÄne") == ("-i", "--pickaxe-regex", "-Sgoldparm(ä|Ä)ne")
+    # regex characters stay literal; ß has no single-letter capital, so it stays as it is
+    assert pickaxe_args("Größe (cm). a|b") == ("-i", "--pickaxe-regex", r"-SGr(ö|Ö)ße \(cm\)\. a\|b")
+
+
 async def test_text_log_folds_the_case_of_umlauts(history_remote, tmp_path):
+    # git runs with LC_ALL=C, where `-i` folds ASCII letters only (in the Alpine container a UTF-8 locale does not help)
     r = history_remote
     page = {"obst.md": "# Obst\n\n## Body\nÄpfel überwintern im Keller.\n"}
     added = r.commit("add", page, when="2026-11-07T12:00:00+00:00")
     removed = r.commit("drop", {"obst.md": "# Obst\n\n## Body\nBirnen.\n"}, when="2026-11-08T12:00:00+00:00")
     hist, head = await fresh_history(r, tmp_path)
-    for text in ("äpfel", "ÜBERWINTERN"):  # git folds only ASCII letters unless it runs in a UTF-8 locale
+    for text in ("äpfel", "ÜBERWINTERN"):
         for path in (None, "obst.md"):
             entries, more, _ = await hist.text_log(head, text, path, None, None, 10)
             assert [(e.commit, e.pages) for e in entries] == [
