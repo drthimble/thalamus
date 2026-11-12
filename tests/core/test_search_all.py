@@ -300,31 +300,38 @@ async def test_slow_and_failing_sources_become_warnings(make, caplog):
 
 
 class StubbornSource(HitSource):
-    """Hangs; records that it was cancelled, cleans up slowly after the cancel and fails while doing so (like a
-    session teardown)."""
+    """Hangs until it is cancelled; then holds its cleanup until `release` is set and fails while doing so (like a
+    session teardown). `started`, `cancelled` and `done` (the cleanup ended) mark the steps."""
 
-    def __init__(self, name, trust=Trust.CURATED, teardown=0.4):
+    def __init__(self, name, trust=Trust.CURATED):
         super().__init__(name, trust)
-        self.teardown, self.cancelled = teardown, False
+        self.started, self.cancelled = asyncio.Event(), asyncio.Event()
+        self.release, self.done = asyncio.Event(), asyncio.Event()
 
     async def search_hits(self, query):
+        self.started.set()
         try:
-            await asyncio.sleep(5)
+            await asyncio.Event().wait()  # never set
         except asyncio.CancelledError:
-            self.cancelled = True
-            await asyncio.sleep(self.teardown)
+            self.cancelled.set()
+            try:
+                await self.release.wait()
+            finally:
+                self.done.set()
             raise RuntimeError("teardown failed") from None
 
 
 async def test_a_hanging_source_is_not_awaited_and_its_late_error_is_not_logged(make, caplog):
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
     beta = StubbornSource("beta", Trust.CONVERSATIONAL)
-    started = time.perf_counter()
-    result = await run(make(alpha, beta, timeout="0.1s"))
-    assert time.perf_counter() - started < 0.4  # the teardown is not awaited
-    assert [w.code for w in result.warnings] == ["source_timeout"]
-    await asyncio.sleep(0.5)  # the teardown ends and fails
-    assert beta.cancelled  # the source was cancelled, not left running
+    async with asyncio.timeout(10):  # a wait for something that never comes fails instead of hanging
+        result = await run(make(alpha, beta, timeout="0.1s"))  # returns while beta's cleanup is held
+        assert [w.code for w in result.warnings] == ["source_timeout"]
+        await beta.cancelled.wait()  # the source was cancelled, not left running
+        assert not beta.done.is_set()
+        beta.release.set()
+        await beta.done.wait()  # the cleanup ends and fails
+    await asyncio.sleep(0)  # one loop pass: the done callback fetches the error
     gc.collect()
     assert "never retrieved" not in caplog.text
 
@@ -332,14 +339,17 @@ async def test_a_hanging_source_is_not_awaited_and_its_late_error_is_not_logged(
 async def test_the_errors_of_failed_sources_are_not_logged_when_the_caller_is_cancelled(make, caplog):
     failing = HitSource("alpha", error=RuntimeError("boom"))
     refusing = HitSource("beta", Trust.SELECTED, error=SourceError("beta is down"))
-    hanging = StubbornSource("gamma", Trust.CONVERSATIONAL, teardown=0.01)
-    call = asyncio.create_task(run(make(failing, refusing, hanging)))
-    await asyncio.sleep(0.1)  # alpha and beta have failed, gamma hangs
-    call.cancel()
-    with pytest.raises(asyncio.CancelledError):
-        await call
-    await asyncio.sleep(0.1)  # gamma's teardown ends and fails, the done callbacks have run
-    assert hanging.cancelled  # the caller's cancel reached the source
+    hanging = StubbornSource("gamma", Trust.CONVERSATIONAL)
+    async with asyncio.timeout(10):
+        call = asyncio.create_task(run(make(failing, refusing, hanging)))
+        await hanging.started.wait()  # gamma hangs; alpha and beta failed in the same loop pass
+        call.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await call
+        await hanging.cancelled.wait()  # the caller's cancel reached the source
+        hanging.release.set()
+        await hanging.done.wait()  # gamma's cleanup ends and fails
+    await asyncio.sleep(0)  # one loop pass: the done callback fetches the error
     gc.collect()
     assert "never retrieved" not in caplog.text
 

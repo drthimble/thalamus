@@ -136,11 +136,11 @@ def test_payload_rejects_bad_shapes(result, message):
 
 
 async def test_call_deadline_is_enforced(hindsight_server):
-    url, _ = await hindsight_server(reflect_delay=1.0)
+    url, _ = await hindsight_server(reflect_delay=60.0)
     started = time.perf_counter()
     with pytest.raises(SourceError, match=r"^hindsight reflect call failed \(TimeoutError\)$"):
-        await HindsightUpstream(url, "t", 10.0).call("reflect", {"query": "q"}, timeout=0.1)
-    assert time.perf_counter() - started < 0.5  # well after the limit, well before the delay
+        await HindsightUpstream(url, "t", 120.0).call("reflect", {"query": "q"}, timeout=0.1)
+    assert time.perf_counter() - started < 10  # long after the limit of 0.1 s, long before the delay
 
 
 async def test_unknown_upstream_tool_is_a_source_error(hindsight_server):

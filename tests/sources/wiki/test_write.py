@@ -520,10 +520,12 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     async with asgi_client(mcp, auth="tok-laptop") as client:
         changes = [{"op": "put", "path": "homelab/notes.md", "content": NOTES}]
         args = {"title": "Add disk notes", "changes": changes, "description": "The Mini got a disk."}
+        before = date.today()
         result = await client.call_tool("wiki_propose", args)
+        days = {before.isoformat(), date.today().isoformat()}  # two if the write ran over midnight
     [branch] = new_branches(v2_remote)
     assert re.fullmatch(r"kp/laptop/\d{4}-\d{2}-\d{2}-add-disk-notes-[0-9a-f]{4}", branch)
-    assert at(v2_remote, branch, "homelab/notes.md") == NOTES.replace("2026-10-01", date.today().isoformat())
+    assert at(v2_remote, branch, "homelab/notes.md") in {NOTES.replace("2026-10-01", day) for day in days}
     assert refs(v2_remote)["refs/heads/main"] == main  # main is untouched
     log = v2_remote.git("log", "-1", "--format=%an <%ae>|%cn|%B", branch, cwd=v2_remote.bare)
     assert log.startswith("knowledge-proxy <knowledge-proxy@localhost>|knowledge-proxy|Add disk notes\n")
