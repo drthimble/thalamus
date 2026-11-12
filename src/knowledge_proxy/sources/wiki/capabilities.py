@@ -247,8 +247,8 @@ class WikiTools:
                 f"Full page by path (from {n}_search or {n}_list): the whole file including its front matter, the "
                 "scalar front matter fields, structured facts (meta.facts), commit, URL. Old paths of moved pages are "
                 "followed (warning 'moved'). `at` (a date YYYY-MM-DD or a commit id) returns the page as it was "
-                "then, marked with the warning 'historical'; use it only when the user asks about an earlier state or when "
-                f"{n}_history shows a commit whose whole version you need.",
+                "then, marked with the warning 'historical'; use it only when the user asks about an earlier state or "
+                f"when {n}_history shows a commit whose whole version you need.",
                 f"{n}:read",
                 read,
                 timeout=FETCH_TIMEOUT + 15 + 5,
