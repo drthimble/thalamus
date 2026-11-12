@@ -1,13 +1,9 @@
 import pytest
-from fakes import FakeSource
+from fakes import FakeSource, app
 
 from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import AppConfig, ConfigError, ServerConfig
+from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.registry import build_sources, offered_scopes
-
-
-def app(tmp_path, sources):
-    return AppConfig(server=ServerConfig(), clients={}, sources=sources, data_dir=tmp_path)
 
 
 def test_build_sources_uses_builders(tmp_path):

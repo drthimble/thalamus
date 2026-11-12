@@ -69,13 +69,17 @@ class Remote:
         )
         return result.stdout.decode()
 
-    def commit(
-        self, message: str, files: dict[str, str] | None = None, when: str | None = None, delete: Iterable[str] = ()
-    ) -> str:
-        for path, text in (files or {}).items():
+    def write(self, files: dict[str, str]) -> None:
+        """Write `files` (path -> text) into the work clone, without committing."""
+        for path, text in files.items():
             target = self.work / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")
+
+    def commit(
+        self, message: str, files: dict[str, str] | None = None, when: str | None = None, delete: Iterable[str] = ()
+    ) -> str:
+        self.write(files or {})
         for path in delete:
             self.git("rm", "--quiet", "--", path)
         self.git("add", "-A")

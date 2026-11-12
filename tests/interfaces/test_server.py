@@ -2,36 +2,22 @@ import json
 
 import httpx2
 import pytest
-from fakes import FakeReranker, FakeSource, HitSource
+from fakes import FakeReranker, FakeSource, HitSource, WhoAmISource, registry, serve
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
-from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
 from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import ClientConfig
 from knowledge_proxy.core.envelope import Envelope, Item, Trust
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.search_all import SearchAll, SearchAllConfig
 from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
 from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten, build_server
+from knowledge_proxy.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten
 
-
-def make_registry():
-    return ClientRegistry(
-        {
-            "hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["alpha:read"]),
-            "laptop": ClientConfig(token_sha256=hash_token("tok-laptop"), scopes=["alpha:read", "beta:read"]),
-        }
-    )
-
-
-@pytest.fixture
-def log_path(tmp_path):
-    return tmp_path / "calls.jsonl"
+CLIENTS = {"hermes": ["alpha:read"], "laptop": ["alpha:read", "beta:read"]}
 
 
 def server(sources, log_path):
-    return build_server(sources, make_registry(), CallLog(log_path))
+    return serve(sources, log_path, CLIENTS)
 
 
 class FailingSource(FakeSource):
@@ -110,14 +96,6 @@ def test_shorten_cuts_long_strings_at_any_depth_and_in_keys():
     assert args["changes"][0]["content"] == "y" * (limit + 5)  # the input is not mutated
 
 
-class WhoAmISource(FakeSource):
-    def capabilities(self):
-        async def whoami(text: str) -> Envelope:
-            return Envelope(source=self.name, trust=self.trust, items=[Item(ref="who", content=str(CLIENT.get()))])
-
-        return [Capability(f"{self.name}_whoami", "Names the caller.", f"{self.name}:read", whoami, timeout=10.0)]
-
-
 async def test_handlers_see_the_calling_client(log_path):
     mcp = server([WhoAmISource("alpha")], log_path)
     for token, name in (("tok-hermes", "hermes"), ("tok-laptop", "laptop")):
@@ -143,9 +121,7 @@ class BrokenLog(CallLog):
 
 
 async def test_broken_call_log_never_breaks_or_masks_calls(tmp_path):
-    mcp = build_server(
-        [FakeSource("alpha"), FailingSource("beta")], make_registry(), BrokenLog(tmp_path / "x.jsonl")
-    )
+    mcp = serve([FakeSource("alpha"), FailingSource("beta")], BrokenLog(tmp_path / "x.jsonl"), CLIENTS)
     async with asgi_client(mcp, auth="tok-laptop") as client:
         ok = await client.call_tool("alpha_echo", {"text": "hi"})
         failed = await client.call_tool("beta_boom", {"text": "x"}, raise_on_error=False)
@@ -234,20 +210,12 @@ def search_all_server(log_path, reranker, delay=0.0):
     )
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")], delay=delay)
     beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b", content="match match")])
-    registry = ClientRegistry(
-        {
-            "hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["alpha:read"]),
-            "laptop": ClientConfig(
-                token_sha256=hash_token("tok-laptop"), scopes=["alpha:read", "beta:read", "memory:read"]
-            ),
-            "desktop": ClientConfig(
-                token_sha256=hash_token("tok-desktop"), scopes=["alpha:read", "memory:read"], wait=0.1
-            ),
-        }
-    )
-    search_all = SearchAll(SearchAllConfig(purpose="When unsure, search all."), [alpha, beta], tei, registry.scopes_for)
+    clients = {"hermes": ["alpha:read"], "laptop": ["alpha:read", "beta:read", "memory:read"]}
+    clients["desktop"] = ["alpha:read", "memory:read"]
+    config = SearchAllConfig(purpose="When unsure, search all.")
+    search_all = SearchAll(config, [alpha, beta], tei, registry(clients).scopes_for)
     sources = [FakeSource("alpha"), FakeSource("beta")]
-    return build_server(sources, registry, CallLog(log_path), search_all=search_all), search_all
+    return serve(sources, log_path, clients, waits={"desktop": 0.1}, search_all=search_all), search_all
 
 
 async def test_memory_search_all_needs_memory_read(log_path):

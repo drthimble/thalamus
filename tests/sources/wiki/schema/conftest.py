@@ -1,9 +1,4 @@
-import subprocess
-from pathlib import Path
-
 import pytest
-
-from knowledge_proxy.sources.wiki.repo import git_env
 
 SCHEMA = """
 base = 1
@@ -45,33 +40,8 @@ PAGES = {
 }
 
 
-class Wiki:
-    """A wiki working tree in tmp_path with real git (isolated config, fixed identity)."""
-
-    def __init__(self, root: Path, home: Path):
-        self.root, self.home = root, home
-
-    def git(self, *args: str) -> str:
-        cmd = ["git", "-c", "user.name=Test", "-c", "user.email=test@example.invalid", "-C", str(self.root), *args]
-        return subprocess.run(cmd, env=git_env(self.home), check=True, capture_output=True, text=True).stdout.strip()
-
-    def write(self, files: dict[str, str]) -> None:
-        for path, text in files.items():
-            file = self.root / path
-            file.parent.mkdir(parents=True, exist_ok=True)
-            file.write_text(text, encoding="utf-8")
-
-    def commit(self, message: str = "change") -> str:
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", message)
-        return self.git("rev-parse", "HEAD")
-
-
 @pytest.fixture
-def wiki(tmp_path):
-    (tmp_path / "home").mkdir()
-    (tmp_path / "wiki").mkdir()
-    w = Wiki(tmp_path / "wiki", tmp_path / "home")
-    w.git("init", "-q", "-b", "main")
-    w.write(PAGES)
-    return w
+def wiki(empty_remote):
+    """A wiki work tree (`work`) with PAGES written, nothing committed: `Remote` from tests/sources/wiki/conftest.py."""
+    empty_remote.write(PAGES)
+    return empty_remote

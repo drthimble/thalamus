@@ -5,10 +5,10 @@ import time
 
 import httpx2
 import pytest
-from fakes import FakeReranker, FakeSource, HitSource
+from fakes import FakeReranker, FakeSource, HitSource, app
 
 from knowledge_proxy.core.auth import CLIENT
-from knowledge_proxy.core.config import AppConfig, ConfigError, ServerConfig
+from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.envelope import Item, Notice, Trust
 from knowledge_proxy.core.search_all import (
     SCOPE,
@@ -416,15 +416,11 @@ async def test_capability_name_scope_timeout_and_description(make):
 SEMANTIC = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
 
 
-def app(tmp_path, search_all=None, semantic=SEMANTIC):
-    return AppConfig(
-        server=ServerConfig(), clients={}, sources={}, data_dir=tmp_path, semantic=semantic, search_all=search_all
-    )
-
-
 async def test_build_search_all_takes_the_searchable_sources(tmp_path):
-    assert build_search_all(app(tmp_path), [HitSource("alpha")], SCOPES.get) is None  # no [search_all]
-    built = build_search_all(app(tmp_path, {"purpose": "All."}), [HitSource("alpha"), FakeSource("beta")], SCOPES.get)
+    no_section = app(tmp_path, semantic=SEMANTIC)
+    assert build_search_all(no_section, [HitSource("alpha")], SCOPES.get) is None  # no [search_all]
+    with_section = app(tmp_path, semantic=SEMANTIC, search_all={"purpose": "All."})
+    built = build_search_all(with_section, [HitSource("alpha"), FakeSource("beta")], SCOPES.get)
     assert [s.name for s in built.sources] == ["alpha"]  # FakeSource has no search_hits
     config = built.config
     assert (built.purpose, config.timeout, config.rerank_timeout, config.rerank_texts, config.source_min_score) == (
@@ -450,6 +446,7 @@ async def test_build_search_all_takes_the_searchable_sources(tmp_path):
     ],
 )
 def test_build_search_all_rejects(tmp_path, section, semantic, names, needle):
+    config = app(tmp_path, semantic=semantic, search_all=section)
     with pytest.raises(ConfigError) as exc:
-        build_search_all(app(tmp_path, section, semantic), [HitSource(n) for n in names], SCOPES.get)
+        build_search_all(config, [HitSource(n) for n in names], SCOPES.get)
     assert needle in str(exc.value)

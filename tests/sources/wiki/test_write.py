@@ -7,16 +7,13 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from fakes import FakeForge
+from fakes import FakeForge, app, serve
 from fastmcp.exceptions import ToolError
 from fastmcp.utilities.tests import asgi_client
 from pydantic import ValidationError
 
-from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
-from knowledge_proxy.core.config import AppConfig, ClientConfig, ServerConfig
-from knowledge_proxy.core.observability import CallLog
+from knowledge_proxy.core.auth import CLIENT
 from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.wiki import build
 from knowledge_proxy.sources.wiki import write as write_module
 from knowledge_proxy.sources.wiki.config import WikiConfig
@@ -508,14 +505,9 @@ def wiki_server(remote, tmp_path, monkeypatch, **settings):
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
     raw = {"type": "wiki", "purpose": "Wiki.", "repo_url": remote.url, "web_url": WEB}
     raw |= {"token_env": "KP_TEST_WIKI_TOKEN"} | settings
-    source = build("wiki", raw, AppConfig(ServerConfig(), {}, {"wiki": raw}, tmp_path / "data"))
-    registry = ClientRegistry(
-        {
-            "laptop": ClientConfig(token_sha256=hash_token("tok-laptop"), scopes=["wiki:read", "wiki:write"]),
-            "hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["wiki:read"]),
-        }
-    )
-    return source, build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
+    source = build("wiki", raw, app(tmp_path / "data", {"wiki": raw}))
+    clients = {"laptop": ["wiki:read", "wiki:write"], "hermes": ["wiki:read"]}
+    return source, serve([source], tmp_path / "calls.jsonl", clients)
 
 
 async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):

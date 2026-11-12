@@ -1,17 +1,15 @@
 import httpx2
 import pytest
 from fake_lightrag import NOVEL, RULES, document, documents_reply
+from fakes import app, serve
 from fastmcp.utilities.tests import asgi_client
 
 from knowledge_proxy.cli import cmd_upstream
-from knowledge_proxy.core.auth import ClientRegistry, hash_token
-from knowledge_proxy.core.config import AppConfig, ClientConfig, ConfigError, ServerConfig
+from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
-from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.registry import build_sources
 from knowledge_proxy.core.search_all import Searchable
 from knowledge_proxy.core.source import Source
-from knowledge_proxy.interfaces.mcp.server import build_server
 from knowledge_proxy.sources.lightrag import LOCK_PATH, LightRagSource, build
 from knowledge_proxy.sources.lightrag.capabilities import USED_BY
 from knowledge_proxy.sources.lightrag.config import LightRagConfig
@@ -29,14 +27,7 @@ def section(**overrides):
     return {"type": "lightrag", "purpose": "p", "url": "http://rag:9621", **overrides}
 
 
-def app(tmp_path, sources):
-    return AppConfig(server=ServerConfig(), clients={}, sources=sources, data_dir=tmp_path)
-
-
-def serve(source, tmp_path):
-    """The source over MCP for client `desk` (token `client-token`, scope stories:read)."""
-    registry = ClientRegistry({"desk": ClientConfig(token_sha256=hash_token("client-token"), scopes=["stories:read"])})
-    return build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
+DESK = {"desk": ["stories:read"]}  # the MCP client of these tests; its token is tok-desk
 
 
 def test_source_satisfies_protocols(fake_lightrag, tmp_path):
@@ -126,7 +117,8 @@ async def test_start_and_stop_do_not_hang(fake_lightrag, tmp_path):
 
 
 async def test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refused(fake_lightrag, tmp_path):
-    async with asgi_client(serve(make_source(fake_lightrag, tmp_path), tmp_path), auth="client-token") as client:
+    mcp = serve([make_source(fake_lightrag, tmp_path)], tmp_path / "calls.jsonl", DESK)
+    async with asgi_client(mcp, auth="tok-desk") as client:
         listed = sorted(t.name for t in await client.list_tools())
         found = await client.call_tool("stories_search", {"query": "Mira Holt", "mode": "naive"})
         bypass = await client.call_tool(
@@ -144,14 +136,14 @@ async def test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refus
     assert too_big.is_error
     calls = [r.url.path for r in fake_lightrag.requests if r.url.path != "/openapi.json"]  # drift check at start
     assert calls == ["/query/data"]  # the refused calls sent nothing
-    assert "client-token" not in str([dict(r.headers) for r in fake_lightrag.requests])
+    assert "tok-desk" not in str([dict(r.headers) for r in fake_lightrag.requests])
 
 
 async def test_through_mcp_ask_passes_question_and_mode_and_documents_lists_the_own_workspace(fake_lightrag, tmp_path):
     fake_lightrag.workspaces["papers"] = documents_reply([document("Attention Is All You Need.md")])
-    mcp = serve(make_source(fake_lightrag, tmp_path, workspace="papers"), tmp_path)
+    mcp = serve([make_source(fake_lightrag, tmp_path, workspace="papers")], tmp_path / "calls.jsonl", DESK)
     question = "Wie sieht Mira Holt aus?"
-    async with asgi_client(mcp, auth="client-token") as client:
+    async with asgi_client(mcp, auth="tok-desk") as client:
         answer = await client.call_tool("stories_ask", {"question": question, "mode": "naive"})
         listed = await client.call_tool("stories_documents", {})
     [item] = answer.structured_content["items"]
