@@ -16,6 +16,7 @@ from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.check import WikiCheck
 from knowledge_proxy.sources.wiki.config import WikiConfig
+from knowledge_proxy.sources.wiki.history import Version, WikiHistory, local_time, parse_when
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, parse_page
 from knowledge_proxy.sources.wiki.pages import page_path
@@ -62,6 +63,7 @@ class WikiTools:
         self.refresh = refresh  # pulls if due and returns the index of the current HEAD
         self.check = check  # its notice joins search, read and list answers of a HEAD with errors
         self.semantic = semantic
+        self.history_reader = WikiHistory(mirror, config.ignore)
         self.writer = writer  # set exactly when the config has a write mode
 
     def _url(self, path: str) -> str:
@@ -75,13 +77,15 @@ class WikiTools:
             source=self.name, trust=self.config.trust, items=items, warnings=warnings, stale=stale, as_of=as_of
         )
 
-    def _item(self, page: Page, content: str, meta: dict[str, Any], head: str | None = None) -> Item:
+    def _item(
+        self, page: Page, content: str, meta: dict[str, Any], head: str | None = None, url: bool = True
+    ) -> Item:
         meta = {**meta, "commit": (head or self.mirror.head or "")[:10]}
         return Item(
             ref=page.path,
             title=page.title,
             content=content,
-            url=self._url(page.path),
+            url=self._url(page.path) if url else None,
             meta={k: v for k, v in meta.items() if v not in (None, "", {})},
             **_trust(page),
         )
@@ -122,9 +126,19 @@ class WikiTools:
     async def search_hits(self, query: str) -> Envelope:
         return await self.search(query, SEARCH_ALL_LIMIT, whole=True)
 
-    async def read(self, path: str) -> Envelope:
+    async def read(self, path: str, at: str = "") -> Envelope:
         rel = page_path(path)
+        when = parse_when(at, "at") if at.strip() else None
         await self.refresh()
+        if when is None:
+            return await self._read_current(rel)
+        head = self.mirror.head or ""
+        version = await self.history_reader.resolve(head, when)
+        if version.commit == head:
+            return await self._read_current(rel)
+        return await self._read_at(rel, head, version)
+
+    async def _read_current(self, rel: str) -> Envelope:
         notices = []
         file = self._file(rel)
         if file is None:
@@ -140,6 +154,30 @@ class WikiTools:
         meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts}
         notices += self.check.notices(self.mirror.head)
         return self._envelope([self._item(page, page.text, meta)], notices)  # with front matter: as an edit sees it
+
+    async def _read_at(self, rel: str, head: str, version: Version) -> Envelope:
+        """The page `rel` of `head` as it was in `version`, an older commit."""
+        history, commit, stamp = self.history_reader, version.commit, local_time(version.date)
+        name = await history.name_at(head, commit, rel)
+        if name is None:
+            message = f"page did not exist at {stamp} ({commit[:10]}): {rel[:200]}"
+            first = await history.first_version(head, rel)
+            if first is not None and first.date > version.date:
+                message += f"; its first version is of {local_time(first.date)}"
+            raise SourceError(message)
+        text = await history.page_at(commit, name)
+        page = parse_page(name, text or "")
+        notices = [Notice("moved", f"{rel} → {name} (at {commit[:10]})")] if name != rel else []
+        now = await history.blob_id(head, rel)
+        if now is None:
+            state = "the page no longer exists at this path"
+        elif now == await history.blob_id(commit, name):
+            state = "the current page is the same"
+        else:
+            state = "the current page differs"
+        notices.append(Notice("historical", f"version of {stamp} (commit {commit[:10]}), not the current page; {state}"))
+        meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts, "version_date": stamp}
+        return self._envelope([self._item(page, page.text, meta, commit, url=False)], notices)
 
     async def list_pages(self, prefix: str) -> Envelope:
         index = await self.refresh()
@@ -178,8 +216,8 @@ class WikiTools:
         async def search(query: str, limit: Annotated[int, Field(ge=1, le=50)] = 10) -> Envelope:
             return await self.search(query, limit)
 
-        async def read(path: str) -> Envelope:
-            return await self.read(path)
+        async def read(path: str, at: str = "") -> Envelope:
+            return await self.read(path, at)
 
         async def list_pages(prefix: str = "") -> Envelope:
             return await self.list_pages(prefix)
@@ -207,7 +245,9 @@ class WikiTools:
                 f"{n}_read",
                 f"Full page by path (from {n}_search or {n}_list): the whole file including its front matter, the "
                 "scalar front matter fields, structured facts (meta.facts), commit, URL. Old paths of moved pages are "
-                "followed (warning 'moved').",
+                "followed (warning 'moved'). `at` (a date YYYY-MM-DD or a commit id) returns the page as it was then, marked "
+                "with the warning 'historical'; use it only when the user asks about an earlier state or when "
+                f"{n}_history shows a commit whose whole version you need.",
                 f"{n}:read",
                 read,
                 timeout=FETCH_TIMEOUT + 15 + 5,

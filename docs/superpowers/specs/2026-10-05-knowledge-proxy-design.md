@@ -694,7 +694,7 @@ die Warnung `semantic_unavailable`. Ohne `[semantic]`: nur FTS, ohne Warnung.
 | Tool | Liefert |
 |---|---|
 | `<wiki>_search(query, limit=10)` | Pfad, Titel, Typ, Status, `updated`, Snippet, URL |
-| `<wiki>_read(path)` | ganze Datei samt Front Matter, dessen skalare Felder, strukturierte Fakten (`meta.facts`), URL, Commit |
+| `<wiki>_read(path, at="")` | ganze Datei samt Front Matter, dessen skalare Felder, strukturierte Fakten (`meta.facts`), URL, Commit; mit `at` (Datum `YYYY-MM-DD` oder Commit-ID) die Seite, wie sie damals war: ohne URL, mit `meta.version_date` und Warnung `historical` |
 | `<wiki>_list(prefix="")` | kompakter Baum aus Pfad, Titel, Typ |
 | `<wiki>_check()` | alle Validator-Funde des ganzen Wikis zum aktuellen Commit (§9.7) |
 

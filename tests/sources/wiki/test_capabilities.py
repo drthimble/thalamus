@@ -269,3 +269,62 @@ def test_capabilities(remote, tmp_path, make_semantic):
     hybrid = make_tools(remote, tmp_path, make_semantic()).capabilities()
     assert hybrid[0].timeout == 15 + 2 * 10 + 5
     assert "semantic" in hybrid[0].description and "semantic" not in plain["facts_wiki_search"].description
+
+
+@pytest.fixture
+def htools(history_remote, tmp_path, utc_tz):
+    return make_tools(history_remote, tmp_path)
+
+
+async def test_read_at_a_date_follows_the_old_name(htools, history_remote):
+    ids = history_remote.ids
+    env = await htools.read("howto/guide.md", at="2026-11-02")
+    item = env.items[0]
+    assert item.ref == "guide.md" and "Use caddy for TLS." in item.content and item.url is None
+    assert (item.meta["commit"], item.meta["version_date"]) == (ids["H3"][:10], "2026-11-02 16:00")
+    assert [(w.code, w.message) for w in env.warnings] == [
+        ("moved", f"howto/guide.md → guide.md (at {ids['H3'][:10]})"),
+        (
+            "historical",
+            f"version of 2026-11-02 16:00 (commit {ids['H3'][:10]}), not the current page; the current page differs",
+        ),
+    ]
+
+
+async def test_read_at_a_commit_and_a_deleted_page(htools, history_remote):
+    ids = history_remote.ids
+    env = await htools.read("notes/x.md", at=ids["H1"][:10])
+    assert env.items[0].content.endswith("nginx notes\n")
+    assert env.warnings[-1].message.endswith("the page no longer exists at this path")
+    same = await htools.read("notes/größe.md", at="2026-11-01")
+    assert same.warnings[-1].message.endswith("the current page is the same")
+
+
+async def test_read_at_keeps_the_old_draft_status(htools):
+    item = (await htools.read("guide.md", at="2026-11-01")).items[0]
+    assert (item.trust, item.trust_reason) == (Trust.UNVERIFIED, "draft")
+
+
+async def test_read_at_today_is_a_normal_read(htools):
+    env = await htools.read("howto/guide.md", at="2030-01-01")
+    assert env.items[0].url is not None and all(w.code != "historical" for w in env.warnings)
+
+
+@pytest.mark.parametrize(
+    ("path", "at", "message"),
+    [
+        ("howto/guide.md", "2026-10-31", "no version on or before 2026-10-31: the wiki's first commit is of 2026-11-01"),
+        ("howto/guide.md", "yesterday", "at must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)"),
+        ("howto/never.md", "2026-11-01", "page did not exist at 2026-11-01 12:00 ({H1}): howto/never.md"),
+        (
+            "howto/later.md",
+            "2026-11-01",
+            "page did not exist at 2026-11-01 12:00 ({H1}): howto/later.md; its first version is of 2026-11-04 12:00",
+        ),
+        ("link.md", "2026-11-01", "page did not exist at 2026-11-01 12:00 ({H1}): link.md"),
+    ],
+)
+async def test_read_at_errors(htools, history_remote, path, at, message):
+    with pytest.raises(SourceError) as exc:
+        await htools.read(path, at=at)
+    assert str(exc.value) == message.format(H1=history_remote.ids["H1"][:10])
