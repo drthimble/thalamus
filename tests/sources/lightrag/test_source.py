@@ -1,3 +1,5 @@
+import functools
+
 import httpx2
 import pytest
 from fake_lightrag import NOVEL, RULES, document, documents_reply
@@ -10,6 +12,7 @@ from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
 from knowledge_proxy.core.registry import build_sources
 from knowledge_proxy.core.search_all import Searchable
 from knowledge_proxy.core.source import Source
+from knowledge_proxy.sources import lightrag
 from knowledge_proxy.sources.lightrag import LOCK_PATH, LightRagSource, build
 from knowledge_proxy.sources.lightrag.capabilities import USED_BY
 from knowledge_proxy.sources.lightrag.config import LightRagConfig
@@ -178,6 +181,14 @@ def test_build_without_token_and_with_a_missing_one(monkeypatch, tmp_path):
     with pytest.raises(ConfigError) as exc:
         build("stories", section(token_env="KP_TEST_RAG_TOKEN"), app(tmp_path, {}))
     assert "source 'stories'" in str(exc.value)
+
+
+async def test_build_sends_the_token_from_the_environment(fake_lightrag, monkeypatch, tmp_path):
+    monkeypatch.setenv("KP_TEST_RAG_TOKEN", "rag-secret")
+    to_the_fake = functools.partial(LightRagUpstream, transport=fake_lightrag.transport())
+    monkeypatch.setattr(lightrag, "LightRagUpstream", to_the_fake)  # build() makes its upstream through this name
+    await build("stories", section(token_env="KP_TEST_RAG_TOKEN"), app(tmp_path)).search_hits("Mira Holt")
+    assert fake_lightrag.requests[-1].headers["x-api-key"] == "rag-secret"
 
 
 def test_build_rejects_an_invalid_section(tmp_path):

@@ -105,11 +105,12 @@ async def test_start_and_stop_do_not_hang(hindsight_server, tmp_path):
     assert not source.drift.running
 
 
-def test_build_reads_token_from_env(monkeypatch, tmp_path):
-    monkeypatch.setenv("KP_TEST_HS_TOKEN", "secret")
-    section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}
-    source = build("hindsight", section, app(tmp_path, {"hindsight": section}))
-    assert isinstance(source, HindsightSource)
+async def test_build_sends_the_token_from_the_environment(hindsight_server, monkeypatch, tmp_path):
+    url, state = await hindsight_server()
+    monkeypatch.setenv("KP_TEST_HS_TOKEN", "hs-secret")
+    section = {"type": "hindsight", "purpose": "p", "url": url, "token_env": "KP_TEST_HS_TOKEN"}
+    await build("hindsight", section, app(tmp_path, {"hindsight": section})).search_hits("q")
+    assert state["headers"][-1]["authorization"] == "Bearer hs-secret"
 
 
 def test_build_rejects_invalid_section(tmp_path):

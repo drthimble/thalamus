@@ -120,28 +120,30 @@ async def test_explore_orients_then_recalls_only_the_followups(hindsight_server)
     assert env.warnings == []
 
 
-async def test_explore_without_followups_recalls_the_question(hindsight_server):
+@pytest.mark.parametrize(
+    ("queries", "explore", "recalled"),
+    [
+        ([], {}, ["Q?"]),  # no follow-ups: the question itself
+        (["a", "b", "c", "d"], {"max_followups": 2}, ["a", "b"]),
+        ("pro", {}, ["Q?"]),  # malformed: as if there were none
+        (["a", "a", "b"], {}, ["a", "b"]),  # a duplicate is recalled once
+    ],
+    ids=["no-followups", "capped", "malformed", "duplicates"],
+)
+async def test_explore_recalls_the_usable_followups_else_the_question(hindsight_server, queries, explore, recalled):
     url, state = await hindsight_server(
-        reflect_result={"text": "Overview", "structured_output": {"summary": "Overview", "queries": []}}
+        reflect_result={"text": "O", "structured_output": {"summary": "O", "queries": queries}}
     )
-    env = await tools(url)["explore"].handler(question="Q?")
-    assert [i.ref for i in env.items] == ["orientation", "m-Q?"]
-    assert recall_queries(state) == ["Q?"]
-    assert state["observations"] == [True]
+    env = await tools(url, explore=explore)["explore"].handler(question="Q?")
+    assert [i.ref for i in env.items] == ["orientation", *(f"m-{query}" for query in recalled)]
+    assert recall_queries(state) == recalled
+    assert state["observations"] == [True] * len(recalled)
 
 
 async def test_explore_can_leave_out_prefer_observations(hindsight_server):
     url, state = await hindsight_server()
     await tools(url, explore={"prefer_observations": False})["explore"].handler(question="Q?")
     assert state["observations"] == [False]
-
-
-async def test_explore_caps_the_followups(hindsight_server):
-    url, state = await hindsight_server(
-        reflect_result={"text": "O", "structured_output": {"summary": "O", "queries": ["a", "b", "c", "d"]}}
-    )
-    await tools(url, explore={"max_followups": 2})["explore"].handler(question="Q?")
-    assert recall_queries(state) == ["a", "b"]
 
 
 @pytest.mark.parametrize(
@@ -215,22 +217,6 @@ async def test_explore_sends_the_orientation_request(hindsight_server):
     assert args["context"]
     assert args["response_schema"]["properties"]["queries"]["maxItems"] == 2
     assert args["include_based_on"] is None
-
-
-async def test_explore_ignores_malformed_queries(hindsight_server):
-    url, state = await hindsight_server(
-        reflect_result={"text": "O", "structured_output": {"summary": "O", "queries": "pro"}}
-    )
-    await tools(url)["explore"].handler(question="Q?")
-    assert recall_queries(state) == ["Q?"]
-
-
-async def test_explore_deduplicates_suggested_queries(hindsight_server):
-    url, state = await hindsight_server(
-        reflect_result={"text": "O", "structured_output": {"summary": "O", "queries": ["a", "a", "b"]}}
-    )
-    await tools(url)["explore"].handler(question="Q?")
-    assert recall_queries(state) == ["a", "b"]
 
 
 async def test_explore_reports_partial_failures(hindsight_server):
