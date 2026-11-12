@@ -11,7 +11,7 @@ Read-only adapter for a bank-scoped Hindsight MCP endpoint (`/mcp/<bank>/`).
 | `<name>_pages_search` | search_knowledge_base | ranked pages with snippet (synthesized), question, updated; limit 1-50, no tags filter (not in the MCP tool) |
 | `<name>_pages_read` | get_knowledge_page | one page as markdown with frontmatter (synthesized), updated |
 
-Needs Hindsight >= 0.9.2; `sources` on recall needs >= 1.1.0. Without HINDSIGHT_API_MCP_ENABLED_TOOLS Hindsight offers every tool; with an allowlist the three knowledge-base tools must be on it, otherwise every result of the source carries upstream_drift and kp smoke fails (upstream tools missing).
+Needs Hindsight >= 0.9.2; `sources` on recall needs >= 1.1.0. Tested with 1.2.0, the `server_version` in `contract.lock.json`; another version adds `upstream_drift` only where it changes the definition of an upstream tool the facade uses. Without HINDSIGHT_API_MCP_ENABLED_TOOLS Hindsight offers every tool; with an allowlist the three knowledge-base tools must be on it, otherwise every result of the source carries upstream_drift and kp smoke fails (upstream tools missing).
 
 Upstream calls use a plain `fastmcp.Client` with the facade's own token; no client header is
 forwarded. Hindsight reports errors as `{"error": ...}` results; the adapter raises `SourceError`.

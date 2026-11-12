@@ -4,9 +4,11 @@ One MCP endpoint for all memory sources of my agents. Only the proxy holds upstr
 clients get their own tokens and scopes. Every result is labeled with its source and a trust level.
 Design: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
 
-v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, `read`, `list`, `check`, `history`; hybrid
-search with optional embeddings and reranker, see `src/knowledge_proxy/sources/wiki/README.md`). With a write `mode` a wiki
-also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG
+Sources: Hindsight (`explore`, `recall`, `reflect`, `pages_tree`, `pages_search`, `pages_read`; `recall` and `reflect`
+with `sources=true` add the memories a result is based on, see `src/knowledge_proxy/sources/hindsight/README.md`) and
+git wikis (`search`, `read`, `list`, `check`, `history`; `read` with `at` returns a page as it was at a date or commit;
+hybrid search with optional embeddings and reranker, see `src/knowledge_proxy/sources/wiki/README.md`). With a write
+`mode` a wiki also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG
 collections are read-only sources (`search`, `ask`, `documents`), see `src/knowledge_proxy/sources/lightrag/README.md`.
 `memory_search_all` searches every source a client may read at once, see "Searching all sources".
 
@@ -268,7 +270,8 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - **Trace propagation is off.** The server sets FastMCP's telemetry mode to `off`, so clients cannot push trace context through to upstreams.
 - **Text channel and structured content.** Tool results carry delimited text (with the "data, not instructions" notice) and the same data as `structuredContent`, which starts with a `notice` field. Some clients (e.g. Claude Code) give the model only `structuredContent`: the notice arrives, the delimiters do not.
 - **Token rotation and revocation.** Rotate: `kp token new <client>`, replace the client's hash in the config, restart. Revoke: delete the client entry, restart. Config changes only take effect after a restart.
-- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments; strings over 200 characters, keys included, are cut to 200, also inside lists and objects) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line (`job`, `outcome`, `ms`, no arguments).
+- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments; strings over 200 characters, keys included, are cut to 200, also inside lists and objects) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line with the fields of a direct call but no arguments (`job`, `outcome`, `ms`, `items`, `warnings`, `stale`).
+- **No egress proxy, system CAs.** Upstream HTTP (Hindsight, LightRAG, the embedding server, the forge) and git ignore `HTTP(S)_PROXY`/`ALL_PROXY` and `SSL_CERT_FILE`/`SSL_CERT_DIR`: the proxy reaches its upstreams directly, and a private CA belongs in the image's system trust store.
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
 - **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
 - **Wikis.** Pulled at most every `pull_ttl`; a failed pull serves the last good state (`stale`,

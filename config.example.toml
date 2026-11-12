@@ -4,6 +4,7 @@
 # The data directory (call log, wiki clones, embedding caches) comes from $KP_DATA_DIR (default ./data).
 
 [server]
+# name = "knowledge-proxy"   # the MCP server name clients see
 host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs
 port = 8000
 # Slow tools: a client with `wait` gets a job ticket instead of a timeout (README: Clients and slow tools).
@@ -64,6 +65,12 @@ token_sha256 = "replace-with-the-hash-from-kp-token-new"
 scopes = ["hindsight:read", "facts_wiki:read", "stories:read", "memory:read"]
 wait = "40s"            # calls still running after 40 s return a job ticket for fetch_result
 
+# Every source needs a `purpose`: the hand-curated routing text for agents. It heads every tool description of the
+# source and is its line in the server instructions.
+# `trust` labels every result: curated (1, most trustworthy) > selected > conversational > unverified > external (5).
+# Defaults: hindsight conversational, wiki curated, lightrag selected; a wiki with mode direct_write needs unverified
+# or external. A single result can only be downgraded (a draft wiki page comes back unverified). memory_search_all
+# leaves out external sources unless called with max_trust = 5.
 [sources.hindsight]
 type = "hindsight"
 purpose = """Long-term memory distilled from all AI chats (user and agents): past decisions, \
@@ -77,8 +84,10 @@ url = "http://hindsight:8888/mcp/knowledge/"
 token_file = "/run/secrets/hindsight_token"
 trust = "conversational"
 smoke_query = "Which projects are currently active?"
-timeout = "60s"                # recall took ~30 s on a CPU reranker; 2026-10-14: 1.6-2.0 s in the memory_search_all fan-out
-                               # (budget mid, 2000 tokens), 3.3 s in kp smoke; 60 s stays for a slow reranker
+timeout = "60s"                # every upstream call but the reflects (reflect_timeout, explore.timeout): recalls (in explore
+                               # and memory_search_all too), the pages tools, the contract check. recall took ~30 s on a CPU
+                               # reranker; 2026-10-14: 1.6-2.0 s in the memory_search_all fan-out (budget mid, 2000 tokens),
+                               # 3.3 s in kp smoke; 60 s stays for a slow reranker
 reflect_timeout = "120s"
 sources_max_tokens = 4096      # hindsight_recall(sources=true): size limit of the source facts (Hindsight's default)
 drift_check_interval = "1h"
@@ -120,7 +129,7 @@ ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed, never 
 # token_file = "/run/secrets/agent_wiki_token"  # write:repository
 # trust = "unverified"                          # direct_write needs unverified or external
 # mode = "direct_write"
-# forge = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/agent-wiki" }  # optional: kp smoke checks the token's rights
+# forge = { type = "forgejo", api_url = "https://git.example.com/api/v1/repos/tcgoellnitz/agent-wiki" }  # optional: kp smoke checks the bot user's rights on the repo (push, no admin)
 
 # LightRAG (spec §8a): read-only, one section per collection (instance). You load documents yourself
 # (LightRAG's WebUI or REST); the proxy only searches, asks and lists. Clients need "<name>:read".

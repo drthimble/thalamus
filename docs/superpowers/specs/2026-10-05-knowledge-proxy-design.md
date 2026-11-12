@@ -10,6 +10,9 @@ Task 8) macht der User. Der Wiki-Check (§9.7, Plan 5) ist umgesetzt und mit dem
 Die Quelle LightRAG (§8a, Plan 6) ist umgesetzt und mit dem Code abgeglichen (2026-10-13); die Inbetriebnahme (Plan 6, Task 6) macht der User.
 Plan 7 (Härtung nach dem Projekt-Review vom 2026-10-13: Wiki-Suche §9.3, Hindsight-Client §8, Core-Helfer §4) ist umgesetzt (2026-10-13).
 `memory_search_all` (§11a, Plan 8) ist umgesetzt und mit dem Code abgeglichen (2026-10-14); die Inbetriebnahme (Plan 8, Task 7) hat der User am 2026-10-14 gemacht.
+Die Hindsight-Knowledge-Pages (§8, `2026-10-19-hindsight-pages-design.md`, Plan 9) sind umgesetzt (2026-10-19).
+Hindsight-Metadaten und Herkunft (`sources` an `recall`/`reflect`, §8, `2026-11-02-hindsight-sources-design.md`, Plan 12) sind umgesetzt (2026-11-02); seit 2026-11-03 ist Hindsight 1.2.0 gelockt.
+Die Wiki-Historie (§9.8, `2026-11-12-wiki-history-design.md`, Plan 13) ist umgesetzt (2026-11-12).
 
 ## 1. Kontext und Ziele
 
@@ -49,7 +52,7 @@ Agents, später evtl. OpenWebUI. Schnittstelle nach außen ist **nur MCP** (Stre
 **v1:** Core (Config, Auth/Scopes, Envelope, Call-Log, Drift-Check, CLI, Smoke-Test),
 Quelle Hindsight, Quelle Wiki (lesen, hybride Suche mit optionalem TEI), Wiki-Format v2 mit
 Validator (Report-Modus, Front Matter per JSON Schema), einmaliges Migrationsskript,
-Containerfile, README mit Härtungs-Checkliste.
+Dockerfile, README mit Härtungs-Checkliste.
 
 **Plan 4:** Wiki-Write-Tools (`pr_only` per PR, `direct_write` in ein Agenten-Wiki, §9.6).
 

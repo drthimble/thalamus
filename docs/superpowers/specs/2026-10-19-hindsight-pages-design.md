@@ -1,7 +1,8 @@
 # Hindsight Knowledge Pages im Proxy — Design
 
 **Datum:** 2026-10-19
-**Status:** Mit dem User abgestimmt und freigegeben (Brainstorming 2026-10-19). Ergänzt
+**Status:** Mit dem User abgestimmt und freigegeben (Brainstorming 2026-10-19); umgesetzt mit Plan 9 (2026-10-19,
+`docs/superpowers/plans/2026-10-19-plan-9-hindsight-pages.md`). Ergänzt
 `2026-10-05-knowledge-proxy-design.md` (§5 Trust, §8 Hindsight).
 
 ## 1. Worum es geht
