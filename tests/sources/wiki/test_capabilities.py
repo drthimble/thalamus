@@ -263,9 +263,11 @@ def test_page_path_normalizes():
 
 def test_capabilities(remote, tmp_path, make_semantic):
     plain = {c.name: c for c in make_tools(remote, tmp_path).capabilities()}
-    assert list(plain) == ["facts_wiki_search", "facts_wiki_read", "facts_wiki_list", "facts_wiki_check"]
+    assert list(plain) == [
+        "facts_wiki_search", "facts_wiki_read", "facts_wiki_list", "facts_wiki_check", "facts_wiki_history",
+    ]
     assert {c.scope for c in plain.values()} == {"facts_wiki:read"}
-    assert [c.timeout for c in plain.values()] == [20, 35, 20, 45]
+    assert [c.timeout for c in plain.values()] == [20, 35, 20, 45, 60]
     hybrid = make_tools(remote, tmp_path, make_semantic()).capabilities()
     assert hybrid[0].timeout == 15 + 2 * 10 + 5
     assert "semantic" in hybrid[0].description and "semantic" not in plain["facts_wiki_search"].description
@@ -353,3 +355,59 @@ async def test_read_at_names_where_the_current_page_lives(htools):
     assert env.items[0].ref == "guide.md"
     assert [w.code for w in env.warnings] == ["historical"]
     assert env.warnings[0].message.endswith("the current page is at howto/guide.md and differs")
+
+
+async def test_history_tool_items(htools, history_remote):
+    ids = history_remote.ids
+    env = await htools.history("howto/guide.md", "", "", "", 2)
+    assert [i.ref for i in env.items] == [ids["H7"][:10], ids["H3"][:10]]
+    drop = env.items[1]
+    assert drop.title == "drop the nginx line" and drop.url is None
+    assert drop.meta == {
+        "date": "2026-11-02 16:00", "author": "Test", "client": "pipeline", "pages": "guide.md (modified)",
+    }
+    assert drop.content.startswith("Summarised from chat 42.\n\n=== guide.md (modified)")
+    assert "merged:\n- " in env.items[0].content
+    assert [(w.code, w.message) for w in env.warnings] == [
+        ("more", f"more entries: call again with until={ids['H3'][:10]}")
+    ]
+
+
+async def test_history_tool_old_name_and_text(htools, history_remote):
+    env = await htools.history("guide.md", "", "", "", 10)
+    assert env.warnings[0].message == "guide.md → howto/guide.md" and len(env.items) == 4
+    env = await htools.history("", "caddy", "2026-11-06", "", 10)
+    assert env.items == [] and env.warnings[-1].message == "no commit added or removed 'caddy' since 2026-11-06"
+
+
+async def test_history_tool_pages_with_until_commit_and_budget(htools, history_remote, monkeypatch):
+    ids = history_remote.ids
+    env = await htools.history("howto/guide.md", "", "", ids["H7"][:10], 10)
+    assert ids["H7"][:10] not in [i.ref for i in env.items] and env.items
+    with pytest.raises(SourceError, match="commit not found"):
+        await htools.history("howto/guide.md", "", "", "0" * 12, 10)
+    monkeypatch.setattr("knowledge_proxy.sources.wiki.history.ANSWER_LINES", 1)
+    env = await htools.history("howto/guide.md", "", "", "", 10)
+    assert "(diff left out: the answer is full; call facts_wiki_history with path=" in env.items[-1].content
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (("", "", "", "", 10), "give path, text or both"),
+        (("", "ng", "", "", 10), "text must be one line of 3 to 200 characters"),
+        (("", "a\nb", "", "", 10), "text must be one line of 3 to 200 characters"),
+        (("", "x" * 201, "", "", 10), "text must be one line of 3 to 200 characters"),
+        (("howto/guide.md", "", "abcdef1", "", 10), "since must be a date (YYYY-MM-DD)"),
+        (
+            ("howto/guide.md", "", "", "soon", 10),
+            "until must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)",
+        ),
+        (("../x.md", "", "", "", 10), None),  # page_path error as in read
+    ],
+)
+async def test_history_tool_rejects_bad_input(htools, args, message):
+    with pytest.raises(SourceError) as exc:
+        await htools.history(*args)
+    if message:
+        assert str(exc.value) == message

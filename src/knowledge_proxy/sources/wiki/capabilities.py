@@ -16,10 +16,10 @@ from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.check import WikiCheck
 from knowledge_proxy.sources.wiki.config import WikiConfig
-from knowledge_proxy.sources.wiki.history import Version, WikiHistory, local_time, parse_when
+from knowledge_proxy.sources.wiki.history import Entry, Version, WikiHistory, local_time, parse_when, spend
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, parse_page
-from knowledge_proxy.sources.wiki.pages import page_path
+from knowledge_proxy.sources.wiki.pages import has_hidden_characters, page_path
 from knowledge_proxy.sources.wiki.repo import CLONE_TIMEOUT, FETCH_TIMEOUT, WikiMirror, follow_rename
 from knowledge_proxy.sources.wiki.schema import MAX_REPORT, SCHEMA_FILE, SEVERITIES, issue_lines
 from knowledge_proxy.sources.wiki.search import hybrid_search, snippet
@@ -185,6 +185,63 @@ class WikiTools:
         meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts, "version_date": stamp}
         return self._envelope([self._item(page, page.text, meta, commit, url=False)], notices)
 
+    async def history(self, path: str, text: str, since: str, until: str, limit: int) -> Envelope:
+        """The changes of a page, or the commits that added or removed a text, newest first (spec §5, §6)."""
+        needle = text.strip()
+        if not path.strip() and not needle:
+            raise SourceError("give path, text or both")
+        rel = page_path(path) if path.strip() else None
+        bad_text = not 3 <= len(needle) <= 200 or "\n" in needle or "\r" in needle or has_hidden_characters(needle)
+        if needle and bad_text:
+            raise SourceError("text must be one line of 3 to 200 characters")
+        first = parse_when(since, "since", commits=False) if since.strip() else None
+        last = parse_when(until, "until") if until.strip() else None
+        await self.refresh()
+        head = self.mirror.head or ""
+        if isinstance(last, str):  # the log takes the full id of a commit on the main line
+            last = (await self.history_reader.resolve(head, last)).commit
+        notices = []
+        if rel is not None and await self.history_reader.blob_id(head, rel) is None:
+            target = follow_rename(rel, await self.mirror.renames(), lambda p: self._file(p) is not None)
+            if target is not None:  # no target: a deleted page keeps its name
+                notices.append(Notice("moved", f"{rel} → {target}"))
+                rel = target
+        if needle:
+            entries, more = await self.history_reader.text_log(head, needle, rel, first, last, limit)
+        else:
+            entries, more = await self.history_reader.page_log(head, rel or "", first, last, limit)
+        items = [self._history_item(entry) for entry in spend(entries)]
+        if more:
+            notices.append(Notice("more", f"more entries: call again with until={entries[-1].commit[:10]}"))
+        if not items:
+            what = f"no commit added or removed '{needle}'" if needle else f"no change of {rel}"
+            if needle and rel:
+                what += f" in {rel}"
+            what += f" since {first}" if first else ""
+            what += f" until {last if not isinstance(last, str) else until.strip()}" if last else ""
+            notices.append(Notice("nothing_found", what))
+        return self._envelope(items, notices)
+
+    def _history_item(self, entry: Entry) -> Item:
+        n, short = self.name, entry.commit[:10]
+        if entry.omitted:
+            diff = (
+                f"(diff left out: the answer is full; call {n}_history with path=… or {n}_read with at={short})"
+            )
+        else:
+            diff = "\n".join(entry.diff)
+        merged = "merged:\n" + "\n".join("- " + m for m in entry.merged) if entry.merged else ""
+        meta = {
+            "date": local_time(entry.date), "author": entry.author, "client": entry.client,
+            "pages": "; ".join(entry.pages),
+        }
+        return Item(
+            ref=short,
+            title=entry.subject,
+            content="\n\n".join(part for part in (entry.body, merged, diff) if part),
+            meta={k: v for k, v in meta.items() if v},
+        )
+
     async def list_pages(self, prefix: str) -> Envelope:
         index = await self.refresh()
         start = prefix.strip().lstrip("/")
@@ -231,6 +288,15 @@ class WikiTools:
         async def check() -> Envelope:
             return await self.report()
 
+        async def history(
+            path: str = "",
+            text: str = "",
+            since: str = "",
+            until: str = "",
+            limit: Annotated[int, Field(ge=1, le=50)] = 10,
+        ) -> Envelope:
+            return await self.history(path, text, since, until, limit)
+
         how = "lexical (trigram, finds parts of words)" + (" and semantic, reranked" if tei else "")
         fix_tool = {"pr_only": f"{n}_propose", "direct_write": f"{n}_write"}.get(self.config.mode)
         fix = (
@@ -275,6 +341,21 @@ class WikiTools:
                 f"{n}:read",
                 check,
                 timeout=FETCH_TIMEOUT + 30,  # a sync, then one validator run (about 1 s for 3,700 pages)
+            ),
+            Capability(
+                f"{n}_history",
+                "Changes of the wiki over time, newest first, on the branch as changes landed (a merged pull request "
+                "counts at its merge). With `path`: the changes of that page (date, author, commit message, `Client` "
+                "of agent writes, merged commits, the changed lines). With `text`: the commits that added or removed "
+                "this text (case-insensitive, fixed text), on all pages or only on `path`. `since`/`until` are dates "
+                "(YYYY-MM-DD); `until` also takes a commit to page on (see the warning 'more'). Use this only when "
+                "the user asks about an earlier state or about something no longer in the wiki: read the current page "
+                "first and, if it keeps its own change log, that log; the history also shows changes the log does not "
+                "mention. Commit messages vary in quality: if the reason for a change is not clear from them, tell the "
+                f"user so instead of guessing. The whole version at a commit: {n}_read with `at`.",
+                f"{n}:read",
+                history,
+                timeout=FETCH_TIMEOUT + 45,
             ),
         ]
         if self.writer is not None:

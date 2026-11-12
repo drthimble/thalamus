@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import contextlib
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time
 
 from knowledge_proxy.core.source import SourceError
@@ -93,6 +93,19 @@ def cap_pages(labels: list[str]) -> list[str]:
     if len(labels) <= MAX_PAGES:
         return labels
     return [*labels[:MAX_PAGES], f"… and {len(labels) - MAX_PAGES} more pages"]
+
+
+def spend(entries: list[Entry], budget: int | None = None) -> list[Entry]:
+    """`entries` within a budget of diff lines (default ANSWER_LINES, read now): an entry that crosses the budget is
+    still given whole, the entries after it lose their diff (`omitted`)."""
+    left = ANSWER_LINES if budget is None else budget
+    spent = []
+    for entry in entries:
+        if left <= 0:
+            entry = replace(entry, diff=[], omitted=True)
+        left -= len(entry.diff)
+        spent.append(entry)
+    return spent
 
 
 @dataclass(frozen=True)

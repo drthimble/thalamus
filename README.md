@@ -4,7 +4,7 @@ One MCP endpoint for all memory sources of my agents. Only the proxy holds upstr
 clients get their own tokens and scopes. Every result is labeled with its source and a trust level.
 Design: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
 
-v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, `read`, `list`, `check`; hybrid
+v1 sources: Hindsight (`explore`, `recall`, `reflect`) and git wikis (`search`, `read`, `list`, `check`, `history`; hybrid
 search with optional embeddings and reranker, see `src/knowledge_proxy/sources/wiki/README.md`). With a write `mode` a wiki
 also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG
 collections are read-only sources (`search`, `ask`, `documents`), see `src/knowledge_proxy/sources/lightrag/README.md`.

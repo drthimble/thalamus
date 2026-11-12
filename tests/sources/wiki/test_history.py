@@ -10,6 +10,7 @@ from knowledge_proxy.sources.wiki.history import (
     MAX_MERGED,
     MAX_PAGES,
     UNAVAILABLE,
+    Entry,
     WikiHistory,
     cap_pages,
     cut,
@@ -17,6 +18,7 @@ from knowledge_proxy.sources.wiki.history import (
     day_start,
     local_time,
     parse_when,
+    spend,
 )
 from knowledge_proxy.sources.wiki.repo import Git, GitError, WikiMirror
 
@@ -370,3 +372,10 @@ async def test_text_log_names_since_when_git_times_out(hist, head, monkeypatch):
     monkeypatch.setattr(hist.mirror.git, "run", broken)
     with pytest.raises(SourceError, match=f"^{re.escape(UNAVAILABLE)}$"):
         await hist.text_log(head, "nginx", None, None, None, 10)
+
+
+def test_spend_leaves_out_diffs_after_the_budget():
+    now = datetime(2026, 11, 12, tzinfo=UTC)
+    entries = [Entry("c" * 40, now, "a", "s", "", "", [], [], ["x"] * 4) for _ in range(3)]
+    spent = spend(entries, 6)
+    assert [len(e.diff) for e in spent] == [4, 4, 0] and [e.omitted for e in spent] == [False, False, True]

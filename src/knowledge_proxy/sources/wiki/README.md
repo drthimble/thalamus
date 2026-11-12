@@ -9,6 +9,7 @@ Adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<n
 | `<name>_read(path, at="")` | the whole file including its front matter, scalar front matter fields, `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`). `at` (a date `YYYY-MM-DD` or a commit id) reads the page as it was then: no URL, `meta.version_date`, warning `historical` (the current page differs, is the same, or no longer exists at this path) |
 | `<name>_list(prefix="")` | path, title and `type` of every page (sorted) |
 | `<name>_check()` | the validator findings of the whole wiki at the current commit: errors, warnings, hints, errors first, at most 50 (then "… and N more"; see "Wiki check") |
+| `<name>_history(path="", text="", since="", until="", limit=10)` | the changes of a page (`path`) or the commits that added or removed a text (`text`, optionally only on `path`), newest first: per entry commit, title, date, author, `Client`, pages, merged commits and the changed lines; see "History" |
 | `<name>_propose(title, changes, description="", base="")` | `mode = "pr_only"`, scope `<name>:write`: pull request URL, branch, commit, changed paths, validator issues |
 | `<name>_write(message, changes, base="")` | `mode = "direct_write"`, scope `<name>:write`: commit, changed paths, validator issues |
 
@@ -82,6 +83,33 @@ leading `/` are normalized away.
 - Each wiki has its own client: `max_concurrent` applies per wiki and endpoint.
 - The model in the cache key is `embed_model`, else the `model` the server reports for a probe
   (TEI: its model id), read once per process: after a model change in TEI restart the proxy.
+
+## History
+
+`<name>_history` and `<name>_read(at=...)` read the wiki's git history from the mirror; nothing is fetched or stored.
+
+- Time axis: the first-parent line of the commit the mirror serves, so a merged pull request counts as one entry at
+  its merge (its merged commits are named in the entry). An entry's date is its committer date. A date
+  `YYYY-MM-DD` means the end of that day in the time zone of the process (the zone the write tools take `updated`
+  from); `since` starts at the beginning of its day.
+- Every call reads the served commit `head` once and works on that commit only: a sync meanwhile does not change
+  the answer.
+- `path`: the changes of that page, with renames followed backwards; an old path that no longer exists is followed to
+  its new name (warning `moved`), a deleted page keeps its name. Each entry carries the commit message, the `Client`
+  trailer of agent writes and the changed lines (at most 60 per entry, 600 per answer: entries after the budget are
+  named without their diff and point to `<name>_read` with `at`).
+- `text`: the commits that added or removed the text (3 to 200 characters, one line, case-insensitive, fixed text, no
+  regex), on all pages or only on `path`; the diff shows the hunks that hold the text.
+- Paging: at most `limit` entries (1 to 50); if there are more, the warning `more` names the commit to pass as
+  `until`. `until` must be the commit of an entry (main line), not a merged commit. `nothing_found` says that an
+  empty answer is empty, and for which path, text and bounds. `read(at=...)` marks an old version with `historical`.
+- Slow searches end with an error that asks to narrow the search with `since`; a git failure is a generic error (git's
+  own text goes to the log).
+
+Known limits: git's case-insensitive text search folds ASCII letters only (git runs with `LC_ALL=C`), so "Äpfel" does
+not find "äpfel". A rename with less than 50% similarity shows as delete plus create. A page that is very similar to an
+existing page when it is created can be labelled "copied from <page>". A page's history ends at its creation: a name
+that was deleted and created again shows only its current life.
 
 ## Format v2
 
