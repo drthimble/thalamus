@@ -55,18 +55,26 @@ GIT_BASE_ARGS = ("-c", "credential.helper=", "-c", "core.quotePath=false", "-c",
 RENAME_LOG_ARGS = ("log", "-M", "--diff-filter=R", "--name-status", "-z", "--format=", "HEAD")
 
 
-def parse_renames(raw: bytes) -> dict[str, str]:
-    """Output of `git <RENAME_LOG_ARGS>` (newest first) -> {old path: new path}; newest wins."""
+def rename_steps(raw: bytes) -> list[tuple[str, str]]:
+    """Output of a `log -M --diff-filter=R --name-status -z --format=` -> [(old path, new path)] in output order
+    (newest first)."""
     tokens = [t for t in raw.decode("utf-8", errors="replace").split("\0") if t.strip()]
-    renames: dict[str, str] = {}
+    steps: list[tuple[str, str]] = []
     i = 0
     while i + 2 < len(tokens):
-        status, old, new = tokens[i].strip(), tokens[i + 1], tokens[i + 2]
-        if status.startswith("R"):
-            renames.setdefault(old, new)
+        if tokens[i].strip().startswith("R"):
+            steps.append((tokens[i + 1], tokens[i + 2]))
             i += 3
         else:
             i += 1
+    return steps
+
+
+def parse_renames(raw: bytes) -> dict[str, str]:
+    """Output of `git <RENAME_LOG_ARGS>` (newest first) -> {old path: new path}; newest wins."""
+    renames: dict[str, str] = {}
+    for old, new in rename_steps(raw):
+        renames.setdefault(old, new)
     return renames
 
 
@@ -82,6 +90,19 @@ def follow_rename(path: str, renames: dict[str, str], exists: Callable[[str], bo
         if exists(current):
             return current
     return None
+
+
+def last_name(path: str, renames: dict[str, str]) -> str | None:
+    """The end of the old -> new chain from `path`, whether a page has that name at HEAD or not (a page renamed and
+    later deleted); None if `path` was never renamed or the chain runs in a circle."""
+    seen = {path}
+    current = path
+    while current in renames:
+        current = renames[current]
+        if current in seen:
+            return None
+        seen.add(current)
+    return None if current == path else current
 
 
 class GitError(Exception):
@@ -103,11 +124,16 @@ class Git:
                 "GIT_COMMITTER_EMAIL": email,
             }
 
-    async def run(self, *args: str, cwd: Path | None = None, timeout: float = FETCH_TIMEOUT) -> bytes:
+    async def run(
+        self, *args: str, cwd: Path | None = None, timeout: float = FETCH_TIMEOUT, env: dict[str, str] | None = None
+    ) -> bytes:
+        """git `args` in `cwd`; `env` replaces variables of the isolated environment for this call only (a locale)."""
         command = args[0]
-        # git walks up from cwd to find a repository: with a damaged mirror it would otherwise act on an
-        # enclosing one (e.g. a data dir inside a checkout). The ceiling stops the search at cwd itself.
-        env = self._env if cwd is None else {**self._env, "GIT_CEILING_DIRECTORIES": str(Path(cwd).absolute().parent)}
+        env = {**self._env, **(env or {})}
+        if cwd is not None:
+            # git walks up from cwd to find a repository: with a damaged mirror it would otherwise act on an
+            # enclosing one (e.g. a data dir inside a checkout). The ceiling stops the search at cwd itself.
+            env["GIT_CEILING_DIRECTORIES"] = str(Path(cwd).absolute().parent)
         try:
             self.home.mkdir(parents=True, exist_ok=True)
             proc = await asyncio.create_subprocess_exec(

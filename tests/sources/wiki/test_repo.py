@@ -17,7 +17,9 @@ from knowledge_proxy.sources.wiki.repo import (
     auth_header,
     follow_rename,
     git_env,
+    last_name,
     parse_renames,
+    rename_steps,
 )
 
 TOKEN = "SECRET-TOKEN-123"
@@ -41,6 +43,13 @@ def test_git_env_is_built_from_scratch(monkeypatch, tmp_path):
     assert with_token["GIT_CONFIG_COUNT"] == "1"
     assert with_token["GIT_CONFIG_KEY_0"] == "http.extraHeader"
     assert with_token["GIT_CONFIG_VALUE_0"] == f"Authorization: {BASIC}"
+
+
+async def test_run_replaces_variables_for_one_call(tmp_path):
+    git = Git(tmp_path / "home", identity=("Kp", "kp@example.invalid"))
+    other = await git.run("var", "GIT_AUTHOR_IDENT", cwd=tmp_path, env={"GIT_AUTHOR_NAME": "Other"})
+    assert other.decode().startswith("Other <kp@example.invalid> ")
+    assert (await git.run("var", "GIT_AUTHOR_IDENT", cwd=tmp_path)).decode().startswith("Kp <kp@example.invalid> ")
 
 
 class Recorder(BaseHTTPRequestHandler):
@@ -133,6 +142,11 @@ def test_parse_renames_newest_wins():
     assert parse_renames(b"") == {}
 
 
+def test_rename_steps_keep_the_order():
+    raw = b"R100\0b.md\0c.md\0R090\0a.md\0b.md\0"
+    assert rename_steps(raw) == [("b.md", "c.md"), ("a.md", "b.md")]
+
+
 def test_follow_rename_needs_an_existing_target():
     renames = {"a.md": "b.md", "b.md": "c.md", "x.md": "gone.md", "p.md": "q.md", "q.md": "p.md"}
     assert follow_rename("a.md", renames, lambda p: p == "c.md") == "c.md"
@@ -140,6 +154,14 @@ def test_follow_rename_needs_an_existing_target():
     assert follow_rename("x.md", renames, lambda p: False) is None
     assert follow_rename("p.md", renames, lambda p: False) is None  # cycle
     assert follow_rename("unknown.md", renames, lambda p: True) is None
+
+
+def test_last_name_follows_the_chain_to_its_end():
+    renames = {"a.md": "b.md", "b.md": "c.md", "p.md": "q.md", "q.md": "r.md", "r.md": "q.md"}
+    assert last_name("a.md", renames) == "c.md"  # whether c.md exists or not
+    assert last_name("b.md", renames) == "c.md"
+    assert last_name("c.md", renames) is None  # never renamed
+    assert last_name("p.md", renames) is None  # the chain runs in a circle: it has no end
 
 
 # --- mirror ---------------------------------------------------------------------------------

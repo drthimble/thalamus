@@ -263,9 +263,237 @@ def test_page_path_normalizes():
 
 def test_capabilities(remote, tmp_path, make_semantic):
     plain = {c.name: c for c in make_tools(remote, tmp_path).capabilities()}
-    assert list(plain) == ["facts_wiki_search", "facts_wiki_read", "facts_wiki_list", "facts_wiki_check"]
+    assert list(plain) == [
+        "facts_wiki_search", "facts_wiki_read", "facts_wiki_list", "facts_wiki_check", "facts_wiki_history",
+    ]
     assert {c.scope for c in plain.values()} == {"facts_wiki:read"}
-    assert [c.timeout for c in plain.values()] == [20, 35, 20, 45]
+    assert [c.timeout for c in plain.values()] == [20, 35, 20, 45, 60]
     hybrid = make_tools(remote, tmp_path, make_semantic()).capabilities()
     assert hybrid[0].timeout == 15 + 2 * 10 + 5
     assert "semantic" in hybrid[0].description and "semantic" not in plain["facts_wiki_search"].description
+
+
+@pytest.fixture
+def htools(history_remote, tmp_path, utc_tz):
+    return make_tools(history_remote, tmp_path)
+
+
+async def test_read_at_a_date_follows_the_old_name(htools, history_remote):
+    ids = history_remote.ids
+    env = await htools.read("howto/guide.md", at="2026-11-02")
+    item = env.items[0]
+    assert item.ref == "guide.md" and "Use caddy for TLS." in item.content and item.url is None
+    assert (item.meta["commit"], item.meta["version_date"]) == (ids["H3"][:10], "2026-11-02 16:00")
+    assert [(w.code, w.message) for w in env.warnings] == [
+        ("moved", f"howto/guide.md → guide.md (at {ids['H3'][:10]})"),
+        (
+            "historical",
+            f"version of 2026-11-02 16:00 (commit {ids['H3'][:10]}), not the current page; the current page differs",
+        ),
+    ]
+
+
+async def test_read_at_a_commit_and_a_deleted_page(htools, history_remote):
+    ids = history_remote.ids
+    env = await htools.read("notes/x.md", at=ids["H1"][:10])
+    assert env.items[0].content.endswith("nginx notes\n")
+    assert env.warnings[-1].message.endswith("the page no longer exists at this path")
+    same = await htools.read("notes/größe.md", at="2026-11-01")
+    assert same.warnings[-1].message.endswith("the current page is the same")
+
+
+async def test_read_at_keeps_the_old_draft_status(htools):
+    item = (await htools.read("guide.md", at="2026-11-01")).items[0]
+    assert (item.trust, item.trust_reason) == (Trust.UNVERIFIED, "draft")
+
+
+async def test_read_at_today_is_a_normal_read(htools):
+    env = await htools.read("howto/guide.md", at="2030-01-01")
+    assert env.items[0].url is not None and all(w.code != "historical" for w in env.warnings)
+
+
+@pytest.mark.parametrize(
+    ("path", "at", "message"),
+    [
+        (
+            "howto/guide.md",
+            "2026-10-31",
+            "no version on or before 2026-10-31: the wiki's first commit is of 2026-11-01",
+        ),
+        ("howto/guide.md", "yesterday", "at must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)"),
+        ("howto/never.md", "2026-11-01", "page did not exist at 2026-11-01 12:00 ({H1}): howto/never.md"),
+        (
+            "howto/later.md",
+            "2026-11-01",
+            "page did not exist at 2026-11-01 12:00 ({H1}): howto/later.md; its first version is of 2026-11-04 12:00",
+        ),
+        ("link.md", "2026-11-01", "page did not exist at 2026-11-01 12:00 ({H1}): link.md"),
+    ],
+)
+async def test_read_at_errors(htools, history_remote, path, at, message):
+    with pytest.raises(SourceError) as exc:
+        await htools.read(path, at=at)
+    assert str(exc.value) == message.format(H1=history_remote.ids["H1"][:10])
+
+
+async def test_read_at_with_an_outdated_path_follows_later_renames(htools, history_remote):
+    h7 = history_remote.ids["H7"][:10]
+    env = await htools.read("guide.md", at="2026-11-05")
+    assert env.items[0].ref == "howto/guide.md"
+    assert [(w.code, w.message) for w in env.warnings] == [
+        ("moved", f"guide.md → howto/guide.md (at {h7})"),
+        (
+            "historical",
+            f"version of 2026-11-05 12:00 (commit {h7}), not the current page; "
+            "the current page is at howto/guide.md and is the same",
+        ),
+    ]
+
+
+async def test_read_at_names_where_the_current_page_lives(htools):
+    env = await htools.read("guide.md", at="2026-11-02")
+    assert env.items[0].ref == "guide.md"
+    assert [w.code for w in env.warnings] == ["historical"]
+    assert env.warnings[0].message.endswith("the current page is at howto/guide.md and differs")
+
+
+@pytest.fixture
+def moved_then_deleted(empty_remote, tmp_path, utc_tz):
+    """a.md, moved to b.md on 11-02, b.md edited on 11-03 and deleted on 11-04: no page has either name today. Tools
+    over it; the remote's `ids` name the four commits."""
+    r = empty_remote
+    body = "".join(f"- line {i}: keep it\n" for i in range(12))
+    r.ids = {"add": r.commit("add a", {"a.md": f"# A\n\n## Body\n{body}"}, when="2026-11-01T12:00:00+00:00")}
+    r.ids["move"] = r.rename("a.md", "b.md", when="2026-11-02T12:00:00+00:00", message="move a to b")
+    edit = {"b.md": f"# A\n\n## Body\n{body}- extra\n"}
+    r.ids["edit"] = r.commit("edit b", edit, when="2026-11-03T12:00:00+00:00")
+    r.ids["delete"] = r.commit("delete b", delete=["b.md"], when="2026-11-04T12:00:00+00:00")
+    return make_tools(r, tmp_path / "tools")
+
+
+async def test_read_at_follows_a_deleted_page_to_its_last_name(moved_then_deleted, empty_remote):
+    edit = empty_remote.ids["edit"][:10]
+    env = await moved_then_deleted.read("a.md", at="2026-11-03")
+    assert env.items[0].ref == "b.md" and env.items[0].content.endswith("- extra\n")
+    assert [(w.code, w.message) for w in env.warnings] == [
+        ("moved", f"a.md → b.md (at {edit})"),
+        (
+            "historical",
+            f"version of 2026-11-03 12:00 (commit {edit}), not the current page; the page no longer exists (last at "
+            "b.md)",
+        ),
+    ]
+    before = await moved_then_deleted.read("a.md", at="2026-11-01")
+    assert before.items[0].ref == "a.md"
+    assert before.warnings[-1].message.endswith("the page no longer exists (last at b.md)")
+
+
+async def test_history_of_a_page_moved_and_then_deleted(moved_then_deleted, empty_remote):
+    ids = {name: commit[:10] for name, commit in empty_remote.ids.items()}
+    env = await moved_then_deleted.history("a.md", "", "", "", 10)
+    assert [(i.ref, i.meta["pages"]) for i in env.items] == [
+        (ids["delete"], "b.md (deleted)"),
+        (ids["edit"], "b.md (modified)"),
+        (ids["move"], "b.md (renamed from a.md)"),
+        (ids["add"], "a.md (created)"),
+    ]
+    assert [(w.code, w.message) for w in env.warnings] == [("moved", "a.md → b.md")]
+    text = await moved_then_deleted.history("a.md", "extra", "", "", 10)
+    assert [(i.ref, i.meta["pages"]) for i in text.items] == [
+        (ids["delete"], "b.md (text removed)"),
+        (ids["edit"], "b.md (text added)"),
+    ]
+    assert [(w.code, w.message) for w in text.warnings] == [("moved", "a.md → b.md")]
+
+
+async def test_history_tool_items(htools, history_remote):
+    ids = history_remote.ids
+    env = await htools.history("howto/guide.md", "", "", "", 2)
+    assert [i.ref for i in env.items] == [ids["H7"][:10], ids["H3"][:10]]
+    drop = env.items[1]
+    assert drop.title == "drop the nginx line" and drop.url is None
+    assert drop.meta == {
+        "date": "2026-11-02 16:00", "author": "Test", "client": "pipeline", "pages": "guide.md (modified)",
+    }
+    assert drop.content.startswith("Summarised from chat 42.\n\n=== guide.md (modified)")
+    assert "merged:\n- " in env.items[0].content
+    assert [(w.code, w.message) for w in env.warnings] == [
+        ("more", f"more entries: call again with until={ids['H3'][:10]}")
+    ]
+
+
+async def test_history_tool_old_name_and_text(htools, history_remote):
+    env = await htools.history("guide.md", "", "", "", 10)
+    assert env.warnings[0].message == "guide.md → howto/guide.md" and len(env.items) == 4
+    env = await htools.history("", "caddy", "2026-11-06", "", 10)
+    assert env.items == [] and env.warnings[-1].message == "no commit added or removed 'caddy' since 2026-11-06"
+
+
+async def test_history_tool_pages_with_until_commit_and_budget(htools, history_remote, monkeypatch):
+    ids = history_remote.ids
+    env = await htools.history("howto/guide.md", "", "", ids["H7"][:10], 10)
+    assert ids["H7"][:10] not in [i.ref for i in env.items] and env.items
+    with pytest.raises(SourceError, match="commit not found"):
+        await htools.history("howto/guide.md", "", "", "0" * 12, 10)
+    monkeypatch.setattr("knowledge_proxy.sources.wiki.history.ANSWER_LINES", 1)
+    for path, text, label in [("howto/guide.md", "", "guide.md (modified)"), ("", "nginx", "guide.md (text removed)")]:
+        newer, entry = (await htools.history(path, text, "", "", 10)).items[:2]  # the newest entry keeps its diff
+        assert "diff left out" not in newer.content and entry.content.endswith(
+            "(diff left out: the answer is full. For this entry with its diff, call facts_wiki_history again with the "
+            f"same arguments but until={newer.ref} and limit=1; for a whole page as it was then, facts_wiki_read with "
+            f"at={entry.ref})"
+        )
+        alone = await htools.history(path, text, "", newer.ref, 1)
+        assert [i.ref for i in alone.items] == [entry.ref] and f"=== {label}" in alone.items[0].content
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (("", "", "", "", 10), "give path, text or both"),
+        (("", "ng", "", "", 10), "text must be one line of 3 to 200 characters"),
+        (("", "a\nb", "", "", 10), "text must be one line of 3 to 200 characters"),
+        (("", "a\rbc", "", "", 10), "text must be one line of 3 to 200 characters"),
+        (("", "ab\u200bc", "", "", 10), "text must be one line of 3 to 200 characters"),  # a format character
+        (("", "x" * 201, "", "", 10), "text must be one line of 3 to 200 characters"),
+        (("howto/guide.md", "", "abcdef1", "", 10), "since must be a date (YYYY-MM-DD)"),
+        (
+            ("howto/guide.md", "", "", "soon", 10),
+            "until must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)",
+        ),
+        (("../x.md", "", "", "", 10), None),  # page_path error as in read
+    ],
+)
+async def test_history_tool_rejects_bad_input(htools, args, message):
+    with pytest.raises(SourceError) as exc:
+        await htools.history(*args)
+    if message:
+        assert str(exc.value) == message
+
+
+async def test_history_tool_names_an_earlier_page_of_the_same_name(empty_remote, tmp_path, utc_tz):
+    r = empty_remote
+    add = r.commit("add", {"x.md": "# X\n\n## Body\noriginal text\n"}, when="2026-11-01T12:00:00+00:00")
+    edited = {"x.md": "# X\n\n## Body\noriginal text, edited\n"}
+    edit = r.commit("edit", edited, when="2026-11-02T12:00:00+00:00")
+    drop = r.commit("pipeline drops x", delete=["x.md"], when="2026-11-03T12:00:00+00:00")
+    restore = r.commit("restore x", edited, when="2026-11-04T12:00:00+00:00")[:10]
+    tools = make_tools(r, tmp_path / "tools")
+    notice = (
+        "earlier_page",
+        f"x.md was created again in {restore} (2026-11-04 12:00); an earlier page had this name: call again with "
+        f"until={restore}",
+    )
+    env = await tools.history("x.md", "", "", "", 10)
+    assert [(i.ref, i.meta["pages"]) for i in env.items] == [(restore, "x.md (created)")]
+    assert [(w.code, w.message) for w in env.warnings] == [notice]
+    text = await tools.history("x.md", "edited", "", "", 10)
+    assert [(i.ref, i.meta["pages"]) for i in text.items] == [(restore, "x.md (text added)")]
+    assert [(w.code, w.message) for w in text.warnings] == [notice]
+    earlier = await tools.history("x.md", "", "", restore, 10)
+    assert [(i.ref, i.meta["pages"]) for i in earlier.items] == [
+        (drop[:10], "x.md (deleted)"),
+        (edit[:10], "x.md (modified)"),
+        (add[:10], "x.md (created)"),
+    ]
+    assert earlier.warnings == []

@@ -694,9 +694,10 @@ die Warnung `semantic_unavailable`. Ohne `[semantic]`: nur FTS, ohne Warnung.
 | Tool | Liefert |
 |---|---|
 | `<wiki>_search(query, limit=10)` | Pfad, Titel, Typ, Status, `updated`, Snippet, URL |
-| `<wiki>_read(path)` | ganze Datei samt Front Matter, dessen skalare Felder, strukturierte Fakten (`meta.facts`), URL, Commit |
+| `<wiki>_read(path, at="")` | ganze Datei samt Front Matter, dessen skalare Felder, strukturierte Fakten (`meta.facts`), URL, Commit; mit `at` (Datum `YYYY-MM-DD` oder Commit-ID) die Seite, wie sie damals war: ohne URL, mit `meta.version_date` und Warnung `historical` |
 | `<wiki>_list(prefix="")` | kompakter Baum aus Pfad, Titel, Typ |
 | `<wiki>_check()` | alle Validator-Funde des ganzen Wikis zum aktuellen Commit (§9.7) |
+| `<wiki>_history(path="", text="", since="", until="", limit=10)` | Änderungen einer Seite oder Commits, die einen Text hinzufügten oder entfernten, neueste zuerst, mit Diff (§9.8) |
 
 `read` normalisiert den Pfad (`./`, `//` und ein führendes `/` entfallen), erlaubt nur `.md` innerhalb des
 Repos (kein `..`, kein `.git` in irgendeiner Schreibweise: auf einem Dateisystem ohne Groß-/Kleinschreibung ist
@@ -900,6 +901,14 @@ es keinen eigenen Code. Grund: Die Locks gelten nur pro Prozess. Ein Smoke auf d
 `fetch` und `reset --hard` (gemessen im Abschluss-Review): Überlappende Syncs scheitern (`cannot lock ref`, der Server
 meldet dann bis zum nächsten Pull `sync_failed`), und ein Reset zwischen Sync und Lauf des Servers legt die Funde
 eines anderen Commits unter dem HEAD des Servers ab. Beides ist selten und heilt mit dem nächsten Pull des Servers.
+
+### 9.8 Historie (Plan 13)
+
+`<wiki>_read(path, at)` liefert eine Seite, wie sie zu einem Datum oder Commit war (Warnung `historical`), und
+`<wiki>_history(path, text, since, until, limit)` die Änderungen einer Seite oder die Commits, die einen Text
+hinzufügten oder entfernten, neueste zuerst auf der ersten Elternlinie mit Diff, Autor, `Client` und Paging über
+`until`. Beides liest nur die Git-Objekte des Spiegels; Einzelheiten, Grenzen und Entscheidungen stehen in
+`docs/superpowers/specs/2026-11-12-wiki-history-design.md`.
 
 ## 10. Wiki-Format v2 und Validator
 

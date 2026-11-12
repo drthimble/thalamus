@@ -523,7 +523,7 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     source.writer.forge = forge = FakeForge()
     main = refs(v2_remote)["refs/heads/main"]
     async with asgi_client(mcp, auth="tok-hermes") as client:
-        read_tools = {"wiki_search", "wiki_read", "wiki_list", "wiki_check"}
+        read_tools = {"wiki_search", "wiki_read", "wiki_list", "wiki_check", "wiki_history"}
         assert {tool.name for tool in await client.list_tools()} == read_tools
     async with asgi_client(mcp, auth="tok-laptop") as client:
         changes = [{"op": "put", "path": "homelab/notes.md", "content": NOTES}]

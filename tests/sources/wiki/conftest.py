@@ -5,7 +5,9 @@ import json
 import math
 import shutil
 import subprocess
+import time
 from collections import defaultdict
+from collections.abc import Iterable
 from pathlib import Path
 
 import httpx2
@@ -55,30 +57,43 @@ class Remote:
         self.outside = tmp_path / "outside-secret.md"
         self._env = git_env(tmp_path / "test-home")
 
-    def git(self, *args: str, cwd: Path | None = None) -> str:
+    def git(self, *args: str, cwd: Path | None = None, when: str | None = None) -> str:
+        """`when` (ISO time) becomes the author and committer date of a commit this call makes."""
+        env = self._env if when is None else {**self._env, "GIT_AUTHOR_DATE": when, "GIT_COMMITTER_DATE": when}
         result = subprocess.run(
             ["git", *GIT_BASE_ARGS, *IDENTITY, *args],
             cwd=cwd or self.work,
-            env=self._env,
+            env=env,
             check=True,
             capture_output=True,
         )
         return result.stdout.decode()
 
-    def commit(self, message: str, files: dict[str, str] | None = None) -> str:
+    def commit(
+        self, message: str, files: dict[str, str] | None = None, when: str | None = None, delete: Iterable[str] = ()
+    ) -> str:
         for path, text in (files or {}).items():
             target = self.work / path
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(text, encoding="utf-8")
+        for path in delete:
+            self.git("rm", "--quiet", "--", path)
         self.git("add", "-A")
-        self.git("commit", "--quiet", "-m", message)
+        self.git("commit", "--quiet", "-m", message, when=when)
         self.git("push", "--quiet", "origin", "main")
         return self.git("rev-parse", "HEAD").strip()
 
-    def rename(self, old: str, new: str) -> str:
+    def rename(self, old: str, new: str, when: str | None = None, message: str | None = None) -> str:
         (self.work / new).parent.mkdir(parents=True, exist_ok=True)
         self.git("mv", old, new)
-        self.git("commit", "--quiet", "-m", f"move {old}")
+        self.git("commit", "--quiet", "-m", message or f"move {old}", when=when)
+        self.git("push", "--quiet", "origin", "main")
+        return self.git("rev-parse", "HEAD").strip()
+
+    def merge(self, branch: str, message: str, when: str) -> str:
+        """A merge commit of `branch` into main (`--no-ff`, like a merged pull request), pushed."""
+        self.git("checkout", "--quiet", "main")
+        self.git("merge", "--quiet", "--no-ff", branch, "-m", message, when=when)
         self.git("push", "--quiet", "origin", "main")
         return self.git("rev-parse", "HEAD").strip()
 
@@ -168,6 +183,78 @@ def _v2_template(tmp_path_factory) -> Path:
 @pytest.fixture
 def v2_remote(tmp_path, _v2_template) -> Remote:
     return _copy_remote(_v2_template, tmp_path)
+
+
+def guide(line: str, status: str = "stable", extra: str = "") -> str:
+    """A page long enough that git still sees a rename when one line changes with it (more than 50% similar)."""
+    steps = "".join(f"- step {i}: keep the config in git\n" for i in range(1, 11))
+    return f"---\ntype: fact\nupdated: 2026-11-01\nstatus: {status}\n---\n# Guide\n\n## Setup\n{line}\n{steps}{extra}"
+
+
+@pytest.fixture(scope="module")
+def _history_template(tmp_path_factory) -> Path:
+    """A history with dates (UTC), a pull request merged with --no-ff and a rename inside it, a deletion, two commits
+    on one day. First-parent line: H1, H2, H3, H6, H7 (merge of H4, H5), H8. The ids go to `ids.json`."""
+    root = tmp_path_factory.mktemp("history-template")
+    r = _new_remote(root)
+    (r.work / "link.md").symlink_to("notes/x.md")
+    first = {
+        "guide.md": guide("Use nginx for TLS.", status="draft"),
+        "notes/x.md": "# Notes\n\n## Body\nnginx notes\n",
+        "notes/größe.md": "# Größe\n\n## Body\nSize matters.\n",
+        "_template.md": "# T\n\nnginx\n",
+    }
+    ids = {"H1": r.commit("add guide and notes", first, when="2026-11-01T12:00:00+00:00")}
+    tweak = {"guide.md": guide("Use nginx for TLS termination.")}
+    ids["H2"] = r.commit("tweak guide", tweak, when="2026-11-02T08:00:00+00:00")
+    ids["H3"] = r.commit(
+        "drop the nginx line\n\nSummarised from chat 42.\n\nClient: pipeline",
+        {"guide.md": guide("Use caddy for TLS.")},
+        when="2026-11-02T16:00:00+00:00",
+    )
+    r.git("checkout", "--quiet", "-b", "pr")
+    move = "move guide\n\nClient: desktop"
+    ids["H4"] = r.rename("guide.md", "howto/guide.md", when="2026-11-03T12:00:00+00:00", message=move)
+    ids["H5"] = r.commit(
+        "edit guide",
+        {"howto/guide.md": guide("Use caddy for TLS.", extra="- step 11: reload caddy\n")},
+        when="2026-11-03T13:00:00+00:00",
+    )
+    r.git("checkout", "--quiet", "main")
+    notes = {
+        "notes/x.md": "# Notes\n\n## Body\nnginx notes, updated\n",
+        "howto/later.md": "# Later\n\n## Body\nAdded later.\n",
+    }
+    ids["H6"] = r.commit("notes update", notes, when="2026-11-04T12:00:00+00:00")
+    merge = "Merge pull request 'move guide' (#1) from kp/desktop/move-guide into main"
+    ids["H7"] = r.merge("pr", merge, when="2026-11-05T12:00:00+00:00")
+    ids["H8"] = r.commit("remove notes", delete=["notes/x.md"], when="2026-11-06T12:00:00+00:00")
+    (root / "ids.json").write_text(json.dumps(ids), encoding="utf-8")
+    return root
+
+
+@pytest.fixture
+def history_remote(tmp_path, _history_template) -> Remote:
+    """A copy of the history template; `ids` maps H1 to H8 to the full commit ids."""
+    r = _copy_remote(_history_template, tmp_path)
+    r.ids = json.loads((_history_template / "ids.json").read_text(encoding="utf-8"))
+    return r
+
+
+@pytest.fixture
+def empty_remote(tmp_path) -> Remote:
+    """An empty remote: the test writes the whole history."""
+    return _new_remote(tmp_path)
+
+
+@pytest.fixture
+def utc_tz():
+    """The process runs in UTC, as in the container: the dates of `history_remote` are local dates."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("TZ", "UTC")
+        time.tzset()
+        yield
+    time.tzset()
 
 
 @pytest.fixture
