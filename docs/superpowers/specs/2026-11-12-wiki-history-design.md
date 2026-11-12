@@ -226,7 +226,9 @@ der Umsetzung (Plan 13):**
 - `_read(at)` folgt einem veralteten Pfad vorwärts zum heutigen Namen und bei einer später gelöschten Seite zu ihrem
   letzten Namen (§4);
 - die Historie einer Seite endet bei ihrer Entstehung oder einer Kopie; trug vorher eine andere Seite denselben Namen,
-  nennt die Warnung `earlier_page` den Aufruf mit `until` für sie (§5);
+  nennt die Warnung `earlier_page` den Aufruf mit `until` für sie (§5); entstand die Seite unter einem anderen Namen,
+  gibt es keine Warnung, weil der Aufruf nichts fände (2026-11-12 nach dem Live-Test; ein wiederverwendeter Name nach
+  einer Umbenennung führt weiter zum letzten Namen der alten Seite, bewusst nicht behoben);
 - `until` als Commit muss auf der ersten Elternlinie liegen, ein gemergter Commit ist ein Fehler (§5);
 - `text` ohne Groß-/Kleinschreibung auch für Nicht-ASCII-Buchstaben: git faltet mit `-i` nur ASCII-Buchstaben, und
   `LC_ALL=C.UTF-8` half im Alpine-Container nicht (live geprüft 2026-11-12: „goldparmÄne“ fand nichts). Darum wird ein

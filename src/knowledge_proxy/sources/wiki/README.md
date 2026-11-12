@@ -100,7 +100,8 @@ tool they first sync the mirror when it is due; the history itself fetches and s
   its new name (warning `moved`), also when the page was deleted later (then to its last name); a deleted page that
   was never renamed keeps its name. A page's history ends at its creation (or a copy git sees): if an earlier page had
   the same name, the warning `earlier_page` names that creation and the call that lists the earlier page
-  (`until=<commit>`). Each entry carries the commit message, the `Client` trailer of agent writes and the changed
+  (`until=<commit>`); not when the page was created under another name and renamed later (that call would find
+  nothing). Each entry carries the commit message, the `Client` trailer of agent writes and the changed
   lines (at most 60 per entry).
 - `text`: the commits that added or removed the text (3 to 200 characters, one line, case-insensitive, fixed text, no
   regex), on all pages outside `ignore` or only on `path` (an ignored page too); the diff shows the hunks that hold
@@ -125,7 +126,9 @@ rule in Python (not `casefold`, so "Maße" does not show "Masse"). All git calls
 
 Known limits: a rename with less than 50% similarity shows as delete plus create. A page that is very similar to an
 existing page when it is created can be labelled "copied from <page>". The earlier page of a reused name needs the
-second call that `earlier_page` names.
+second call that `earlier_page` names; an earlier page of the name a page had before a rename gets no warning. A name
+reused after its page was renamed away leads to the old page's last name (warning `moved`), even when the newer page
+of that name is the one meant.
 
 ## Format v2
 

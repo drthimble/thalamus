@@ -236,6 +236,20 @@ async def test_logs_name_the_creation_that_ends_a_reused_name(empty_remote, tmp_
     assert (await hist.text_log(head, "edited", None, None, None, 10)).created_again is None  # no page, no life
 
 
+async def test_logs_name_no_earlier_page_that_had_another_name(empty_remote, tmp_path):
+    r = empty_remote
+    r.commit("add y", {"y.md": "# Y\n\n## Body\nfirst life\n"}, when="2026-11-01T12:00:00+00:00")
+    r.commit("drop y", delete=["y.md"], when="2026-11-02T12:00:00+00:00")
+    again = r.commit("new y", {"y.md": "# Y\n\n## Body\nsecond life\n"}, when="2026-11-03T12:00:00+00:00")
+    moved = r.rename("y.md", "x.md", when="2026-11-04T12:00:00+00:00")
+    hist, head = await fresh_history(r, tmp_path)
+    # the earlier page was y.md, never x.md: "x.md was created again … until=" would lead to nothing
+    page = await hist.page_log(head, "x.md", None, None, 10)
+    assert ([e.commit for e in page.entries], page.more, page.created_again) == ([moved, again], False, None)
+    text = await hist.text_log(head, "life", "x.md", None, None, 10)
+    assert ([e.commit for e in text.entries], text.created_again) == ([again], None)
+
+
 async def test_page_log_keeps_umlaut_paths(hist, head, ids):
     entries, _, _ = await hist.page_log(head, "notes/größe.md", None, None, 10)
     assert entries[0].pages == ["notes/größe.md (created)"] and entries[0].diff[0] == "=== notes/größe.md (created)"

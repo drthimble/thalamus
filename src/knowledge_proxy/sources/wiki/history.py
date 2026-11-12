@@ -302,7 +302,8 @@ class WikiHistory:
         """The changes of the page `path` (as in page_log) from `until` back, newest first: (commit, status letter, old
         path, new path) from the follow log. Its creation, or a copy git sees, is the last: older commits git follows
         there belong to another page (or another life). Second: the version of that creation if git followed past it
-        into an earlier page of the same name, else None."""
+        into an earlier page of the same name, else None (also when the page was created under another name: a call
+        with `until` for `path` would not find that earlier page)."""
         start = await self._start(head, until)
         if start is None:
             return [], None
@@ -316,7 +317,7 @@ class WikiHistory:
         )
         found = _follow_log(out)
         end = next((i for i, change in enumerate(found) if change[1] in ("A", "C")), len(found) - 1)
-        if end + 1 < len(found) and found[end][1] == "A":
+        if end + 1 < len(found) and found[end][1] == "A" and found[end][3] == name:
             return found[: end + 1], (await self._versions("-1", found[end][0]))[0]
         return found[: end + 1], None
 
