@@ -242,6 +242,12 @@ def history_remote(tmp_path, _history_template) -> Remote:
 
 
 @pytest.fixture
+def empty_remote(tmp_path) -> Remote:
+    """An empty remote: the test writes the whole history."""
+    return _new_remote(tmp_path)
+
+
+@pytest.fixture
 def utc_tz():
     """The process runs in UTC, as in the container: the dates of `history_remote` are local dates."""
     with pytest.MonkeyPatch.context() as patch:

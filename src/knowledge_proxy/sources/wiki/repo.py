@@ -92,6 +92,19 @@ def follow_rename(path: str, renames: dict[str, str], exists: Callable[[str], bo
     return None
 
 
+def last_name(path: str, renames: dict[str, str]) -> str | None:
+    """The end of the old -> new chain from `path`, whether a page has that name at HEAD or not (a page renamed and
+    later deleted); None if `path` was never renamed or the chain runs in a circle."""
+    seen = {path}
+    current = path
+    while current in renames:
+        current = renames[current]
+        if current in seen:
+            return None
+        seen.add(current)
+    return None if current == path else current
+
+
 class GitError(Exception):
     """A git command failed. The message is generic; git's stderr goes to the log only."""
 

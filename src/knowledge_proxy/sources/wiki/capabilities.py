@@ -20,7 +20,7 @@ from knowledge_proxy.sources.wiki.history import Entry, Version, WikiHistory, lo
 from knowledge_proxy.sources.wiki.index import SectionIndex
 from knowledge_proxy.sources.wiki.page import Page, parse_page
 from knowledge_proxy.sources.wiki.pages import has_hidden_characters, page_path
-from knowledge_proxy.sources.wiki.repo import CLONE_TIMEOUT, FETCH_TIMEOUT, WikiMirror, follow_rename
+from knowledge_proxy.sources.wiki.repo import CLONE_TIMEOUT, FETCH_TIMEOUT, WikiMirror, follow_rename, last_name
 from knowledge_proxy.sources.wiki.schema import MAX_REPORT, SCHEMA_FILE, SEVERITIES, issue_lines
 from knowledge_proxy.sources.wiki.search import hybrid_search, snippet
 from knowledge_proxy.sources.wiki.semantic import Semantic
@@ -160,11 +160,14 @@ class WikiTools:
         history, commit, stamp = self.history_reader, version.commit, local_time(version.date)
         gone = await history.blob_id(head, rel) is None
         target = None  # where `rel` lives on at head, if it was renamed since
+        last = None  # else, for a page renamed and later deleted: its last name
         if gone:
-            target = follow_rename(rel, await self.mirror.renames(), lambda p: self._file(p) is not None)
+            renames = await self.mirror.renames()
+            target = follow_rename(rel, renames, lambda p: self._file(p) is not None)
+            last = None if target else last_name(rel, renames)
         name = await history.name_at(head, commit, rel)
-        if name is None and target is not None:
-            name = await history.name_at(head, commit, target)
+        if name is None and (target or last):
+            name = await history.name_at(head, commit, target or last)
         if name is None:
             message = f"page did not exist at {stamp} ({commit[:10]}): {rel[:200]}"
             first = await history.first_version(head, rel)
@@ -175,7 +178,7 @@ class WikiTools:
         page = parse_page(name, text or "")
         notices = [Notice("moved", f"{rel} → {name} (at {commit[:10]})")] if name != rel else []
         if gone and target is None:
-            state = "the page no longer exists at this path"
+            state = f"the page no longer exists (last at {last})" if last else "the page no longer exists at this path"
         else:
             now = await history.blob_id(head, target or rel)
             verdict = "is the same" if now == await history.blob_id(commit, name) else "differs"
@@ -202,8 +205,10 @@ class WikiTools:
             last = (await self.history_reader.resolve(head, last)).commit
         notices = []
         if rel is not None and await self.history_reader.blob_id(head, rel) is None:
-            target = follow_rename(rel, await self.mirror.renames(), lambda p: self._file(p) is not None)
-            if target is not None:  # no target: a deleted page keeps its name
+            renames = await self.mirror.renames()
+            # a page renamed and later deleted goes on under its last name; a deleted page never renamed keeps its name
+            target = follow_rename(rel, renames, lambda p: self._file(p) is not None) or last_name(rel, renames)
+            if target is not None:
                 notices.append(Notice("moved", f"{rel} → {target}"))
                 rel = target
         if needle:

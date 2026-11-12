@@ -17,6 +17,7 @@ from knowledge_proxy.sources.wiki.repo import (
     auth_header,
     follow_rename,
     git_env,
+    last_name,
     parse_renames,
     rename_steps,
 )
@@ -146,6 +147,14 @@ def test_follow_rename_needs_an_existing_target():
     assert follow_rename("x.md", renames, lambda p: False) is None
     assert follow_rename("p.md", renames, lambda p: False) is None  # cycle
     assert follow_rename("unknown.md", renames, lambda p: True) is None
+
+
+def test_last_name_follows_the_chain_to_its_end():
+    renames = {"a.md": "b.md", "b.md": "c.md", "p.md": "q.md", "q.md": "r.md", "r.md": "q.md"}
+    assert last_name("a.md", renames) == "c.md"  # whether c.md exists or not
+    assert last_name("b.md", renames) == "c.md"
+    assert last_name("c.md", renames) is None  # never renamed
+    assert last_name("p.md", renames) is None  # the chain runs in a circle: it has no end
 
 
 # --- mirror ---------------------------------------------------------------------------------

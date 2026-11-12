@@ -357,6 +357,55 @@ async def test_read_at_names_where_the_current_page_lives(htools):
     assert env.warnings[0].message.endswith("the current page is at howto/guide.md and differs")
 
 
+@pytest.fixture
+def moved_then_deleted(empty_remote, tmp_path, utc_tz):
+    """a.md, moved to b.md on 11-02, b.md edited on 11-03 and deleted on 11-04: no page has either name today. Tools
+    over it; the remote's `ids` name the four commits."""
+    r = empty_remote
+    body = "".join(f"- line {i}: keep it\n" for i in range(12))
+    r.ids = {"add": r.commit("add a", {"a.md": f"# A\n\n## Body\n{body}"}, when="2026-11-01T12:00:00+00:00")}
+    r.ids["move"] = r.rename("a.md", "b.md", when="2026-11-02T12:00:00+00:00", message="move a to b")
+    edit = {"b.md": f"# A\n\n## Body\n{body}- extra\n"}
+    r.ids["edit"] = r.commit("edit b", edit, when="2026-11-03T12:00:00+00:00")
+    r.ids["delete"] = r.commit("delete b", delete=["b.md"], when="2026-11-04T12:00:00+00:00")
+    return make_tools(r, tmp_path / "tools")
+
+
+async def test_read_at_follows_a_deleted_page_to_its_last_name(moved_then_deleted, empty_remote):
+    edit = empty_remote.ids["edit"][:10]
+    env = await moved_then_deleted.read("a.md", at="2026-11-03")
+    assert env.items[0].ref == "b.md" and env.items[0].content.endswith("- extra\n")
+    assert [(w.code, w.message) for w in env.warnings] == [
+        ("moved", f"a.md → b.md (at {edit})"),
+        (
+            "historical",
+            f"version of 2026-11-03 12:00 (commit {edit}), not the current page; the page no longer exists (last at "
+            "b.md)",
+        ),
+    ]
+    before = await moved_then_deleted.read("a.md", at="2026-11-01")
+    assert before.items[0].ref == "a.md"
+    assert before.warnings[-1].message.endswith("the page no longer exists (last at b.md)")
+
+
+async def test_history_of_a_page_moved_and_then_deleted(moved_then_deleted, empty_remote):
+    ids = {name: commit[:10] for name, commit in empty_remote.ids.items()}
+    env = await moved_then_deleted.history("a.md", "", "", "", 10)
+    assert [(i.ref, i.meta["pages"]) for i in env.items] == [
+        (ids["delete"], "b.md (deleted)"),
+        (ids["edit"], "b.md (modified)"),
+        (ids["move"], "b.md (renamed from a.md)"),
+        (ids["add"], "a.md (created)"),
+    ]
+    assert [(w.code, w.message) for w in env.warnings] == [("moved", "a.md → b.md")]
+    text = await moved_then_deleted.history("a.md", "extra", "", "", 10)
+    assert [(i.ref, i.meta["pages"]) for i in text.items] == [
+        (ids["delete"], "b.md (text removed)"),
+        (ids["edit"], "b.md (text added)"),
+    ]
+    assert [(w.code, w.message) for w in text.warnings] == [("moved", "a.md → b.md")]
+
+
 async def test_history_tool_items(htools, history_remote):
     ids = history_remote.ids
     env = await htools.history("howto/guide.md", "", "", "", 2)
