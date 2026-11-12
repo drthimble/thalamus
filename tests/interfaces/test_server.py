@@ -160,6 +160,21 @@ class BadStartSource(FakeSource):
         raise RuntimeError("cannot start")
 
 
+class BadStopSource(FakeSource):
+    async def stop(self):
+        raise RuntimeError("cannot stop")
+
+
+async def test_a_failed_stop_is_logged_and_the_other_sources_still_stop(log_path, caplog):
+    bad, good = BadStopSource("alpha"), FakeSource("beta")
+    async with asgi_client(server([bad, good], log_path), auth="tok-hermes") as client:
+        await client.list_tools()
+    assert good.stopped  # the shutdown went on after alpha's stop failed, and did not raise
+    [record] = [r for r in caplog.records if r.name == "knowledge_proxy.interfaces.mcp.server"]
+    assert (record.levelname, record.getMessage()) == ("WARNING", "stopping source alpha failed")
+    assert str(record.exc_info[1]) == "cannot stop"
+
+
 async def test_unexpected_errors_are_masked(log_path):
     mcp = server([BuggySource("alpha")], log_path)
     async with asgi_client(mcp, auth="tok-hermes") as client:

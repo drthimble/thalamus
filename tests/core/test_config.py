@@ -209,6 +209,19 @@ def test_resolve_secret_errors(section, env, needle):
     assert needle in str(exc.value)
 
 
+@pytest.mark.parametrize(
+    ("content", "problem"),
+    [(b" \n", "is empty"), (b"\xff\xfesekret", "is not UTF-8 text")],  # \xff\xfe: a UTF-16 byte order mark
+    ids=["empty", "not-utf8"],
+)
+def test_resolve_secret_rejects_an_empty_or_undecodable_file(tmp_path, content, problem):
+    secret = tmp_path / "token"
+    secret.write_bytes(content)
+    with pytest.raises(ConfigError) as exc:
+        resolve_secret({"token_file": str(secret)}, "token", env={})
+    assert str(exc.value) == f"token_file {secret} {problem}"
+
+
 def test_parse_section_errors_start_with_the_section():
     assert parse_section(ServerConfig, {"port": 8080}, "[server]").port == 8080
     with pytest.raises(ConfigError) as exc:
