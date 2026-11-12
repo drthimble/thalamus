@@ -42,21 +42,20 @@ class HindsightUpstream:
     def __init__(self, url: str, token: str, timeout: float):
         self._url = url
         self._token = token
-        self._timeout = timeout
+        self._timeout = timeout  # of the contract fetch; each call names its own
 
     def _client(self, timeout: float) -> Client:
         # mode="legacy": Hindsight runs FastMCP 3 (classic initialize handshake); saves a round trip.
         transport = StreamableHttpTransport(self._url, auth=self._token, httpx_client_factory=_http_client)
         return Client(transport, timeout=timeout, mode="legacy")
 
-    async def call(self, tool: str, arguments: dict[str, Any], timeout: float | None = None) -> dict[str, Any]:
-        limit = timeout or self._timeout
+    async def call(self, tool: str, arguments: dict[str, Any], timeout: float) -> dict[str, Any]:
         try:
             # The client timeout also caps every HTTP read, so it must be this call's limit; asyncio.timeout bounds
             # all requests of the call, but session teardown may overshoot. The hard bound is Capability.timeout.
-            async with asyncio.timeout(limit):
-                async with self._client(limit) as client:
-                    result = await client.call_tool(tool, arguments, timeout=limit, raise_on_error=False)
+            async with asyncio.timeout(timeout):
+                async with self._client(timeout) as client:
+                    result = await client.call_tool(tool, arguments, timeout=timeout, raise_on_error=False)
         except Exception as exc:
             log.warning("hindsight %s call failed: %r", tool, exc)
             raise SourceError(f"hindsight {tool} call failed ({type(exc).__name__})") from exc

@@ -357,22 +357,34 @@ async def test_read_at_names_where_the_current_page_lives(htools):
     assert env.warnings[0].message.endswith("the current page is at howto/guide.md and differs")
 
 
-@pytest.fixture
-def moved_then_deleted(empty_remote, tmp_path, utc_tz):
-    """a.md, moved to b.md on 11-02, b.md edited on 11-03 and deleted on 11-04: no page has either name today. Tools
-    over it; the remote's `ids` name the four commits."""
+async def test_read_at_a_reused_name_names_no_other_page(empty_remote, tmp_path, utc_tz):
     r = empty_remote
-    body = "".join(f"- line {i}: keep it\n" for i in range(12))
-    r.ids = {"add": r.commit("add a", {"a.md": f"# A\n\n## Body\n{body}"}, when="2026-11-01T12:00:00+00:00")}
-    r.ids["move"] = r.rename("a.md", "b.md", when="2026-11-02T12:00:00+00:00", message="move a to b")
-    edit = {"b.md": f"# A\n\n## Body\n{body}- extra\n"}
-    r.ids["edit"] = r.commit("edit b", edit, when="2026-11-03T12:00:00+00:00")
-    r.ids["delete"] = r.commit("delete b", delete=["b.md"], when="2026-11-04T12:00:00+00:00")
-    return make_tools(r, tmp_path / "tools")
+    r.commit("add x", {"x.md": "# X\n\n## Body\nfirst page\n"}, when="2026-11-01T12:00:00+00:00")
+    r.rename("x.md", "y.md", when="2026-11-02T12:00:00+00:00", message="move x to y")
+    new = r.commit("new x", {"x.md": "# Another X\n\nsecond page\n"}, when="2026-11-03T12:00:00+00:00")
+    r.commit("drop x", delete=["x.md"], when="2026-11-04T12:00:00+00:00")
+    tools = make_tools(r, tmp_path / "tools")
+    second = await tools.read("x.md", at="2026-11-03")  # y.md is the first page, not this one
+    assert second.items[0].content.endswith("second page\n")
+    assert [(w.code, w.message) for w in second.warnings] == [
+        (
+            "historical",
+            f"version of 2026-11-03 12:00 (commit {new[:10]}), not the current page; the page no longer exists at "
+            "this path",
+        ),
+    ]
+    first = await tools.read("x.md", at="2026-11-01")
+    assert first.warnings[-1].message.endswith("the current page is at y.md and is the same")
 
 
-async def test_read_at_follows_a_deleted_page_to_its_last_name(moved_then_deleted, empty_remote):
-    edit = empty_remote.ids["edit"][:10]
+@pytest.fixture
+def moved_then_deleted(moved_then_deleted_remote, tmp_path, utc_tz):
+    """Tools over `moved_then_deleted_remote`."""
+    return make_tools(moved_then_deleted_remote, tmp_path / "tools")
+
+
+async def test_read_at_follows_a_deleted_page_to_its_last_name(moved_then_deleted, moved_then_deleted_remote):
+    edit = moved_then_deleted_remote.ids["edit"][:10]
     env = await moved_then_deleted.read("a.md", at="2026-11-03")
     assert env.items[0].ref == "b.md" and env.items[0].content.endswith("- extra\n")
     assert [(w.code, w.message) for w in env.warnings] == [
@@ -388,8 +400,8 @@ async def test_read_at_follows_a_deleted_page_to_its_last_name(moved_then_delete
     assert before.warnings[-1].message.endswith("the page no longer exists (last at b.md)")
 
 
-async def test_history_of_a_page_moved_and_then_deleted(moved_then_deleted, empty_remote):
-    ids = {name: commit[:10] for name, commit in empty_remote.ids.items()}
+async def test_history_of_a_page_moved_and_then_deleted(moved_then_deleted, moved_then_deleted_remote):
+    ids = {name: commit[:10] for name, commit in moved_then_deleted_remote.ids.items()}
     env = await moved_then_deleted.history("a.md", "", "", "", 10)
     assert [(i.ref, i.meta["pages"]) for i in env.items] == [
         (ids["delete"], "b.md (deleted)"),
@@ -461,24 +473,18 @@ async def test_history_tool_pages_with_until_commit_and_budget(htools, history_r
             ("howto/guide.md", "", "", "soon", 10),
             "until must be a date (YYYY-MM-DD) or a commit id (7 to 40 hex characters)",
         ),
-        (("../x.md", "", "", "", 10), None),  # page_path error as in read
+        (("../x.md", "", "", "", 10), "invalid page path: '../x.md' (expected a .md path inside the wiki)"),
     ],
 )
 async def test_history_tool_rejects_bad_input(htools, args, message):
     with pytest.raises(SourceError) as exc:
         await htools.history(*args)
-    if message:
-        assert str(exc.value) == message
+    assert str(exc.value) == message
 
 
-async def test_history_tool_names_an_earlier_page_of_the_same_name(empty_remote, tmp_path, utc_tz):
-    r = empty_remote
-    add = r.commit("add", {"x.md": "# X\n\n## Body\noriginal text\n"}, when="2026-11-01T12:00:00+00:00")
-    edited = {"x.md": "# X\n\n## Body\noriginal text, edited\n"}
-    edit = r.commit("edit", edited, when="2026-11-02T12:00:00+00:00")
-    drop = r.commit("pipeline drops x", delete=["x.md"], when="2026-11-03T12:00:00+00:00")
-    restore = r.commit("restore x", edited, when="2026-11-04T12:00:00+00:00")[:10]
-    tools = make_tools(r, tmp_path / "tools")
+async def test_history_tool_names_an_earlier_page_of_the_same_name(reused_name_remote, tmp_path, utc_tz):
+    add, edit, drop, restore = (reused_name_remote.ids[k][:10] for k in ("add", "edit", "drop", "restore"))
+    tools = make_tools(reused_name_remote, tmp_path / "tools")
     notice = (
         "earlier_page",
         f"x.md was created again in {restore} (2026-11-04 12:00); an earlier page had this name: call again with "
@@ -492,8 +498,8 @@ async def test_history_tool_names_an_earlier_page_of_the_same_name(empty_remote,
     assert [(w.code, w.message) for w in text.warnings] == [notice]
     earlier = await tools.history("x.md", "", "", restore, 10)
     assert [(i.ref, i.meta["pages"]) for i in earlier.items] == [
-        (drop[:10], "x.md (deleted)"),
-        (edit[:10], "x.md (modified)"),
-        (add[:10], "x.md (created)"),
+        (drop, "x.md (deleted)"),
+        (edit, "x.md (modified)"),
+        (add, "x.md (created)"),
     ]
     assert earlier.warnings == []

@@ -102,6 +102,7 @@ async def test_smoke_warns_without_lock_and_is_clean_with_one(hindsight_server, 
 async def test_smoke_fails_when_unreachable(tmp_path):
     result = await make_source("http://127.0.0.1:9/mcp", tmp_path).smoke()
     assert not result.ok
+    assert result.detail == "RuntimeError: Client failed to connect: All connection attempts failed"
 
 
 async def test_start_and_stop_do_not_hang(hindsight_server, tmp_path):
@@ -149,6 +150,7 @@ async def test_smoke_reports_a_bad_result_shape_instead_of_raising(hindsight_ser
     write_lock(source.lock_path, await source.contract())
     result = await source.smoke()
     assert not result.ok
+    assert result.detail == "SourceError: hindsight recall returned no result list"
 
 
 async def test_smoke_fails_on_missing_upstream_tools(hindsight_server, tmp_path):

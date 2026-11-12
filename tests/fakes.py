@@ -24,7 +24,7 @@ class FakeSource:
         async def echo(text: str) -> Envelope:
             return Envelope(source=self.name, trust=self.trust, items=[Item(ref="echo", content=text)])
 
-        return [Capability(f"{self.name}_echo", "Echo the input.", f"{self.name}:read", echo)]
+        return [Capability(f"{self.name}_echo", "Echo the input.", f"{self.name}:read", echo, timeout=10.0)]
 
     async def start(self) -> None:
         self.started = True

@@ -9,6 +9,9 @@ from typing import Any
 
 import httpx2
 
+from knowledge_proxy.core.drift import load_lock
+from knowledge_proxy.sources.lightrag import LOCK_PATH
+
 NOVEL, RULES = "Glass Tower (novel).md", "Glass Tower - Rules.md"
 
 
@@ -172,6 +175,9 @@ def openapi() -> dict[str, Any]:
     }
 
 
+# The request fields per operation ("POST /query") of the shipped contract lock, $refs resolved there.
+FIELDS = {op: set(tool["request"]["properties"]) for op, tool in load_lock(LOCK_PATH)["tools"].items()}
+
 ROUTES = {
     ("POST", "/query/data"): lambda fake: fake.data,
     ("POST", "/query"): lambda fake: fake.ask,
@@ -185,7 +191,8 @@ class FakeLightRag:
     answer differently; `workspaces` (name -> documents reply) answers /documents/paginated for a
     LIGHTRAG-WORKSPACE header, any other workspace gets `documents` (the header is ignored, as in the probe of
     2026-10-13). `status` (path -> HTTP status), `raw` (path -> body bytes), `error` (raised by the transport)
-    and `delay` (seconds) simulate failures."""
+    and `delay` (seconds) simulate failures. Stricter than LightRAG, which ignores unknown body fields: a field
+    the contract lock does not know is refused with HTTP 422, so a misspelled field name fails the test."""
 
     def __init__(self):
         self.requests: list[httpx2.Request] = []
@@ -204,7 +211,15 @@ class FakeLightRag:
         await asyncio.sleep(self.delay)
         path = request.url.path
         if request.content:
-            self.bodies.append(json.loads(request.content))
+            body = json.loads(request.content)
+            self.bodies.append(body)
+            unknown = sorted(set(body) - FIELDS.get(f"{request.method} {path}", set(body)))
+            if unknown:
+                detail = [
+                    {"type": "extra_forbidden", "loc": ["body", key], "msg": "Extra inputs are not permitted"}
+                    for key in unknown
+                ]
+                return httpx2.Response(422, json={"detail": detail})
         if path in self.status:
             detail = {"detail": "internal detail at http://10.0.0.5/secret"}
             return httpx2.Response(self.status[path], json=detail)

@@ -5,18 +5,19 @@ from __future__ import annotations
 from typing import Any
 
 from knowledge_proxy.core.envelope import Item
+from knowledge_proxy.sources.hindsight.pages import day
 
 
 def memory_item(memory: dict[str, Any]) -> Item:
     start = memory.get("occurred_start")
-    date = str(start or memory.get("mentioned_at") or "")[:10] or None
-    mentioned = str(memory.get("mentioned_at") or "")[:10] or None
+    date = day(start or memory.get("mentioned_at"))
+    mentioned = day(memory.get("mentioned_at"))
     observation = memory.get("fact_type") == "observation"
     tags = memory.get("tags")
     meta = {
         "type": memory.get("fact_type"),
         "date": date,
-        "until": str(memory.get("occurred_end") or "")[:10] or None,
+        "until": day(memory.get("occurred_end")),
         # date shows the event; when it was said only adds something for a fact (an observation shows it as updated)
         "mentioned": mentioned if start and not observation and mentioned != date else None,
         "tags": ", ".join(str(t) for t in tags if t) if isinstance(tags, list) else None,

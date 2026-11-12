@@ -30,7 +30,7 @@ def test_config_rejects_unknown_keys():
 async def test_call_returns_payload_and_sends_only_own_token(hindsight_server):
     url, state = await hindsight_server()
     upstream = HindsightUpstream(url, "UPSTREAM-SECRET", 5.0)
-    data = await upstream.call("recall", {"query": "q", "budget": "low"})
+    data = await upstream.call("recall", {"query": "q", "budget": "low"}, timeout=5.0)
     assert data["results"][0]["id"] == "m-q"
     assert state["headers"][-1]["authorization"] == "Bearer UPSTREAM-SECRET"
 
@@ -41,7 +41,7 @@ async def test_proxy_settings_from_the_environment_are_ignored(hindsight_server,
         monkeypatch.setenv(var, "http://127.0.0.1:9")  # nothing listens there: a call through it would fail
     for var in ("NO_PROXY", "no_proxy"):
         monkeypatch.delenv(var, raising=False)
-    data = await HindsightUpstream(url, "UPSTREAM-SECRET", 5.0).call("recall", {"query": "q"})
+    data = await HindsightUpstream(url, "UPSTREAM-SECRET", 5.0).call("recall", {"query": "q"}, timeout=5.0)
     assert data["results"][0]["id"] == "m-q"
     assert state["headers"][-1]["authorization"] == "Bearer UPSTREAM-SECRET"
 
@@ -61,7 +61,7 @@ async def test_upstream_errors_become_generic_source_errors(hindsight_server, ca
     caplog.set_level(logging.INFO)
     url, _ = await hindsight_server(**options)
     with pytest.raises(SourceError) as exc:
-        await HindsightUpstream(url, "UPSTREAM-SECRET", 5.0).call("recall", {"query": "q"})
+        await HindsightUpstream(url, "UPSTREAM-SECRET", 5.0).call("recall", {"query": "q"}, timeout=5.0)
     assert str(exc.value) == "hindsight recall failed (upstream error)"
     assert detail not in str(exc.value)
     assert detail in caplog.text  # the upstream text goes to the log ...
@@ -71,7 +71,8 @@ async def test_upstream_errors_become_generic_source_errors(hindsight_server, ca
 async def test_unreachable_upstream_raises_source_error(caplog):
     caplog.set_level(logging.INFO)
     with pytest.raises(SourceError) as exc:
-        await HindsightUpstream("http://127.0.0.1:9/mcp", "UPSTREAM-SECRET", 2.0).call("recall", {"query": "q"})
+        unreachable = HindsightUpstream("http://127.0.0.1:9/mcp", "UPSTREAM-SECRET", 2.0)
+        await unreachable.call("recall", {"query": "q"}, timeout=2.0)
     assert str(exc.value) == "hindsight recall call failed (RuntimeError)"  # the exception type, not its text
     assert "recall call failed" in caplog.text
     assert "UPSTREAM-SECRET" not in caplog.text
@@ -122,28 +123,27 @@ def test_payload_shapes(result, expected):
 
 
 @pytest.mark.parametrize(
-    "result", [fake_result(None, "not json"), fake_result({"result": "[1, 2]"}), fake_result(None, "[]")]
+    "result,message",
+    [
+        (fake_result(None, "not json"), "hindsight returned a non-JSON result"),
+        (fake_result({"result": "[1, 2]"}), "hindsight returned an unexpected result shape"),
+        (fake_result(None, "[]"), "hindsight returned an unexpected result shape"),
+    ],
 )
-def test_payload_rejects_bad_shapes(result):
-    with pytest.raises(SourceError):
+def test_payload_rejects_bad_shapes(result, message):
+    with pytest.raises(SourceError, match=f"^{message}$"):
         _payload(result)
-
-
-async def test_slow_call_within_its_own_limit_succeeds(hindsight_server):
-    url, _ = await hindsight_server(reflect_delay=0.3)
-    data = await HindsightUpstream(url, "t", 0.1).call("reflect", {"query": "q"}, timeout=5)
-    assert data["text"] == "Overview"
 
 
 async def test_call_deadline_is_enforced(hindsight_server):
     url, _ = await hindsight_server(reflect_delay=1.0)
     started = time.perf_counter()
-    with pytest.raises(SourceError):
+    with pytest.raises(SourceError, match=r"^hindsight reflect call failed \(TimeoutError\)$"):
         await HindsightUpstream(url, "t", 10.0).call("reflect", {"query": "q"}, timeout=0.1)
     assert time.perf_counter() - started < 0.5  # well after the limit, well before the delay
 
 
 async def test_unknown_upstream_tool_is_a_source_error(hindsight_server):
     url, _ = await hindsight_server()
-    with pytest.raises(SourceError):
-        await HindsightUpstream(url, "t", 5.0).call("retain", {"content": "x"})
+    with pytest.raises(SourceError, match=r"^hindsight retain failed \(upstream error\)$"):
+        await HindsightUpstream(url, "t", 5.0).call("retain", {"content": "x"}, timeout=5.0)

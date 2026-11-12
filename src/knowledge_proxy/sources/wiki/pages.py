@@ -1,4 +1,4 @@
-"""Load all pages of a checked-out wiki."""
+"""Pages of a checked-out wiki: loading them, and the path rules that read, write and history share."""
 
 from __future__ import annotations
 

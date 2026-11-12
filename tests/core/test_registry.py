@@ -48,7 +48,7 @@ def test_colliding_tool_names_are_rejected(tmp_path):
     class Echo(FakeSource):
         def capabilities(self):
             handler = super().capabilities()[0].handler
-            return [Capability("a_b_echo", "Echo.", f"{self.name}:read", handler)]
+            return [Capability("a_b_echo", "Echo.", f"{self.name}:read", handler, timeout=10.0)]
 
     cfg = app(tmp_path, {"a": {"type": "fake"}, "a_b": {"type": "fake"}})
     with pytest.raises(ConfigError) as exc:

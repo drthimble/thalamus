@@ -138,7 +138,7 @@ async def test_refresh_rebuilds_only_on_a_new_head(remote, tmp_path):
     remote.commit("add a page", {"homelab/dns.md": "# DNS\n\n## Resolver\nunbound\n"})
     second = await source.refresh()
     assert second is not first
-    assert "homelab/dns.md" in source._pages
+    assert "homelab/dns.md" in second.pages
     assert (await source.capabilities()[0].handler(query="unbound")).items[0].ref == "homelab/dns.md"
 
 
@@ -299,3 +299,37 @@ async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
     assert tools["facts_wiki_search"].description.startswith("Curated facts.")
     assert result.structured_content["items"][0]["ref"] == "kitchen/weizensauerteig.md"
     assert '<source name="facts_wiki" trust="curated"' in result.content[0].text
+
+
+@pytest.mark.usefixtures("utc_tz")
+async def test_history_and_check_through_the_mcp_server(history_remote, tmp_path):
+    short = {key: commit[:10] for key, commit in history_remote.ids.items()}
+    registry = ClientRegistry(
+        {"hermes": ClientConfig(token_sha256=hash_token("tok-hermes"), scopes=["facts_wiki:read"])}
+    )
+    mcp = build_server([make_source(history_remote, tmp_path)], registry, CallLog(tmp_path / "calls.jsonl"))
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        # H1 (11-01) lies before the window, the merge H7 (11-05) after it; swapped bounds would find nothing
+        window = {"path": "howto/guide.md", "since": "2026-11-02", "until": "2026-11-04"}
+        page = await client.call_tool("facts_wiki_history", window)
+        text = await client.call_tool("facts_wiki_history", {"text": "nginx", "limit": 1})  # H8, H3 and H1 match
+        refused = [
+            await client.call_tool("facts_wiki_history", {"path": "howto/guide.md", "limit": n}, raise_on_error=False)
+            for n in (0, 51)
+        ]
+        check = await client.call_tool("facts_wiki_check", {})
+    assert [(item["ref"], item["title"]) for item in page.structured_content["items"]] == [
+        (short["H3"], "drop the nginx line"),
+        (short["H2"], "tweak guide"),
+    ]
+    assert page.structured_content["warnings"] == []
+    assert [item["ref"] for item in text.structured_content["items"]] == [short["H8"]]
+    more = f"more entries: call again with until={short['H8']}"
+    assert text.structured_content["warnings"] == [{"code": "more", "message": more}]
+    assert [result.is_error for result in refused] == [True, True]
+    low, high = (result.content[0].text for result in refused)  # pydantic's error for the schema bound of `limit`
+    assert "type=greater_than_equal, input_value=0" in low and "type=less_than_equal, input_value=51" in high
+    content = "This wiki has no wiki-schema.toml: there is nothing to check."
+    assert check.structured_content["items"] == [
+        {"ref": short["H8"], "title": "Wiki check", "content": content, "meta": {"commit": short["H8"]}}
+    ]

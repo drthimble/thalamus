@@ -33,3 +33,10 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["tests"]  # shared helpers such as tests/fakes.py
 addopts = "--import-mode=importlib"
+faulthandler_timeout = 120  # a hanging test dumps every thread's stack
+filterwarnings = [
+    "error",
+    # fastmcp's run_server_async (fake Hindsight) ends uvicorn by cancelling its task, so uvicorn never closes its
+    # listening socket (laddr, no raddr); the garbage collector reports it later, in whatever test runs then
+    '''ignore:Exception ignored in. <socket.socket [^>]*laddr=\([^)]*\)>:pytest.PytestUnraisableExceptionWarning''',
+]

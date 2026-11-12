@@ -163,9 +163,10 @@ entscheidet der User.
 ## 7. Scope, Grenzen, Betrieb
 
 - Scope `<wiki>:read` für beide Tools.
-- Git läuft über den isolierten Runner (§9.2), nur lesend im Lese-Spiegel, mit dem üblichen Timeout (15 s);
-  Tool-Timeout wie `_read`. `text`, Pfade und Commits gehen als eigene argv-Elemente an git, Optionen vor `--`, nie
-  über eine Shell.
+- Git läuft über den isolierten Runner (§9.2), nur lesend im Lese-Spiegel, mit dem üblichen Timeout
+  (`FETCH_TIMEOUT`, 15 s); Tool-Timeout bei `_read` `FETCH_TIMEOUT + 15 + 5` = 35 s, bei `_history`
+  `FETCH_TIMEOUT + 45` = 60 s. `text`, Pfade und Commits gehen als eigene argv-Elemente an git, Optionen vor `--`,
+  nie über eine Shell.
 - Kosten: Pickaxe liest jeden Diff der durchsuchten Historie. Beim heutigen Facts-Wiki (43 Commits) unmerklich; bei
   Jahren häufiger Pipeline-Commits mehr. Gemessen (2026-11-12, Apple M3, git 2.54.0, Mirror per `file://`
   nach einem Sync, ein Aufruf je Zeile, Sekunden): siehe unten. Reicht der Timeout nicht, nennt der Fehler `since` als Ausweg.
@@ -228,7 +229,8 @@ der Umsetzung (Plan 13):**
 - die Historie einer Seite endet bei ihrer Entstehung oder einer Kopie; trug vorher eine andere Seite denselben Namen,
   nennt die Warnung `earlier_page` den Aufruf mit `until` für sie (§5); entstand die Seite unter einem anderen Namen,
   gibt es keine Warnung, weil der Aufruf nichts fände (2026-11-12 nach dem Live-Test; ein wiederverwendeter Name nach
-  einer Umbenennung führt weiter zum letzten Namen der alten Seite, bewusst nicht behoben);
+  einer Umbenennung führt weiter zum letzten Namen der alten Seite, bewusst nicht behoben; `_read(at)` mit einem
+  Datum der neueren Seite liest seit dem Review vom 2026-11-12 diese und meldet, dass es sie nicht mehr gibt);
 - `until` als Commit muss auf der ersten Elternlinie liegen, ein gemergter Commit ist ein Fehler (§5);
 - `text` ohne Groß-/Kleinschreibung auch für Nicht-ASCII-Buchstaben: git faltet mit `-i` nur ASCII-Buchstaben, und
   `LC_ALL=C.UTF-8` half im Alpine-Container nicht (live geprüft 2026-11-12: „goldparmÄne“ fand nichts). Darum wird ein

@@ -18,4 +18,4 @@ class Capability:
     description: str  # tool-specific text; the interface prepends the source purpose
     scope: str  # e.g. "hindsight:read"
     handler: Handler
-    timeout: float | None = None
+    timeout: float  # seconds; the interface ends a call after it (a ticket keeps waiting for a slow one)

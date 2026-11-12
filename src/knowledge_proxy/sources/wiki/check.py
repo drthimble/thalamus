@@ -3,22 +3,17 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from knowledge_proxy.core.envelope import Notice
+from knowledge_proxy.core.source import cancel
+from knowledge_proxy.sources.wiki.config import fix_hint
 from knowledge_proxy.sources.wiki.repo import WikiMirror
 from knowledge_proxy.sources.wiki.schema import SCHEMA_FILE, Issue, ValidateError, validate_repo, without_root
 
 log = logging.getLogger(__name__)
-
-FIX = {
-    "pr_only": "fix them with {name}_propose if you have it, otherwise tell the user",
-    "direct_write": "fix them with {name}_write if you have it, otherwise tell the user",
-    "read": "tell the user",
-}
 
 
 @dataclass(frozen=True)
@@ -39,7 +34,7 @@ class WikiCheck:
     def __init__(self, name: str, mirror: WikiMirror, mode: str):
         self.name = name
         self.mirror = mirror
-        self.fix = FIX[mode].format(name=name)
+        self.fix = fix_hint(name, mode)
         self.result: CheckResult | None = None
         self._task: asyncio.Task | None = None
 
@@ -61,11 +56,8 @@ class WikiCheck:
         return self.result
 
     async def stop(self) -> None:
-        if self._task is not None:
-            self._task.cancel()  # the worker thread reads on; its result is dropped
-            with contextlib.suppress(asyncio.CancelledError):
-                await self._task
-            self._task = None
+        await cancel(self._task)  # the worker thread reads on; its result is dropped
+        self._task = None
 
     async def _run(self) -> None:
         result = await self.mirror.examine(self._check)

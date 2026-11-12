@@ -126,9 +126,10 @@ rule in Python (not `casefold`, so "Maße" does not show "Masse"). All git calls
 
 Known limits: a rename with less than 50% similarity shows as delete plus create. A page that is very similar to an
 existing page when it is created can be labelled "copied from <page>". The earlier page of a reused name needs the
-second call that `earlier_page` names; an earlier page of the name a page had before a rename gets no warning. A name
-reused after its page was renamed away leads to the old page's last name (warning `moved`), even when the newer page
-of that name is the one meant.
+second call that `earlier_page` names; an earlier page of the name a page had before a rename gets no warning. When no
+page has a name at the current commit, a name reused after its page was renamed away leads `history` and a current
+`read` to the old page's last name (warning `moved`), even when the newer page of that name is the one meant; `read`
+with `at` a date of the newer page reads that page and says it no longer exists.
 
 ## Format v2
 

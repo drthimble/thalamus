@@ -12,7 +12,7 @@ from urllib.parse import unquote
 
 from jsonschema import Draft202012Validator
 
-from knowledge_proxy.sources.wiki.page import Page, Section
+from knowledge_proxy.sources.wiki.page import FENCE, INLINE_CODE, Page, Section
 from knowledge_proxy.sources.wiki.repo import follow_rename
 from knowledge_proxy.sources.wiki.schema.model import TypeRule, WikiSchema
 
@@ -20,8 +20,6 @@ Severity = Literal["error", "warning", "info"]
 
 _SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")  # http:, https:, mailto:, …
 _KEBAB = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*\.md")
-_FENCE = re.compile(r"\s{0,3}(```|~~~)")
-_INLINE_CODE = re.compile(r"`[^`]*`")
 # YYYY-MM-DD, the word TODO, and <…> template markers (not autolinks, comments, e-mails, closing tags,
 # common inline HTML tags, comparisons or arrows)
 _TAGS = "a|b|i|s|u|br|hr|img|em|strong|kbd|sub|sup|small|mark|del|ins|details|summary|span|div|p|code|pre"
@@ -224,10 +222,10 @@ def check_name(page: Page, repo: Repo) -> list[Issue]:
 def check_placeholder(page: Page, repo: Repo) -> list[Issue]:
     issues, in_code = [], False
     for offset, line in enumerate(page.body.split("\n")):
-        if _FENCE.match(line):
+        if FENCE.match(line):
             in_code = not in_code
             continue
-        found = [] if in_code else _PLACEHOLDER.findall(_INLINE_CODE.sub("", line))
+        found = [] if in_code else _PLACEHOLDER.findall(INLINE_CODE.sub("", line))
         if found:
             message = f"template marker left: {', '.join(dict.fromkeys(found))}"
             issues.append(Issue("PLACEHOLDER", "warning", page.path, page.body_line + offset, message, "replace it"))

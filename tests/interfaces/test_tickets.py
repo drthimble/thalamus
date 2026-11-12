@@ -25,7 +25,7 @@ class SlowSource(FakeSource):
     """Tools that take `seconds`: `alpha_slow` echoes, `alpha_fail` raises SourceError, `alpha_bug` a bug,
     `alpha_stubborn` swallows the first cancellation and waits again."""
 
-    def __init__(self, name="alpha", timeout=None):
+    def __init__(self, name="alpha", timeout=30.0):
         super().__init__(name)
         self.timeout = timeout
         self.calls = []  # texts of the started slow calls
@@ -59,8 +59,8 @@ class SlowSource(FakeSource):
         scope = f"{self.name}:read"
         return [
             Capability(f"{self.name}_slow", "Slow echo.", scope, slow, timeout=self.timeout),
-            Capability(f"{self.name}_fail", "Fails.", scope, fail),
-            Capability(f"{self.name}_bug", "Has a bug.", scope, bug),
+            Capability(f"{self.name}_fail", "Fails.", scope, fail, timeout=self.timeout),
+            Capability(f"{self.name}_bug", "Has a bug.", scope, bug, timeout=self.timeout),
             Capability(f"{self.name}_stubborn", "Ignores one cancellation.", scope, stubborn, timeout=self.timeout),
         ]
 
@@ -110,7 +110,7 @@ class WhoAmISource(SlowSource):
             await asyncio.sleep(seconds)
             return Envelope(source=self.name, trust=self.trust, items=[Item(ref="who", content=str(CLIENT.get()))])
 
-        return [Capability(f"{self.name}_whoami", "Names the caller.", f"{self.name}:read", whoami)]
+        return [Capability(f"{self.name}_whoami", "Names the caller.", f"{self.name}:read", whoami, timeout=10.0)]
 
 
 async def test_jobs_keep_the_calling_client(log_path):
@@ -274,7 +274,8 @@ async def test_call_log_has_a_pending_line_and_one_when_the_job_ends(log_path):
     [end] = [line for line in lines if line["tool"] == "alpha_slow" and line["outcome"] == "ok"]
     assert (end["client"], end["job"], end["items"]) == ("desktop", code, 1)
     assert end["ms"] >= 250
-    assert set(end) == {"ts", "client", "tool", "job", "outcome", "ms", "items"}  # no args, no results
+    # the fields of a direct call (test_server), but no arguments: those are in the ticket's line
+    assert set(end) == {"ts", "client", "tool", "job", "outcome", "ms", "items", "warnings", "stale"}
     assert (last["tool"], last["args"], last["outcome"], last["items"]) == ("fetch_result", {"job": code}, "ok", 1)
 
 

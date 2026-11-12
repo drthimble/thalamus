@@ -1,7 +1,8 @@
 # Abholschein für langsame Tools — Design
 
 **Datum:** 2026-10-06
-**Status:** Mit dem User abgestimmt (Brainstorming 2026-10-06). Ergänzt
+**Status:** Mit dem User abgestimmt (Brainstorming 2026-10-06); umgesetzt mit Plan 1b (2026-10-06,
+`docs/superpowers/plans/2026-10-06-plan-1b-slow-tool-tickets.md`; Umfang in §9). Ergänzt
 `2026-10-05-knowledge-proxy-design.md` (§7 Auth, §8 Hindsight, §12 Observability).
 
 ## 1. Problem

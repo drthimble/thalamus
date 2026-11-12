@@ -216,14 +216,9 @@ async def test_page_log_ends_where_the_page_begins(history_remote, tmp_path):
     assert [(e.commit, e.pages) for e in reused] == [(x3, ["x.md (created)"])] and not more and again.commit == x3
 
 
-async def test_logs_name_the_creation_that_ends_a_reused_name(empty_remote, tmp_path):
-    r = empty_remote
-    add = r.commit("add", {"x.md": "# X\n\n## Body\noriginal text\n"}, when="2026-11-01T12:00:00+00:00")
-    edited = {"x.md": "# X\n\n## Body\noriginal text, edited\n"}
-    edit = r.commit("edit", edited, when="2026-11-02T12:00:00+00:00")
-    drop = r.commit("pipeline drops x", delete=["x.md"], when="2026-11-03T12:00:00+00:00")
-    restore = r.commit("restore x", edited, when="2026-11-04T12:00:00+00:00")
-    hist, head = await fresh_history(r, tmp_path)
+async def test_logs_name_the_creation_that_ends_a_reused_name(reused_name_remote, tmp_path):
+    add, edit, drop, restore = (reused_name_remote.ids[k] for k in ("add", "edit", "drop", "restore"))
+    hist, head = await fresh_history(reused_name_remote, tmp_path)
     again = Version(restore, datetime(2026, 11, 4, 12, tzinfo=UTC))
     page = await hist.page_log(head, "x.md", None, None, 10)
     assert ([e.commit for e in page.entries], page.more, page.created_again) == ([restore], False, again)
@@ -416,6 +411,15 @@ async def test_text_log_shows_only_hunks_with_the_text(history_remote, tmp_path)
     assert {"+first Kiwi", "+last kiwi"} <= set(diff) and "+- step 5: reload" not in diff  # its hunk lacks the text
 
 
+async def test_text_log_has_more_only_if_another_entry_follows(empty_remote, tmp_path):
+    r = empty_remote
+    r.commit("template", {"_template.md": "# T\n\nkiwi\n"}, when="2026-11-07T10:00:00+00:00")  # ignored: no entry
+    added = r.commit("add", {"fruit.md": "# Fruit\n\n## Body\nkiwi\n"}, when="2026-11-07T11:00:00+00:00")
+    hist, head = await fresh_history(r, tmp_path)
+    entries, more, _ = await hist.text_log(head, "kiwi", None, None, None, 1)
+    assert [e.commit for e in entries] == [added] and not more
+
+
 async def test_text_log_filters_and_pages(hist, head, ids):
     since, _, _ = await hist.text_log(head, "nginx", None, date(2026, 11, 2), None, 10)
     assert [e.commit for e in since] == [ids["H8"], ids["H3"]]
@@ -475,8 +479,9 @@ async def test_text_log_names_since_when_git_times_out(hist, head, monkeypatch):
         await hist.text_log(head, "nginx", None, None, None, 10)
 
 
-def test_spend_leaves_out_diffs_after_the_budget():
+def test_spend_leaves_out_diffs_after_the_budget(monkeypatch):
+    monkeypatch.setattr("knowledge_proxy.sources.wiki.history.ANSWER_LINES", 6)
     now = datetime(2026, 11, 12, tzinfo=UTC)
     entries = [Entry("c" * 40, now, "a", "s", "", "", [], [], ["x"] * 4) for _ in range(3)]
-    spent = spend(entries, 6)
+    spent = spend(entries)
     assert [len(e.diff) for e in spent] == [4, 4, 0] and [e.omitted for e in spent] == [False, False, True]

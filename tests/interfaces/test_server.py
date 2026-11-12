@@ -39,7 +39,7 @@ class FailingSource(FakeSource):
         async def boom(text: str) -> Envelope:
             raise SourceError("upstream down")
 
-        return [Capability(f"{self.name}_boom", "Fails.", f"{self.name}:read", boom)]
+        return [Capability(f"{self.name}_boom", "Fails.", f"{self.name}:read", boom, timeout=10.0)]
 
 
 async def test_client_sees_only_permitted_tools(log_path):
@@ -115,7 +115,7 @@ class WhoAmISource(FakeSource):
         async def whoami(text: str) -> Envelope:
             return Envelope(source=self.name, trust=self.trust, items=[Item(ref="who", content=str(CLIENT.get()))])
 
-        return [Capability(f"{self.name}_whoami", "Names the caller.", f"{self.name}:read", whoami)]
+        return [Capability(f"{self.name}_whoami", "Names the caller.", f"{self.name}:read", whoami, timeout=10.0)]
 
 
 async def test_handlers_see_the_calling_client(log_path):
@@ -175,7 +175,7 @@ class BuggySource(FakeSource):
         async def bug(text: str) -> Envelope:
             raise RuntimeError("secret-detail at /internal/path")
 
-        return [Capability(f"{self.name}_bug", "Has a bug.", f"{self.name}:read", bug)]
+        return [Capability(f"{self.name}_bug", "Has a bug.", f"{self.name}:read", bug, timeout=10.0)]
 
 
 class BadStartSource(FakeSource):

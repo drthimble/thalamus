@@ -42,8 +42,8 @@ def _construct_int(loader: yaml.SafeLoader, node: yaml.Node) -> int:
 _Loader.add_constructor("tag:yaml.org,2002:int", _construct_int)
 
 _HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*\s*$")
-_FENCE = re.compile(r"\s{0,3}(```|~~~)")
-_INLINE_CODE = re.compile(r"`[^`]*`")
+FENCE = re.compile(r"\s{0,3}(```|~~~)")  # a line that opens or closes a code block
+INLINE_CODE = re.compile(r"`[^`]*`")
 _LINK = re.compile(r"\[([^\]]{0,300})\]\(\s*<?([^)\s>]{1,500})>?(?:\s+\"[^\"]*\")?\s*\)")
 _FACT = re.compile(r"\s*[-*]\s+\*\*(.+?)\*\*\s*:?\s*(.*)$")
 _LEGACY_UPDATED = re.compile(r">\s*Last updated:\s*(\S+)", re.IGNORECASE)
@@ -173,7 +173,7 @@ def parse_page(path: str, text: str) -> Page:
 
     for offset, line in enumerate(body.split("\n")):
         number = body_line + offset
-        if _FENCE.match(line):
+        if FENCE.match(line):
             in_code = not in_code
             current_lines.append(line)
             continue
@@ -194,7 +194,7 @@ def parse_page(path: str, text: str) -> Page:
             legacy = match.group(1)
         if (fact := _FACT.match(line)) and fact.group(1).strip().rstrip(":"):
             facts.setdefault(fact.group(1).strip().rstrip(":").strip(), fact.group(2).strip())
-        for match in _LINK.finditer(_INLINE_CODE.sub("", line)):
+        for match in _LINK.finditer(INLINE_CODE.sub("", line)):
             links.append(Link(match.group(1), match.group(2), number))
         current_lines.append(line)
     close_section()

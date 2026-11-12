@@ -33,6 +33,12 @@ def app(tmp_path, sources):
     return AppConfig(server=ServerConfig(), clients={}, sources=sources, data_dir=tmp_path)
 
 
+def serve(source, tmp_path):
+    """The source over MCP for client `desk` (token `client-token`, scope stories:read)."""
+    registry = ClientRegistry({"desk": ClientConfig(token_sha256=hash_token("client-token"), scopes=["stories:read"])})
+    return build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
+
+
 def test_source_satisfies_protocols(fake_lightrag, tmp_path):
     source = make_source(fake_lightrag, tmp_path)
     assert isinstance(source, Source)
@@ -120,10 +126,7 @@ async def test_start_and_stop_do_not_hang(fake_lightrag, tmp_path):
 
 
 async def test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refused(fake_lightrag, tmp_path):
-    source = make_source(fake_lightrag, tmp_path)
-    registry = ClientRegistry({"desk": ClientConfig(token_sha256=hash_token("client-token"), scopes=["stories:read"])})
-    mcp = build_server([source], registry, CallLog(tmp_path / "calls.jsonl"))
-    async with asgi_client(mcp, auth="client-token") as client:
+    async with asgi_client(serve(make_source(fake_lightrag, tmp_path), tmp_path), auth="client-token") as client:
         listed = sorted(t.name for t in await client.list_tools())
         found = await client.call_tool("stories_search", {"query": "Mira Holt", "mode": "naive"})
         bypass = await client.call_tool(
@@ -142,6 +145,23 @@ async def test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refus
     calls = [r.url.path for r in fake_lightrag.requests if r.url.path != "/openapi.json"]  # drift check at start
     assert calls == ["/query/data"]  # the refused calls sent nothing
     assert "client-token" not in str([dict(r.headers) for r in fake_lightrag.requests])
+
+
+async def test_through_mcp_ask_passes_question_and_mode_and_documents_lists_the_own_workspace(fake_lightrag, tmp_path):
+    fake_lightrag.workspaces["papers"] = documents_reply([document("Attention Is All You Need.md")])
+    mcp = serve(make_source(fake_lightrag, tmp_path, workspace="papers"), tmp_path)
+    question = "Wie sieht Mira Holt aus?"
+    async with asgi_client(mcp, auth="client-token") as client:
+        answer = await client.call_tool("stories_ask", {"question": question, "mode": "naive"})
+        listed = await client.call_tool("stories_documents", {})
+    [item] = answer.structured_content["items"]
+    assert (item["content"], item["meta"]) == (
+        "Mira Holt is tall, has grey eyes and wears a green coat.",
+        {"files": f"{NOVEL}; {RULES}", "mode": "naive"},
+    )
+    assert fake_lightrag.bodies[-2] == {"query": question, "mode": "naive", "include_references": True}
+    # the workspace's own list, not the default workspace's
+    assert [item["ref"] for item in listed.structured_content["items"]] == ["Attention Is All You Need.md"]
 
 
 async def test_kp_upstream_accept_and_diff_work_for_rest_operations(fake_lightrag, tmp_path, capsys):

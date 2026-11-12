@@ -13,10 +13,11 @@ import base64
 import contextlib
 import logging
 import os
+import re
 import shutil
 import signal
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from knowledge_proxy.core.source import one_line
 log = logging.getLogger(__name__)
 
 FETCH_TIMEOUT = 15.0  # default for every git call except clone
+COMMIT_ID = re.compile(r"[0-9a-f]{7,40}")  # a full or short commit id in lower case
 
 
 def auth_header(token: str) -> str:
@@ -55,19 +57,30 @@ GIT_BASE_ARGS = ("-c", "credential.helper=", "-c", "core.quotePath=false", "-c",
 RENAME_LOG_ARGS = ("log", "-M", "--diff-filter=R", "--name-status", "-z", "--format=", "HEAD")
 
 
+def literal(path: str) -> str:
+    """`path` as a git pathspec without magic: `[`, `*`, `?` or a leading `:` in a page name stay plain characters."""
+    return f":(literal){path}"
+
+
+def name_status(raw: bytes, commits: bool = False) -> list[tuple[str, str, str, str]]:
+    """Output of a diff or log with `--name-status -z` -> [(commit, status letter, old path, new path)] in output
+    order; the paths are equal unless renamed or copied. With `commits` the log has `--format=%H` and one change per
+    commit, as a `--follow` log has (`<id>\\0\\n<status>\\0<path>[\\0<new path>]\\0`); else the commit is ""."""
+    tokens = raw.decode("utf-8", "replace").split("\0")
+    head = 1 if commits else 0  # tokens before the status: the commit id
+    found, i = [], 0
+    while i + head + 1 < len(tokens):
+        status = tokens[i + head].strip()[:1]
+        paths = 2 if status in ("R", "C") else 1  # R094 old new
+        found.append((tokens[i].strip() if commits else "", status, tokens[i + head + 1], tokens[i + head + paths]))
+        i += head + 1 + paths
+    return found
+
+
 def rename_steps(raw: bytes) -> list[tuple[str, str]]:
     """Output of a `log -M --diff-filter=R --name-status -z --format=` -> [(old path, new path)] in output order
     (newest first)."""
-    tokens = [t for t in raw.decode("utf-8", errors="replace").split("\0") if t.strip()]
-    steps: list[tuple[str, str]] = []
-    i = 0
-    while i + 2 < len(tokens):
-        if tokens[i].strip().startswith("R"):
-            steps.append((tokens[i + 1], tokens[i + 2]))
-            i += 3
-        else:
-            i += 1
-    return steps
+    return [(old, new) for _, status, old, new in name_status(raw) if status == "R"]
 
 
 def parse_renames(raw: bytes) -> dict[str, str]:
@@ -78,31 +91,25 @@ def parse_renames(raw: bytes) -> dict[str, str]:
     return renames
 
 
+def _later_names(path: str, renames: dict[str, str]) -> Iterator[str]:
+    """The names along the old -> new chain from `path`, in order, up to a name seen before (a circle)."""
+    seen = {path}
+    while path in renames and renames[path] not in seen:
+        path = renames[path]
+        seen.add(path)
+        yield path
+
+
 def follow_rename(path: str, renames: dict[str, str], exists: Callable[[str], bool]) -> str | None:
     """Follow old -> new chains; return a path that exists at HEAD, or None."""
-    seen = {path}
-    current = path
-    while current in renames:
-        current = renames[current]
-        if current in seen:
-            return None
-        seen.add(current)
-        if exists(current):
-            return current
-    return None
+    return next((name for name in _later_names(path, renames) if exists(name)), None)
 
 
 def last_name(path: str, renames: dict[str, str]) -> str | None:
     """The end of the old -> new chain from `path`, whether a page has that name at HEAD or not (a page renamed and
     later deleted); None if `path` was never renamed or the chain runs in a circle."""
-    seen = {path}
-    current = path
-    while current in renames:
-        current = renames[current]
-        if current in seen:
-            return None
-        seen.add(current)
-    return None if current == path else current
+    chain = list(_later_names(path, renames))
+    return chain[-1] if chain and chain[-1] not in renames else None  # a chain that goes on from its end is a circle
 
 
 class GitError(Exception):

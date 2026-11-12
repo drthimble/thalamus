@@ -118,6 +118,13 @@ def _copy_remote(template: Path, tmp_path: Path) -> Remote:
     return r
 
 
+def _copy_with_ids(template: Path, tmp_path: Path) -> Remote:
+    """`_copy_remote` of a template that keeps its commit ids in `ids.json`, as `ids`."""
+    r = _copy_remote(template, tmp_path)
+    r.ids = json.loads((template / "ids.json").read_text(encoding="utf-8"))
+    return r
+
+
 @pytest.fixture(scope="module")
 def _remote_template(tmp_path_factory) -> Path:
     """Built once per module, two commits: all PAGES plus a symlink leaving the repo,
@@ -236,9 +243,56 @@ def _history_template(tmp_path_factory) -> Path:
 @pytest.fixture
 def history_remote(tmp_path, _history_template) -> Remote:
     """A copy of the history template; `ids` maps H1 to H8 to the full commit ids."""
-    r = _copy_remote(_history_template, tmp_path)
-    r.ids = json.loads((_history_template / "ids.json").read_text(encoding="utf-8"))
-    return r
+    return _copy_with_ids(_history_template, tmp_path)
+
+
+def _ids_template(tmp_path_factory, name: str, build) -> Path:
+    """A template whose history `build(remote)` writes; the commit ids it returns go to `ids.json`."""
+    root = tmp_path_factory.mktemp(name)
+    (root / "ids.json").write_text(json.dumps(build(_new_remote(root))), encoding="utf-8")
+    return root
+
+
+def _reuse_a_name(r: Remote) -> dict[str, str]:
+    edited = {"x.md": "# X\n\n## Body\noriginal text, edited\n"}
+    ids = {"add": r.commit("add", {"x.md": "# X\n\n## Body\noriginal text\n"}, when="2026-11-01T12:00:00+00:00")}
+    ids["edit"] = r.commit("edit", edited, when="2026-11-02T12:00:00+00:00")
+    ids["drop"] = r.commit("pipeline drops x", delete=["x.md"], when="2026-11-03T12:00:00+00:00")
+    ids["restore"] = r.commit("restore x", edited, when="2026-11-04T12:00:00+00:00")
+    return ids
+
+
+@pytest.fixture(scope="session")
+def _reused_name_template(tmp_path_factory) -> Path:
+    return _ids_template(tmp_path_factory, "reused-name-template", _reuse_a_name)
+
+
+@pytest.fixture
+def reused_name_remote(tmp_path, _reused_name_template) -> Remote:
+    """x.md added on 11-01, edited on 11-02, deleted on 11-03 and created again with the edited text on 11-04: two
+    pages had the name. `ids` names the commits add, edit, drop and restore."""
+    return _copy_with_ids(_reused_name_template, tmp_path)
+
+
+def _move_then_delete(r: Remote) -> dict[str, str]:
+    body = "".join(f"- line {i}: keep it\n" for i in range(12))
+    ids = {"add": r.commit("add a", {"a.md": f"# A\n\n## Body\n{body}"}, when="2026-11-01T12:00:00+00:00")}
+    ids["move"] = r.rename("a.md", "b.md", when="2026-11-02T12:00:00+00:00", message="move a to b")
+    ids["edit"] = r.commit("edit b", {"b.md": f"# A\n\n## Body\n{body}- extra\n"}, when="2026-11-03T12:00:00+00:00")
+    ids["delete"] = r.commit("delete b", delete=["b.md"], when="2026-11-04T12:00:00+00:00")
+    return ids
+
+
+@pytest.fixture(scope="session")
+def _moved_then_deleted_template(tmp_path_factory) -> Path:
+    return _ids_template(tmp_path_factory, "moved-then-deleted-template", _move_then_delete)
+
+
+@pytest.fixture
+def moved_then_deleted_remote(tmp_path, _moved_then_deleted_template) -> Remote:
+    """a.md, moved to b.md on 11-02, b.md edited on 11-03 and deleted on 11-04: no page has either name today. `ids`
+    names the commits add, move, edit and delete."""
+    return _copy_with_ids(_moved_then_deleted_template, tmp_path)
 
 
 @pytest.fixture
@@ -348,7 +402,7 @@ def make_semantic(tmp_path, fake_tei):
         cfg = SemanticConfig(**{**urls, **overrides})
         transport = httpx2.MockTransport(fake_tei.handler)
         client = TeiClient(cfg, transport=transport, embed_token=embed_token, rerank_token=rerank_token)
-        semantic = Semantic(cfg, client, EmbeddingCache(cache or tmp_path / "embeddings.sqlite"))
+        semantic = Semantic(client, EmbeddingCache(cache or tmp_path / "embeddings.sqlite"))
         made.append(semantic)
         return semantic
 

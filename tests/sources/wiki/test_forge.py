@@ -67,30 +67,36 @@ async def test_forge_answer_goes_to_the_log_on_one_line(caplog):
     assert "first line second line" in caplog.text
 
 
+def unusable(error: str) -> list[str]:
+    return [f"forge API not usable ({error}); check forge.api_url and the token"]
+
+
+NO_PUSH = ["the token's user cannot push to the repository"]
+ADMIN = ["the token's user has admin rights on the repository; use a bot user without admin"]
+
+
 @pytest.mark.parametrize(
     ("response", "errors", "warnings"),
     [
-        (httpx2.Response(200, json={"permissions": {"admin": False, "push": True, "pull": True}}), 0, 0),
-        (httpx2.Response(200, json={"permissions": {"admin": False, "push": False, "pull": True}}), 1, 0),
-        (httpx2.Response(200, json={"permissions": {"admin": True, "push": True, "pull": True}}), 0, 1),
-        (httpx2.Response(401, json={"message": "token is required"}), 1, 0),
-        (httpx2.Response(200, json={"name": "wiki"}), 1, 0),
-        (httpx2.Response(200, json={"permissions": None}), 1, 0),
+        (httpx2.Response(200, json={"permissions": {"admin": False, "push": True, "pull": True}}), [], []),
+        (httpx2.Response(200, json={"permissions": {"admin": False, "push": False, "pull": True}}), NO_PUSH, []),
+        (httpx2.Response(200, json={"permissions": {"admin": True, "push": True, "pull": True}}), [], ADMIN),
+        (httpx2.Response(401, json={"message": "token is required"}), unusable("HTTPStatusError"), []),
+        (httpx2.Response(200, json={"name": "wiki"}), unusable("KeyError"), []),
+        (httpx2.Response(200, json={"permissions": None}), unusable("AttributeError"), []),
     ],
 )
 async def test_check_reports_rights(response, errors, warnings):
     f, requests = forge(response)
-    found = await f.check()
-    assert (len(found[0]), len(found[1])) == (errors, warnings)
+    assert await f.check() == (errors, warnings)
     assert (requests[0].method, str(requests[0].url)) == ("GET", API)
 
 
 async def test_unusable_api_url_fails_cleanly():
     f = ForgejoForge("https://git.example:abc/api/v1/repos/tc/wiki", TOKEN)  # httpx2.InvalidURL, not an HTTPError
-    with pytest.raises(SourceError):
+    with pytest.raises(SourceError, match="^opening the pull request failed$"):
         await f.open_pr("kp/laptop/x", "main", "t", "b")
-    errors, warnings = await f.check()
-    assert (len(errors), warnings) == (1, [])
+    assert await f.check() == (unusable("InvalidURL"), [])
 
 
 async def test_no_token_means_no_header():

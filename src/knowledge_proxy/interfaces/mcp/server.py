@@ -1,4 +1,5 @@
-"""The only module that knows the MCP server side (FastMCP)."""
+"""The MCP server side (FastMCP): tools, scopes, time limits, tickets and the call log. render.py turns envelopes
+into its tool results."""
 
 from __future__ import annotations
 
@@ -78,6 +79,25 @@ def _write(log: CallLog, entry: dict) -> None:
         logger.warning("call log write failed", exc_info=True)
 
 
+def _failed(exc: BaseException) -> dict[str, str]:
+    """Call-log fields of a call that ended with `exc`; a ToolError counts with the failure it wraps (SourceError, the
+    time limit, a masked bug)."""
+    cause = exc.__cause__ if isinstance(exc, ToolError) and exc.__cause__ is not None else exc
+    outcome = "cancelled" if isinstance(exc, asyncio.CancelledError) else "error"
+    return {"outcome": outcome, "error": type(cause).__name__}
+
+
+def _answered(result: ToolResult) -> dict:
+    """Call-log fields of a call that returned `result`: counts and codes, never the results."""
+    data = result.structured_content if isinstance(result.structured_content, dict) else {}
+    return {
+        "outcome": "ok",
+        "items": len(data.get("items", [])),
+        "warnings": [w["code"] for w in data.get("warnings", [])],
+        "stale": data.get("freshness", {}).get("stale"),
+    }
+
+
 class CallLogMiddleware(Middleware):
     def __init__(self, log: CallLog):
         self._log = log
@@ -92,22 +112,14 @@ class CallLogMiddleware(Middleware):
         try:
             result = await call_next(context)
         except BaseException as exc:
-            cause = exc.__cause__ or exc  # ToolError wraps the real failure (e.g. SourceError)
-            outcome = "cancelled" if isinstance(exc, asyncio.CancelledError) else "error"
-            entry.update(outcome=outcome, error=type(cause).__name__, ms=elapsed_ms(started))
+            entry.update(_failed(exc), ms=elapsed_ms(started))
             _write(self._log, entry)
             raise
         data = result.structured_content if isinstance(result.structured_content, dict) else {}
         if data.get("status") == "pending":  # a job ticket; the job writes its own line when it ends
             entry.update(outcome="pending", job=data.get("job"), ms=elapsed_ms(started))
         else:
-            entry.update(
-                outcome="ok",
-                ms=elapsed_ms(started),
-                items=len(data.get("items", [])),
-                warnings=[w["code"] for w in data.get("warnings", [])],
-                stale=data.get("freshness", {}).get("stale"),
-            )
+            entry.update(_answered(result), ms=elapsed_ms(started))
         _write(self._log, entry)
         return result
 
@@ -119,12 +131,11 @@ def _log_job(log: CallLog, job: Job) -> None:
     if task.cancelled():
         entry["outcome"] = "cancelled"
     elif (exc := task.exception()) is not None:
-        cause = exc.__cause__ if isinstance(exc, ToolError) and exc.__cause__ is not None else exc
-        entry.update(outcome="error", error=type(cause).__name__)
+        entry.update(_failed(exc))
         if not isinstance(exc, ToolError):
             logger.error("job %s (%s) failed", job.code, job.tool, exc_info=exc)
     else:
-        entry.update(outcome="ok", items=len((task.result().structured_content or {}).get("items", [])))
+        entry.update(_answered(task.result()))
     entry["ms"] = int((job.finished - job.started) * 1000)
     _write(log, entry)
 
@@ -269,7 +280,7 @@ def build_server(
             description=f"{purpose}\n\n{cap.description}",
             auth=require_scopes(cap.scope),
             output_schema=None,
-            timeout=None if cap.timeout is None else cap.timeout + TIMEOUT_GRACE,
+            timeout=cap.timeout + TIMEOUT_GRACE,
         )
     if registry.has_wait:  # no scope: every client sees only its own jobs
         mcp.tool(_fetch_tool(registry, jobs), name="fetch_result", description=FETCH_DESCRIPTION, output_schema=None)
