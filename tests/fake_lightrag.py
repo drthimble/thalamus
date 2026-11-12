@@ -190,9 +190,10 @@ class FakeLightRag:
     """Answers like LightRAG 1.5.7 and records every request. Change `data`, `ask`, `documents` or `openapi` to
     answer differently; `workspaces` (name -> documents reply) answers /documents/paginated for a
     LIGHTRAG-WORKSPACE header, any other workspace gets `documents` (the header is ignored, as in the probe of
-    2026-10-13). `status` (path -> HTTP status), `raw` (path -> body bytes), `error` (raised by the transport)
-    and `delay` (seconds) simulate failures. Stricter than LightRAG, which ignores unknown body fields: a field
-    the contract lock does not know is refused with HTTP 422, so a misspelled field name fails the test."""
+    2026-10-13). Like LightRAG, /query/data in mode naive answers passages only: no entities, no relationships.
+    `status` (path -> HTTP status), `raw` (path -> body bytes), `error` (raised by the transport) and `delay`
+    (seconds) simulate failures. Stricter than LightRAG, which ignores unknown body fields: a field the contract
+    lock does not know is refused with HTTP 422, so a misspelled field name fails the test."""
 
     def __init__(self):
         self.requests: list[httpx2.Request] = []
@@ -231,7 +232,12 @@ class FakeLightRag:
         route = ROUTES.get((request.method, path))
         if route is None:
             return httpx2.Response(404, json={"detail": "Not Found"})
-        return httpx2.Response(200, json=copy.deepcopy(route(self)))
+        reply = copy.deepcopy(route(self))
+        if (request.method, path) == ("POST", "/query/data") and self.bodies[-1].get("mode") == "naive":
+            data = reply.get("data")
+            if isinstance(data, dict):  # naive searches the passages, not the knowledge graph
+                data["entities"], data["relationships"] = [], []
+        return httpx2.Response(200, json=reply)
 
     def transport(self) -> httpx2.MockTransport:
         return httpx2.MockTransport(self.handler)

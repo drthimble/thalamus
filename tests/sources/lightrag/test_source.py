@@ -64,7 +64,7 @@ async def test_smoke_counts_documents_searches_naive_and_warns_without_lock(fake
     source = make_source(fake_lightrag, tmp_path, smoke_query="Glass Tower")
     result = await source.smoke()
     assert result.ok
-    assert result.detail == "2 documents, search ok (5 results)"
+    assert result.detail == "2 documents, search ok (2 results)"  # naive: the passages, no graph
     assert result.warnings == ["no contract lock – run `kp upstream accept stories`"]
     assert fake_lightrag.bodies[-1]["mode"] == "naive"
     assert fake_lightrag.bodies[-1]["query"] == "Glass Tower"
@@ -123,7 +123,7 @@ async def test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refus
     mcp = serve([make_source(fake_lightrag, tmp_path)], tmp_path / "calls.jsonl", DESK)
     async with asgi_client(mcp, auth="tok-desk") as client:
         listed = sorted(t.name for t in await client.list_tools())
-        found = await client.call_tool("stories_search", {"query": "Mira Holt", "mode": "naive"})
+        found = await client.call_tool("stories_search", {"query": "Mira Holt", "mode": "hybrid"})
         bypass = await client.call_tool(
             "stories_ask", {"question": "Mira Holt", "mode": "bypass"}, raise_on_error=False
         )

@@ -4,7 +4,9 @@ from types import SimpleNamespace
 
 import pytest
 
+from knowledge_proxy.core.drift import load_lock
 from knowledge_proxy.core.source import SourceError
+from knowledge_proxy.sources.hindsight import LOCK_PATH
 from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream, _http_client, _payload
 
 
@@ -62,7 +64,7 @@ async def test_unreachable_upstream_raises_source_error(caplog):
 async def test_contract_lists_tools_and_version(hindsight_server):
     url, _ = await hindsight_server()
     contract = await HindsightUpstream(url, "t", 5.0).contract()
-    assert contract["server_version"] == "0.10.2"
+    assert contract["server_version"] == load_lock(LOCK_PATH)["server_version"]  # the fake is as new as the lock
     assert set(contract["tools"]) == {
         "recall",
         "reflect",
