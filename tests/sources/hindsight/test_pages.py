@@ -32,7 +32,7 @@ def test_tree_items_of_an_empty_base():
 
 @pytest.mark.parametrize("data", [{}, {"roots": None}, {"roots": "x"}])
 def test_tree_items_reject_a_missing_tree(data):
-    with pytest.raises(SourceError, match="hindsight get_knowledge_base_tree returned no tree"):
+    with pytest.raises(SourceError, match="hindsight get_page_tree returned no tree"):
         tree_items(data)
 
 
@@ -45,7 +45,7 @@ def test_hit_items_map_snippet_question_and_date():
 
 @pytest.mark.parametrize("data", [{}, {"results": None}])
 def test_hit_items_reject_a_missing_list(data):
-    with pytest.raises(SourceError, match="hindsight search_knowledge_base returned no result list"):
+    with pytest.raises(SourceError, match="hindsight search_pages returned no result list"):
         hit_items(data)
 
 
@@ -59,5 +59,5 @@ def test_page_item_keeps_the_markdown():
 
 @pytest.mark.parametrize("data", [{}, {"id": "kp-a", "markdown": None}, {"markdown": "x"}])
 def test_page_item_rejects_a_result_without_page(data):
-    with pytest.raises(SourceError, match="hindsight get_knowledge_page returned no page"):
+    with pytest.raises(SourceError, match="hindsight get_page returned no page"):
         page_item(data)

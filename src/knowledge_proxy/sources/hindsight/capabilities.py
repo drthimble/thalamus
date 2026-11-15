@@ -20,9 +20,9 @@ from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 USED_BY: dict[str, tuple[str, ...]] = {
     "recall": ("recall", "explore"),
     "reflect": ("reflect", "explore"),
-    "get_knowledge_base_tree": ("pages_tree",),
-    "search_knowledge_base": ("pages_search",),
-    "get_knowledge_page": ("pages_read",),
+    "get_page_tree": ("pages_tree",),
+    "search_pages": ("pages_search",),
+    "get_page": ("pages_read",),
 }
 
 ORIENTATION_CONTEXT = (
@@ -195,18 +195,18 @@ class HindsightTools:
             return self._envelope([answer, *(evidence_items(data.get("based_on")) if sources else [])])
 
         async def pages_tree() -> Envelope:
-            data = await self.upstream.call("get_knowledge_base_tree", {}, timeout=cfg.timeout)
+            data = await self.upstream.call("get_page_tree", {}, timeout=cfg.timeout)
             return self._envelope(tree_items(data))
 
         async def pages_search(query: str, limit: Annotated[int, Field(ge=1, le=50)] = 10) -> Envelope:
             data = await self.upstream.call(
-                "search_knowledge_base", {"query": query, "limit": limit}, timeout=cfg.timeout
+                "search_pages", {"query": query, "limit": limit}, timeout=cfg.timeout
             )
             return self._envelope(hit_items(data))
 
         async def pages_read(page_id: Annotated[str, Field(min_length=1)]) -> Envelope:
             try:
-                data = await self.upstream.call("get_knowledge_page", {"page_id": page_id}, timeout=cfg.timeout)
+                data = await self.upstream.call("get_page", {"page_id": page_id}, timeout=cfg.timeout)
             except SourceError as exc:
                 raise SourceError(
                     f"{exc}; an unknown page_id fails the same way: "

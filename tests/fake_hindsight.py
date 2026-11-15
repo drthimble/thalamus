@@ -123,7 +123,7 @@ def make_fake_hindsight(
     source_facts=None,
     sources_truncated=False,
 ):
-    mcp = FastMCP("fake-hindsight", version="1.2.0")
+    mcp = FastMCP("fake-hindsight", version="1.2.1")
     tree = DEFAULT_TREE if pages_tree is None else pages_tree
     hits = default_page_hits if pages_hits is None else pages_hits
     page_store = DEFAULT_PAGES if pages is None else pages
@@ -185,24 +185,24 @@ def make_fake_hindsight(
     if include_pages:
 
         @mcp.tool(description="Folder tree of the knowledge base.", annotations={"readOnlyHint": True})
-        async def get_knowledge_base_tree() -> dict:
+        async def get_page_tree() -> dict:
             state["headers"].append(get_http_headers(include_all=True))
-            state["calls"].append(("get_knowledge_base_tree", None, None))
+            state["calls"].append(("get_page_tree", None, None))
             return {"roots": tree}
 
         @mcp.tool(description="Search the knowledge base.", annotations={"readOnlyHint": True})
-        async def search_knowledge_base(query: str, limit: int = 10) -> dict:
+        async def search_pages(query: str, limit: int = 10) -> dict:
             state["headers"].append(get_http_headers(include_all=True))
-            state["calls"].append(("search_knowledge_base", query, limit))
+            state["calls"].append(("search_pages", query, limit))
             found = hits(query)
             return {"results": found[:limit], "total": len(found)}
 
         @mcp.tool(description="Read one knowledge page.", annotations={"readOnlyHint": True})
-        async def get_knowledge_page(page_id: str) -> dict:
+        async def get_page(page_id: str) -> dict:
             state["headers"].append(get_http_headers(include_all=True))
-            state["calls"].append(("get_knowledge_page", page_id, None))
+            state["calls"].append(("get_page", page_id, None))
             if page_id not in page_store:
-                return {"error": f"Knowledge page '{page_id}' not found in bank 'knowledge'"}
+                return {"error": f"Page '{page_id}' not found in bank 'knowledge'"}
             return page_store[page_id]
 
     return mcp, state
