@@ -68,9 +68,9 @@ async def test_contract_lists_tools_and_version(hindsight_server):
     assert set(contract["tools"]) == {
         "recall",
         "reflect",
-        "get_knowledge_base_tree",
-        "search_knowledge_base",
-        "get_knowledge_page",
+        "get_page_tree",
+        "search_pages",
+        "get_page",
     }
     recall = contract["tools"]["recall"]
     assert recall["description"] == "Search memories."

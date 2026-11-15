@@ -1,28 +1,12 @@
 {
-  "server_version": "1.2.0",
+  "server_version": "1.2.1",
   "tools": {
-    "get_knowledge_base_tree": {
+    "get_page": {
       "annotations": {
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Browse the knowledge base as a nested tree of folders and pages.\n\nStart here to discover what the bank documents: each page is a living\nmarkdown document synthesized from the bank's memories, and folders\ngroup them. Use get_knowledge_page to read a page's content, or\nsearch_knowledge_base when you know what you are looking for.\n\nPages report `is_stale`: false means the page is provably up to date;\ntrue means something was written since its last refresh, so it MAY be\nout of date.",
-      "input_schema": {
-        "additionalProperties": false,
-        "properties": {},
-        "type": "object"
-      },
-      "output_schema": {
-        "additionalProperties": true,
-        "type": "object"
-      }
-    },
-    "get_knowledge_page": {
-      "annotations": {
-        "openWorldHint": false,
-        "readOnlyHint": true
-      },
-      "description": "Read a knowledge page as a markdown document.\n\nReturns the page's YAML frontmatter (id, type, title, description,\ntags, timestamp) followed by its synthesized markdown body. Discover\npage ids with get_knowledge_base_tree or search_knowledge_base.",
+      "description": "Read a page as a markdown document.\n\nReturns the page's YAML frontmatter (id, type, title, description,\ntags, timestamp) followed by its synthesized markdown body. Discover\npage ids with get_page_tree or search_pages.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {
@@ -34,6 +18,22 @@
         "required": [
           "page_id"
         ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    "get_page_tree": {
+      "annotations": {
+        "openWorldHint": false,
+        "readOnlyHint": true
+      },
+      "description": "Browse the pages as a nested tree of folders and pages.\n\nStart here to discover what the bank documents: each page is a living\nmarkdown document synthesized from the bank's memories, and folders\ngroup them. Use get_page to read a page's content, or\nsearch_pages when you know what you are looking for.\n\nPages report `is_stale`: false means the page is provably up to date;\ntrue means something was written since its last refresh, so it MAY be\nout of date.",
+      "input_schema": {
+        "additionalProperties": false,
+        "properties": {},
         "type": "object"
       },
       "output_schema": {
@@ -309,12 +309,12 @@
         "type": "object"
       }
     },
-    "search_knowledge_base": {
+    "search_pages": {
       "annotations": {
         "openWorldHint": false,
         "readOnlyHint": true
       },
-      "description": "Find knowledge pages by relevance (hybrid keyword + semantic search).\n\nSearches page names and content, returning ranked pages with a short\nsnippet each. Read a hit in full with get_knowledge_page. This searches\nthe curated knowledge base only — use recall to search raw memories.",
+      "description": "Find pages by relevance (hybrid keyword + semantic search).\n\nSearches page names and content, returning ranked pages with a short\nsnippet each. Read a hit in full with get_page. This searches\nthe curated pages only — use recall to search raw memories.",
       "input_schema": {
         "additionalProperties": false,
         "properties": {

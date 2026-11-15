@@ -52,4 +52,4 @@ async def test_pages_search_rejects_a_limit_out_of_range(hindsight_server, tmp_p
             "hindsight_pages_search", {"query": "q", "limit": limit}, raise_on_error=False
         )
     assert result.is_error
-    assert not [c for c in state["calls"] if c[0] == "search_knowledge_base"]  # rejected before the upstream
+    assert not [c for c in state["calls"] if c[0] == "search_pages"]  # rejected before the upstream

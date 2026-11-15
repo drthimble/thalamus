@@ -79,7 +79,7 @@ discussions may be outdated, so cross-check the current state in facts_wiki. For
 decisions Hindsight wins over the wiki. For Hindsight alone, start with hindsight_explore; use \
 hindsight_recall for specifics and hindsight_reflect for analysis. Prepared overviews on chosen \
 topics, if any were created: hindsight_pages_tree."""
-# Hindsight >= 0.9.2 (>= 1.1.0 for hindsight_recall with sources); an allowlist (HINDSIGHT_API_MCP_ENABLED_TOOLS) needs recall, reflect, get_knowledge_base_tree, search_knowledge_base, get_knowledge_page
+# Hindsight >= 1.2.1 (renamed the page tools); an allowlist (HINDSIGHT_API_MCP_ENABLED_TOOLS) needs recall, reflect, get_page_tree, search_pages, get_page
 url = "http://hindsight:8888/mcp/knowledge/"
 token_file = "/run/secrets/hindsight_token"
 trust = "conversational"

@@ -1,4 +1,4 @@
-"""Hindsight knowledge pages (>= 0.9.2): upstream results -> envelope items."""
+"""Hindsight knowledge pages (>= 1.2.1): upstream results -> envelope items."""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ def _pages(nodes: list[Any], path: list[str]) -> Iterator[tuple[dict[str, Any], 
 def tree_items(data: dict[str, Any]) -> list[Item]:
     roots = data.get("roots")
     if not isinstance(roots, list):
-        raise SourceError("hindsight get_knowledge_base_tree returned no tree")
+        raise SourceError("hindsight get_page_tree returned no tree")
     items = []
     for page, path in _pages(roots, []):
         tags = page.get("tags")
@@ -60,7 +60,7 @@ def tree_items(data: dict[str, Any]) -> list[Item]:
 def hit_items(data: dict[str, Any]) -> list[Item]:
     results = data.get("results")
     if not isinstance(results, list):
-        raise SourceError("hindsight search_knowledge_base returned no result list")
+        raise SourceError("hindsight search_pages returned no result list")
     return [
         Item(
             ref=str(hit["id"]),
@@ -77,7 +77,7 @@ def hit_items(data: dict[str, Any]) -> list[Item]:
 def page_item(data: dict[str, Any]) -> Item:
     markdown = data.get("markdown")
     if not data.get("id") or not isinstance(markdown, str):
-        raise SourceError("hindsight get_knowledge_page returned no page")
+        raise SourceError("hindsight get_page returned no page")
     return Item(
         ref=str(data["id"]),
         title=_title(data),

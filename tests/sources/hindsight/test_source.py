@@ -30,9 +30,9 @@ def test_source_satisfies_protocols(tmp_path):
     assert source.used_by == {
         "recall": ["hindsight_recall", "hindsight_explore"],
         "reflect": ["hindsight_reflect", "hindsight_explore"],
-        "get_knowledge_base_tree": ["hindsight_pages_tree"],
-        "search_knowledge_base": ["hindsight_pages_search"],
-        "get_knowledge_page": ["hindsight_pages_read"],
+        "get_page_tree": ["hindsight_pages_tree"],
+        "search_pages": ["hindsight_pages_search"],
+        "get_page": ["hindsight_pages_read"],
     }
 
 
@@ -152,13 +152,13 @@ async def test_smoke_fails_on_missing_upstream_tools(hindsight_server, tmp_path)
     assert "upstream tools missing: ['reflect']" in result.detail
 
 
-async def test_smoke_fails_without_the_knowledge_base_tools(hindsight_server, tmp_path):
+async def test_smoke_fails_without_the_page_tools(hindsight_server, tmp_path):
     url, _ = await hindsight_server(include_pages=False)
     source = make_source(url, tmp_path)
     result = await source.smoke()
     assert not result.ok
     assert (
-        "upstream tools missing: ['get_knowledge_base_tree', 'get_knowledge_page', 'search_knowledge_base']"
+        "upstream tools missing: ['get_page', 'get_page_tree', 'search_pages']"
         in result.detail
     )
     await source.drift.check()

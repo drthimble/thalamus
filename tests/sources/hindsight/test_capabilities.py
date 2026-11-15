@@ -41,7 +41,7 @@ async def test_pages_tree_lists_pages(hindsight_server):
     env = await tools(url)["pages_tree"].handler()
     assert env.trust is Trust.CONVERSATIONAL
     assert [i.ref for i in env.items] == ["kp-ports", "kp-stack"]
-    assert state["calls"][-1] == ("get_knowledge_base_tree", None, None)
+    assert state["calls"][-1] == ("get_page_tree", None, None)
 
 
 async def test_pages_tree_of_an_empty_base_is_empty(hindsight_server):
@@ -52,7 +52,7 @@ async def test_pages_tree_of_an_empty_base_is_empty(hindsight_server):
 async def test_pages_search_passes_query_and_limit(hindsight_server):
     url, state = await hindsight_server()
     env = await tools(url)["pages_search"].handler(query="ports", limit=5)
-    assert state["calls"][-1] == ("search_knowledge_base", "ports", 5)
+    assert state["calls"][-1] == ("search_pages", "ports", 5)
     assert env.items[0].content == "Ports about ports"
     assert env.items[0].synthesized
 
@@ -60,7 +60,7 @@ async def test_pages_search_passes_query_and_limit(hindsight_server):
 async def test_pages_read_returns_the_page(hindsight_server):
     url, state = await hindsight_server()
     env = await tools(url)["pages_read"].handler(page_id="kp-ports")
-    assert state["calls"][-1] == ("get_knowledge_page", "kp-ports", None)
+    assert state["calls"][-1] == ("get_page", "kp-ports", None)
     assert env.items[0].content.startswith("---")
     assert env.items[0].synthesized
 
@@ -70,7 +70,7 @@ async def test_pages_read_of_an_unknown_page_is_a_generic_error(hindsight_server
     with pytest.raises(SourceError) as exc:
         await tools(url)["pages_read"].handler(page_id="kp-gone")
     assert str(exc.value) == (
-        "hindsight get_knowledge_page failed (upstream error); an unknown page_id fails the same way: "
+        "hindsight get_page failed (upstream error); an unknown page_id fails the same way: "
         "use the ref of a hindsight_pages_tree or hindsight_pages_search item"
     )
     assert "not found" not in str(exc.value)
@@ -202,9 +202,9 @@ async def test_every_call_gets_the_timeout_of_its_capability(hindsight_server, m
         ("reflect", 22.0),
         ("reflect", 33.0),
         ("recall", 11.0),
-        ("get_knowledge_base_tree", 11.0),
-        ("search_knowledge_base", 11.0),
-        ("get_knowledge_page", 11.0),
+        ("get_page_tree", 11.0),
+        ("search_pages", 11.0),
+        ("get_page", 11.0),
     ]
 
 
