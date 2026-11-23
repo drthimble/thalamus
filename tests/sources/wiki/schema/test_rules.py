@@ -1,6 +1,8 @@
 import tomllib
 from datetime import date
 
+import pytest
+
 from knowledge_proxy.sources.wiki.page import parse_page
 from knowledge_proxy.sources.wiki.pages import load_pages
 from knowledge_proxy.sources.wiki.schema.model import WikiSchema
@@ -9,6 +11,7 @@ from knowledge_proxy.sources.wiki.schema.rules import (
     check_fm,
     check_fresh,
     check_index,
+    is_index,
     check_keys,
     check_link,
     check_name,
@@ -179,7 +182,18 @@ def test_slugs_keep_umlauts_and_number_repeats():
 def test_index(tmp_path):
     r = repo(tmp_path, indexed=["garden/lavendel.md"])
     assert check_index(page("garden/lavendel.md", "# L\n"), r) == []
-    assert codes(check_index(page("homelab/host.md", "# H\n"), r)) == [("INDEX", "warning")]
+    issues = check_index(page("homelab/host.md", "# H\n"), r)
+    assert [(i.code, i.severity, i.message) for i in issues] == [
+        ("INDEX", "warning", "not linked from any README.md or INDEX.md"),
+    ]
+
+
+@pytest.mark.parametrize(("path", "expected"), [
+    ("README.md", True), ("garden/README.md", True), ("INDEX.md", True), ("kitchen/INDEX.md", True),
+    ("index.md", False), ("readme.md", False), ("garden/lavendel.md", False),
+])
+def test_is_index(path, expected):
+    assert is_index(path) is expected
 
 
 def test_fresh_uses_the_type_override(tmp_path):

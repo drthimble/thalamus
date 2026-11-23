@@ -79,7 +79,7 @@ def validate_repo(root: Path, changed_since: str | None = None, today: date | No
     """Issues of the wiki at `root` (needs wiki-schema.toml), sorted by path, severity and line.
 
     With `changed_since` only pages changed since that commit and pages linking to them are checked;
-    INDEX still sees every README.md.
+    INDEX still sees every index page (README.md, INDEX.md).
     """
     root = Path(root)
     schema = load_schema(root / SCHEMA_FILE)

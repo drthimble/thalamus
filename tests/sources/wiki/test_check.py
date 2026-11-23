@@ -11,7 +11,7 @@ def page(title: str, body: str = "") -> str:
     return f"---\ntype: fact\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
 
 
-BROKEN = page("Broken", "See [nothing](nope.md).\n")  # LINK error; not in README.md: INDEX warning
+BROKEN = page("Broken", "See [nothing](nope.md).\n")  # LINK error; in no README.md or INDEX.md: INDEX warning
 
 
 def make_check(remote, tmp_path, mode="read") -> WikiCheck:

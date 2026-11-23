@@ -46,7 +46,7 @@ class Repo:
     pages: dict[str, Page]  # every *.md of the repo, ignored ones included (anchor targets)
     files: set[str]  # every file and folder path, spelled exactly as on disk (Forgejo is case-sensitive)
     renames: dict[str, str]  # old -> new path from the git history (empty without git)
-    indexed: set[str]  # paths linked from a README.md
+    indexed: set[str]  # paths linked from an index page (README.md, INDEX.md)
     today: date
 
 
@@ -129,8 +129,11 @@ def check_keys(page: Page, repo: Repo) -> list[Issue]:
     ]
 
 
+INDEX_NAMES = ("README.md", "INDEX.md")  # INDEX.md: the full index of Spine wikis next to a short README.md
+
+
 def is_index(path: str) -> bool:
-    return PurePosixPath(path).name == "README.md"
+    return PurePosixPath(path).name in INDEX_NAMES
 
 
 def link_target(page_path: str, href: str) -> tuple[str, str] | None:
@@ -199,8 +202,8 @@ def check_link(page: Page, repo: Repo) -> list[Issue]:
 def check_index(page: Page, repo: Repo) -> list[Issue]:
     if page.path in repo.indexed:
         return []
-    fix = "link it from its folder's README.md"
-    return [Issue("INDEX", "warning", page.path, 1, "not linked from any README.md", fix)]
+    fix = "link it from INDEX.md or its folder's README.md"
+    return [Issue("INDEX", "warning", page.path, 1, "not linked from any README.md or INDEX.md", fix)]
 
 
 def check_fresh(page: Page, repo: Repo) -> list[Issue]:
@@ -236,4 +239,4 @@ PAGE_RULES = (
     check_fm, check_title, check_section, check_keys, check_link,
     check_index, check_fresh, check_name, check_placeholder,
 )
-INDEX_RULES = (check_title, check_link, check_placeholder)  # README.md files are index pages
+INDEX_RULES = (check_title, check_link, check_placeholder)  # README.md and INDEX.md files are index pages

@@ -932,7 +932,8 @@ tags: [garten, staude]
 - **Lage**: sonnig
 ```
 Pflicht: `type`, `updated`. Titel = das eine H1. Fakten als `- **Key**: Value`.
-Relative Markdown-Links, `README.md` als Index pro Ordner, Dateinamen kebab-case ASCII.
+Relative Markdown-Links, `README.md` als Index pro Ordner (Spine-Wikis: kurze `README.md` plus
+`INDEX.md` mit dem vollen Baum an der Wurzel), Dateinamen kebab-case ASCII.
 `SCHEMA.md` bleibt die menschenlesbare Doku und verweist auf `wiki-schema.toml`.
 
 ### 10.2 `wiki-schema.toml` (Repo-Root)
@@ -968,8 +969,8 @@ max_age_days = 730
 Der Typ folgt dem spezifischsten passenden Glob (meiste feste Zeichen, dann der längere Glob, dann
 der Typname). Abschnittsnamen werden tolerant verglichen (Groß-/Kleinschreibung, abschließender
 Doppelpunkt, abschließende Klammer wie in `Zutaten (3 Personen):`). Steht im Front Matter ein
-`type`, muss er zum Glob-Typ passen. Jede `README.md` ist eine Indexseite: Für sie gelten nur
-`TITLE`, `LINK` und `PLACEHOLDER`, und nur sie zählen als Linkquelle für `INDEX`.
+`type`, muss er zum Glob-Typ passen. Jede `README.md` und jede `INDEX.md` ist eine Indexseite: Für
+sie gelten nur `TITLE`, `LINK` und `PLACEHOLDER`, und nur sie zählen als Linkquelle für `INDEX`.
 
 **Front Matter per JSON Schema:** `[frontmatter]` ist Standard-JSON-Schema; ein Typ kann ein
 eigenes Fragment `[types.<typ>.frontmatter]` mitbringen, das per `allOf` dazukommt und die Basis
@@ -992,7 +993,7 @@ mitgeben. Der YAML-Loader wandelt Datumsangaben nicht automatisch um, sonst wär
 | `SECTION` | Pflichtabschnitt fehlt / ist leer | Fehler / Warnung |
 | `KEYS` | erwarteter Fakten-Key fehlt | Warnung |
 | `LINK` | relatives Linkziel (exakte Schreibweise) oder Anker fehlt (Hinweis auf neuen Pfad per §9.5) | Fehler |
-| `INDEX` | Seite ist von keinem `README.md` verlinkt | Warnung |
+| `INDEX` | Seite ist von keiner `README.md` und keiner `INDEX.md` verlinkt | Warnung |
 | `FRESH` | `updated` älter als `max_age_days` | Hinweis |
 | `NAME` | Dateiname nicht kebab-case ASCII | Warnung |
 | `PLACEHOLDER` | Template-Reste wie `<…>`, `YYYY-MM-DD`, `TODO` (außerhalb von Code) | Warnung |

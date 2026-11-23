@@ -366,7 +366,7 @@ async def test_a_failed_pull_request_names_the_pushed_branch(v2_remote, tmp_path
 
 
 def test_the_pull_request_body_counts_the_findings_it_leaves_out():
-    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, "linked from no README.md") for i in range(MAX_REPORT + 3)]
+    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, "not linked from any README.md or INDEX.md") for i in range(MAX_REPORT + 3)]
     body = write_module._pr_body("", "laptop", ["p0.md"], issues)
     assert f"p{MAX_REPORT - 1}.md" in body and f"p{MAX_REPORT}.md" not in body
     assert "… and 3 more" in body
@@ -535,7 +535,7 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     assert pr["body"].startswith("Proposed by client `laptop` through knowledge-proxy.")  # the agent cannot fake it
     assert pr["body"].endswith("Description by the agent:\n\nThe Mini got a disk.")
     assert "Changed pages:\n```\nhomelab/notes.md\n```" in pr["body"]  # fenced: a path cannot add Markdown
-    assert "```\nwarning INDEX homelab/notes.md" in pr["body"]  # linked from no README.md
+    assert "```\nwarning INDEX homelab/notes.md" in pr["body"]  # linked from no README.md or INDEX.md
     item = result.structured_content["items"][0]
     assert item["ref"] == item["url"] == "https://git.example/tc/wiki/pulls/1"
     assert (item["meta"]["branch"], item["meta"]["changed"]) == (branch, ["homelab/notes.md"])
