@@ -123,7 +123,7 @@ def make_fake_hindsight(
     source_facts=None,
     sources_truncated=False,
 ):
-    mcp = FastMCP("fake-hindsight", version="1.2.1")
+    mcp = FastMCP("fake-hindsight", version="1.2.3")
     tree = DEFAULT_TREE if pages_tree is None else pages_tree
     hits = default_page_hits if pages_hits is None else pages_hits
     page_store = DEFAULT_PAGES if pages is None else pages
