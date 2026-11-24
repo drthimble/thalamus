@@ -932,7 +932,8 @@ tags: [garten, staude]
 - **Lage**: sonnig
 ```
 Pflicht: `type`, `updated`. Titel = das eine H1. Fakten als `- **Key**: Value`.
-Relative Markdown-Links, `README.md` als Index pro Ordner, Dateinamen kebab-case ASCII.
+Relative Markdown-Links, `README.md` als Index pro Ordner (Spine-Wikis: kurze `README.md` plus
+`INDEX.md` mit dem vollen Baum an der Wurzel), Dateinamen kebab-case ASCII.
 `SCHEMA.md` bleibt die menschenlesbare Doku und verweist auf `wiki-schema.toml`.
 
 ### 10.2 `wiki-schema.toml` (Repo-Root)
@@ -940,6 +941,8 @@ Relative Markdown-Links, `README.md` als Index pro Ordner, Dateinamen kebab-case
 base   = 1                                  # Basis-Regeln, versioniert im Validator
 ignore = ["skill/**", "**/_*.md", "SCHEMA.md"]  # **/_*.md trifft auch _template.md
 max_age_days = 365
+anchors = "forgejo"                         # Anker wie die Forge sie bildet: "forgejo" (Vorgabe) oder "gitlab"
+# managed_by = "spine"                      # die Pipeline (Spine) schreibt dieses Wiki
 
 [frontmatter]                               # JSON Schema (Draft 2020-12), in TOML geschrieben
 type = "object"
@@ -968,8 +971,11 @@ max_age_days = 730
 Der Typ folgt dem spezifischsten passenden Glob (meiste feste Zeichen, dann der längere Glob, dann
 der Typname). Abschnittsnamen werden tolerant verglichen (Groß-/Kleinschreibung, abschließender
 Doppelpunkt, abschließende Klammer wie in `Zutaten (3 Personen):`). Steht im Front Matter ein
-`type`, muss er zum Glob-Typ passen. Jede `README.md` ist eine Indexseite: Für sie gelten nur
-`TITLE`, `LINK` und `PLACEHOLDER`, und nur sie zählen als Linkquelle für `INDEX`.
+`type`, muss er zum Glob-Typ passen. Jede `README.md` und jede `INDEX.md` ist eine Indexseite: Für
+sie gelten nur `TITLE`, `LINK` und `PLACEHOLDER`, und nur sie zählen als Linkquelle für `INDEX`.
+`skip_rules = ["PLACEHOLDER"]` in `[types.<typ>]` meldet diese Codes für Seiten des Typs nicht (Spine:
+Chats zitieren `<…>` wörtlich); ein unbekannter Code ist ein Fehler beim Laden. Indexseiten haben keinen
+Typ, für sie greift `skip_rules` nie.
 
 **Front Matter per JSON Schema:** `[frontmatter]` ist Standard-JSON-Schema; ein Typ kann ein
 eigenes Fragment `[types.<typ>.frontmatter]` mitbringen, das per `allOf` dazukommt und die Basis
@@ -992,7 +998,7 @@ mitgeben. Der YAML-Loader wandelt Datumsangaben nicht automatisch um, sonst wär
 | `SECTION` | Pflichtabschnitt fehlt / ist leer | Fehler / Warnung |
 | `KEYS` | erwarteter Fakten-Key fehlt | Warnung |
 | `LINK` | relatives Linkziel (exakte Schreibweise) oder Anker fehlt (Hinweis auf neuen Pfad per §9.5) | Fehler |
-| `INDEX` | Seite ist von keinem `README.md` verlinkt | Warnung |
+| `INDEX` | Seite ist von keiner `README.md` und keiner `INDEX.md` verlinkt | Warnung |
 | `FRESH` | `updated` älter als `max_age_days` | Hinweis |
 | `NAME` | Dateiname nicht kebab-case ASCII | Warnung |
 | `PLACEHOLDER` | Template-Reste wie `<…>`, `YYYY-MM-DD`, `TODO` (außerhalb von Code) | Warnung |
@@ -1002,7 +1008,10 @@ URL-dekodiert und relativ zur Seite aufgelöst (`/x.md` vom Repo-Root); ein Ziel
 ein Fehler; Schemata (`https:`, `mailto:` …) und `//host/…` werden übersprungen; Links in ignorierte
 Dateien werden geprüft. Anker werden nur in `.md`-Zielen geprüft und aus dem Rohtext der Überschrift
 so gebildet wie bei Forgejo (Buchstaben, Ziffern und `_` in Kleinschreibung, jede andere Folge wird ein
-`-`; Wiederholungen `-1`, `-2`; eine Überschrift mit Link weicht ab, weil Forgejo nur den Linktext nimmt). `PLACEHOLDER` übergeht Autolinks, Kommentare,
+`-`; Wiederholungen `-1`, `-2`; eine Überschrift mit Link weicht ab, weil Forgejo nur den Linktext nimmt), mit
+`anchors = "gitlab"` wie bei GitLab (Kleinschreibung, alles außer Buchstaben, Ziffern, `_`, `-` und Leerzeichen
+entfällt, dann jedes Leerzeichen ein `-`, ohne `-`-Folgen zusammenzufassen). `PLACEHOLDER` übergeht
+Autolinks, Kommentare,
 schließende und gängige Inline-HTML-Tags (`<br>`, `<details>` …), Vergleiche, Pfeile und Linkziele in
 spitzen Klammern.
 

@@ -7,14 +7,16 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import unquote
 
 from jsonschema import Draft202012Validator
 
 from knowledge_proxy.sources.wiki.page import FENCE, INLINE_CODE, Page, Section
 from knowledge_proxy.sources.wiki.repo import follow_rename
-from knowledge_proxy.sources.wiki.schema.model import TypeRule, WikiSchema
+
+if TYPE_CHECKING:  # model imports RULE_CODES from here
+    from knowledge_proxy.sources.wiki.schema.model import TypeRule, WikiSchema
 
 Severity = Literal["error", "warning", "info"]
 
@@ -46,7 +48,7 @@ class Repo:
     pages: dict[str, Page]  # every *.md of the repo, ignored ones included (anchor targets)
     files: set[str]  # every file and folder path, spelled exactly as on disk (Forgejo is case-sensitive)
     renames: dict[str, str]  # old -> new path from the git history (empty without git)
-    indexed: set[str]  # paths linked from a README.md
+    indexed: set[str]  # paths linked from an index page (README.md, INDEX.md)
     today: date
 
 
@@ -129,8 +131,11 @@ def check_keys(page: Page, repo: Repo) -> list[Issue]:
     ]
 
 
+INDEX_NAMES = ("README.md", "INDEX.md")  # INDEX.md: the full index of Spine wikis next to a short README.md
+
+
 def is_index(path: str) -> bool:
-    return PurePosixPath(path).name == "README.md"
+    return PurePosixPath(path).name in INDEX_NAMES
 
 
 def link_target(page_path: str, href: str) -> tuple[str, str] | None:
@@ -148,12 +153,19 @@ def link_target(page_path: str, href: str) -> tuple[str, str] | None:
     return posixpath.normpath(posixpath.join(base, raw.lstrip("/"))), unquote(anchor)
 
 
-def slugs(page: Page) -> set[str]:
-    """Heading anchors as Forgejo builds them; repeated headings get -1, -2, …"""
+def slugs(page: Page, anchors: str = "forgejo") -> set[str]:
+    """Heading anchors as the forge builds them; repeated headings get -1, -2, …
+
+    forgejo: the runs of word characters joined by `-`, lowercase. gitlab: lowercase, everything but word
+    characters, `-` and the space removed, then every space a `-` (no run of `-` collapsed).
+    """
     seen: dict[str, int] = {}
     result = set()
     for heading in page.headings:
-        slug = "-".join(re.findall(r"\w+", heading.text)).lower()
+        if anchors == "gitlab":
+            slug = re.sub(r"[^\w\- ]", "", heading.text.lower()).replace(" ", "-")
+        else:
+            slug = "-".join(re.findall(r"\w+", heading.text)).lower()
         count = seen.get(slug, 0)
         seen[slug] = count + 1
         result.add(f"{slug}-{count}" if count else slug)
@@ -190,7 +202,7 @@ def check_link(page: Page, repo: Repo) -> list[Issue]:
             issues.append(Issue("LINK", "error", page.path, link.line, f"link target missing: {link.target}", fix))
         elif anchor and path in repo.pages:
             if path not in anchors:
-                anchors[path] = slugs(repo.pages[path])
+                anchors[path] = slugs(repo.pages[path], repo.schema.anchors)
             if anchor not in anchors[path]:
                 issues.append(Issue("LINK", "error", page.path, link.line, f"anchor #{anchor} not found in {path}"))
     return issues
@@ -199,8 +211,8 @@ def check_link(page: Page, repo: Repo) -> list[Issue]:
 def check_index(page: Page, repo: Repo) -> list[Issue]:
     if page.path in repo.indexed:
         return []
-    fix = "link it from its folder's README.md"
-    return [Issue("INDEX", "warning", page.path, 1, "not linked from any README.md", fix)]
+    fix = "link it from INDEX.md or its folder's README.md"
+    return [Issue("INDEX", "warning", page.path, 1, "not linked from any README.md or INDEX.md", fix)]
 
 
 def check_fresh(page: Page, repo: Repo) -> list[Issue]:
@@ -236,4 +248,8 @@ PAGE_RULES = (
     check_fm, check_title, check_section, check_keys, check_link,
     check_index, check_fresh, check_name, check_placeholder,
 )
-INDEX_RULES = (check_title, check_link, check_placeholder)  # README.md files are index pages
+INDEX_RULES = (check_title, check_link, check_placeholder)  # README.md and INDEX.md files are index pages
+# every code the rules above emit: what [types.*] skip_rules may name
+RULE_CODES = frozenset({
+    "FM", "FM_UNKNOWN", "TITLE", "SECTION", "KEYS", "LINK", "INDEX", "FRESH", "NAME", "PLACEHOLDER",
+})

@@ -2,6 +2,9 @@
 
 Adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<name>]` section with
 `type = "wiki"` per wiki. Read tools always; write tools only with `mode` (see "Write tools").
+A wiki repository on GitLab (a normal project, not GitLab's built-in wiki) is read the same way: a token
+with `read_repository`, `repo_url` ending in `.git`, `web_url` with `/-/blob/<branch>/` (tried against
+gitlab.com, 2026-11-24).
 
 | Facade tool | Returns |
 |---|---|
@@ -139,7 +142,10 @@ age: the source's `purpose` tells agents how to read `updated`. With a write `mo
 `wiki-schema.toml` from the write clone (see "Write tools"). `kp validate <repo>` checks the format; its rules
 (`base = 1`, one function per code) are in `schema/rules.py`. The validator refuses a symlinked
 `wiki-schema.toml` and `$ref`, `$dynamicRef` or `$recursiveRef` in its front matter schemas, so it never reads
-outside the clone or the network. Heading anchors are checked the way Forgejo builds them. `ignore` in
+outside the clone or the network. Heading anchors are checked the way the forge builds them: `anchors =
+"forgejo"` (default) or `"gitlab"`. `skip_rules` in `[types.<t>]` lists issue codes not reported for pages of
+that type (an unknown code is a schema error; index pages have no type). `managed_by = "spine"` marks a wiki
+that the knowledge-pipeline (Spine) writes. `ignore` in
 `wiki-schema.toml` affects the validator and, with a write `mode`, the write tools (those paths are never written);
 for search, read and list only the source's own `ignore` (config) counts.
 
@@ -162,6 +168,8 @@ last run.
   wiki-schema.toml); not caused by this call", without server paths. Any other exception is logged with its
   traceback and reported as "unexpected error, see the server log", with no new run until the next HEAD. Without
   `wiki-schema.toml` the wiki is not checked and gets no notice.
+- `managed_by` set and a write `mode` → warning `MANAGED` on `wiki-schema.toml`: "managed by spine: the proxy does
+  not write here; set mode = "read"". The server still starts; the write tools refuse every call.
 - The write clone never feeds the check: after a `direct_write` the read mirror is due at once, and the next read
   starts the run for the new commit.
 - `kp smoke` waits for the run: errors → warning "check: <E> errors, <W> warnings; list them with <name>_check",
@@ -180,10 +188,12 @@ per wiki (`asyncio.Lock`), shielded like the sync. Per call:
    without NUL; `max_changes`; page paths as for `read` (`page_path`, normalized; an error names
    `changes[i]`); no NUL in the text of `content`/`new`; `base` as 7–40 hex characters.
 2. `ensure()` (fetch, `reset --hard origin/<branch>`). If the read mirror stands on another commit than
-   `origin/<branch>`, it is due at once: an agent told to read the pages again sees what this write saw. Then `clean -fdx`.
+   `origin/<branch>`, it is due at once: an agent told to read the pages again sees what this write saw. Then `clean -fdx`
+   and load `wiki-schema.toml`: missing or invalid → refused; `managed_by = "spine"` → "<name> is managed by spine;
+   the proxy does not write to it" (per write, as a pull may bring the marker; the write tools stay registered).
 3. With `base`: refuse if a touched path (`path`, `to`) differs between `base` and `origin/<branch>`.
 4. `apply_changes`: in order, refuses paths not in normalized form, ignored paths (source `ignore` plus
-   `wiki-schema.toml` `ignore`; a missing or invalid schema refuses the write), symlinks on the way and
+   `wiki-schema.toml` `ignore`), symlinks on the way and
    pages written by `put`/`edit` above `max_page_kb` (a `move` or `delete` of a larger page is fine).
    `edit` needs `old` exactly once; overlapping matches count (`aa` in `aaa` is ambiguous). Reads and
    writes bytes (line endings stay). A file system refusal (a name over 255 bytes, missing permission)

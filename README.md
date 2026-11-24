@@ -187,6 +187,14 @@ docker run -d --init --name knowledge-proxy \
 docker exec knowledge-proxy env KP_DATA_DIR=/tmp/kp-smoke kp smoke
 ```
 
+## Windows
+
+Built, not yet tried there; the tests run on macOS only. Prerequisite: Git for Windows (`git` on `PATH`).
+`uv tool install .` in a checkout fetches Python 3.14 itself and installs `kp`; then run it as in "Development".
+On Windows every git call gets `-c core.longpaths=true` (the proxy ignores git's system config, where Git for
+Windows sets it), a git call that times out ends with its helpers through `taskkill /T /F`, and a clone that is
+replaced goes away despite git's read-only object files.
+
 ## Hardening and migration checklist
 
 Do the items of every source you use, then Hermes, Clients, Rotation and Verify.

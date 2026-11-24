@@ -11,7 +11,14 @@ from knowledge_proxy.core.envelope import Notice
 from knowledge_proxy.core.source import cancel
 from knowledge_proxy.sources.wiki.config import fix_hint
 from knowledge_proxy.sources.wiki.repo import WikiMirror
-from knowledge_proxy.sources.wiki.schema import SCHEMA_FILE, Issue, ValidateError, validate_repo, without_root
+from knowledge_proxy.sources.wiki.schema import (
+    SCHEMA_FILE,
+    Issue,
+    ValidateError,
+    load_schema,
+    validate_repo,
+    without_root,
+)
 
 log = logging.getLogger(__name__)
 
@@ -34,6 +41,7 @@ class WikiCheck:
     def __init__(self, name: str, mirror: WikiMirror, mode: str):
         self.name = name
         self.mirror = mirror
+        self.mode = mode
         self.fix = fix_hint(name, mode)
         self.result: CheckResult | None = None
         self._task: asyncio.Task | None = None
@@ -70,7 +78,12 @@ class WikiCheck:
             schema = root / SCHEMA_FILE
             if not schema.exists() and not schema.is_symlink():
                 return CheckResult(head, schema=False)
-            return CheckResult(head, validate_repo(root))
+            issues = validate_repo(root)
+            managed_by = load_schema(schema).managed_by
+            if managed_by and self.mode != "read":  # writes are refused at runtime, the setting is wrong
+                message = f'managed by {managed_by}: the proxy does not write here; set mode = "read"'
+                issues.insert(0, Issue("MANAGED", "warning", SCHEMA_FILE, 1, message))
+            return CheckResult(head, issues)
         except ValidateError as exc:
             reason = without_root(str(exc), root)
             return CheckResult(head, problem=f"{reason} (only a human may change {SCHEMA_FILE})")

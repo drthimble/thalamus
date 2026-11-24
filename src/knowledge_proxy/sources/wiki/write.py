@@ -31,6 +31,7 @@ from knowledge_proxy.sources.wiki.schema import (
     SCHEMA_FILE,
     Issue,
     ValidateError,
+    WikiSchema,
     issue_lines,
     load_schema,
     validate_repo,
@@ -334,9 +335,9 @@ class WikiWriter:
             await self.mirror.invalidate()
         try:
             await git.run("clean", "--quiet", "-f", "-d", "-x", cwd=root)  # leftovers of an aborted write
+            ignore = self.config.ignore + self._schema(root).ignore
             if base:  # early, with the agent's spelling: a stale `edit` is told so rather than "'old' not found"
                 await self._check_base(base, origin, {p for change in changes for p in (change.path, change.to) if p})
-            ignore = self.config.ignore + self._schema_ignore(root)
             apply_changes(root, changes, ignore, self.config.max_page_kb)
             await git.run("add", "--all", cwd=root)
             left_out = _paths(await git.run("ls-files", "--others", "--ignored", "--exclude-standard", "-z", cwd=root))
@@ -357,12 +358,16 @@ class WikiWriter:
             raise SourceError(f"{', '.join(excluded)}: excluded by the wiki's ignore globs and cannot be written")
         return _Commit(sha, changed, await self._validate(root, origin, set(changed)))
 
-    def _schema_ignore(self, root: Path) -> list[str]:
+    def _schema(self, root: Path) -> WikiSchema:
+        """The write clone's schema, loaded per write: a pull may have made the wiki Spine's since the last one."""
         try:
-            return load_schema(root / SCHEMA_FILE).ignore
+            schema = load_schema(root / SCHEMA_FILE)
         except ValidateError as exc:
             problem = without_root(str(exc), root)
             raise SourceError(f"{self.name}: cannot write without a valid {SCHEMA_FILE}: {problem}") from None
+        if schema.managed_by:
+            raise SourceError(f"{self.name} is managed by {schema.managed_by}; the proxy does not write to it")
+        return schema
 
     async def _check_base(self, base: str, origin: str, paths: Iterable[str]) -> None:
         git, root = self.clone.git, self.clone.directory

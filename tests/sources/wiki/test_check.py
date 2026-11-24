@@ -11,7 +11,7 @@ def page(title: str, body: str = "") -> str:
     return f"---\ntype: fact\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
 
 
-BROKEN = page("Broken", "See [nothing](nope.md).\n")  # LINK error; not in README.md: INDEX warning
+BROKEN = page("Broken", "See [nothing](nope.md).\n")  # LINK error; in no README.md or INDEX.md: INDEX warning
 
 
 def make_check(remote, tmp_path, mode="read") -> WikiCheck:
@@ -107,6 +107,20 @@ async def test_an_invalid_schema_gives_a_notice_without_server_paths(v2_remote, 
     assert notice.message.startswith("the wiki check could not run: wiki-schema.toml: ")
     assert "only a human may change wiki-schema.toml" in notice.message
     assert str(tmp_path) not in notice.message
+
+
+async def test_check_warns_on_write_mode_for_managed(v2_remote, tmp_path):
+    schema = 'managed_by = "spine"\n' + v2_remote.git("show", "main:wiki-schema.toml", cwd=v2_remote.bare)
+    v2_remote.commit("spine manages it", {"wiki-schema.toml": schema})
+    issues = {}
+    for mode in ("pr_only", "direct_write", "read"):
+        check = make_check(v2_remote, tmp_path / mode, mode)
+        await check.mirror.ensure()
+        issues[mode] = (await check.current()).issues
+    assert issues["read"] == [] and issues["direct_write"] == issues["pr_only"]
+    [issue] = issues["pr_only"]
+    assert (issue.code, issue.severity, issue.path) == ("MANAGED", "warning", "wiki-schema.toml")
+    assert issue.message == 'managed by spine: the proxy does not write here; set mode = "read"'
 
 
 async def test_a_wiki_without_schema_is_not_checked(remote, tmp_path):

@@ -1,5 +1,9 @@
 import json
+import os
 import stat
+import sys
+
+import pytest
 
 from knowledge_proxy.core.observability import CallLog
 
@@ -16,12 +20,14 @@ def test_write_appends_json_lines(tmp_path):
     assert "Grüße" in path.read_text(encoding="utf-8")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_file_is_private(tmp_path):
     path = tmp_path / "calls.jsonl"
     CallLog(path).write({"a": 1})
     assert stat.S_IMODE(path.stat().st_mode) == 0o600
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_rotation_keeps_order_and_privacy(tmp_path):
     path = tmp_path / "calls.jsonl"
     log = CallLog(path, max_bytes=10, keep=3)
@@ -37,6 +43,7 @@ def test_rotation_keeps_order_and_privacy(tmp_path):
     assert stat.S_IMODE(path.with_name("calls.jsonl.1").stat().st_mode) == 0o600
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
 def test_existing_file_is_tightened(tmp_path):
     path = tmp_path / "calls.jsonl"
     path.write_text("")
@@ -53,3 +60,10 @@ def test_unicode_line_separators_do_not_split_records(tmp_path):
     lines = path.read_text(encoding="utf-8").splitlines()
     assert len(lines) == 2
     assert json.loads(lines[0])["query"] == "a b\u0085c d"
+
+
+def test_call_log_works_without_fchmod(monkeypatch, tmp_path):
+    monkeypatch.delattr(os, "fchmod")  # Windows has none
+    path = tmp_path / "calls.jsonl"
+    CallLog(path).write({"a": 1})
+    assert json.loads(path.read_text(encoding="utf-8"))["a"] == 1

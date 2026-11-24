@@ -20,11 +20,57 @@ def found(issues):
 
 
 def test_valid_wiki_reports_only_real_findings(wiki):
-    # README.md needs no front matter; skill/** and _template.md are ignored; skill links do not index host.md
+    # index pages (README.md) need no front matter; skill/** and _template.md are ignored; skill links do not index host.md
     assert found(validate_repo(wiki.work, today=TODAY)) == [
         ("homelab/host.md", "INDEX"),
         ("homelab/host.md", "PLACEHOLDER"),
     ]
+
+
+def test_index_md_is_an_index_page_too(wiki):
+    # Spine wikis: a short README.md plus INDEX.md with the full tree; INDEX.md needs no front matter or
+    # kebab-case name, and its links count for INDEX like those of a README.md
+    wiki.write({"INDEX.md": "# Index\n\n- [Host](homelab/host.md)\n- [Nope](nope.md)\n"})
+    assert found(validate_repo(wiki.work, today=TODAY)) == [
+        ("INDEX.md", "LINK"),
+        ("homelab/host.md", "PLACEHOLDER"),
+    ]
+
+
+FACT = "---\ntype: fact\nupdated: 2026-06-03\n---\n"
+
+
+def schema_text(wiki):
+    return (wiki.work / "wiki-schema.toml").read_text(encoding="utf-8")
+
+
+def placeholders(issues):
+    return [i.path for i in issues if i.code == "PLACEHOLDER"]
+
+
+def test_skipped_rule_is_silent_for_its_type(wiki):
+    wiki.write({
+        "wiki-schema.toml": schema_text(wiki) + '[types.chat]\npaths = ["chats/**"]\nskip_rules = ["PLACEHOLDER"]\n',
+        "chats/x.md": FACT + "# X\n\nport <wan-port>\n",
+        "pages/y.md": FACT + "# Y\n\n<x>\n",
+    })
+    assert placeholders(validate_repo(wiki.work, today=TODAY)) == ["homelab/host.md", "pages/y.md"]
+
+
+def test_index_pages_ignore_skip_rules(wiki):
+    # the fact glob "**" matches README.md too, but an index page has no type
+    schema = schema_text(wiki).replace('paths = ["**"]\n', 'paths = ["**"]\nskip_rules = ["PLACEHOLDER"]\n')
+    readme = "# Wiki <x>\n\n- [Ports](homelab/ports.md)\n- [Garden](garden/README.md)\n"
+    wiki.write({"wiki-schema.toml": schema, "README.md": readme})
+    assert placeholders(validate_repo(wiki.work, today=TODAY)) == ["README.md"]
+
+
+def test_link_check_uses_the_wiki_anchor_rule(wiki):
+    links = "[gitlab](#fragen--antworten) [forgejo](#fragen-antworten) [host](host.md)"
+    page = FACT + f"# Ports\n\n## Fragen & Antworten\n\n{links}\n"
+    wiki.write({"wiki-schema.toml": 'anchors = "gitlab"\n' + schema_text(wiki), "homelab/ports.md": page})
+    issues = [i for i in validate_repo(wiki.work, today=TODAY) if i.code == "LINK"]
+    assert [i.message for i in issues] == ["anchor #fragen-antworten not found in homelab/ports.md"]
 
 
 def test_issues_are_sorted_by_path_severity_and_line(wiki):
@@ -95,7 +141,7 @@ def test_changed_since_sees_renamed_targets(wiki):
     issues = validate_repo(wiki.work, changed_since=base, today=TODAY)
     assert [(i.path, i.code, i.fix) for i in issues] == [
         ("garden/README.md", "LINK", "moved to lavendel-alt.md"),
-        ("garden/lavendel-alt.md", "INDEX", "link it from its folder's README.md"),
+        ("garden/lavendel-alt.md", "INDEX", "link it from INDEX.md or its folder's README.md"),
     ]
 
 
@@ -122,7 +168,7 @@ def test_changed_since_never_uses_an_enclosing_repository(wiki):
 
 
 ISSUES = [
-    Issue("INDEX", "warning", "a.md", 1, "not linked from any README.md", "link it"),
+    Issue("INDEX", "warning", "a.md", 1, "not linked from any README.md or INDEX.md", "link it"),
     Issue("FRESH", "info", "a.md", 1, "updated 2024-01-01 is older than 365 days"),
     Issue("LINK", "error", "b.md", 3, "link target missing: x.md", "moved to y.md"),
 ]

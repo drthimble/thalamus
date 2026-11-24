@@ -349,6 +349,40 @@ async def test_no_writes_without_a_valid_schema(writer, v2_remote, broken):
     assert new_branches(v2_remote) == []
 
 
+MANAGED = "wiki is managed by spine; the proxy does not write to it"
+
+
+def mark_managed(remote) -> None:
+    """Spine marks the wiki as its own (a top-level key: before the first table of wiki-schema.toml)."""
+    schema = 'managed_by = "spine"\n' + at(remote, "main", "wiki-schema.toml")
+    remote.commit("spine manages it", {"wiki-schema.toml": schema})
+
+
+async def test_write_refused_on_a_managed_wiki(v2_remote, tmp_path):
+    mark_managed(v2_remote)
+    writer = make_writer(v2_remote, tmp_path / "pr", forge=FakeForge())
+    direct = make_writer(v2_remote, tmp_path / "direct", mode="direct_write")
+    before = refs(v2_remote)
+    with pytest.raises(SourceError, match=MANAGED):
+        await propose(writer, put("homelab/notes.md", NOTES))
+    with pytest.raises(SourceError, match=MANAGED):
+        await write(direct, put("homelab/notes.md", NOTES))
+    assert refs(v2_remote) == before and writer.forge.prs == []
+    for clone in (writer.clone, direct.clone):  # refused before any change: the clone stays as fetched
+        assert v2_remote.git("status", "--porcelain", "--ignored", cwd=clone.directory) == ""
+
+
+async def test_marker_after_pull_refuses_next_write(direct, v2_remote):
+    await write(direct, put("homelab/notes.md", NOTES))
+    v2_remote.git("pull", "--quiet", "--ff-only", "origin", "main")
+    mark_managed(v2_remote)  # a pull makes the wiki Spine's: the writer loads the schema per write
+    before = refs(v2_remote)
+    with pytest.raises(SourceError, match=MANAGED):
+        await write(direct, edit("homelab/notes.md", "2 TB", "4 TB"))
+    assert refs(v2_remote) == before
+    assert "2 TB" in at(v2_remote, "main", "homelab/notes.md")
+
+
 async def test_an_existing_branch_is_never_reused(writer, v2_remote, monkeypatch):
     monkeypatch.setattr(write_module.secrets, "token_hex", lambda n: "beef")
     await propose(writer, put("homelab/notes.md", NOTES), title="Notes")
@@ -366,7 +400,7 @@ async def test_a_failed_pull_request_names_the_pushed_branch(v2_remote, tmp_path
 
 
 def test_the_pull_request_body_counts_the_findings_it_leaves_out():
-    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, "linked from no README.md") for i in range(MAX_REPORT + 3)]
+    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, "not linked from any README.md or INDEX.md") for i in range(MAX_REPORT + 3)]
     body = write_module._pr_body("", "laptop", ["p0.md"], issues)
     assert f"p{MAX_REPORT - 1}.md" in body and f"p{MAX_REPORT}.md" not in body
     assert "… and 3 more" in body
@@ -535,7 +569,7 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     assert pr["body"].startswith("Proposed by client `laptop` through knowledge-proxy.")  # the agent cannot fake it
     assert pr["body"].endswith("Description by the agent:\n\nThe Mini got a disk.")
     assert "Changed pages:\n```\nhomelab/notes.md\n```" in pr["body"]  # fenced: a path cannot add Markdown
-    assert "```\nwarning INDEX homelab/notes.md" in pr["body"]  # linked from no README.md
+    assert "```\nwarning INDEX homelab/notes.md" in pr["body"]  # linked from no README.md or INDEX.md
     item = result.structured_content["items"][0]
     assert item["ref"] == item["url"] == "https://git.example/tc/wiki/pulls/1"
     assert (item["meta"]["branch"], item["meta"]["changed"]) == (branch, ["homelab/notes.md"])

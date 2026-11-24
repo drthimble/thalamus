@@ -1,14 +1,19 @@
 import tomllib
 from datetime import date
 
+import pytest
+
 from knowledge_proxy.sources.wiki.page import parse_page
 from knowledge_proxy.sources.wiki.pages import load_pages
 from knowledge_proxy.sources.wiki.schema.model import WikiSchema
 from knowledge_proxy.sources.wiki.schema.rules import (
+    PAGE_RULES,
+    RULE_CODES,
     Repo,
     check_fm,
     check_fresh,
     check_index,
+    is_index,
     check_keys,
     check_link,
     check_name,
@@ -174,12 +179,37 @@ def test_links(tmp_path):
 def test_slugs_keep_umlauts_and_number_repeats():
     p = page("a.md", "# Grüner Bambus\n## Rules · 0-1023 — Canonical\n## Zutaten (3 Personen):\n## Tipp\n## Tipp\n")
     assert slugs(p) == {"grüner-bambus", "rules-0-1023-canonical", "zutaten-3-personen", "tipp", "tipp-1"}
+    assert slugs(page("a.md", "# A b\n## A b\n"), "gitlab") == {"a-b", "a-b-1"}
+
+
+@pytest.mark.parametrize(("heading", "forgejo", "gitlab"), [
+    ("Fragen & Antworten", "fragen-antworten", "fragen--antworten"),
+    ("Version 3.5", "version-3-5", "version-35"),
+    ("Ein/Aus", "ein-aus", "einaus"),
+    ("Größe und Ü", "größe-und-ü", "größe-und-ü"),
+    ("a - b", "a-b", "a---b"),
+])
+def test_slugs_follow_the_anchor_rule(heading, forgejo, gitlab):
+    p = page("a.md", f"# {heading}\n")
+    assert slugs(p) == {forgejo}
+    assert slugs(p, "gitlab") == {gitlab}
 
 
 def test_index(tmp_path):
     r = repo(tmp_path, indexed=["garden/lavendel.md"])
     assert check_index(page("garden/lavendel.md", "# L\n"), r) == []
-    assert codes(check_index(page("homelab/host.md", "# H\n"), r)) == [("INDEX", "warning")]
+    issues = check_index(page("homelab/host.md", "# H\n"), r)
+    assert [(i.code, i.severity, i.message) for i in issues] == [
+        ("INDEX", "warning", "not linked from any README.md or INDEX.md"),
+    ]
+
+
+@pytest.mark.parametrize(("path", "expected"), [
+    ("README.md", True), ("garden/README.md", True), ("INDEX.md", True), ("kitchen/INDEX.md", True),
+    ("index.md", False), ("readme.md", False), ("garden/lavendel.md", False),
+])
+def test_is_index(path, expected):
+    assert is_index(path) is expected
 
 
 def test_fresh_uses_the_type_override(tmp_path):
@@ -216,3 +246,10 @@ def test_placeholders_outside_code(tmp_path):
         (6, "template marker left: YYYY-MM-DD"),
         (8, "template marker left: TODO"),
     ]
+
+
+def test_rule_codes_are_the_codes_the_rules_emit(tmp_path):
+    # one page that breaks every page rule: RULE_CODES (the valid skip_rules) must not drift from the rules
+    text = "---\ntype: fact\nupdated: 2020-01-01\ncolour: red\n---\nTODO [x](nope.md)\n"
+    p = page("garden/Lemon_x.md", text)
+    assert {i.code for rule in PAGE_RULES for i in rule(p, repo(tmp_path))} == RULE_CODES

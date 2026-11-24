@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from knowledge_proxy.core.envelope import Trust
@@ -127,6 +129,7 @@ async def test_read_rejects_unsafe_paths(tools, path):
     assert "invalid page path" in str(exc.value)
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need extra rights on Windows")
 async def test_symlinks_out_of_the_repo_or_into_git_are_not_served(remote, tmp_path):
     (remote.work / "gitconfig.md").symlink_to(".git/config")
     remote.commit("add a link into .git")
@@ -137,6 +140,7 @@ async def test_symlinks_out_of_the_repo_or_into_git_are_not_served(remote, tmp_p
         assert str(exc.value) == f"page not found: {path}"
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need extra rights on Windows")
 async def test_a_md_file_inside_git_is_not_served_through_a_link(remote, tmp_path):
     (remote.work / "gitmd.md").symlink_to(".git/notes.md")  # ends in .md, so only the .git part check stops it
     remote.commit("add a link to a .md file in .git")

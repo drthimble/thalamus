@@ -12,7 +12,7 @@ from pathlib import Path
 
 from knowledge_proxy.sources.wiki.page import Page
 from knowledge_proxy.sources.wiki.pages import is_ignored, load_pages
-from knowledge_proxy.sources.wiki.repo import GIT_BASE_ARGS, RENAME_LOG_ARGS, git_env, parse_renames
+from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, git_base_args, git_env, parse_renames
 from knowledge_proxy.sources.wiki.schema.model import SCHEMA_FILE, ValidateError, load_schema
 from knowledge_proxy.sources.wiki.schema.rules import (
     INDEX_RULES,
@@ -29,7 +29,7 @@ MAX_REPORT = 50  # issue lines in one answer to an agent
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     with tempfile.TemporaryDirectory() as home:
-        cmd = ["git", *GIT_BASE_ARGS, "-C", str(root), *args]
+        cmd = ["git", *git_base_args(), "-C", str(root), *args]
         # git must not walk up to an enclosing repository
         env = {**git_env(Path(home)), "GIT_CEILING_DIRECTORIES": str(Path(root).absolute().parent)}
         return subprocess.run(cmd, env=env, capture_output=True, timeout=60)
@@ -79,7 +79,7 @@ def validate_repo(root: Path, changed_since: str | None = None, today: date | No
     """Issues of the wiki at `root` (needs wiki-schema.toml), sorted by path, severity and line.
 
     With `changed_since` only pages changed since that commit and pages linking to them are checked;
-    INDEX still sees every README.md.
+    INDEX still sees every index page (README.md, INDEX.md).
     """
     root = Path(root)
     schema = load_schema(root / SCHEMA_FILE)
@@ -94,8 +94,11 @@ def validate_repo(root: Path, changed_since: str | None = None, today: date | No
             selected = [path for path, page in pages.items() if path in changed or _targets(page) & changed]
     issues: list[Issue] = []
     for path in selected:
-        for rule in INDEX_RULES if is_index(path) else PAGE_RULES:
-            issues += rule(pages[path], repo)
+        index = is_index(path)
+        type_name = None if index else schema.type_for(path)  # an index page has no type
+        skip = schema.types[type_name].skip_rules if type_name else []
+        for rule in INDEX_RULES if index else PAGE_RULES:
+            issues += [issue for issue in rule(pages[path], repo) if issue.code not in skip]
     return sorted(issues, key=_order)
 
 
