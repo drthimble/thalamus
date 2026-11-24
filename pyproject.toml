@@ -3,13 +3,13 @@ name = "knowledge-proxy"
 version = "0.1.0"
 description = "MCP memory facade: one authenticated endpoint for Hindsight, wikis and more"
 readme = "README.md"
-requires-python = ">=3.13"
+requires-python = ">=3.14"
 dependencies = [
     "fastmcp>=4.0.11,<4.1",
     "httpx2>=2.13",
     "jsonschema>=4.23",
     "pydantic>=2.12",
-    "pyyaml>=6.0",
+    "pyyaml>=6.0.3",
 ]
 
 [project.scripts]
@@ -18,7 +18,7 @@ kp = "knowledge_proxy.cli:main"
 [dependency-groups]
 dev = [
     "pytest>=8.3",
-    "pytest-asyncio>=1.0",
+    "pytest-asyncio>=1.5",
 ]
 
 [build-system]
@@ -30,6 +30,7 @@ packages = ["src/knowledge_proxy"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "fixture-scope"  # an async fixture runs in the event loop of its own scope
 testpaths = ["tests"]
 pythonpath = ["tests"]  # shared helpers such as tests/fakes.py
 addopts = "--import-mode=importlib"
@@ -38,5 +39,5 @@ filterwarnings = [
     "error",
     # fastmcp's run_server_async (fake Hindsight) ends uvicorn by cancelling its task, so uvicorn never closes its
     # listening socket (laddr, no raddr); the garbage collector reports it later, in whatever test runs then
-    '''ignore:Exception ignored in. <socket.socket [^>]*laddr=\([^)]*\)>:pytest.PytestUnraisableExceptionWarning''',
+    '''ignore:Exception ignored while finalizing socket <socket.socket [^>]*laddr=\([^)]*\)>:pytest.PytestUnraisableExceptionWarning''',
 ]

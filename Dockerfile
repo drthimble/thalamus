@@ -1,8 +1,8 @@
 # Build stage: install the locked dependencies and the package into /app/.venv.
-# The venv's scripts and python symlink hard-code /app/.venv and /usr/local/bin/python3.13:
+# The venv's scripts and python symlink hard-code /app/.venv and /usr/local/bin/python3.14:
 # keep that path and the Python version identical in both stages.
-FROM python:3.13-alpine AS build
-COPY --from=ghcr.io/astral-sh/uv:0.12.23 /uv /usr/local/bin/uv
+FROM python:3.14-alpine AS build
+COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
 # Compile .pyc now (site-packages is read-only for kp at runtime); use the image's Python, never a downloaded one.
 ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
@@ -12,7 +12,7 @@ COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
 # Runtime stage: the virtualenv plus git (wiki mirrors), no uv, no sources. Runs as uid 10001.
-FROM python:3.13-alpine
+FROM python:3.14-alpine
 RUN apk add --no-cache git \
  && adduser -D -u 10001 kp \
  && mkdir -p /data /config /run/secrets \
