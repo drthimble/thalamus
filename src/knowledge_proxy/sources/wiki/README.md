@@ -2,8 +2,9 @@
 
 Adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<name>]` section with
 `type = "wiki"` per wiki. Read tools always; write tools only with `mode` (see "Write tools").
-A wiki on GitLab is read the same way: a token with `read_repository`, `repo_url` ending in `.git`,
-`web_url` with `/-/blob/<branch>/` (tried against gitlab.com, 2026-11-24).
+A wiki repository on GitLab (a normal project, not GitLab's built-in wiki) is read the same way: a token
+with `read_repository`, `repo_url` ending in `.git`, `web_url` with `/-/blob/<branch>/` (tried against
+gitlab.com, 2026-11-24).
 
 | Facade tool | Returns |
 |---|---|

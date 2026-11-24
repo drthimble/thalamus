@@ -38,11 +38,12 @@ def auth_header(token: str) -> str:
     return "Authorization: Basic " + base64.b64encode(f"kp:{token}".encode()).decode()
 
 
-def git_env(home: Path, token: str | None = None) -> dict[str, str]:
+def git_env(home: Path, token: str | None = None, windows: bool = IS_WINDOWS) -> dict[str, str]:
     """A clean environment for every git call: no system/global config, no prompts, own HOME.
 
     The token travels only as `http.extraHeader` via GIT_CONFIG_* variables, never in a URL,
     `.git/config` or the argument list. Use together with `-c credential.helper=`.
+    On Windows SYSTEMROOT (without it no sockets), TEMP and TMP pass through when set.
     """
     env = {
         "PATH": os.environ.get("PATH", os.defpath),
@@ -52,6 +53,8 @@ def git_env(home: Path, token: str | None = None) -> dict[str, str]:
         "GIT_TERMINAL_PROMPT": "0",
         "LC_ALL": "C",
     }
+    if windows:
+        env.update({name: os.environ[name] for name in ("SYSTEMROOT", "TEMP", "TMP") if name in os.environ})
     if token:
         env.update(GIT_CONFIG_COUNT="1", GIT_CONFIG_KEY_0="http.extraHeader", GIT_CONFIG_VALUE_0=auth_header(token))
     return env

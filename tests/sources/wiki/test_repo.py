@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import contextlib
 import logging
 import os
 import socket
@@ -44,7 +45,7 @@ def test_auth_header_is_basic_with_kp_user():
 def test_git_env_is_built_from_scratch(monkeypatch, tmp_path):
     monkeypatch.setenv("GIT_DIR", "/elsewhere")
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/hostile")
-    env = git_env(tmp_path)
+    env = git_env(tmp_path, windows=False)
     assert set(env) == {"PATH", "HOME", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT", "LC_ALL"}
     assert (env["HOME"], env["GIT_CONFIG_GLOBAL"], env["GIT_TERMINAL_PROMPT"]) == (str(tmp_path), os.devnull, "0")
     with_token = git_env(tmp_path, TOKEN)
@@ -63,10 +64,18 @@ def test_git_env_without_path_falls_back_to_the_default_path(monkeypatch, tmp_pa
     assert git_env(tmp_path)["PATH"] == os.defpath
 
 
+def test_windows_git_env_passes_systemroot_and_temp(monkeypatch, tmp_path):
+    monkeypatch.setenv("SYSTEMROOT", r"C:\Windows")  # without it git cannot open sockets on Windows
+    monkeypatch.setenv("TEMP", r"C:\Temp")
+    monkeypatch.delenv("TMP", raising=False)  # absent stays absent
+    env = git_env(tmp_path, windows=True)
+    assert (env["SYSTEMROOT"], env["TEMP"]) == (r"C:\Windows", r"C:\Temp")
+    assert "TMP" not in env
+    assert "SYSTEMROOT" not in git_env(tmp_path, windows=False)
+
+
 def test_windows_git_args_allow_long_paths():
-    args = git_base_args(windows=True)
-    assert "core.longpaths=true" in args
-    assert args[: len(GIT_BASE_ARGS)] == GIT_BASE_ARGS
+    assert git_base_args(windows=True) == (*GIT_BASE_ARGS, "-c", "core.longpaths=true")
 
 
 def test_posix_git_args_unchanged():
@@ -197,7 +206,8 @@ def test_remove_tree_stays_silent_where_a_write_bit_cannot_help(tmp_path):
     try:
         remove_tree(tmp_path / "clone")  # leaves what it cannot remove, as ignore_errors=True did
     finally:
-        locked.chmod(0o755)
+        with contextlib.suppress(FileNotFoundError):  # as root mode 0 does not block: the tree is gone
+            locked.chmod(0o755)
 
 
 # --- renames --------------------------------------------------------------------------------
