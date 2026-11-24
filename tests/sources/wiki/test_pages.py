@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from knowledge_proxy.sources.wiki.pages import is_ignored, load_pages
@@ -19,6 +21,7 @@ def test_is_ignored(path, patterns, ignored):
     assert is_ignored(path, patterns) is ignored
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need extra rights on Windows")
 def test_load_pages_skips_git_symlinks_ignored_and_undecodable(remote):
     (remote.work / "broken.md").write_bytes(b"# Broken \xff\n")
     (remote.work / "notes.txt").write_text("not markdown")

@@ -16,6 +16,9 @@ import os
 import re
 import shutil
 import signal
+import stat
+import subprocess
+import sys
 import time
 from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
@@ -25,6 +28,7 @@ from knowledge_proxy.core.source import one_line
 
 log = logging.getLogger(__name__)
 
+IS_WINDOWS = sys.platform == "win32"
 FETCH_TIMEOUT = 15.0  # default for every git call except clone
 COMMIT_ID = re.compile(r"[0-9a-f]{7,40}")  # a full or short commit id in lower case
 
@@ -41,10 +45,10 @@ def git_env(home: Path, token: str | None = None) -> dict[str, str]:
     `.git/config` or the argument list. Use together with `-c credential.helper=`.
     """
     env = {
-        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "PATH": os.environ.get("PATH", os.defpath),
         "HOME": str(home),
         "GIT_CONFIG_NOSYSTEM": "1",
-        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_GLOBAL": os.devnull,
         "GIT_TERMINAL_PROMPT": "0",
         "LC_ALL": "C",
     }
@@ -54,6 +58,36 @@ def git_env(home: Path, token: str | None = None) -> dict[str, str]:
 
 
 GIT_BASE_ARGS = ("-c", "credential.helper=", "-c", "core.quotePath=false", "-c", "http.followRedirects=false")
+
+
+def git_base_args(windows: bool = IS_WINDOWS) -> tuple[str, ...]:
+    """`GIT_BASE_ARGS`, on Windows with long paths: without the system config git there lacks `core.longpaths`."""
+    return (*GIT_BASE_ARGS, "-c", "core.longpaths=true") if windows else GIT_BASE_ARGS
+
+
+def kill_tree(pid: int, windows: bool = IS_WINDOWS) -> None:
+    """Kill git and its helpers (git-remote-http); a process that is gone already is fine."""
+    if windows:  # taskkill fails on a process that is gone; there is nothing left to do then
+        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL, capture_output=True)
+    else:  # git runs in its own process group (`start_new_session`)
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(pid, signal.SIGKILL)
+
+
+def remove_tree(path: Path) -> None:
+    """Like `shutil.rmtree(path, ignore_errors=True)`, but also removes read-only files: on Windows git's objects
+    are read-only and cannot be deleted until that is cleared. What still cannot be removed stays, silently."""
+
+    def writable_again(func: Callable[[str], object], name: str, _exc: BaseException) -> None:
+        with contextlib.suppress(OSError):
+            mode = os.lstat(name).st_mode
+            if not stat.S_ISLNK(mode):  # chmod follows links: a wiki's link may point out of the tree
+                os.chmod(name, mode | stat.S_IWRITE)
+            func(name)
+
+    shutil.rmtree(path, onexc=writable_again)
+
+
 RENAME_LOG_ARGS = ("log", "-M", "--diff-filter=R", "--name-status", "-z", "--format=", "HEAD")
 
 
@@ -117,7 +151,7 @@ class GitError(Exception):
 
 
 class Git:
-    """Runs git with the isolated environment (`git_env` plus `GIT_BASE_ARGS`)."""
+    """Runs git with the isolated environment (`git_env` plus `git_base_args()`)."""
 
     def __init__(self, home: Path, token: str | None = None, identity: tuple[str, str] | None = None):
         self.home = home
@@ -142,14 +176,14 @@ class Git:
             self.home.mkdir(parents=True, exist_ok=True)
             proc = await asyncio.create_subprocess_exec(
                 "git",
-                *GIT_BASE_ARGS,
+                *git_base_args(),
                 *args,
                 cwd=cwd,
                 env=env,
                 stdin=asyncio.subprocess.DEVNULL,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                start_new_session=True,  # own process group: a kill also reaches git-remote-http
+                start_new_session=True,  # own process group: a kill also reaches git-remote-http (Windows: ignored)
             )
         except OSError as exc:
             log.warning("git %s could not start: %r", command, exc)
@@ -162,8 +196,7 @@ class Git:
             raise GitError(f"git {command} timed out") from None
         finally:
             if proc.returncode is None:  # timeout or cancellation: never leave git or its helpers running
-                with contextlib.suppress(ProcessLookupError):
-                    os.killpg(proc.pid, signal.SIGKILL)
+                kill_tree(proc.pid)
                 await proc.wait()
         if proc.returncode != 0:
             detail = one_line(err.decode("utf-8", errors="replace"))
@@ -267,7 +300,7 @@ class WikiMirror:
         log.info("%s: cloning %s", self.name, self.repo_url)
         # Clone aside and move into place: a clone killed midway must not leave an adoptable half tree.
         scratch = self.directory.with_name(self.directory.name + ".clone")  # source names have no '.', no clash
-        shutil.rmtree(scratch, ignore_errors=True)
+        remove_tree(scratch)
         try:
             self.directory.parent.mkdir(parents=True, exist_ok=True)
         except OSError as exc:
@@ -276,7 +309,7 @@ class WikiMirror:
             "clone", "--quiet", "--branch", self.branch, "--single-branch", "--", self.repo_url, str(scratch),
             timeout=CLONE_TIMEOUT,
         )
-        shutil.rmtree(self.directory, ignore_errors=True)  # a broken or foreign mirror is disposable
+        remove_tree(self.directory)  # a broken or foreign mirror is disposable
         try:
             scratch.rename(self.directory)
         except OSError as exc:

@@ -3,6 +3,8 @@ import base64
 import logging
 import os
 import socket
+import stat
+import subprocess
 import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -11,15 +13,19 @@ from pathlib import Path
 import pytest
 
 from knowledge_proxy.sources.wiki.repo import (
+    GIT_BASE_ARGS,
     Git,
     GitError,
     WikiMirror,
     auth_header,
     follow_rename,
+    git_base_args,
     git_env,
+    kill_tree,
     last_name,
     name_status,
     parse_renames,
+    remove_tree,
     rename_steps,
 )
 
@@ -39,11 +45,43 @@ def test_git_env_is_built_from_scratch(monkeypatch, tmp_path):
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", "/hostile")
     env = git_env(tmp_path)
     assert set(env) == {"PATH", "HOME", "GIT_CONFIG_NOSYSTEM", "GIT_CONFIG_GLOBAL", "GIT_TERMINAL_PROMPT", "LC_ALL"}
-    assert (env["HOME"], env["GIT_CONFIG_GLOBAL"], env["GIT_TERMINAL_PROMPT"]) == (str(tmp_path), "/dev/null", "0")
+    assert (env["HOME"], env["GIT_CONFIG_GLOBAL"], env["GIT_TERMINAL_PROMPT"]) == (str(tmp_path), os.devnull, "0")
     with_token = git_env(tmp_path, TOKEN)
     assert with_token["GIT_CONFIG_COUNT"] == "1"
     assert with_token["GIT_CONFIG_KEY_0"] == "http.extraHeader"
     assert with_token["GIT_CONFIG_VALUE_0"] == f"Authorization: {BASIC}"
+
+
+def test_git_env_global_config_is_devnull(monkeypatch, tmp_path):
+    monkeypatch.setattr(os, "devnull", "nul")  # Windows has no /dev/null
+    assert git_env(tmp_path)["GIT_CONFIG_GLOBAL"] == "nul"
+
+
+def test_git_env_without_path_falls_back_to_the_default_path(monkeypatch, tmp_path):
+    monkeypatch.delenv("PATH")
+    assert git_env(tmp_path)["PATH"] == os.defpath
+
+
+def test_windows_git_args_allow_long_paths():
+    args = git_base_args(windows=True)
+    assert "core.longpaths=true" in args
+    assert args[: len(GIT_BASE_ARGS)] == GIT_BASE_ARGS
+
+
+def test_posix_git_args_unchanged():
+    assert git_base_args(windows=False) == GIT_BASE_ARGS
+
+
+def test_kill_tree_on_windows_calls_taskkill(monkeypatch):
+    calls = []
+
+    def run(cmd, **kwargs):
+        calls.append(cmd)
+        return subprocess.CompletedProcess(cmd, 128)  # taskkill fails on a process that is gone: no error
+
+    monkeypatch.setattr(subprocess, "run", run)
+    kill_tree(123, windows=True)
+    assert calls == [["taskkill", "/T", "/F", "/PID", "123"]]
 
 
 class Recorder(BaseHTTPRequestHandler):
@@ -125,6 +163,29 @@ async def test_timeout_kills_git_and_its_http_helper(tmp_path):
         conn.close()
     finally:
         listener.close()
+
+
+@pytest.fixture
+def read_only_blocks_delete(monkeypatch):
+    """Windows semantics: a read-only file (git's objects) cannot be deleted until its read-only bit is cleared."""
+    unlink = os.unlink
+
+    def guarded(path, *, dir_fd=None):
+        if not os.stat(path, dir_fd=dir_fd, follow_symlinks=False).st_mode & stat.S_IWRITE:
+            raise PermissionError(13, "Access is denied", path)
+        unlink(path, dir_fd=dir_fd)
+
+    monkeypatch.setattr(os, "unlink", guarded)
+
+
+def test_remove_tree_clears_read_only_files(tmp_path, read_only_blocks_delete):
+    tree = tmp_path / "clone"
+    (tree / "objects").mkdir(parents=True)
+    (tree / "objects" / "pack").write_text("x")
+    (tree / "objects" / "pack").chmod(0o444)
+    remove_tree(tree)
+    assert not tree.exists()
+    remove_tree(tree)  # a missing tree is fine
 
 
 # --- renames --------------------------------------------------------------------------------
@@ -328,6 +389,15 @@ async def test_adopted_clone_reports_the_last_good_sync_not_the_last_fetch_attem
 async def test_defective_clone_is_replaced(remote, tmp_path):
     await mirror(tmp_path, remote.url).ensure()
     (tmp_path / "mirror" / ".git" / "HEAD").write_text("garbage\n")
+    m = mirror(tmp_path, remote.url)
+    await m.ensure()
+    assert "clone" in m.git.calls
+    assert (m.head, m.error) == (remote.git("rev-parse", "HEAD").strip(), None)
+
+
+async def test_a_clone_with_read_only_objects_is_replaced(remote, tmp_path, read_only_blocks_delete):
+    await mirror(tmp_path, remote.url).ensure()
+    (tmp_path / "mirror" / ".git" / "HEAD").write_text("garbage\n")  # the objects git wrote stay read-only
     m = mirror(tmp_path, remote.url)
     await m.ensure()
     assert "clone" in m.git.calls

@@ -3,6 +3,7 @@
 import json
 import shutil
 import subprocess
+import sys
 import time
 from collections.abc import Iterable
 from pathlib import Path
@@ -305,6 +306,8 @@ def empty_remote(tmp_path) -> Remote:
 @pytest.fixture
 def utc_tz():
     """The process runs in UTC, as in the container: the dates of `history_remote` are local dates."""
+    if sys.platform == "win32":
+        pytest.skip("time.tzset is POSIX-only")
     with pytest.MonkeyPatch.context() as patch:
         patch.setenv("TZ", "UTC")
         time.tzset()

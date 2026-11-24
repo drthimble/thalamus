@@ -12,7 +12,7 @@ from pathlib import Path
 
 from knowledge_proxy.sources.wiki.page import Page
 from knowledge_proxy.sources.wiki.pages import is_ignored, load_pages
-from knowledge_proxy.sources.wiki.repo import GIT_BASE_ARGS, RENAME_LOG_ARGS, git_env, parse_renames
+from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, git_base_args, git_env, parse_renames
 from knowledge_proxy.sources.wiki.schema.model import SCHEMA_FILE, ValidateError, load_schema
 from knowledge_proxy.sources.wiki.schema.rules import (
     INDEX_RULES,
@@ -29,7 +29,7 @@ MAX_REPORT = 50  # issue lines in one answer to an agent
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
     with tempfile.TemporaryDirectory() as home:
-        cmd = ["git", *GIT_BASE_ARGS, "-C", str(root), *args]
+        cmd = ["git", *git_base_args(), "-C", str(root), *args]
         # git must not walk up to an enclosing repository
         env = {**git_env(Path(home)), "GIT_CEILING_DIRECTORIES": str(Path(root).absolute().parent)}
         return subprocess.run(cmd, env=env, capture_output=True, timeout=60)

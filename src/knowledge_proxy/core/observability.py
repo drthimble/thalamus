@@ -27,7 +27,8 @@ class CallLog:
         line = line.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("\x85", "\\u0085")
         self._rotate_if_needed()
         fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
-        os.fchmod(fd, 0o600)  # also tightens a file that already existed with looser rights
+        if hasattr(os, "fchmod"):  # not on Windows
+            os.fchmod(fd, 0o600)  # also tightens a file that already existed with looser rights
         with os.fdopen(fd, "a", encoding="utf-8") as handle:
             handle.write(line + "\n")
 

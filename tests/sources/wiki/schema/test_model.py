@@ -1,3 +1,5 @@
+import sys
+
 import pytest
 
 from knowledge_proxy.sources.wiki.schema.model import ValidateError, load_schema
@@ -96,6 +98,7 @@ def test_invalid_schemas_are_rejected(tmp_path, text, message):
         load_schema(write(tmp_path, text))
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="symlinks need extra rights on Windows")
 def test_a_symlinked_schema_file_is_rejected(tmp_path):
     target = tmp_path / "elsewhere.toml"
     target.write_text("base = 1\n", encoding="utf-8")
