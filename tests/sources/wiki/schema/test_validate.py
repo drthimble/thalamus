@@ -37,6 +37,42 @@ def test_index_md_is_an_index_page_too(wiki):
     ]
 
 
+FACT = "---\ntype: fact\nupdated: 2026-06-03\n---\n"
+
+
+def schema_text(wiki):
+    return (wiki.work / "wiki-schema.toml").read_text(encoding="utf-8")
+
+
+def placeholders(issues):
+    return [i.path for i in issues if i.code == "PLACEHOLDER"]
+
+
+def test_skipped_rule_is_silent_for_its_type(wiki):
+    wiki.write({
+        "wiki-schema.toml": schema_text(wiki) + '[types.chat]\npaths = ["chats/**"]\nskip_rules = ["PLACEHOLDER"]\n',
+        "chats/x.md": FACT + "# X\n\nport <wan-port>\n",
+        "pages/y.md": FACT + "# Y\n\n<x>\n",
+    })
+    assert placeholders(validate_repo(wiki.work, today=TODAY)) == ["homelab/host.md", "pages/y.md"]
+
+
+def test_index_pages_ignore_skip_rules(wiki):
+    # the fact glob "**" matches README.md too, but an index page has no type
+    schema = schema_text(wiki).replace('paths = ["**"]\n', 'paths = ["**"]\nskip_rules = ["PLACEHOLDER"]\n')
+    readme = "# Wiki <x>\n\n- [Ports](homelab/ports.md)\n- [Garden](garden/README.md)\n"
+    wiki.write({"wiki-schema.toml": schema, "README.md": readme})
+    assert placeholders(validate_repo(wiki.work, today=TODAY)) == ["README.md"]
+
+
+def test_link_check_uses_the_wiki_anchor_rule(wiki):
+    links = "[gitlab](#fragen--antworten) [forgejo](#fragen-antworten) [host](host.md)"
+    page = FACT + f"# Ports\n\n## Fragen & Antworten\n\n{links}\n"
+    wiki.write({"wiki-schema.toml": 'anchors = "gitlab"\n' + schema_text(wiki), "homelab/ports.md": page})
+    issues = [i for i in validate_repo(wiki.work, today=TODAY) if i.code == "LINK"]
+    assert [i.message for i in issues] == ["anchor #fragen-antworten not found in homelab/ports.md"]
+
+
 def test_issues_are_sorted_by_path_severity_and_line(wiki):
     wiki.write({"garden/lavendel.md": "# Lavendel\n\n[x](gone.md)\n"})
     wiki.write({"garden/README.md": "no title\n- [L](lavendel.md)\n"})

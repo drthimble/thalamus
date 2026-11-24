@@ -94,8 +94,11 @@ def validate_repo(root: Path, changed_since: str | None = None, today: date | No
             selected = [path for path, page in pages.items() if path in changed or _targets(page) & changed]
     issues: list[Issue] = []
     for path in selected:
-        for rule in INDEX_RULES if is_index(path) else PAGE_RULES:
-            issues += rule(pages[path], repo)
+        index = is_index(path)
+        type_name = None if index else schema.type_for(path)  # an index page has no type
+        skip = schema.types[type_name].skip_rules if type_name else []
+        for rule in INDEX_RULES if index else PAGE_RULES:
+            issues += [issue for issue in rule(pages[path], repo) if issue.code not in skip]
     return sorted(issues, key=_order)
 
 

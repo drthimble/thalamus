@@ -7,14 +7,16 @@ import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import PurePosixPath
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 from urllib.parse import unquote
 
 from jsonschema import Draft202012Validator
 
 from knowledge_proxy.sources.wiki.page import FENCE, INLINE_CODE, Page, Section
 from knowledge_proxy.sources.wiki.repo import follow_rename
-from knowledge_proxy.sources.wiki.schema.model import TypeRule, WikiSchema
+
+if TYPE_CHECKING:  # model imports RULE_CODES from here
+    from knowledge_proxy.sources.wiki.schema.model import TypeRule, WikiSchema
 
 Severity = Literal["error", "warning", "info"]
 
@@ -151,12 +153,19 @@ def link_target(page_path: str, href: str) -> tuple[str, str] | None:
     return posixpath.normpath(posixpath.join(base, raw.lstrip("/"))), unquote(anchor)
 
 
-def slugs(page: Page) -> set[str]:
-    """Heading anchors as Forgejo builds them; repeated headings get -1, -2, …"""
+def slugs(page: Page, anchors: str = "forgejo") -> set[str]:
+    """Heading anchors as the forge builds them; repeated headings get -1, -2, …
+
+    forgejo: the runs of word characters joined by `-`, lowercase. gitlab: lowercase, everything but word
+    characters, `-` and the space removed, then every space a `-` (no run of `-` collapsed).
+    """
     seen: dict[str, int] = {}
     result = set()
     for heading in page.headings:
-        slug = "-".join(re.findall(r"\w+", heading.text)).lower()
+        if anchors == "gitlab":
+            slug = re.sub(r"[^\w\- ]", "", heading.text.lower()).replace(" ", "-")
+        else:
+            slug = "-".join(re.findall(r"\w+", heading.text)).lower()
         count = seen.get(slug, 0)
         seen[slug] = count + 1
         result.add(f"{slug}-{count}" if count else slug)
@@ -193,7 +202,7 @@ def check_link(page: Page, repo: Repo) -> list[Issue]:
             issues.append(Issue("LINK", "error", page.path, link.line, f"link target missing: {link.target}", fix))
         elif anchor and path in repo.pages:
             if path not in anchors:
-                anchors[path] = slugs(repo.pages[path])
+                anchors[path] = slugs(repo.pages[path], repo.schema.anchors)
             if anchor not in anchors[path]:
                 issues.append(Issue("LINK", "error", page.path, link.line, f"anchor #{anchor} not found in {path}"))
     return issues
@@ -240,3 +249,7 @@ PAGE_RULES = (
     check_index, check_fresh, check_name, check_placeholder,
 )
 INDEX_RULES = (check_title, check_link, check_placeholder)  # README.md and INDEX.md files are index pages
+# every code the rules above emit: what [types.*] skip_rules may name
+RULE_CODES = frozenset({
+    "FM", "FM_UNKNOWN", "TITLE", "SECTION", "KEYS", "LINK", "INDEX", "FRESH", "NAME", "PLACEHOLDER",
+})

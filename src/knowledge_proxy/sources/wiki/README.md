@@ -139,7 +139,10 @@ age: the source's `purpose` tells agents how to read `updated`. With a write `mo
 `wiki-schema.toml` from the write clone (see "Write tools"). `kp validate <repo>` checks the format; its rules
 (`base = 1`, one function per code) are in `schema/rules.py`. The validator refuses a symlinked
 `wiki-schema.toml` and `$ref`, `$dynamicRef` or `$recursiveRef` in its front matter schemas, so it never reads
-outside the clone or the network. Heading anchors are checked the way Forgejo builds them. `ignore` in
+outside the clone or the network. Heading anchors are checked the way the forge builds them: `anchors =
+"forgejo"` (default) or `"gitlab"`. `skip_rules` in `[types.<t>]` lists issue codes not reported for pages of
+that type (an unknown code is a schema error; index pages have no type). `managed_by = "spine"` marks a wiki
+that the knowledge-pipeline (Spine) writes. `ignore` in
 `wiki-schema.toml` affects the validator and, with a write `mode`, the write tools (those paths are never written);
 for search, read and list only the source's own `ignore` (config) counts.
 

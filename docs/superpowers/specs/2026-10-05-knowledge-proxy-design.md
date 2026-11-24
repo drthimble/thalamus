@@ -941,6 +941,8 @@ Relative Markdown-Links, `README.md` als Index pro Ordner (Spine-Wikis: kurze `R
 base   = 1                                  # Basis-Regeln, versioniert im Validator
 ignore = ["skill/**", "**/_*.md", "SCHEMA.md"]  # **/_*.md trifft auch _template.md
 max_age_days = 365
+anchors = "forgejo"                         # Anker wie die Forge sie bildet: "forgejo" (Vorgabe) oder "gitlab"
+# managed_by = "spine"                      # die Pipeline (Spine) schreibt dieses Wiki
 
 [frontmatter]                               # JSON Schema (Draft 2020-12), in TOML geschrieben
 type = "object"
@@ -971,6 +973,9 @@ der Typname). Abschnittsnamen werden tolerant verglichen (Groß-/Kleinschreibung
 Doppelpunkt, abschließende Klammer wie in `Zutaten (3 Personen):`). Steht im Front Matter ein
 `type`, muss er zum Glob-Typ passen. Jede `README.md` und jede `INDEX.md` ist eine Indexseite: Für
 sie gelten nur `TITLE`, `LINK` und `PLACEHOLDER`, und nur sie zählen als Linkquelle für `INDEX`.
+`skip_rules = ["PLACEHOLDER"]` in `[types.<typ>]` meldet diese Codes für Seiten des Typs nicht (Spine:
+Chats zitieren `<…>` wörtlich); ein unbekannter Code ist ein Fehler beim Laden. Indexseiten haben keinen
+Typ, für sie greift `skip_rules` nie.
 
 **Front Matter per JSON Schema:** `[frontmatter]` ist Standard-JSON-Schema; ein Typ kann ein
 eigenes Fragment `[types.<typ>.frontmatter]` mitbringen, das per `allOf` dazukommt und die Basis
@@ -1003,7 +1008,10 @@ URL-dekodiert und relativ zur Seite aufgelöst (`/x.md` vom Repo-Root); ein Ziel
 ein Fehler; Schemata (`https:`, `mailto:` …) und `//host/…` werden übersprungen; Links in ignorierte
 Dateien werden geprüft. Anker werden nur in `.md`-Zielen geprüft und aus dem Rohtext der Überschrift
 so gebildet wie bei Forgejo (Buchstaben, Ziffern und `_` in Kleinschreibung, jede andere Folge wird ein
-`-`; Wiederholungen `-1`, `-2`; eine Überschrift mit Link weicht ab, weil Forgejo nur den Linktext nimmt). `PLACEHOLDER` übergeht Autolinks, Kommentare,
+`-`; Wiederholungen `-1`, `-2`; eine Überschrift mit Link weicht ab, weil Forgejo nur den Linktext nimmt), mit
+`anchors = "gitlab"` wie bei GitLab (Kleinschreibung, alles außer Buchstaben, Ziffern, `_`, `-` und Leerzeichen
+entfällt, dann jedes Leerzeichen ein `-`, ohne `-`-Folgen zusammenzufassen). `PLACEHOLDER` übergeht
+Autolinks, Kommentare,
 schließende und gängige Inline-HTML-Tags (`<br>`, `<details>` …), Vergleiche, Pfeile und Linkziele in
 spitzen Klammern.
 

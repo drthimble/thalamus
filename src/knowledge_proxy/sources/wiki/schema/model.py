@@ -8,9 +8,10 @@ from typing import Any, Literal
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
-from pydantic import Field, ValidationError
+from pydantic import Field, ValidationError, field_validator
 
 from knowledge_proxy.core.config import StrictModel
+from knowledge_proxy.sources.wiki.schema.rules import RULE_CODES
 
 SCHEMA_FILE = "wiki-schema.toml"
 REFERENCES = {"$ref", "$dynamicRef", "$recursiveRef"}  # jsonschema would fetch URLs or read files for these
@@ -26,6 +27,15 @@ class TypeRule(StrictModel):
     keys: list[str] = []  # expected "- **Key**: Value" facts
     max_age_days: int | None = Field(None, ge=1)  # overrides the top-level value
     frontmatter: dict[str, Any] | None = None  # JSON Schema fragment, combined with [frontmatter] via allOf
+    skip_rules: list[str] = []  # issue codes not reported for pages of this type (index pages have no type)
+
+    @field_validator("skip_rules")
+    @classmethod
+    def _known_codes(cls, codes: list[str]) -> list[str]:
+        if unknown := [code for code in codes if code not in RULE_CODES]:
+            known = ", ".join(sorted(RULE_CODES))
+            raise ValueError(f"unknown rule code {', '.join(map(repr, unknown))} (known: {known})")
+        return codes
 
 
 class WikiSchema(StrictModel):
@@ -34,6 +44,8 @@ class WikiSchema(StrictModel):
     max_age_days: int | None = Field(None, ge=1)
     frontmatter: dict[str, Any] = {}  # JSON Schema (Draft 2020-12) for every page
     types: dict[str, TypeRule] = {}
+    anchors: Literal["forgejo", "gitlab"] = "forgejo"  # how the forge builds heading anchors (LINK)
+    managed_by: Literal["spine"] | None = None  # the knowledge-pipeline (Spine) writes this wiki
 
     def type_for(self, path: str) -> str | None:
         """The type with the most specific matching glob: most literal characters, then the longer glob."""

@@ -83,6 +83,8 @@ def test_max_age_and_frontmatter_fragment_per_type(tmp_path):
         ("base = 1\n[types.fact]\npaths = [\"**\"]\nsection = [\"Facts\"]\n", "section"),
         ("base = 1\n[types.fact]\npaths = []\n", "paths"),
         ("base = \n", "line 1"),
+        ('base = 1\nanchors = "github"\n', "anchors"),
+        ('base = 1\nmanaged_by = "me"\n', "managed_by"),
         (
             'base = 1\n[types.fact]\npaths = ["**"]\nfrontmatter = { properties = { x = { "$ref" = "https://example.invalid/s.json" } } }\n',
             r"types.fact.frontmatter\] uses unsupported keywords: \$ref",
@@ -106,3 +108,19 @@ def test_a_symlinked_schema_file_is_rejected(tmp_path):
 def test_missing_schema_file(tmp_path):
     with pytest.raises(ValidateError, match="wiki-schema.toml not found"):
         load_schema(tmp_path / "wiki-schema.toml")
+
+
+def test_new_keys_load(tmp_path):
+    text = 'base = 1\nanchors = "gitlab"\nmanaged_by = "spine"\n'
+    text += '[types.chat]\npaths = ["chats/**"]\nskip_rules = ["PLACEHOLDER", "FRESH"]\n'
+    schema = load_schema(write(tmp_path, text))
+    assert (schema.anchors, schema.managed_by) == ("gitlab", "spine")
+    assert schema.types["chat"].skip_rules == ["PLACEHOLDER", "FRESH"]
+    default = load_schema(write(tmp_path, 'base = 1\n[types.fact]\npaths = ["**"]\n'))
+    assert (default.anchors, default.managed_by, default.types["fact"].skip_rules) == ("forgejo", None, [])
+
+
+def test_skip_rules_must_name_known_codes(tmp_path):
+    text = 'base = 1\n[types.chat]\npaths = ["chats/**"]\nskip_rules = ["PLACEHOLDR"]\n'
+    with pytest.raises(ValidateError, match="unknown rule code 'PLACEHOLDR'"):
+        load_schema(write(tmp_path, text))
