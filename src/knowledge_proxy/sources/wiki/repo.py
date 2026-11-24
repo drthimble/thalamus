@@ -79,6 +79,8 @@ def remove_tree(path: Path) -> None:
     are read-only and cannot be deleted until that is cleared. What still cannot be removed stays, silently."""
 
     def writable_again(func: Callable[[str], object], name: str, _exc: BaseException) -> None:
+        if func not in (os.unlink, os.rmdir):  # e.g. os.open of a folder without rights: a write bit cannot help
+            return
         with contextlib.suppress(OSError):
             mode = os.lstat(name).st_mode
             if not stat.S_ISLNK(mode):  # chmod follows links: a wiki's link may point out of the tree

@@ -5,6 +5,7 @@ import os
 import socket
 import stat
 import subprocess
+import sys
 import threading
 from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
@@ -186,6 +187,17 @@ def test_remove_tree_clears_read_only_files(tmp_path, read_only_blocks_delete):
     remove_tree(tree)
     assert not tree.exists()
     remove_tree(tree)  # a missing tree is fine
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="POSIX file modes")
+def test_remove_tree_stays_silent_where_a_write_bit_cannot_help(tmp_path):
+    locked = tmp_path / "clone" / "objects"
+    locked.mkdir(parents=True)
+    locked.chmod(0)  # rmtree cannot even open it
+    try:
+        remove_tree(tmp_path / "clone")  # leaves what it cannot remove, as ignore_errors=True did
+    finally:
+        locked.chmod(0o755)
 
 
 # --- renames --------------------------------------------------------------------------------
