@@ -210,6 +210,20 @@ async def test_cancelled_direct_call_ends_only_its_request(config, running, buil
     assert old.stopped
 
 
+async def test_job_cancelled_by_its_guard_says_so_on_fetch(config, running, built, monkeypatch):
+    monkeypatch.setattr(stand_module, "_deadline", lambda source: 0.1)
+    live, mcp = await running(config({"alpha": "Alpha."}))
+    old = built.last("alpha")
+    async with asgi_client(mcp, auth="tok-desktop") as client:
+        ticket = await client.call_tool("alpha_whoami", {"text": "x", "hold": True})
+        config({"alpha": "Alpha, changed."})
+        assert await live.reload()  # never released: the guard cancels the job
+        fetched = await client.call_tool("fetch_result", {"job": ticket.structured_content["job"]}, raise_on_error=False)
+    assert fetched.is_error
+    assert fetched.content[0].text == "alpha_whoami was stopped: its source is being reconfigured; try again in a moment"
+    assert old.stopped
+
+
 async def test_right_on_missing_source_is_harmless(config, running):
     clients = {"hermes": (["ghost", "alpha"], None)}
     live, mcp = await running(config({"alpha": "Alpha."}, clients))

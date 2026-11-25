@@ -227,13 +227,14 @@ async def _call(cap: Capability, args: tuple, kwargs: dict) -> ToolResult:
     return to_tool_result(envelope)
 
 
-def _result(cap: Capability, task: asyncio.Task[ToolResult]) -> ToolResult:
+def _result(tool: str, task: asyncio.Task[ToolResult]) -> ToolResult:
     """The result of a finished call task. Only a guard cancels the task alone, when its source drains past the
-    deadline (spec §5.7): that ends this call with a message, never the request or the session."""
+    deadline (spec §5.7): that ends this call with a message, never the request or the session. So does fetching
+    the result of a job the guard cancelled."""
     try:
         return task.result()
     except asyncio.CancelledError as exc:
-        raise ToolError(f"{cap.name} was stopped: its source is being reconfigured; try again in a moment") from exc
+        raise ToolError(f"{tool} was stopped: its source is being reconfigured; try again in a moment") from exc
 
 
 @dataclass(frozen=True)
@@ -345,7 +346,7 @@ class LiveTools(Provider):
                 current = asyncio.current_task()
                 if current is not None and current.cancelling():
                     raise
-                return _result(cap, task)
+                return _result(cap.name, task)
         return await self._ticket(principal, cap, args, kwargs)
 
     async def _ticket(self, principal: Principal, cap: Capability, args: tuple, kwargs: dict) -> ToolResult:
@@ -364,7 +365,7 @@ class LiveTools(Provider):
         finally:
             self.waiting[owner] -= 1
         if task.done():
-            return _result(cap, task)
+            return _result(cap.name, task)
         job = jobs.add(owner, cap.name, _summary(args, kwargs), task, started)
         return ticket_result(job, jobs.clock() - started, jobs.ttl)
 
@@ -382,10 +383,10 @@ class LiveTools(Provider):
         if not found.task.done():
             return ticket_result(found, self.jobs.clock() - found.started, self.jobs.ttl)
         try:
-            return found.task.result()
+            return _result(found.tool, found.task)  # jobs close only with the server: a cancel is the guard's
         except ToolError:
             raise
-        except (Exception, asyncio.CancelledError) as exc:  # masked like a direct call; details logged at job end
+        except Exception as exc:  # masked like a direct call; details logged at job end
             raise ToolError(f"Error calling tool {found.tool!r}") from exc
 
 
