@@ -1,4 +1,35 @@
+{# The page Log (web.log): the filters (GET /log: a user, a tool, an outcome among those of the
+   entries read, each "any" by default), "Filter", "Reset" while one is chosen, and "Refresh",
+   which fetches the rows alone with the filters as they are set (GET /log/rows, htmx) into the
+   table's body; the table: time, user, token, tool, arguments, outcome, items and duration of
+   the latest calls, newest first (_log_rows.html). #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head %}
+{% from "_ui.html" import page_head, card %}
 {% block title %}{{ t("log.title") }}{% endblock %}
 {% block head %}{{ page_head(t("log.title")) }}{% endblock %}
+
+{% block main %}
+<div class="help plain" data-help><p>{{ t("log.help") }}</p></div>
+<form class="filter" id="log-filter" method="get" action="/log"><fieldset>
+  {% for name, values in view.options.items() %}
+  {% set label = "log.filter." ~ name %}
+  <label class="field">{{ t(label) }}
+    <select name="{{ name }}">
+      <option value="">{{ t("log.filter.any") }}</option>
+      {% for value in values %}<option value="{{ value }}"{% if value == view.chosen[name] %} selected{% endif %}>{% if name == "outcome" and value in outcomes %}{% set text = "log.outcome." ~ value %}{{ t(text) }}{% else %}{{ value }}{% endif %}</option>{% endfor %}
+    </select>
+  </label>
+  {% endfor %}
+  <button class="btn plain" type="submit">{{ t("log.filter.apply") }}</button>
+  {% if view.chosen.values()|select|list %}<a class="btn plain" href="/log">{{ t("log.filter.reset") }}</a>{% endif %}
+  <button class="btn primary" type="button" hx-get="/log/rows" hx-include="#log-filter" hx-target="#log-rows">{{ t("log.refresh") }}</button>
+</fieldset></form>
+{% call card(none, card="log", id="log") %}
+<div class="table-wrap"><table class="list">
+  <thead><tr><th>{{ t("log.list.time") }}</th><th>{{ t("log.list.user") }}</th><th class="minor">{{ t("log.list.token") }}</th><th>{{ t("log.list.tool") }}</th><th class="title">{{ t("log.list.args") }}</th><th>{{ t("log.list.outcome") }}</th><th>{{ t("log.list.items") }}</th><th>{{ t("log.list.ms") }}</th></tr></thead>
+  <tbody id="log-rows">
+{% include "_log_rows.html" %}
+  </tbody>
+</table></div>
+{% endcall %}
+{% endblock %}

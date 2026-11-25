@@ -283,6 +283,37 @@ max_trust = "Choose a trust level or no limit."
 
 [log]
 title = "Log"
+help = "The latest tool calls of the MCP server, newest first: who called which tool with which arguments, how it ended, how many items it returned and how long it took. The log holds no results. Refresh loads the rows anew with the filters as they are set."
+refresh = "Refresh"
+
+[log.filter]
+user = "User"
+tool = "Tool"
+outcome = "Outcome"
+any = "any"
+apply = "Filter"
+reset = "Reset"
+
+# An outcome of the call log in words; another one is shown as it is.
+[log.outcome]
+ok = "ok"
+pending = "continued as a job"
+error = "error"
+cancelled = "cancelled"
+
+[log.list]
+time = "Time"
+user = "User"
+token = "Token"
+tool = "Tool"
+args = "Arguments"
+outcome = "Outcome"
+items = "Items"
+ms = "Duration"
+duration = "{ms} ms"
+none = "No calls yet."
+no_match = "No call matches the filter."
+listed = "The newest {shown} of {matched} matching calls."
 
 # A request the guard or the start URL refused (forbidden.html).
 [forbidden]

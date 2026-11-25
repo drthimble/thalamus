@@ -283,6 +283,37 @@ max_trust = "Wähle eine Trust-Stufe oder „ohne“."
 
 [log]
 title = "Log"
+help = "Die letzten Werkzeugaufrufe des MCP-Servers, neueste zuerst: wer welches Werkzeug mit welchen Argumenten aufgerufen hat, wie es ausging, wie viele Einträge es lieferte und wie lange es dauerte. Ergebnisse stehen nicht im Log. „Aktualisieren“ lädt die Zeilen neu, mit den Filtern, wie sie gerade eingestellt sind."
+refresh = "Aktualisieren"
+
+[log.filter]
+user = "Nutzer"
+tool = "Werkzeug"
+outcome = "Ergebnis"
+any = "alle"
+apply = "Filtern"
+reset = "Zurücksetzen"
+
+# Ein Ergebnis des Aufruf-Logs in Worten; ein anderes wird gezeigt, wie es ist.
+[log.outcome]
+ok = "ok"
+pending = "als Auftrag weitergeführt"
+error = "Fehler"
+cancelled = "abgebrochen"
+
+[log.list]
+time = "Zeit"
+user = "Nutzer"
+token = "Token"
+tool = "Werkzeug"
+args = "Argumente"
+outcome = "Ergebnis"
+items = "Anzahl"
+ms = "Dauer"
+duration = "{ms} ms"
+none = "Noch keine Aufrufe."
+no_match = "Kein Aufruf passt zum Filter."
+listed = "Die neuesten {shown} von {matched} passenden Aufrufen."
 
 # Eine Anfrage, die der Wächter oder die Start-URL abgelehnt hat (forbidden.html).
 [forbidden]

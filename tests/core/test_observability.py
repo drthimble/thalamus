@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from thalamus.core.observability import CallLog
+from thalamus.core.observability import CallLog, read_recent
 
 
 def test_write_appends_json_lines(tmp_path):
@@ -67,3 +67,36 @@ def test_call_log_works_without_fchmod(monkeypatch, tmp_path):
     path = tmp_path / "calls.jsonl"
     CallLog(path).write({"a": 1})
     assert json.loads(path.read_text(encoding="utf-8"))["a"] == 1
+
+
+def _lines(path, entries):
+    path.write_text("".join(json.dumps(entry) + "\n" for entry in entries), encoding="utf-8")
+
+
+def test_read_recent_newest_first_across_rotation(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    _lines(path.with_name("calls.jsonl.1"), [{"i": 0}, {"i": 1}, {"i": 2}])
+    _lines(path, [{"i": 3}, {"i": 4}])
+    assert [e["i"] for e in read_recent(path, limit=4)] == [4, 3, 2, 1]
+    assert [e["i"] for e in read_recent(path)] == [4, 3, 2, 1, 0]
+    assert [e["i"] for e in read_recent(path, limit=2)] == [4, 3]
+
+
+def test_read_recent_skips_broken_lines(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    path.write_text('{"i": 0}\n{"i": 1, "half\n\n[1, 2]\n"text"\n{"i": 2}\n{"i": 3', encoding="utf-8")
+    assert [e["i"] for e in read_recent(path)] == [2, 0]
+
+
+def test_read_recent_without_a_file(tmp_path):
+    assert read_recent(tmp_path / "calls.jsonl") == []
+    _lines(tmp_path / "calls.jsonl.1", [{"i": 0}])
+    assert read_recent(tmp_path / "calls.jsonl") == [{"i": 0}]
+
+
+def test_read_recent_reads_what_call_log_writes(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    log = CallLog(path, max_bytes=10, keep=3)
+    for i in range(5):
+        log.write({"i": i})
+    assert [e["i"] for e in read_recent(path)] == [4, 3]  # calls.jsonl and calls.jsonl.1, not the older ones
