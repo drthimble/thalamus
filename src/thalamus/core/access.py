@@ -12,11 +12,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol
 
-from thalamus.core.config import ClientConfig, ConfigError
+from thalamus.core.config import ALL, INCLUDED, ClientConfig, ConfigError
 from thalamus.core.envelope import Trust
-
-ALL = "@all"  # every source
-INCLUDED = "@included"  # every source derived from an included file (Spine's spine.toml)
 
 
 def hash_token(token: str) -> str:

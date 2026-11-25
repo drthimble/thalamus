@@ -6,7 +6,7 @@ import math
 import os
 import re
 import tomllib
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
@@ -29,7 +29,9 @@ NAME_RULE = "start with a lowercase letter, then lowercase letters, digits or '_
 _TOP_LEVEL = {"include", "server", "wikis", "hindsight", "lightrag", "sources", "clients", "semantic", "search_all"}
 # What a source section without a connection key may set: it overrides an included source (spec §5.3).
 OVERRIDE_KEYS = {"trust", "purpose", "enabled", "token_env", "token_file"}
-_GROUPS = {"@all", "@included"}  # `read` entries naming several sources at once
+ALL = "@all"  # every source
+INCLUDED = "@included"  # every source derived from an included file (Spine's spine.toml)
+GROUPS = frozenset({ALL, INCLUDED})  # `read` entries naming several sources at once
 
 
 def parse_duration(value: Any) -> float:
@@ -49,6 +51,15 @@ def parse_duration(value: Any) -> float:
 def valid_name(name: str) -> bool:
     """Rule for client, source and connection names (TOML keys, tool prefixes)."""
     return bool(NAME.fullmatch(name))
+
+
+def check_rights(read: Sequence[str], write: Sequence[str]) -> None:
+    """Rule for the entries of a bundle of rights (a client, a user, a group). An entry that breaks it may be a pasted
+    token: the messages never name it."""
+    if not all(entry in GROUPS or valid_name(entry) for entry in read):
+        raise ValueError(f"each entry must be a source name or one of {sorted(GROUPS)}; source names {NAME_RULE}")
+    if not all(valid_name(entry) for entry in write):
+        raise ValueError(f"each entry must be a source name (no groups); source names {NAME_RULE}")
 
 
 def no_credentials(value: str) -> str:
@@ -98,19 +109,16 @@ class ClientConfig(StrictModel):
     max_trust: Trust | None = None  # sources below this trust stay hidden; None = no limit
     wait: PositiveDuration | None = None  # slower calls return a job ticket; None = wait until the end
 
-    # An entry that breaks the rule may be a pasted token: the messages never name it.
     @field_validator("read")
     @classmethod
     def _read_entries(cls, value: list[str]) -> list[str]:
-        if not all(entry in _GROUPS or valid_name(entry) for entry in value):
-            raise ValueError(f"each entry must be a source name or one of {sorted(_GROUPS)}; source names {NAME_RULE}")
+        check_rights(value, ())
         return value
 
     @field_validator("write")
     @classmethod
     def _write_entries(cls, value: list[str]) -> list[str]:
-        if not all(valid_name(entry) for entry in value):
-            raise ValueError(f"each entry must be a source name (no groups); source names {NAME_RULE}")
+        check_rights((), value)
         return value
 
 
