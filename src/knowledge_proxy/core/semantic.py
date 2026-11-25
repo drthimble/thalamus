@@ -10,6 +10,7 @@ import logging
 import math
 from array import array
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 import httpx2
@@ -178,10 +179,11 @@ class TeiClient:
         await self._http.aclose()
 
 
-def semantic_client(section: dict[str, Any]) -> TeiClient:
+def semantic_client(section: dict[str, Any], base: Path | None = None) -> TeiClient:
     """The client of a raw `[semantic]` section, with the server keys that are configured; errors start with
-    "[semantic]". Each user (every wiki, memory_search_all) builds its own: own connections, own slots."""
+    "[semantic]". Each user (every wiki, memory_search_all) builds its own: own connections, own slots. `base` is
+    the directory of the config file: relative `*_token_file` paths count from it."""
     config = parse_section(SemanticConfig, section, "[semantic]")
-    embed_token = optional_secret(section, "embed_token", "[semantic]")
-    rerank_token = optional_secret(section, "rerank_token", "[semantic]")
+    embed_token = optional_secret(section, "embed_token", "[semantic]", base)
+    rerank_token = optional_secret(section, "rerank_token", "[semantic]", base)
     return TeiClient(config, embed_token=embed_token, rerank_token=rerank_token)

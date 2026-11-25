@@ -17,7 +17,16 @@ from knowledge_proxy.interfaces.mcp.server import build_server
 def app(data_dir: Path, sources: dict | None = None, **settings) -> AppConfig:
     """An AppConfig without clients: `sources` (name -> raw section), data under `data_dir`; `settings` (semantic,
     search_all) as given."""
-    return AppConfig(server=ServerConfig(), clients={}, sources=sources or {}, data_dir=data_dir, **settings)
+    return AppConfig(
+        path=data_dir / "kp.toml",
+        server=ServerConfig(),
+        include=(),
+        connections={},
+        sources=sources or {},
+        clients={},
+        data_dir=data_dir,
+        **settings,
+    )
 
 
 def registry(clients: dict[str, list[str]], waits: dict[str, float] | None = None) -> ClientRegistry:

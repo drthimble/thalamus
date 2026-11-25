@@ -130,7 +130,7 @@ class WikiSource:
 def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     where = f"source {name!r}"
     config = parse_section(WikiConfig, section, where)
-    tei = semantic_client(app.semantic) if app.semantic is not None else None
+    tei = semantic_client(app.semantic, app.path.parent) if app.semantic is not None else None
     token = optional_secret(section, "token", where)
     data = app.data_dir.absolute()
     git = Git(data / "git-home", token)

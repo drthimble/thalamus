@@ -1,6 +1,7 @@
 import pytest
 
 from knowledge_proxy.core.config import (
+    OVERRIDE_KEYS,
     ConfigError,
     ServerConfig,
     load_config,
@@ -9,7 +10,11 @@ from knowledge_proxy.core.config import (
     parse_section,
     resolve_secret,
     section_secret,
+    source_kind,
+    valid_name,
 )
+from knowledge_proxy.core.envelope import Trust
+from knowledge_proxy.core.semantic import semantic_client
 
 HASH = "a" * 64
 
@@ -18,6 +23,10 @@ def write(tmp_path, text):
     path = tmp_path / "kp.toml"
     path.write_text(text)
     return path
+
+
+def load(tmp_path, text):
+    return load_config(write(tmp_path, text), env={})
 
 
 @pytest.mark.parametrize(
@@ -38,19 +47,169 @@ def test_load_minimal_config(tmp_path):
     path = write(
         tmp_path,
         f"""
-[clients.hermes]
-token_sha256 = "{HASH}"
-scopes = ["hindsight:read"]
+[hindsight.mini]
+url = "http://hindsight:8888"
 
 [sources.hindsight]
-type = "hindsight"
+hindsight = "mini"
+bank = "chats"
+purpose = "Long-term memory."
+
+[clients.hermes]
+token_sha256 = "{HASH}"
+read = ["hindsight"]
 """,
     )
     cfg = load_config(path, env={"KP_DATA_DIR": str(tmp_path / "d")})
+    assert cfg.path == path.resolve()
     assert cfg.server.port == 8000
-    assert cfg.clients["hermes"].scopes == ["hindsight:read"]
-    assert cfg.sources["hindsight"]["type"] == "hindsight"
+    assert cfg.connections == {"wikis": {}, "hindsight": {"mini": {"url": "http://hindsight:8888"}}, "lightrag": {}}
+    assert cfg.sources["hindsight"] == {"hindsight": "mini", "bank": "chats", "purpose": "Long-term memory."}
+    assert source_kind(cfg.sources["hindsight"]) == "hindsight"
+    assert cfg.clients["hermes"].read == ["hindsight"]
+    assert cfg.include == ()
     assert cfg.data_dir == tmp_path / "d"
+
+
+def test_top_level_v2(tmp_path):
+    cfg = load(
+        tmp_path,
+        'include = ["../spine/spine.toml"]\n[wikis.facts]\nweb_url="https://g.x/a/b"\n'
+        'repo_url="https://g.x/a/b.git"\nforge="forgejo"\n[sources.facts_wiki]\nwiki="facts"\npurpose="p"\n',
+    )
+    assert cfg.include == ((tmp_path / "../spine/spine.toml").resolve(),)
+    assert cfg.connections["wikis"]["facts"]["forge"] == "forgejo"
+    assert source_kind(cfg.sources["facts_wiki"]) == "wikis"
+
+
+def test_include_paths_absolute_and_home(tmp_path, monkeypatch):
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    cfg = load(tmp_path, f'include = ["~/spine.toml", "{tmp_path / "abs.toml"}", "sub/s.toml"]\n')
+    assert cfg.include == (
+        (tmp_path / "home" / "spine.toml").resolve(),
+        (tmp_path / "abs.toml").resolve(),
+        (tmp_path / "sub" / "s.toml").resolve(),
+    )
+
+
+def test_relative_config_path_is_made_absolute(tmp_path, monkeypatch):
+    write(tmp_path, 'include = ["spine.toml"]\n')
+    monkeypatch.chdir(tmp_path)
+    cfg = load_config("kp.toml", env={})
+    assert cfg.path == (tmp_path / "kp.toml").resolve()
+    assert cfg.include == ((tmp_path / "spine.toml").resolve(),)
+
+
+def test_type_key_is_gone(tmp_path):
+    with pytest.raises(ConfigError, match="type"):
+        load(tmp_path, '[sources.x]\ntype="wiki"\npurpose="p"\n')
+
+
+def test_type_key_is_gone_also_beside_a_connection(tmp_path):
+    with pytest.raises(ConfigError, match="'type'"):
+        load(tmp_path, '[sources.x]\nwiki="w"\ntype="wiki"\npurpose="p"\n')
+
+
+def test_override_may_set_only_labels_and_token(tmp_path):
+    load(tmp_path, '[sources.team]\ntrust="selected"\nenabled=false\n')  # ok
+    with pytest.raises(ConfigError, match="pull_ttl"):
+        load(tmp_path, '[sources.team]\npull_ttl="1m"\n')
+
+
+def test_override_keys():
+    assert OVERRIDE_KEYS == {"trust", "purpose", "enabled", "token_env", "token_file"}
+    assert source_kind({"trust": "selected"}) is None
+
+
+def test_source_names_two_connections(tmp_path):
+    with pytest.raises(ConfigError, match="exactly one"):
+        load(tmp_path, '[sources.x]\nwiki="a"\nhindsight="b"\npurpose="p"\n')
+
+
+@pytest.mark.parametrize(
+    "text,needle",
+    [
+        ('[sources.x]\nwiki="w"\n', "source 'x': missing 'purpose'"),
+        ('[sources.x]\nhindsight="h"\npurpose="p"\n', "source 'x': missing 'bank'"),
+    ],
+)
+def test_source_required_keys(tmp_path, text, needle):
+    with pytest.raises(ConfigError) as exc:
+        load(tmp_path, text)
+    assert needle in str(exc.value)
+
+
+def test_source_kinds(tmp_path):
+    cfg = load(
+        tmp_path, '[sources.s]\nlightrag="books"\npurpose="p"\n[sources.h]\nhindsight="m"\nbank="b"\npurpose="p"\n'
+    )
+    assert (source_kind(cfg.sources["s"]), source_kind(cfg.sources["h"])) == ("lightrag", "hindsight")
+
+
+def test_client_rights(tmp_path):
+    cfg = load(
+        tmp_path,
+        '[clients.hermes]\ntoken_sha256="' + "a" * 64 + '"\nread=["facts_wiki","@included"]\n'
+        'max_trust="conversational"\nwait="40s"\n',
+    )
+    c = cfg.clients["hermes"]
+    assert (c.read, c.write, c.max_trust, c.wait) == (["facts_wiki", "@included"], [], Trust.CONVERSATIONAL, 40.0)
+
+
+def test_client_defaults(tmp_path):
+    c = load(tmp_path, f'[clients.c]\ntoken_sha256="{HASH}"\nread=["@all"]\nwrite=["agent_wiki"]\n').clients["c"]
+    assert (c.read, c.write, c.max_trust, c.wait) == (["@all"], ["agent_wiki"], None, None)
+
+
+def test_client_scopes_key_is_gone(tmp_path):
+    with pytest.raises(ConfigError, match="scopes"):
+        load(tmp_path, '[clients.c]\ntoken_sha256="' + "a" * 64 + '"\nscopes=[]\n')
+
+
+@pytest.mark.parametrize(
+    "rights,needle",
+    [
+        ('read=["Sk-Secret-Token"]', "read"),
+        ('write=["@all"]', "write"),
+        ('write=["Sk-Secret-Token"]', "write"),
+        ('max_trust="trusted"', "max_trust"),
+    ],
+)
+def test_client_rights_invalid_without_echo(tmp_path, rights, needle):
+    with pytest.raises(ConfigError) as exc:
+        load(tmp_path, f'[clients.c]\ntoken_sha256="{HASH}"\n{rights}\n')
+    assert needle in str(exc.value) and "client 'c'" in str(exc.value)
+    assert "Sk-Secret-Token" not in str(exc.value)
+
+
+def test_name_longer_than_40_is_refused(tmp_path):
+    with pytest.raises(ConfigError, match="invalid source name"):
+        load(tmp_path, f'[sources.{"a" * 41}]\nwiki="w"\npurpose="p"\n')
+
+
+def test_name_rule():
+    assert valid_name("a" * 40) and valid_name("facts_wiki2")
+    assert not any(valid_name(n) for n in ("a" * 41, "Facts", "2a", "a-b", "", "_a"))
+
+
+def test_relative_token_file_against_base(tmp_path):
+    (tmp_path / "secrets").mkdir()
+    (tmp_path / "secrets" / "t").write_text("tok\n")
+    assert resolve_secret({"token_file": "secrets/t"}, "token", base=tmp_path) == "tok"
+
+
+def test_section_and_optional_secret_pass_base(tmp_path):
+    (tmp_path / "t").write_text("tok\n")
+    assert section_secret({"token_file": "t"}, "token", "source 'x'", base=tmp_path) == "tok"
+    assert optional_secret({"token_file": "t"}, "token", "source 'x'", base=tmp_path) == "tok"
+
+
+async def test_semantic_token_file_relative_to_base(tmp_path):
+    (tmp_path / "embed").write_text("e-tok\n")
+    section = {"embed_url": "http://e:1", "rerank_url": "http://r:1", "embed_token_file": "embed"}
+    client = semantic_client(section, base=tmp_path)
+    assert client._embed_token == "e-tok"
+    await client.close()
 
 
 def test_config_path_and_default_data_dir(tmp_path):
@@ -85,8 +244,13 @@ def test_missing_file(tmp_path):
         ("[server]\nprot = 1", "prot"),
         ('[clients.a]\ntoken_sha256 = "short"', "token_sha256"),
         (f'[clients.Bad-Name]\ntoken_sha256 = "{HASH}"', "invalid client name"),
-        ("[sources.Bad]\ntype = 'x'", "invalid source name"),
-        ("[sources.ok]\nurl = 'x'", "missing 'type'"),
+        ("[sources.Bad]\nwiki = 'x'\npurpose = 'p'", "invalid source name"),
+        ("[wikis.Bad]\nforge = 'gitlab'", "invalid connection name 'Bad' in [wikis]"),
+        ("[lightrag]\nbooks = 'x'", "[lightrag.books] must be a table"),
+        ("hindsight = 5", "[hindsight] must be a table"),
+        ("include = 'spine.toml'", "include must be a list of paths"),
+        ("include = [5]", "include must be a list of paths"),
+        ("include = ['']", "include must be a list of paths"),
         ("server = 5", "[server] must be a table"),
         ("[clients]\nhermes = 'x'", "client 'hermes' must be a table"),
         ("[sources]\na = 'type'", "source 'a' must be a table"),

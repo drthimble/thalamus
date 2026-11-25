@@ -311,4 +311,4 @@ def build_search_all(
     if any(source.name == NAME for source in sources):
         raise ConfigError(f"no source may be named {NAME!r} with [search_all]: tool {TOOL} and scope {SCOPE}")
     searchable = [source for source in sources if isinstance(source, Searchable)]
-    return SearchAll(config, searchable, semantic_client(app.semantic), scopes)
+    return SearchAll(config, searchable, semantic_client(app.semantic, app.path.parent), scopes)
