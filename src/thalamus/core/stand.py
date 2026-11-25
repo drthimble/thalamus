@@ -1,7 +1,8 @@
 """The live state (spec §5.7): the loaded config with its built, started sources. A Stand never changes; a change of
-the own or an included file makes a new one. Unchanged sources carry over as they are; changed and removed ones
-drain behind their guard and stop before the new instances start and the new Stand is published. Whatever goes
-wrong, the last good Stand stays: only an error of the own file at start stops the proxy."""
+the own or an included file makes a new one, as does a change of a token file: a builder reads its token at build
+time, so a rotated token rebuilds the sources that use it. Unchanged sources carry over as they are; changed and
+removed ones drain behind their guard and stop before the new instances start and the new Stand is published.
+Whatever goes wrong, the last good Stand stays: only an error of the own file at start stops the proxy."""
 
 from __future__ import annotations
 
@@ -27,7 +28,7 @@ from thalamus.core.source import Source
 log = logging.getLogger(__name__)
 
 GRACE = 2.0  # seconds a draining instance gets beyond the time limit of its slowest tool
-Stamp = tuple[int, int] | None  # (st_mtime_ns, st_size) of a file; None: missing or unreadable
+Stamp = tuple[int, int, int] | None  # (st_mtime_ns, st_size, st_ino) of a file; None: missing or unreadable
 
 
 @dataclass(frozen=True, eq=False)  # compared and hashed by identity: the server caches its tools per Stand
@@ -39,6 +40,14 @@ class Stand:
     search_all: SearchAll | None
     warnings: tuple[str, ...]
     included: Mapping[Path, Included]  # the last good read of each included file
+    # The stamps of the own file, the included files and the token files of every resolved spec (built or not),
+    # taken before reading them.
+    stamps: Mapping[Path, Stamp]
+
+    def watched(self) -> tuple[Path, ...]:
+        """The files whose change makes a new Stand: those in `stamps`. A spec skipped for a missing token stays
+        watched, so its token file appearing builds it."""
+        return tuple(self.stamps)
 
     def purposes(self, readable: Collection[str]) -> list[tuple[str, Trust, str]]:
         """(name, trust, purpose) of the sources in `readable`, in source order: the instructions' source list."""
@@ -65,7 +74,7 @@ class _Draft:
     access: AccessStore
     guards: dict[str, Guard]  # the guard of each instance in stand
     new: list[Source]  # the instances built for stand, not started yet
-    seen: dict[Path, Stamp]  # the stamps of the own file and of stand's included files, taken before reading them
+    seen: dict[Path, Stamp]  # = stand.stamps
 
 
 def _stamp(path: Path) -> Stamp:
@@ -73,7 +82,17 @@ def _stamp(path: Path) -> Stamp:
         stat = os.stat(path)
     except OSError:
         return None
-    return stat.st_mtime_ns, stat.st_size
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino
+
+
+def token_files(spec: SourceSpec, config: AppConfig) -> tuple[Path, ...]:
+    """The token files a builder of `spec` reads: the section's token_file (absolute, from resolve), then the
+    `[semantic]` ones, relative to the own file's directory as semantic_client reads them."""
+    paths = [Path(spec.section["token_file"])] if spec.section.get("token_file") else []
+    semantic = config.semantic or {}
+    keys = ("embed_token_file", "rerank_token_file")
+    paths += [config.path.parent / semantic[key] for key in keys if semantic.get(key)]
+    return tuple(dict.fromkeys(paths))
 
 
 def _deadline(source: Source) -> float:
@@ -151,10 +170,10 @@ class Live:
         await live._switch(None, draft)
         return live
 
-    def _stamps(self, include: Collection[Path], known: Mapping[Path, Stamp] | None = None) -> dict[Path, Stamp]:
-        """The stamps of the own file and of `include`; those in `known` as they were."""
+    def _stamps(self, paths: Collection[Path], known: Mapping[Path, Stamp] | None = None) -> dict[Path, Stamp]:
+        """The stamps of the own file and of `paths`; those in `known` as they were."""
         known = known or {}
-        return {path: known[path] if path in known else _stamp(path) for path in (self.path, *include)}
+        return {path: known[path] if path in known else _stamp(path) for path in (self.path, *paths)}
 
     async def _prepare(self, previous: Stand | None, seen: Mapping[Path, Stamp]) -> _Draft:
         """The next Stand, with its new instances built but not started; changes nothing. ConfigError: an error of
@@ -165,9 +184,11 @@ class Live:
         included, warnings = read_includes(config, previous.included if previous else {})
         resolved = resolve(config, included)
         warnings += resolved.warnings
+        tokens = [path for spec in resolved.specs for path in token_files(spec, config)]
+        stamps |= self._stamps(tokens, {**seen, **stamps})  # before the builders read them
 
         def reuse(spec: SourceSpec) -> Source | None:  # the previous instance, if it serves the spec unchanged
-            if previous is not None and self._reusable(previous, spec, config):
+            if previous is not None and self._reusable(previous, spec, config, stamps):
                 return previous.sources[spec.name]
             return None
 
@@ -196,7 +217,7 @@ class Live:
         }
         search_all = build_search_all(config, list(sources.values()))
         included_by_path = {inc.path: inc for inc in included}
-        stand = Stand(config, sources, specs, info, search_all, tuple(warnings), included_by_path)
+        stand = Stand(config, sources, specs, info, search_all, tuple(warnings), included_by_path, stamps)
         try:
             access = self._access(stand)
         except BaseException:
@@ -205,11 +226,16 @@ class Live:
             raise
         return _Draft(stand, access, guards, new, stamps)
 
-    def _reusable(self, previous: Stand, spec: SourceSpec, config: AppConfig) -> bool:
+    def _reusable(self, previous: Stand, spec: SourceSpec, config: AppConfig, stamps: Mapping[Path, Stamp]) -> bool:
         """The previous instance of the spec's name serves it unchanged. Beside the spec, a builder reads `[semantic]`
-        (a wiki's embeddings): a change there builds anew too."""
+        (a wiki's embeddings) and its token files: a change there builds anew too."""
         old = previous.specs.get(spec.name)
-        return old is not None and old.fingerprint == spec.fingerprint and previous.config.semantic == config.semantic
+        return (
+            old is not None
+            and old.fingerprint == spec.fingerprint
+            and previous.config.semantic == config.semantic
+            and all(previous.stamps.get(path) == stamps[path] for path in token_files(spec, config))
+        )
 
     async def _retire(self, source: Source, guard: Guard) -> None:
         """Drain one instance, then stop it. Never raises: a failing stop is logged."""
@@ -275,7 +301,7 @@ class Live:
             if self._closed:
                 return False
             previous = self.current
-            seen = self._stamps(previous.config.include)  # stored even if this fails: no warning every round
+            seen = self._stamps(previous.watched())  # stored even if this fails: no warning every round
             self._seen = seen
             try:
                 draft = await self._prepare(previous, seen)
@@ -293,12 +319,13 @@ class Live:
             return True
 
     async def watch(self) -> None:
-        """Every `interval` seconds, reload if the own or an included file changed (modification time and size).
-        Runs until cancelled; a failing round is logged."""
+        """Every `interval` seconds, reload if the own file, an included file or a token file changed (modification
+        time, size and inode: an atomic replace of a same-length token shows in the inode). Runs until cancelled; a
+        failing round is logged."""
         while True:
             await asyncio.sleep(self.interval)
             try:
-                if self._stamps(self.current.config.include) != self._seen:
+                if self._stamps(self.current.watched()) != self._seen:
                     await self.reload()
             except Exception:
                 log.exception("watching config %s failed", self.path)
