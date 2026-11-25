@@ -1,0 +1,383 @@
+import asyncio
+import logging
+
+import pytest
+from fakes import WhoAmISource
+
+from knowledge_proxy.core.access import TomlClients, hash_token
+from knowledge_proxy.core.capability import Capability
+from knowledge_proxy.core.config import ConfigError
+from knowledge_proxy.core.envelope import Envelope, Item, Trust
+from knowledge_proxy.core.source import SourceError, cancel
+from knowledge_proxy.core.stand import Live
+
+HERMES = hash_token("tok-hermes")
+LAPTOP = hash_token("tok-laptop")
+REPO = 'web_url = "https://g.x/a/{n}"\nrepo_url = "https://g.x/a/{n}.git"\nforge = "forgejo"\n'
+
+
+def wiki_block(name, **extra):
+    lines = "".join(f'{key} = "{value}"\n' for key, value in extra.items())
+    return f"[wikis.{name}]\n" + REPO.format(n=name) + lines
+
+
+def own_file(*, include=True, hermes=("team", "alpha"), extra=""):
+    read = ", ".join(f'"{name}"' for name in hermes)
+    return (
+        ('include = ["spine.toml"]\n\n' if include else "")
+        + wiki_block("facts")
+        + '\n[sources.alpha]\nwiki = "facts"\npurpose = "Alpha."\n'
+        + f'\n[clients.hermes]\ntoken_sha256 = "{HERMES}"\nread = [{read}]\n'
+        + f'\n[clients.laptop]\ntoken_sha256 = "{LAPTOP}"\nread = ["@all"]\n'
+        + extra
+    )
+
+
+class Instance(WhoAmISource):
+    """A built source: `<name>_whoami` plus one `<name>_<verb>` per extra verb; records start and stop."""
+
+    def __init__(self, name, purpose, events, verbs):
+        super().__init__(name)
+        self.purpose, self.events, self.verbs = purpose, events, verbs
+
+    def capabilities(self):
+        caps = super().capabilities()
+        handler = caps[0].handler
+        return caps + [Capability(f"{self.name}_{v}", "Verb.", f"{self.name}:read", handler, 1.0) for v in self.verbs]
+
+    async def search_hits(self, query: str) -> Envelope:
+        return Envelope(self.name, self.trust, items=[Item(ref="hit", content=query)])
+
+    async def start(self):
+        self.events.append(("start", self))
+        await super().start()
+
+    async def stop(self):
+        self.events.append(("stop", self))
+        await super().stop()
+
+
+class Builders:
+    """The `builders` for Live: wiki sources offer `<name>_read`, Hindsight sources `<name>_pages_read`."""
+
+    def __init__(self):
+        self.built: list[str] = []
+        self.events: list[tuple[str, Instance]] = []
+        self.instances: dict[str, list[Instance]] = {}
+        self.fail: set[str] = set()
+
+    def builders(self):
+        return {
+            "wiki": lambda name, section, app: self.build(name, section, ("read",)),
+            "hindsight": lambda name, section, app: self.build(name, section, ("pages_read",)),
+        }
+
+    def build(self, name, section, verbs):
+        self.built.append(name)
+        if name in self.fail:
+            raise ConfigError(f"source {name!r}: broken")
+        instance = Instance(name, section["purpose"], self.events, verbs)
+        self.instances.setdefault(name, []).append(instance)
+        return instance
+
+
+@pytest.fixture
+def fake():
+    return Builders()
+
+
+@pytest.fixture
+def files(tmp_path):
+    """(own, spine): the own file with alpha and two clients, Spine's file with the wiki `team`."""
+    own, spine = tmp_path / "kp.toml", tmp_path / "spine.toml"
+    own.write_text(own_file(), encoding="utf-8")
+    spine.write_text(wiki_block("team"), encoding="utf-8")
+    return own, spine.resolve()
+
+
+@pytest.fixture
+async def started(fake):
+    """Factory: `await started(path, **kwargs)` -> a started Live on the fake builders; closed after the test."""
+    lives, watchers = [], []
+
+    async def start(path, watch=False, **kwargs):
+        live = await Live.start(
+            path, access=lambda s: TomlClients(s.config.clients), env={}, builders=fake.builders(), **kwargs
+        )
+        lives.append(live)
+        if watch:
+            watchers.append(asyncio.create_task(live.watch()))
+        return live
+
+    yield start
+    for task in watchers:
+        await cancel(task)
+    for live in lives:
+        await live.close()
+
+
+async def until(predicate, timeout=1.0):
+    async with asyncio.timeout(timeout):
+        while not predicate():
+            await asyncio.sleep(0.005)
+
+
+async def test_start_builds_and_starts(files, fake, started):
+    live = await started(files[0])
+    stand = live.current
+    assert list(stand.sources) == ["alpha", "team"]  # own first
+    assert [event for event, _ in fake.events] == ["start", "start"]
+    assert stand.info["team"].included and not stand.info["alpha"].included
+    assert not stand.info["alpha"].writable
+    assert stand.purposes({"alpha"}) == [("alpha", Trust.CURATED, "Alpha.")]
+    assert stand.specs["team"].origin == files[1] and stand.included[files[1]].path == files[1]
+    assert stand.warnings == () and live.notices == []
+    assert live.access.verify("tok-hermes").user == "hermes"
+
+
+async def test_unchanged_source_is_reused(files, fake, started):
+    live = await started(files[0])
+    before = live.current
+    files[0].write_text(own_file(hermes=("alpha",)), encoding="utf-8")  # only the rights change
+    assert await live.reload() is True
+    assert live.current is not before
+    assert live.current.sources["alpha"] is before.sources["alpha"]
+    assert live.current.sources["team"] is before.sources["team"]
+    assert fake.built == ["alpha", "team"]
+    assert [event for event, _ in fake.events] == ["start", "start"]  # not restarted, not stopped
+
+
+async def test_new_include_source_appears(files, fake, started):
+    live = await started(files[0])
+    files[1].write_text(wiki_block("team") + wiki_block("x"), encoding="utf-8")
+    assert await live.reload() is True
+    assert "x" in live.current.sources and live.current.sources["x"].started
+    assert live.current.info["x"].included and fake.built == ["alpha", "team", "x"]
+
+
+async def test_removed_source_is_stopped_and_noticed(files, fake, started, caplog):
+    live = await started(files[0])
+    team, = fake.instances["team"]
+    files[1].write_text("", encoding="utf-8")
+    with caplog.at_level(logging.WARNING):
+        assert await live.reload() is True
+    assert "team" not in live.current.sources and team.stopped
+    notice = f"team entfällt ({files[1]}), freigegeben für hermes"  # laptop reads it only through @all
+    assert live.notices == [notice]
+    assert notice in caplog.text
+    assert any("hermes" in w and "team" in w for w in live.current.warnings)  # its right names a missing source
+
+
+async def test_removed_own_source_is_noticed(files, started):
+    live = await started(files[0])
+    files[0].write_text(own_file().replace('[sources.alpha]\nwiki = "facts"', '[sources.beta]\nwiki = "facts"'))
+    assert await live.reload() is True
+    assert live.notices == ["alpha entfällt (own file), freigegeben für hermes"]
+
+
+async def test_changed_source_drains_first(files, fake, started):
+    live = await started(files[0])
+    old = live.current.sources["team"]
+    old_instance, = fake.instances["team"]
+    whoami = old.capabilities()[0].handler
+    call = asyncio.create_task(whoami("x", hold=True))
+    await asyncio.sleep(0)
+    files[1].write_text(wiki_block("team", branch="dev"), encoding="utf-8")  # a new fingerprint
+    reloading = asyncio.create_task(live.reload())
+    async with asyncio.timeout(1):  # new calls go through until reload() starts draining `team`
+        while True:
+            try:
+                await whoami("y")
+            except SourceError as exc:
+                assert str(exc) == "team is being reconfigured; try again in a moment"
+                break
+            await asyncio.sleep(0.005)
+    assert not reloading.done() and live.current.sources["team"] is old  # the old state stays current meanwhile
+    assert len(fake.instances["team"]) == 2 and not fake.instances["team"][1].started
+    alpha = live.current.sources["alpha"].capabilities()[0].handler
+    assert (await alpha("z")).items[0].ref == "who"  # the other sources work normally
+    old_instance.release.set()
+    assert await reloading is True
+    assert (await call).items[0].ref == "who"  # the running call ended normally
+    new_instance = fake.instances["team"][1]
+    events = fake.events
+    assert events.index(("stop", old_instance)) < events.index(("start", new_instance))
+    assert live.current.sources["team"] is not old and live.current.sources["team"].started
+
+
+async def test_broken_include_keeps_last_good(files, fake, started):
+    live = await started(files[0])
+    before = live.current
+    files[1].write_text('[wikis.team]\nweb_url = "https://g.x/a/te', encoding="utf-8")  # halfway written
+    assert await live.reload() is True
+    assert live.current.sources == before.sources and fake.built == ["alpha", "team"]
+    warning, = live.current.warnings
+    assert str(files[1]) in warning and "keeping its last good read" in warning
+    assert live.notices == []
+
+
+async def test_broken_own_file_keeps_last_good(files, started, caplog):
+    live = await started(files[0])
+    before = live.current
+    files[0].write_text("[sources.alpha\n", encoding="utf-8")
+    with caplog.at_level(logging.WARNING):
+        assert await live.reload() is False
+    assert live.current is before and live.access is not None
+    assert "keeping the last good state" in caplog.text
+
+
+async def test_broken_own_file_at_start_refuses(files, started):
+    files[0].write_text("[sources.alpha\n", encoding="utf-8")
+    with pytest.raises(ConfigError):
+        await started(files[0])
+
+
+async def test_missing_include_at_start_starts(files, started):
+    files[1].unlink()
+    live = await started(files[0], watch=True, interval=0.02)
+    assert list(live.current.sources) == ["alpha"]
+    assert any("included file not found" in w for w in live.current.warnings)
+    files[1].write_text(wiki_block("team"), encoding="utf-8")
+    await until(lambda: "team" in live.current.sources)
+    assert live.current.sources["team"].started
+
+
+async def test_included_tool_collision_drops_included(tmp_path, started):
+    own = tmp_path / "kp.toml"
+    own.write_text(
+        'include = ["spine.toml"]\n[hindsight.mini]\nurl = "http://h:8888"\n'
+        '[sources.hindsight]\nhindsight = "mini"\nbank = "b"\npurpose = "Memory."\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "spine.toml").write_text(wiki_block("hindsight_pages"), encoding="utf-8")
+    live = await started(own)
+    assert list(live.current.sources) == ["hindsight"]
+    warning, = live.current.warnings
+    assert "hindsight_pages" in warning and "'hindsight_pages_read'" in warning and "'hindsight'" in warning
+
+
+async def test_own_tool_collision_refuses(tmp_path, started):
+    own = tmp_path / "kp.toml"
+    own.write_text(
+        wiki_block("facts") + '[hindsight.mini]\nurl = "http://h:8888"\n'
+        '[sources.hindsight]\nhindsight = "mini"\nbank = "b"\npurpose = "Memory."\n'
+        '[sources.hindsight_pages]\nwiki = "facts"\npurpose = "Pages."\n',
+        encoding="utf-8",
+    )
+    with pytest.raises(ConfigError, match="'hindsight_pages_read'"):
+        await started(own)
+
+
+async def test_derived_build_error_is_a_warning(files, fake, started):
+    fake.fail = {"team"}
+    live = await started(files[0])
+    assert list(live.current.sources) == ["alpha"]
+    assert any("source 'team': broken" in w for w in live.current.warnings)
+
+
+async def test_own_build_error_refuses_start(files, fake, started):
+    fake.fail = {"alpha"}
+    with pytest.raises(ConfigError, match="source 'alpha': broken"):
+        await started(files[0])
+
+
+async def test_duplicate_token_hash_is_an_own_error(files, started):
+    live = await started(files[0])
+    before = live.current
+    files[0].write_text(own_file().replace(LAPTOP, HERMES), encoding="utf-8")
+    assert await live.reload() is False
+    assert live.current is before
+
+
+async def test_derived_source_named_memory_is_dropped_with_search_all(files, started):
+    search = '\n[semantic]\nembed_url = "http://tei/v1/embeddings"\nrerank_url = "http://tei/v1/rerank"\n'
+    search += '\n[search_all]\npurpose = "Everything."\n'
+    files[0].write_text(own_file(extra=search), encoding="utf-8")
+    files[1].write_text(wiki_block("team") + wiki_block("memory"), encoding="utf-8")
+    live = await started(files[0])
+    assert list(live.current.sources) == ["alpha", "team"]
+    assert any("'memory'" in w and "memory_search_all" in w for w in live.current.warnings)
+    wrappers = list(live.current.sources.values())
+    assert live.current.search_all.sources == wrappers  # memory_search_all asks the guarded sources
+
+
+async def test_old_search_all_closes_after_switch(files, started):
+    search = '\n[semantic]\nembed_url = "http://tei/v1/embeddings"\nrerank_url = "http://tei/v1/rerank"\n'
+    search += '\n[search_all]\npurpose = "Everything."\n'
+    files[0].write_text(own_file(extra=search), encoding="utf-8")
+    live = await started(files[0])
+    old = live.current.search_all
+    files[1].write_text(wiki_block("team") + wiki_block("x"), encoding="utf-8")
+    assert await live.reload() is True
+    assert live.current.search_all is not old and len(live.current.search_all.sources) == 3
+    await asyncio.sleep(0.01)  # it closes in the background once its running searches end (none here)
+    with pytest.raises(SourceError, match="memory is being reconfigured"):
+        await old.search("apple tree")
+
+
+async def test_reloads_are_serialized(files, fake, started):
+    live = await started(files[0])
+    old_instance, = fake.instances["team"]
+    call = asyncio.create_task(live.current.sources["team"].capabilities()[0].handler("x", hold=True))
+    await asyncio.sleep(0)
+    files[1].write_text(wiki_block("team", branch="dev") + wiki_block("x"), encoding="utf-8")
+    first, second = asyncio.create_task(live.reload()), asyncio.create_task(live.reload())
+    await asyncio.sleep(0.01)  # the first drains `team`; the second must wait for it
+    old_instance.release.set()
+    assert await first is True and await second is True
+    await call
+    assert fake.built.count("team") == 2 and fake.built.count("x") == 1
+
+
+async def test_reload_finishes_when_its_caller_is_cancelled(files, fake, started):
+    live = await started(files[0])
+    old_instance, = fake.instances["team"]
+    call = asyncio.create_task(live.current.sources["team"].capabilities()[0].handler("x", hold=True))
+    await asyncio.sleep(0)
+    files[1].write_text(wiki_block("team", branch="dev"), encoding="utf-8")
+    reloading = asyncio.create_task(live.reload())
+    await asyncio.sleep(0.01)
+    await cancel(reloading)  # e.g. the request that saved the file went away
+    old_instance.release.set()
+    await call
+    await until(lambda: live.current.sources["team"].started and len(fake.instances["team"]) == 2)
+    assert old_instance.stopped
+
+
+async def test_watch_picks_up_change(files, started):
+    live = await started(files[0], watch=True, interval=0.02)
+    files[1].write_text(wiki_block("team") + wiki_block("x"), encoding="utf-8")
+    await until(lambda: "x" in live.current.sources)
+
+
+async def test_watch_does_not_repeat_a_failed_reload(files, started, monkeypatch):
+    live = await started(files[0])
+    files[0].write_text("[sources.alpha\n", encoding="utf-8")
+    reloads, rounds = [], []
+    reload, stamps = live.reload, live._stamps
+
+    async def counted_reload():
+        reloads.append(await reload())
+        return reloads[-1]
+
+    def counted_stamps(*args):
+        rounds.append(1)
+        return stamps(*args)
+
+    monkeypatch.setattr(live, "reload", counted_reload)
+    monkeypatch.setattr(live, "_stamps", counted_stamps)
+    monkeypatch.setattr(live, "interval", 0.005)
+    task = asyncio.create_task(live.watch())
+    try:
+        await until(lambda: len(rounds) >= 6)
+    finally:
+        await cancel(task)
+    assert reloads == [False]
+
+
+async def test_close_stops_every_source(files, fake, started):
+    live = await started(files[0])
+    await live.close()
+    assert all(instance.stopped for instances in fake.instances.values() for instance in instances)
+    with pytest.raises(SourceError, match="alpha is being reconfigured"):
+        await live.current.sources["alpha"].capabilities()[0].handler("x")

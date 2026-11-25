@@ -19,6 +19,7 @@ from knowledge_proxy.core.access import GRANT
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ConfigError, PositiveDuration, StrictModel, parse_section
 from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
+from knowledge_proxy.core.guard import Guard
 from knowledge_proxy.core.semantic import SemanticError, TeiClient, semantic_client
 from knowledge_proxy.core.source import Source, SourceError, elapsed_ms
 
@@ -143,6 +144,8 @@ class SearchAll:
         self.purpose = config.purpose
         self.sources = sorted(sources, key=lambda s: s.trust.rank)  # stable: config order within a rank
         self.tei = tei
+        # Like a source's: once a newer state has its own memory_search_all, this one closes when its searches end.
+        self.guard = Guard(NAME)
 
     async def close(self) -> None:
         await self.tei.close()
@@ -236,6 +239,10 @@ class SearchAll:
         return sorted(result, key=lambda i: -best[i][0])
 
     async def search(self, query: str, limit: int = 10, max_trust: int = 4) -> Envelope:
+        async with self.guard.use():
+            return await self._search(query, limit, max_trust)
+
+    async def _search(self, query: str, limit: int, max_trust: int) -> Envelope:
         if len(query.strip()) < MIN_QUERY:
             raise SourceError(f"query too short: at least {MIN_QUERY} characters")
         groups, warnings, stale, report = await self._ask(self._chosen(max_trust), query)
