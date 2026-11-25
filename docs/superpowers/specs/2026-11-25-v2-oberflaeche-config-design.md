@@ -1,4 +1,8 @@
-# knowledge-proxy V2: eigene Oberfläche, neue Config, lebender Stand — Design
+# knowledge-proxy V2 („Thalamus“): eigene Oberfläche, neue Config, lebender Stand — Design
+
+> **Neuer Name (Nutzer, 2026-11-25): Thalamus.** Der Text unten nennt Dateien, Befehle und Pakete noch mit ihren
+> alten Namen (`knowledge-proxy`, `kp`, `knowledge_proxy`); die Zuordnung steht in §5.15. Umbenannt wird in einem
+> eigenen Schritt am Ende von Plan 15.
 
 **Datum:** 2026-11-25
 **Status:** Im Brainstorming mit dem Nutzer abgestimmt und vom Nutzer freigegeben (2026-11-25).
@@ -381,7 +385,11 @@ der Werkzeuge, die Werkzeuglisten und die Anleitung sind für beide Betriebsarte
 
 **Aussehen:** wie die Pipeline-App (Nutzer). `app.css`, Seitenleiste mit Einklappen, Formular- und Hinweis-Muster,
 Icons und die Sprachumschaltung Deutsch/Englisch werden kopiert und angepasst, nicht geteilt. Marke in der
-Seitenleiste (Nutzer): **„Proxy“** mit dem Zusatz „lokal“, parallel zu „Spine“ in der App (seit Spine `0dea3b2`).
+Seitenleiste (Nutzer): **„Thalamus“** mit dem Zusatz „lokal“, parallel zu „Spine“ in der App (seit Spine `0dea3b2`;
+zuerst war „Proxy“ gewählt, dann der neue Name, §5.15). **Logo (Nutzer):** `icon/thalamus-logo.svg`, ein Gehirn in
+Seitenansicht mit violett glühendem Thalamus-Kern, Generator `icon/thalamus_logo.py`. Die früheren Tor-Icons
+(`icon/proxy-logo.svg` mint, `icon/proxy-logo-violet.svg`, Generator `icon/proxy_logo.py`) bleiben als Alternative im
+Repo.
 Texte in `i18n/{de,en}.toml` wie in der App.
 
 **Seiten**
@@ -499,6 +507,27 @@ erprobt“, bis ein Tester unter Windows es im Prototypen-Lauf ausprobiert; die 
 - **Prototypen-Lauf:** LiteLLM vor dem Proxy, ein Proxy-Nutzer je Team, ohne neue Mechanik im Proxy.
 - **News-Radar** (Vorlage §5.11): eigener Dienst, nicht Teil des Proxys.
 
+### 5.15 Name: Thalamus (Nutzer, 2026-11-25)
+
+Spine sammelt die Informationen fürs Gehirn; der Thalamus ist dort die Schaltstation, die Signale an das zuständige
+Areal weiterleitet und filtert, was durchkommt („thalamic gating“): ein Endpunkt, Routing auf die Quellen, Rechte.
+„Proxy“ war zu allgemein. Umbenannt wird **komplett** (Nutzer):
+
+| Bisher | Neu |
+|---|---|
+| Python-Paket `knowledge_proxy`, Projekt `knowledge-proxy` (`pyproject.toml`) | `thalamus` |
+| CLI `kp` (`kp serve`, `kp app`, `kp token new`, …) | `thalamus` (`thalamus serve`, `thalamus app`, …) |
+| MCP-Servername `knowledge-proxy` (`[server] name`; Clients sehen `mcp__knowledge-proxy__…`) | `thalamus` (`mcp__thalamus__…`) |
+| `knowledge-proxy.toml`, `knowledge-proxy.db`, Instanz-Ordner `knowledge-proxy` | `thalamus.toml`, `thalamus.db`, `thalamus` |
+| Umgebungsvariablen `KP_CONFIG`, `KP_DATA_DIR` | `THALAMUS_CONFIG`, `THALAMUS_DATA_DIR` |
+| Oberfläche, README, Beispiel-Config, Image-Name im README | Thalamus |
+
+- **Gleich bleiben** die Werkzeugnamen selbst (`facts_wiki_search`, `memory_search_all`, `fetch_result`, …) und der
+  Endpunkt `/mcp`; nur das Präfix, das ein Client vor die Werkzeuge setzt, folgt dem Servernamen.
+- Der Vertrag mit der Spine-Karte (§5.10) lautet damit `thalamus app [--include PATH] [--no-browser | --quit | --url]`.
+- Nicht Teil dieses Schritts: das Umbenennen des git-Repos auf der Forge und der Ordner auf der Platte (Sache des
+  Nutzers); die Configs der Clients (Claude Desktop, Claude Code, Hermes) passt man beim Wechsel auf V2 ohnehin neu an.
+
 ## 6. Rahmen
 
 - **Branch (Vorlage, Nutzer):** V2 entsteht auf einem eigenen langlebigen Branch `v2/develop` (Claude: Name wie in der
@@ -517,7 +546,7 @@ erprobt“, bis ein Tester unter Windows es im Prototypen-Lauf ausprobiert; die 
 
 Eine Spec, drei Pläne, alle auf `v2/develop`:
 
-1. **Config und lebender Stand, ohne Oberfläche:** neue TOML (§5.2), `include` (§5.3), abgeleitete Quellen (§5.4),
+1. **Config und lebender Stand, ohne Oberfläche,** am Ende die Umbenennung in Thalamus (§5.15): neue TOML (§5.2), `include` (§5.3), abgeleitete Quellen (§5.4),
    Rechte-Modell mit `[clients.*]` (§5.5), Stand und Umschalten (§5.7), MCP-Seite (§5.8). Ergebnis: `kp serve` mit
    V2-Config; der Nutzer kann damit lokal entwickeln.
 2. **Lokale Oberfläche:** `kp app`, Instanz, Wächter, Datenbank (§5.6, §5.10), die vier Seiten (§5.9), Anbinden

@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** `kp serve` liest die V2-Config (Verbindungen, Quellen, `include` der `spine.toml`, `[clients.*]` mit `read`/`write`/`max_trust`) und übernimmt jede Änderung der eigenen oder einer eingebundenen Datei im laufenden Betrieb, ohne Neustart und ohne Verbindungen zu trennen.
+**Goal:** `kp serve` (am Ende umbenannt in `thalamus serve`, Task 10) liest die V2-Config (Verbindungen, Quellen, `include` der `spine.toml`, `[clients.*]` mit `read`/`write`/`max_trust`) und übernimmt jede Änderung der eigenen oder einer eingebundenen Datei im laufenden Betrieb, ohne Neustart und ohne Verbindungen zu trennen.
 
 **Architecture:** Eine Kette reiner Funktionen macht aus den Dateien eine Liste von `SourceSpec` (Name, Art, wirksame Einstellungen, Herkunft, Fingerabdruck). Ein `Stand` hält die daraus gebauten, gestarteten Quellen, ihre Werkzeuge und Warnungen; `Live` baut bei Dateiänderungen einen neuen Stand, übernimmt unveränderte Quellen, lässt geänderte und entfernte Quellen auslaufen (neue Aufrufe auf sie bekommen kurz „wird umgestellt“) und schaltet erst dann um. Jede Quelle steckt hinter einem `Guard`, der laufende Aufrufe zählt; so gibt es nie zwei Instanzen eines Namens gleichzeitig und kein Warten in Aufrufen. Der MCP-Server listet und ruft Werkzeuge pro Anfrage aus dem aktuellen Stand, gefiltert nach den aufgelösten Rechten des Aufrufers.
 
@@ -526,6 +526,34 @@ async def test_serve_end_to_end(tmp_path):
 - [ ] **Step 4: Run** `rtk proxy uv run pytest -q` — Expected: PASS, keine Warnungen (pytest `filterwarnings = error`).
 - [ ] **Step 5: Manuell prüfen:** eigene lokale TOML mit `include` auf die `spine.toml` der lokalen Pipeline-V2-Testinstanz (nie Live-Banken), `kp serve`, `claude mcp add-json` gegen `127.0.0.1:<port>`, ein Werkzeug aufrufen; in der `spine.toml` eine Wiki hinzufügen → ohne Neustart erscheint sie nach erneutem Abrufen der Werkzeugliste. Ergebnis im Commit-Text festhalten.
 - [ ] **Step 6: Commit** `feat(cli)!: kp serve on the live state; V2 example config`
+
+---
+
+### Task 10: Umbenennung in Thalamus
+
+**Files:**
+- Move: `src/knowledge_proxy/` → `src/thalamus/` (`git mv`), alle Importe `knowledge_proxy` → `thalamus` in `src/` und `tests/`
+- Modify: `pyproject.toml` (`name = "thalamus"`, Skript `thalamus = "thalamus.cli:main"` statt `kp`, `packages = ["src/thalamus"]`), `uv.lock` (nur durch `uv lock`, Projektname), `Dockerfile` (Pfade, Entrypoint), `config.example.toml`, `src/thalamus/cli.py` (`prog="thalamus"`, Hilfetexte), `src/thalamus/core/config.py` (Vorgaben: `ServerConfig.name = "thalamus"`, Datei `thalamus.toml`, `THALAMUS_CONFIG`, `THALAMUS_DATA_DIR`), alle Tests, die diese Namen prüfen
+- Test: die ganze Suite
+
+**Interfaces:**
+- Consumes: alles aus Task 1–9.
+- Produces: Zuordnung aus Spec §5.15, wörtlich: Paket `thalamus`, CLI `thalamus`, MCP-Servername `thalamus`, Config `thalamus.toml`, Umgebungsvariablen `THALAMUS_CONFIG` und `THALAMUS_DATA_DIR`. Werkzeugnamen und `/mcp` bleiben.
+
+- [ ] **Step 1: Write the failing tests**
+
+```python
+def test_cli_is_called_thalamus(capsys):      # main(["--help"]) → Ausgabe beginnt mit "usage: thalamus"
+def test_server_name_default():               # ServerConfig().name == "thalamus"
+def test_config_from_thalamus_env(tmp_path):  # load_config(None, env={"THALAMUS_CONFIG": str(p)}).path == p
+def test_default_config_file_name(tmp_path, monkeypatch):  # ohne Pfad und Variable: ./thalamus.toml
+def test_data_dir_from_thalamus_env(tmp_path):              # env THALAMUS_DATA_DIR → cfg.data_dir
+```
+
+- [ ] **Step 2: Run** `rtk proxy uv run pytest -q` — Expected: FAIL (die neuen Tests).
+- [ ] **Step 3: Implement:** `git mv`, Importe ersetzen, Vorgaben ändern, `uv lock`. `KP_*` werden nicht mehr gelesen (keine Migrationshilfe). Die Repo-README und die Quellen-READMEs bekommen in Plan 17 ihren neuen Text; hier nur Befehls- und Paketnamen, wo sie in Code-Blöcken stehen, damit nichts auf ein fehlendes `kp` zeigt.
+- [ ] **Step 4: Run** `rtk proxy uv run pytest -q` — Expected: PASS, keine Warnungen; `rtk proxy uv run thalamus --help` zeigt die Befehle.
+- [ ] **Step 5: Commit** `refactor!: rename knowledge-proxy to Thalamus`
 
 ---
 
