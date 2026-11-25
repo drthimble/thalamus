@@ -1,6 +1,8 @@
 # Source: Hindsight
 
-Read-only adapter for a bank-scoped Hindsight MCP endpoint (`/mcp/<bank>/`).
+Read-only adapter for a bank-scoped Hindsight MCP endpoint: each source names its connection with
+`hindsight = "<connection>"` and picks its `bank`; the endpoint `<url>/mcp/<bank>/` derives from the
+`[hindsight.*]` connection's `url`.
 
 | Facade tool | Upstream | Notes |
 |---|---|---|

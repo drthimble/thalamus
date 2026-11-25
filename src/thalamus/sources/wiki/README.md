@@ -1,10 +1,17 @@
 # Source: Wiki
 
-Adapter for a Markdown wiki in a git repository (e.g. Forgejo). One `[sources.<name>]` section with
-`type = "wiki"` per wiki. Read tools always; write tools only with `mode` (see "Write tools").
-A wiki repository on GitLab (a normal project, not GitLab's built-in wiki) is read the same way: a token
-with `read_repository`, `repo_url` ending in `.git`, `web_url` with `/-/blob/<branch>/` (tried against
-gitlab.com, 2026-11-24).
+Adapter for a Markdown wiki in a git repository on a forge (Forgejo or GitLab). A source `[sources.<name>]` names
+its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `repo_url`, `forge`,
+`branch` and the token (see "Configuration" in the main README). Each wiki of an included file becomes a read-only
+source of its own. Read tools always; write tools only with `mode` in an own source (see "Write tools").
+
+The connection's `web_url` and `forge` give the forge API address and the page links (`core.connections.forge_urls`):
+Forgejo `http(s)://<host>/<owner>/<repo>` → API `http(s)://<host>/api/v1/repos/<owner>/<repo>`, page links
+`<web_url>/src/branch/<branch>/<path>`; GitLab `http(s)://<host>/<group>[/<subgroup>…]/<project>` → API
+`http(s)://<host>/api/v4/projects/<group%2F…%2Fproject>`, page links `<web_url>/-/blob/<branch>/<path>`. A wiki
+repository on GitLab (a normal project, not GitLab's built-in wiki) is read the same way: `forge = "gitlab"`, a token
+with `read_repository`, `repo_url` ending in `.git` (tried against gitlab.com, 2026-11-24). Only Forgejo opens pull
+requests (`pr_only`).
 
 | Facade tool | Returns |
 |---|---|
@@ -13,8 +20,8 @@ gitlab.com, 2026-11-24).
 | `<name>_list(prefix="")` | path, title and `type` of every page (sorted) |
 | `<name>_check()` | the validator findings of the whole wiki at the current commit: errors, warnings, hints, errors first, at most 50 (then "… and N more"; see "Wiki check") |
 | `<name>_history(path="", text="", since="", until="", limit=10)` | the changes of a page (`path`) or the commits that added or removed a text (`text`, optionally only on `path`), newest first: per entry commit, title, date, author, `Client`, pages, merged commits and the changed lines; see "History" |
-| `<name>_propose(title, changes, description="", base="")` | `mode = "pr_only"`, scope `<name>:write`: pull request URL, branch, commit, changed paths, validator issues |
-| `<name>_write(message, changes, base="")` | `mode = "direct_write"`, scope `<name>:write`: commit, changed paths, validator issues |
+| `<name>_propose(title, changes, description="", base="")` | `mode = "pr_only"`, only for those with the source in `write`: pull request URL, branch, commit, changed paths, validator issues |
+| `<name>_write(message, changes, base="")` | `mode = "direct_write"`, only for those with the source in `write`: commit, changed paths, validator issues |
 
 Pages with `status: draft` are downgraded to `unverified` (`trust_reason: "draft"`; never upgraded), in
 `list` too. Pages matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed and never
@@ -25,11 +32,14 @@ leading `/` are normalized away.
 
 ## Sync
 
+`$THALAMUS_DATA_DIR` is the data directory: `./data` by default under `thalamus serve`, `<instance>/data` under
+`thalamus app` (the app sets `THALAMUS_DATA_DIR` to it for its own config).
+
 - Full clone into `$THALAMUS_DATA_DIR/wikis/<name>` (git `HOME` is `$THALAMUS_DATA_DIR/git-home`): cloned into
   `<name>.clone` first and then moved into place, so a killed clone is never adopted. The first
   sync of a process adopts an existing clone only if `HEAD` and `origin/<branch>` resolve and
   `remote.origin.url` equals `repo_url`; otherwise it is deleted and cloned again. `last_sync` of an
-  adopted clone is the time of our marker `.git/kp-synced` (last successful sync).
+  adopted clone is the time of our marker `.git/kp-synced` (last successful sync; an internal name kept from V1).
 - Before a tool call: if the last attempt is older than `pull_ttl`, `git fetch` (15 s; a clone gets
   120 s) and `git reset --hard refs/remotes/origin/<branch>` under a lock; concurrent calls wait for
   that one pull. A sync runs to its end even if the tool call that started it is cancelled; only
@@ -39,9 +49,9 @@ leading `/` are normalized away.
   "<name> is unavailable".
 - Git runs isolated: no system/global config, no prompts, `-c credential.helper=`, no redirects
   (`http.followRedirects=false`), `GIT_CEILING_DIRECTORIES` (git never searches above the mirror).
-  The token (`token_env`/`token_file`, optional without a write `mode`) travels only as `http.extraHeader`
-  (`Authorization: Basic base64("kp:" + token)`, see `repo.auth_header`), never in a URL,
-  `.git/config` or the process list.
+  The token (`token_env`/`token_file` of the source or else of its connection, optional without a write `mode`)
+  travels only as `http.extraHeader` (`Authorization: Basic base64("kp:" + token)`, see `repo.auth_header`; the
+  user name `kp` is an internal name kept from V1), never in a URL, `.git/config` or the process list.
 - A missing or wrong token shows in the log as `could not read Username … terminal prompts disabled`
   (git has no prompt to fall back to), not as 401.
 - Run `thalamus smoke` only after the server logged `<name>: indexed N pages …`: two processes working on
@@ -85,7 +95,7 @@ leading `/` are normalized away.
   and the warning `semantic_unavailable` is added.
 - Each wiki has its own client: `max_concurrent` applies per wiki and endpoint.
 - The model in the cache key is `embed_model`, else the `model` the server reports for a probe
-  (TEI: its model id), read once per process: after a model change in TEI restart the proxy.
+  (TEI: its model id), read once per process: after a model change in TEI restart Thalamus.
 
 ## History
 
@@ -182,9 +192,10 @@ last run.
 `WikiMirror` with TTL 0 and a `Git` runner whose commits are by `Thalamus`), one write at a time
 per wiki (`asyncio.Lock`), shielded like the sync. Per call:
 
-1. Check the input without git: client identity (`core.access.CLIENT`); `title`/`message` one line of at
-   most 200 characters without control or format characters (Unicode Cc, Cf, Cs, Zl, Zp, e.g. NUL, soft
-   hyphen, zero-width joiner, bidi marks; a no-break space is fine); `description` at most 10,000 characters
+1. Check the input without git: the caller's user (`core.access.CLIENT`, which the MCP interface sets to the
+   token's user; under `serve` the client's name); `title`/`message` one line of at most 200 characters
+   without control or format characters (Unicode Cc, Cf, Cs, Zl, Zp, e.g. NUL, soft hyphen, zero-width
+   joiner, bidi marks; a no-break space is fine); `description` at most 10,000 characters
    without NUL; `max_changes`; page paths as for `read` (`page_path`, normalized; an error names
    `changes[i]`); no NUL in the text of `content`/`new`; `base` as 7–40 hex characters.
 2. `ensure()` (fetch, `reset --hard origin/<branch>`). If the read mirror stands on another commit than
@@ -203,17 +214,18 @@ per wiki (`asyncio.Lock`), shielded like the sync. Per call:
    the closing marker; a page without front matter stays as it is. Last, so an `edit` may still quote the
    old line; a `move` alone sets no date.
 5. `git add --all`; a file the repository's `.gitignore` leaves out → refused (it would be validated but
-   not committed); nothing staged → "nothing to change". Commit with the trailer `Client: <client>`.
+   not committed); nothing staged → "nothing to change". Commit with the trailer `Client: <user>`.
 6. The changed paths in git's spelling: with `base` the check of step 3 again (on a case-insensitive file
    system `HOST.md` is `host.md`), then no match with an ignore glob (`schema.md` is `SCHEMA.md`). Then
    `validate_repo(clone, changed_since=<origin/<branch>>)`; errors → `SourceError` with up to 50 issue
    lines, then "… and N more" (pages outside the change marked "(not in your change)").
-7. `pr_only`: `ls-remote` must not know the new branch; push `HEAD:refs/heads/thalamus/…`. If git reports a
-   failure, `ls-remote` looks again: a branch at exactly the new commit counts as pushed (its pull request
-   still gets opened); otherwise "nothing was written" (with "(write permission or branch protection?)"
-   when there is no branch); no answer → "branch … may exist, look before calling again". Then
-   `forge.open_pr` (body: client, changed pages in a code block, validator warnings in a code block with
-   up to 50 lines and "… and N more", then the agent's description). If that fails, the error names the
+7. `pr_only`: `ls-remote` must not know the new branch `thalamus/<user>/<date>-<slug>-<hex>` (UTC date);
+   push `HEAD:refs/heads/<that branch>`. If git reports a failure, `ls-remote` looks again: a branch at
+   exactly the new commit counts as pushed (its pull request still gets opened); otherwise "nothing was
+   written" (with "(write permission or branch protection?)" when there is no branch); no answer → "branch
+   … may exist, look before calling again". Then `forge.open_pr` (body: "Proposed by client `<user>` through
+   Thalamus.", changed pages in a code block, validator warnings in a code block with up to 50 lines and
+   "… and N more", then the agent's description). If that fails, the error names the
    pushed branch and asks the agent to tell the user to open the pull request by hand.
    `direct_write`: push `HEAD:refs/heads/<branch>`; afterwards the read mirror is due at once
    (`invalidate` waits for a sync in flight). On a failed push one fetch decides: the commit is an
@@ -230,7 +242,8 @@ to 200 characters. No force push, no ref deletion; every refspec is built in `wr
 `forge.py` holds the `Forge` protocol and `FORGES = {"forgejo": ForgejoForge}`: `open_pr`
 (`POST {api_url}/pulls`) and `check` (`GET {api_url}` → `permissions` of the token's user, not the
 token's scope; no `push` is an error, `admin` a warning in `thalamus smoke`), with `Authorization: token …`,
-no redirects and 15 s for the whole request (`asyncio.timeout`). Every failure becomes a generic error
-("opening the pull request failed", or a `thalamus smoke` error naming the exception type); the details, with
-up to 300 characters of the forge's answer, go to the log. `api_url` needs a host and no query or
-fragment (it is logged on every failure).
+no redirects and 15 s for the whole request (`asyncio.timeout`). `api_url` is no config key: it is the API address
+derived from the connection's `web_url` (see the top), handed to the source in the internal `forge` field of its
+resolved section (`ForgeConfig`), which also requires a host and no query or fragment (it is logged on every
+failure). Every failure becomes a generic error ("opening the pull request failed", or a `thalamus smoke` error
+naming the exception type); the details, with up to 300 characters of the forge's answer, go to the log.

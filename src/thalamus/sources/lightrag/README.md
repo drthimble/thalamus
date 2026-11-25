@@ -1,7 +1,8 @@
 # Source: LightRAG
 
-Read-only adapter for a LightRAG server (HKUDS/LightRAG, tested with 1.5.7, API version `0344`), one config
-section per collection. Design: spec §8a.
+Read-only adapter for a LightRAG server (HKUDS/LightRAG, tested with 1.5.7, API version `0344`): one source per
+collection, `lightrag = "<connection>"` naming a `[lightrag.*]` connection (`url`, the key as token), with an optional
+`workspace`. Design: spec §8a.
 
 | Facade tool | Upstream | Notes |
 |---|---|---|
@@ -20,7 +21,7 @@ key (`X-API-Key`) goes to `url` only, no client header goes upstream. `workspace
   `file`, the one file they come from, and no date.
 - LightRAG's own budget (`max_total_tokens` and its entity and relation shares) keeps answers small (measured
   with `mix`: 8000 tokens gave 6 entities, 10 relations, 2 passages, 24,000 characters; 4000 tokens no passage at
-  all, because LightRAG keeps part of the budget for its own prompt). The proxy also caps the content at 4
+  all, because LightRAG keeps part of the budget for its own prompt). Thalamus also caps the content at 4
   characters per token and drops results from the end (notice `truncated`).
 - Every mode except `naive` sends the query to the LLM LightRAG is configured with. `memory_search_all` (spec
   §11a) uses `search` in mode `mix` with the configured `max_tokens`, so each of its calls reaches that LLM too.
@@ -34,4 +35,4 @@ key (`X-API-Key`) goes to `url` only, no client header goes upstream. `workspace
 
 All LightRAG instances share the lock: fine as long as they run the same LightRAG version. A changed or
 missing operation adds an `upstream_drift` notice to every result of the source; no tool is hidden.
-`/openapi.json` must stay reachable for the proxy (with the key is enough).
+`/openapi.json` must stay reachable for Thalamus (with the key is enough).
