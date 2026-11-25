@@ -34,9 +34,9 @@ One program and one TOML file, two ways to run them:
 | New client token | page Access | `thalamus token new <client>` |
 
 Everything else is the same in both: configuration, `include`, rights, live changes, the MCP side, the call log.
-`serve`, `smoke` and `upstream` take `--config PATH` before the command (`thalamus --config x.toml smoke`).
-`thalamus app --config PATH` makes the folder of that file the instance, so `app` and `serve` can share one file;
-`$THALAMUS_CONFIG` does not apply to `app`. `token new` and `validate` read no config.
+For `serve`, `smoke` and `upstream`, `--config` stands before the command (`thalamus --config x.toml smoke`). For
+`app` it follows the command and makes the folder of that file the instance, so `app` and `serve` can share one
+file; `$THALAMUS_CONFIG` does not apply to `app`. `token new` and `validate` read no config.
 
 ## Quick start: thalamus app
 
@@ -48,7 +48,7 @@ thalamus app
 `thalamus app [--config PATH] [--include PATH] [--no-browser | --quit | --url]`:
 
 - without options it serves the pages and `/mcp` on `127.0.0.1:<port>` and opens the browser; if the app of this
-  instance runs already, it opens that one and exits.
+  instance runs already, it opens that one (with `--no-browser`: prints its address) and exits.
 - `--config PATH`: the instance of that file (it must exist) instead of the user's instance folder.
 - `--include PATH`: adds PATH to `include` of the instance's `thalamus.toml` unless it is there (a running app
   picks it up too).
@@ -110,10 +110,11 @@ add to the config:
 The example is the container's and does not start unchanged. In `thalamus.local.toml`:
 
 - `[server]`: `host = "127.0.0.1"`.
-- Connections: set `url` in `[hindsight.mini]` to your Hindsight server (its base address); replace each
-  `token_file = "/run/secrets/…"` with `token_env = "<variable>"` (`[wikis.facts]`: a Forgejo token with
-  `read:repository`, `write:repository` with a write `mode`), and in `[semantic]` `rerank_token_file` with
-  `rerank_token_env`.
+- Connections: replace each `token_file = "/run/secrets/…"` with a variable: `token_env = "FACTS_WIKI_TOKEN"` in
+  `[wikis.facts]` (a Forgejo token with `read:repository`, `write:repository` with a write `mode`),
+  `token_env = "HINDSIGHT_TOKEN"` in `[hindsight.mini]`, whose `url` you set to your Hindsight server (its base
+  address), and `rerank_token_env = "RERANK_TOKEN"` in `[semantic]`. If you keep LightRAG, set `url` in
+  `[lightrag.books]` to its local address (e.g. `http://127.0.0.1:20005`) and its token by `token_env` too.
 - Delete what you do not run: `[sources.stories]` and `[lightrag.books]` without LightRAG; `[semantic]` and
   `[search_all]` without embedding and rerank servers (`[search_all]` needs `[semantic]`). A right that names a
   deleted source is only a warning.
@@ -176,7 +177,8 @@ Connections:
 - `[wikis.<name>]`: `web_url` (the repository's page on the forge; the API address and page links derive from
   it), `repo_url` (what Thalamus clones: `https://`, `http://` or `file://` only), `forge` (`forgejo` or `gitlab`),
   `branch` (default `main`), a token (optional for a public repository), `description` (optional).
-- `[hindsight.<name>]`: `url` (the server; each source's MCP address `<url>/mcp/<bank>/` is derived), a token.
+- `[hindsight.<name>]`: `url` (the server; each source's MCP address `<url>/mcp/<bank>/` is derived), a token
+  (optional).
 - `[lightrag.<name>]`: `url` (the API base), a token (optional).
 
 A source `[sources.<name>]` names exactly one connection: `wiki = "<name>"`, `hindsight = "<name>"` with `bank`, or
@@ -213,8 +215,8 @@ One form for a group, a user and a client (`[clients.<name>]` under `serve`):
 - `read`: source names, `@all` (every source), `@included` (every source derived from an included file).
 - `max_trust` (optional): hides the sources of this `read` below that trust; `"conversational"` is trust 1 to 3.
   It limits only the `read` beside it.
-- `write`: source names only (no `@all`). Writing includes reading, and `max_trust` does not limit it. It works only on own wikis
-  with a write `mode`.
+- `write`: source names only (no `@all`). Writing includes reading, and `max_trust` does not limit it. It works
+  only on own wikis with a write `mode`.
 
 A user has the union of its groups' rights and its own; each of its tokens has exactly these. A client under
 `serve` is a user with one token and no groups. A name that matches no source (a typo, a source gone), or no
@@ -238,8 +240,9 @@ it builds a new state. A save on the page Sources builds it at once. This holds 
   written) keeps the last good state, with a warning.
 - A removed source becomes a notice (`team_homelab removed (…/spine.toml), granted to hermes`) on the page Sources
   and in the log.
-- Exceptions: `[server]` takes effect at the next start. New content in a token file under the same path takes
-  effect at the next start, or when a change of its source rebuilds it.
+- Exceptions: `[server]` takes effect at the next start. A change of `[semantic]` rebuilds every source. New
+  content in a token file under the same path takes effect at the next start, or when a change of its source
+  rebuilds it.
 
 ## Connecting clients
 
@@ -291,7 +294,7 @@ Under `serve`, use the same snippets by hand with the token from `thalamus token
 a Claude Desktop client `wait = "40s"`. Read the token into a variable first, so it stays out of the shell history:
 
 ```bash
-read -rs "THALAMUS_TOKEN?Token: "
+printf 'Token: '; read -rs THALAMUS_TOKEN; echo
 claude mcp add-json thalamus "{\"type\":\"http\",\"url\":\"http://127.0.0.1:8000/mcp\",\"headers\":{\"Authorization\":\"Bearer $THALAMUS_TOKEN\"},\"timeout\":600000}"
 ```
 
@@ -315,12 +318,11 @@ More on slow tools in "Clients and slow tools".
 Built, not yet tried there; the tests run on macOS only. Prerequisite: Git for Windows (`git` on `PATH`).
 `uv tool install .` in a checkout fetches Python 3.14 itself and installs `thalamus`. Built for Windows: the instance
 folder `%LOCALAPPDATA%\thalamus` (not the roaming `%APPDATA%`, which may lie on a network share, where SQLite's WAL
-mode fails), the instance lock with `msvcrt`, live changes by the same time-and-size check, and PowerShell snippets
-on the page Access. Claude Code connects there through `claude mcp add --transport http … --header`, without the
-10-minute time limit (JSON inside a PowerShell argument may lose its quotes). Every git call gets
-`-c core.longpaths=true` (Thalamus ignores git's system config, where Git for Windows sets it), a git call that
-times out ends with its helpers through `taskkill /T /F`, and a clone that is replaced goes away despite git's
-read-only object files.
+mode fails), the instance lock with `msvcrt`, live changes by the same time-and-size check, and a PowerShell
+command for Claude Code on the page Access: `claude mcp add --transport http … --header`, without the 10-minute
+time limit (JSON inside a PowerShell argument may lose its quotes). Every git call gets `-c core.longpaths=true`
+(Thalamus ignores git's system config, where Git for Windows sets it), a git call that times out ends with its
+helpers through `taskkill /T /F`, and a clone that is replaced goes away despite git's read-only object files.
 
 ## Commands
 
