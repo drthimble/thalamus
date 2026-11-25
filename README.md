@@ -1,55 +1,326 @@
-# knowledge-proxy
+# Thalamus
 
-One MCP endpoint for all memory sources of my agents. Only the proxy holds upstream credentials;
-clients get their own tokens and scopes. Every result is labeled with its source and a trust level.
-Design: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
+One MCP endpoint (`/mcp`) for the memory of your agents: Hindsight banks, git wikis and LightRAG collections. Only
+Thalamus holds the upstream tokens; clients get tokens of their own and see only the sources they may use. Every
+result is labeled with its source and a trust level.
 
-Sources: Hindsight (`explore`, `recall`, `reflect`, `pages_tree`, `pages_search`, `pages_read`; `recall` and `reflect`
-with `sources=true` add the memories a result is based on, see `src/thalamus/sources/hindsight/README.md`) and
-git wikis (`search`, `read`, `list`, `check`, `history`; `read` with `at` returns a page as it was at a date or commit;
-hybrid search with optional embeddings and reranker, see `src/thalamus/sources/wiki/README.md`). With a write
-`mode` a wiki also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG
-collections are read-only sources (`search`, `ask`, `documents`), see `src/thalamus/sources/lightrag/README.md`.
-`memory_search_all` searches every source a client may read at once, see "Searching all sources".
+This is V2 (branch `v2/develop`). `main` is V1; V2 does not load a V1 config, and there is no migration.
+Design: V2 (modes, configuration, rights, live changes, app)
+`docs/superpowers/specs/2026-11-25-v2-oberflaeche-config-design.md`, V1 (tools, results, trust)
+`docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
 
-## Development
+Each source offers tools named after it (`<source>_<tool>`, e.g. `facts_wiki_search`). Hindsight: `explore`,
+`recall`, `reflect`, `pages_tree`, `pages_search`, `pages_read`; `recall` and `reflect` with `sources=true` add the
+memories a result is based on, see `src/thalamus/sources/hindsight/README.md`. Git wikis: `search`, `read`, `list`,
+`check`, `history`; `read` with `at` returns a page as it was at a date or commit; hybrid search with optional
+embeddings and reranker, see `src/thalamus/sources/wiki/README.md`. With a write `mode` a wiki also gets `propose`
+(pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG collections are read-only (`search`,
+`ask`, `documents`), see `src/thalamus/sources/lightrag/README.md`. `memory_search_all` searches every source a
+client may read at once, see "Searching all sources".
+
+## Two modes
+
+One program and one TOML file, two ways to run them:
+
+| | `thalamus app` | `thalamus serve` |
+|---|---|---|
+| For | anyone, locally; started by hand or by Spine's card | headless runs: development, the container |
+| Pages | four, in the browser | none |
+| Users and tokens | users, groups and tokens in `thalamus.db` of the instance; `[clients.*]` is passed over unread | `[clients.*]` in the TOML, one token per client; no database |
+| Address | always `127.0.0.1`; `[server] host` is passed over | `[server] host` (default `127.0.0.1`; `0.0.0.0` in the container) |
+| Port | `[server] port`: default `8000`, the `thalamus.toml` the app creates sets `8700` | `[server] port`, default `8000` |
+| Config | `thalamus.toml` in the instance folder, or `--config PATH` | `--config PATH`, else `$THALAMUS_CONFIG`, else `./thalamus.toml` |
+| Data (clones, caches, call log) | `data/` in the instance folder | `$THALAMUS_DATA_DIR`, default `./data` |
+| New client token | page Access | `thalamus token new <client>` |
+
+Everything else is the same in both: configuration, `include`, rights, live changes, the MCP side, the call log.
+`serve`, `smoke` and `upstream` take `--config PATH` before the command (`thalamus --config x.toml smoke`).
+`thalamus app --config PATH` makes the folder of that file the instance, so `app` and `serve` can share one file;
+`$THALAMUS_CONFIG` does not apply to `app`. `token new` and `validate` read no config.
+
+## Quick start: thalamus app
+
+```bash
+uv tool install .    # in a checkout: installs the command thalamus (or: uv sync, then uv run thalamus app)
+thalamus app
+```
+
+`thalamus app [--config PATH] [--include PATH] [--no-browser | --quit | --url]`:
+
+- without options it serves the pages and `/mcp` on `127.0.0.1:<port>` and opens the browser; if the app of this
+  instance runs already, it opens that one and exits.
+- `--config PATH`: the instance of that file (it must exist) instead of the user's instance folder.
+- `--include PATH`: adds PATH to `include` of the instance's `thalamus.toml` unless it is there (a running app
+  picks it up too).
+- `--no-browser`: starts without opening the browser.
+- `--quit`: stops the running app and waits until it has stopped (up to 15 s).
+- `--url`: prints the start URL of the running app. `--quit` and `--url` create nothing.
+
+The instance folder (without `--config`) is `~/Library/Application Support/thalamus` on macOS,
+`%LOCALAPPDATA%\thalamus` on Windows, and `$XDG_DATA_HOME/thalamus` or `~/.local/share/thalamus` elsewhere. It holds
+`thalamus.toml` (created on the first start with `[server] port = 8700`; the pages edit it and keep your comments),
+`thalamus.db` (users, groups, token hashes), `secrets/` (mode 0700: the app's secret and upstream tokens pasted on
+the pages), `data/` (wiki clones, caches, the call log `data/logs/calls.jsonl`) and `logs/` (`thalamus.log`).
+Whenever the database has no user, the start creates one named after your OS account (`me` if that name breaks the
+name rule) who reads `@all`.
+
+The pages:
+
+- **Sources**: own and included sources with state, trust and purpose, warnings and notices; forms for own
+  connections and sources and for overrides of included ones. `[server]`, `[semantic]` and `[search_all]` are only
+  shown: change them by hand in the file.
+- **Access**: the tokens; "Connect Claude Code", "Connect Claude Desktop" and "Other client" make one (see
+  "Connecting clients"). Deleting a token locks it.
+- **Users & groups**: users, groups and their rights (see "Rights").
+- **Log**: the latest tool calls: who called which tool with which arguments, outcome, items, duration; no results.
+
+"Quit" in the sidebar stops Thalamus, the pages and `/mcp`. The browser opens a start URL with a key; a tab without
+it shows "Locked": run `thalamus app` again.
+
+Exit codes: 0 once the app has quit ("Quit", `--quit`, Ctrl-C, SIGTERM), after handing over to a running app, and
+after `--quit` and `--url`; 1 only for `--url` when no app of the instance runs; 2 for start errors: the instance
+cannot be opened (no file at `--config`), the own file is in error (`config error: …`), another start holds the
+instance's lock and does not answer within 20 s, `--quit` does not see the app end within 15 s, or the port is
+taken (`port 8700 is taken; change [server] port in …`). There is no fallback port: the clients know this one.
+
+Spine's card starts Thalamus with `thalamus app --include <spine.toml> --no-browser`, opens the output of
+`thalamus app --url` in a tab (exit 0 means running) and stops it with `thalamus app --quit`. These calls are the
+whole contract: Spine never reads or writes `thalamus.toml`.
+
+## Quick start: thalamus serve
+
+```bash
+uv sync
+cp config.example.toml thalamus.local.toml    # git-ignored (*.local.toml)
+uv run thalamus token new laptop
+```
+
+`token new` prints the token once, then the block for the config:
+
+```text
+token for laptop (shown once, hand it to the client):
+  <token>
+
+add to the config:
+  [clients.laptop]
+  token_sha256 = "<hash>"
+  read = []
+```
+
+The example is the container's and does not start unchanged. In `thalamus.local.toml`:
+
+- `[server]`: `host = "127.0.0.1"`.
+- Connections: set `url` in `[hindsight.mini]` to your Hindsight server (its base address); replace each
+  `token_file = "/run/secrets/…"` with `token_env = "<variable>"` (`[wikis.facts]`: a Forgejo token with
+  `read:repository`, `write:repository` with a write `mode`), and in `[semantic]` `rerank_token_file` with
+  `rerank_token_env`.
+- Delete what you do not run: `[sources.stories]` and `[lightrag.books]` without LightRAG; `[semantic]` and
+  `[search_all]` without embedding and rerank servers (`[search_all]` needs `[semantic]`). A right that names a
+  deleted source is only a warning.
+- Replace the example `[clients.*]` with the printed block and fill its `read`, e.g. `read = ["@all"]`.
+
+```bash
+export THALAMUS_CONFIG=thalamus.local.toml FACTS_WIKI_TOKEN=<forgejo token> HINDSIGHT_TOKEN=<hindsight token> RERANK_TOKEN=<reranker api key>
+uv run thalamus smoke    # one test query per source
+uv run thalamus serve    # /mcp on 127.0.0.1:8000
+```
+
+### Development
 
 ```bash
 uv sync
 uv run pytest
 ```
 
-Local run against a real Hindsight (the copied config is git-ignored; the example does not start unchanged on purpose):
+After hardening, Hindsight is reachable from the Mini only through `-p 127.0.0.1:30007:8888`. Run `thalamus smoke`,
+`thalamus upstream diff/accept` and the local tests on the Mini with `url = "http://127.0.0.1:30007"` in the
+`[hindsight.*]` connection (or from the laptop through an SSH tunnel to that port, untested).
 
-```bash
-cp config.example.toml knowledge-proxy.local.toml
-uv run thalamus token new laptop
+## Configuration
+
+One TOML file: **connections** say where data lives, **sources** what Thalamus offers from it. The own file is
+strict: an unknown section or key is an error. `config.example.toml` explains every key; in short:
+
+```toml
+include = ["~/Library/Application Support/spine/spine.toml"]
+
+[server]
+port = 8700
+
+[wikis.facts]
+web_url = "https://git.example.com/tcgoellnitz/facts"
+repo_url = "https://git.example.com/tcgoellnitz/facts.git"
+forge = "forgejo"
+token_env = "FACTS_WIKI_TOKEN"
+
+[hindsight.mini]
+url = "http://hindsight:8888"
+token_file = "secrets/hindsight-token"
+
+[sources.facts_wiki]
+wiki = "facts"
+trust = "curated"
+purpose = """Authoritative, human-curated current facts: …"""
+
+[sources.hindsight]
+hindsight = "mini"
+bank = "knowledge"
+purpose = """Long-term memory distilled from all AI chats: …"""
+
+[sources.team_homelab]    # overrides a source derived from the included file
+trust = "selected"
 ```
 
-Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a Forgejo token with `read:repository`; with a write `mode` it needs `write:repository`); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`. `[sources.stories]` is the LightRAG example: delete it (or comment it out) together with the `stories:read` scopes unless you run LightRAG (an unknown scope stops the server); otherwise set `url` (natively e.g. `http://127.0.0.1:20005`) and replace `token_file` with `token_env = "KP_LIGHTRAG_TOKEN"` (export it with the others). `[search_all]` needs `[semantic]`: without `[semantic]` delete it together with the `memory:read` scopes.
+Connections:
+
+- `[wikis.<name>]`: `web_url` (the repository's page on the forge; the API address and page links derive from
+  it), `repo_url` (what Thalamus clones: `https://`, `http://` or `file://` only), `forge` (`forgejo` or `gitlab`),
+  `branch` (default `main`), a token (optional for a public repository), `description` (optional).
+- `[hindsight.<name>]`: `url` (the server; each source's MCP address `<url>/mcp/<bank>/` is derived), a token.
+- `[lightrag.<name>]`: `url` (the API base), a token (optional).
+
+A source `[sources.<name>]` names exactly one connection: `wiki = "<name>"`, `hindsight = "<name>"` with `bank`, or
+`lightrag = "<name>"` with an optional `workspace`. `purpose` is required: the hand-curated routing text agents
+read. `trust` defaults to `curated` for a wiki, `conversational` for Hindsight, `selected` for LightRAG. A source's
+own token replaces its connection's; `enabled = false` switches it off. The other keys depend on the kind
+(`pull_ttl`, `mode`, `explore`, `timeout`, …). A source whose connection is missing is skipped with a warning.
+
+- Names of connections, sources and clients: `[a-z][a-z0-9_]{0,39}`. A source's name prefixes its tools.
+- Secrets never go into the file: a token is `token_file` or `token_env` (`embed_token_*` and `rerank_token_*` in
+  `[semantic]`), and a URL with credentials is refused. A relative `token_file` counts from the directory of the
+  file it stands in.
+- A write `mode` (`pr_only`, `direct_write`) exists only for own wiki sources, see "Wiki write tools". A wiki whose
+  `wiki-schema.toml` says `managed_by = "spine"` (a pipeline wiki) is never written.
+
+`include` lists other files (Spine's `spine.toml`); `~` and paths relative to the own file work. From an included
+file Thalamus reads only `[wikis.*]`, `[hindsight.*]` and the `hindsight` + `bank` pairs of `[sinks.*]`; everything
+else, unknown keys inside these blocks too, is passed over, and its own `include` as well.
+
+- Each included wiki and each Hindsight bank becomes a source: named like the wiki, or like the first sink naming
+  the bank; trust `conversational`, read only, the connection's token, a purpose from a template.
+- A block with an invalid value drops alone, with a warning. So does a wiki whose `repo_url` is SSH (`git@…`,
+  `ssh://`): Thalamus clones over http(s) only.
+- An own connection or source of the same name wins, with a warning. An own source may use an included connection
+  (a second bank on Spine's Hindsight server).
+- A `[sources.<name>]` without a connection key overrides a derived source. It may set only `trust`, `purpose`,
+  `enabled` and its token; other keys are an error. One that names no derived source is a warning.
+- A missing or broken included file is a warning, never an error.
+
+## Rights
+
+One form for a group, a user and a client (`[clients.<name>]` under `serve`):
+
+- `read`: source names, `@all` (every source), `@included` (every source derived from an included file).
+- `max_trust` (optional): hides the sources of this `read` below that trust; `"conversational"` is trust 1 to 3.
+  It limits only the `read` beside it.
+- `write`: source names only (no `@all`). Writing includes reading, and `max_trust` does not limit it. It works only on own wikis
+  with a write `mode`.
+
+A user has the union of its groups' rights and its own; each of its tokens has exactly these. A client under
+`serve` is a user with one token and no groups. A name that matches no source (a typo, a source gone), or no
+writable one in `write`, is a warning, never an error: the right works again once the source is back.
+
+A client sees only the tools of its sources, and the server instructions list only those. With `[search_all]`,
+everyone who may read at least one source gets `memory_search_all` over exactly those; a token with `wait` gets
+`fetch_result`. Under `app`, a change on Users & groups takes effect with the next request.
+
+## Live changes
+
+Every 2 s Thalamus compares the modification time and size of its own file and of every included file; on a change
+it builds a new state. A save on the page Sources builds it at once. This holds in both modes, under `serve` for
+`[clients.*]` too.
+
+- Unchanged sources carry over as they are: no restart, no new clone, no new index.
+- Changed and removed sources drain first. A new call on one gets `<name> is being reconfigured; try again in a
+  moment`; running calls and jobs end normally, or are cancelled after their tools' time limit. Then the new ones
+  start.
+- An own file that is broken at the start stops the start. A file that breaks later (own or included, also half
+  written) keeps the last good state, with a warning.
+- A removed source becomes a notice (`team_homelab removed (…/spine.toml), granted to hermes`) on the page Sources
+  and in the log.
+- Exceptions: `[server]` takes effect at the next start. New content in a token file under the same path takes
+  effect at the next start, or when a change of its source rebuilds it.
+
+## Connecting clients
+
+Under `app`, "Connect Claude Code", "Connect Claude Desktop" or "Other client" on the page Access makes a token for
+a user and shows it once, with the snippet that connects the client; Thalamus keeps only its hash. The snippets, with
+port and token filled in:
+
+Claude Code (a call may take up to 10 minutes):
 
 ```bash
-export THALAMUS_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token> KP_FACTS_WIKI_TOKEN=<forgejo token> KP_RERANK_TOKEN=<llama-server api key>
-uv run thalamus smoke
-uv run thalamus serve
+claude mcp add-json thalamus '{"type":"http","url":"http://127.0.0.1:<port>/mcp","headers":{"Authorization":"Bearer <token>"},"timeout":600000}'
 ```
 
-After hardening, Hindsight is reachable from the Mini only through `-p 127.0.0.1:30007:8888`. Run
-`thalamus smoke`, `thalamus upstream diff/accept` and the local tests on the Mini with
-`url = "http://127.0.0.1:30007/mcp/knowledge/"` (or from the laptop through an SSH tunnel to that
-port, untested). The first `thalamus smoke` exits 2 ("no contract lock") until the lock is accepted and
-committed.
+Claude Code on Windows (PowerShell), without a time limit: Claude Code's default applies, so a long call may end
+early.
 
-Connect Claude Code (with a 10-minute timeout, see "Clients and slow tools"). Read the token into a
-variable first, so it stays out of the shell history:
+```powershell
+claude mcp add --transport http thalamus http://127.0.0.1:<port>/mcp --header "Authorization: Bearer <token>"
+```
+
+Claude Desktop: a block for `claude_desktop_config.json` (macOS `~/Library/Application Support/Claude/`, Windows
+`%APPDATA%\Claude\`, elsewhere `~/.config/Claude/`), into its `mcpServers` if it has one. Quit Claude Desktop first
+(⌘Q): it writes the file anew when it quits. Needs Node.js (`npx` fetches `mcp-remote`). The token's `wait`
+defaults to `40s`: Claude Desktop gives up on a call after 60 s, so a slower one returns a job ticket.
+
+```json
+{
+  "mcpServers": {
+    "thalamus": {
+      "command": "npx",
+      "args": [
+        "mcp-remote",
+        "http://127.0.0.1:<port>/mcp",
+        "--allow-http",
+        "--header",
+        "Authorization:${THALAMUS_AUTH}"
+      ],
+      "env": {
+        "THALAMUS_AUTH": "Bearer <token>"
+      }
+    }
+  }
+}
+```
+
+Other client: URL `http://127.0.0.1:<port>/mcp` (streamable HTTP) and the header `Authorization: Bearer <token>`.
+
+Under `serve`, use the same snippets by hand with the token from `thalamus token new` (port `8000` by default); give
+a Claude Desktop client `wait = "40s"`. Read the token into a variable first, so it stays out of the shell history:
 
 ```bash
-read -rs "KP_TOKEN?Token: "
+read -rs "THALAMUS_TOKEN?Token: "
+claude mcp add-json thalamus "{\"type\":\"http\",\"url\":\"http://127.0.0.1:8000/mcp\",\"headers\":{\"Authorization\":\"Bearer $THALAMUS_TOKEN\"},\"timeout\":600000}"
 ```
 
-```bash
-claude mcp add-json knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.0.0.1:8000/mcp\", \"headers\": {\"Authorization\": \"Bearer $KP_TOKEN\"}, \"timeout\": 600000}"
+Hermes (`hermes-agent`) has its own per-server timeout and needs no `wait`:
+
+```yaml
+# ~/.hermes/config.yaml
+mcp_servers:
+  thalamus:
+    url: "http://<thalamus address>:<port>/mcp"
+    headers:
+      Authorization: "Bearer ${THALAMUS_TOKEN}"   # THALAMUS_TOKEN in ~/.hermes/.env
+    timeout: 300                                  # explore worst case is 150 s
 ```
+
+Clients name the tools after the server: `mcp__thalamus__facts_wiki_search` (`[server] name`, default `thalamus`).
+More on slow tools in "Clients and slow tools".
+
+## Windows
+
+Built, not yet tried there; the tests run on macOS only. Prerequisite: Git for Windows (`git` on `PATH`).
+`uv tool install .` in a checkout fetches Python 3.14 itself and installs `thalamus`. Built for Windows: the instance
+folder `%LOCALAPPDATA%\thalamus` (not the roaming `%APPDATA%`, which may lie on a network share, where SQLite's WAL
+mode fails), the instance lock with `msvcrt`, live changes by the same time-and-size check, and PowerShell snippets
+on the page Access. Claude Code connects there through `claude mcp add --transport http … --header`, without the
+10-minute time limit (JSON inside a PowerShell argument may lose its quotes). Every git call gets
+`-c core.longpaths=true` (Thalamus ignores git's system config, where Git for Windows sets it), a git call that
+times out ends with its helpers through `taskkill /T /F`, and a clone that is replaced goes away despite git's
+read-only object files.
 
 ## Commands
 
@@ -87,7 +358,7 @@ defaults), a LightRAG source's `<name>_ask` about 40 s. How each client copes:
   you ask later for "result k7m2qx". `fetch_result()` without a code lists your jobs. Once one
   client has `wait`, every client sees `fetch_result`; it only ever shows the caller's own jobs.
 - **Claude Code** (native HTTP) needs no `wait`, but a long per-server `timeout` in milliseconds
-  (600000 in the command under Development); otherwise its HTTP requests end after 60 s. Calls
+  (600000 in the command under "Connecting clients"); otherwise its HTTP requests end after 60 s. Calls
   over 2 min move to the background in Claude Code itself.
 - **Hermes** (`hermes-agent`) has its own per-server tool timeout and needs no `wait`:
 
@@ -186,14 +457,6 @@ docker run -d --init --name knowledge-proxy \
   knowledge-proxy:dev
 docker exec knowledge-proxy env THALAMUS_DATA_DIR=/tmp/kp-smoke thalamus smoke
 ```
-
-## Windows
-
-Built, not yet tried there; the tests run on macOS only. Prerequisite: Git for Windows (`git` on `PATH`).
-`uv tool install .` in a checkout fetches Python 3.14 itself and installs `thalamus`; then run it as in "Development".
-On Windows every git call gets `-c core.longpaths=true` (the proxy ignores git's system config, where Git for
-Windows sets it), a git call that times out ends with its helpers through `taskkill /T /F`, and a clone that is
-replaced goes away despite git's read-only object files.
 
 ## Hardening and migration checklist
 
