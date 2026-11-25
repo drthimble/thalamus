@@ -1,10 +1,10 @@
 import asyncio
 import threading
 
-from knowledge_proxy.sources.wiki import check as check_module
-from knowledge_proxy.sources.wiki.check import WikiCheck
-from knowledge_proxy.sources.wiki.repo import Git, WikiMirror
-from knowledge_proxy.sources.wiki.schema import validate_repo
+from thalamus.sources.wiki import check as check_module
+from thalamus.sources.wiki.check import WikiCheck
+from thalamus.sources.wiki.repo import Git, WikiMirror
+from thalamus.sources.wiki.schema import validate_repo
 
 
 def page(title: str, body: str = "") -> str:

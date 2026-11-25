@@ -1,6 +1,6 @@
 # Adding or removing a source
 
-A source is one folder under `src/knowledge_proxy/sources/<type>/`. It never imports another
+A source is one folder under `src/thalamus/sources/<type>/`. It never imports another
 source, `interfaces/`, or FastMCP server APIs (an upstream `fastmcp.Client` is fine).
 
 ## Add a source
@@ -23,7 +23,7 @@ source, `interfaces/`, or FastMCP server APIs (an upstream `fastmcp.Client` is f
    - Tool names must be unique across all sources; startup fails on a collision. Name tools
      `<name>_<verb>`.
    - Optional: `core.drift.HasContract` (`lock_path`, `used_by`, `contract()`) gives you
-     `kp upstream diff/accept`. For the runtime drift check (at start and every interval, the
+     `thalamus upstream diff/accept`. For the runtime drift check (at start and every interval, the
      `upstream_drift` notice) give the source a `core.drift.DriftWatch(self, interval)`: start and
      stop it with the source, pass `watch.notices` to the envelopes, and use `watch.current()`
      with `smoke_warnings()` in `smoke()` (see `HindsightSource`).

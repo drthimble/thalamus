@@ -1,6 +1,6 @@
 import pytest
 
-from knowledge_proxy.core.config import (
+from thalamus.core.config import (
     OVERRIDE_KEYS,
     ConfigError,
     ServerConfig,
@@ -13,8 +13,8 @@ from knowledge_proxy.core.config import (
     source_kind,
     valid_name,
 )
-from knowledge_proxy.core.envelope import Trust
-from knowledge_proxy.core.semantic import semantic_client
+from thalamus.core.envelope import Trust
+from thalamus.core.semantic import semantic_client
 
 HASH = "a" * 64
 
@@ -60,7 +60,7 @@ token_sha256 = "{HASH}"
 read = ["hindsight"]
 """,
     )
-    cfg = load_config(path, env={"KP_DATA_DIR": str(tmp_path / "d")})
+    cfg = load_config(path, env={"THALAMUS_DATA_DIR": str(tmp_path / "d")})
     assert cfg.path == path.resolve()
     assert cfg.server.port == 8000
     assert cfg.connections == {"wikis": {}, "hindsight": {"mini": {"url": "http://hindsight:8888"}}, "lightrag": {}}
@@ -214,9 +214,31 @@ async def test_semantic_token_file_relative_to_base(tmp_path):
 
 def test_config_path_and_default_data_dir(tmp_path):
     path = write(tmp_path, "")
-    cfg = load_config(env={"KP_CONFIG": str(path)})
+    cfg = load_config(env={"THALAMUS_CONFIG": str(path)})
     assert cfg.clients == {}
     assert str(cfg.data_dir) == "data"
+
+
+def test_server_name_default():
+    assert ServerConfig().name == "thalamus"
+
+
+def test_config_from_thalamus_env(tmp_path):
+    path = write(tmp_path, "")
+    assert load_config(None, env={"THALAMUS_CONFIG": str(path)}).path == path
+
+
+def test_default_config_file_name(tmp_path, monkeypatch):
+    (tmp_path / "thalamus.toml").write_text("")
+    monkeypatch.chdir(tmp_path)
+    cfg = load_config(env={"KP_CONFIG": str(tmp_path / "old.toml")})  # the old variable is no longer read
+    assert cfg.path == tmp_path / "thalamus.toml"
+
+
+def test_data_dir_from_thalamus_env(tmp_path):
+    path = write(tmp_path, "")
+    env = {"THALAMUS_DATA_DIR": str(tmp_path / "d"), "KP_DATA_DIR": str(tmp_path / "old")}
+    assert load_config(path, env=env).data_dir == tmp_path / "d"
 
 
 def test_semantic_section_is_kept_raw_and_optional(tmp_path):
@@ -270,7 +292,7 @@ def test_invalid_configs(tmp_path, text, needle):
 
 
 def test_secrets_are_not_echoed_in_errors(tmp_path):
-    secret = "Zx9" * 14 + "q"  # 43 chars, like the token printed by `kp token new`
+    secret = "Zx9" * 14 + "q"  # 43 chars, like the token printed by `thalamus token new`
     with pytest.raises(ConfigError) as exc:
         load_config(write(tmp_path, f'[clients.a]\ntoken_sha256 = "{secret}"'), env={})
     assert secret not in str(exc.value)

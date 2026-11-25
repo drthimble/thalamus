@@ -6,9 +6,9 @@ import contextlib
 from fakes import serve
 from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.sources.hindsight import HindsightSource
-from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
+from thalamus.sources.hindsight import HindsightSource
+from thalamus.sources.hindsight.config import HindsightConfig
+from thalamus.sources.hindsight.upstream import HindsightUpstream
 
 
 @contextlib.asynccontextmanager

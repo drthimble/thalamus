@@ -11,11 +11,11 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
-from knowledge_proxy.sources.wiki.index import SectionIndex
-from knowledge_proxy.sources.wiki.page import parse_page
-from knowledge_proxy.sources.wiki.repo import GIT_BASE_ARGS, git_env
-from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, Semantic
+from thalamus.core.semantic import SemanticConfig, TeiClient
+from thalamus.sources.wiki.index import SectionIndex
+from thalamus.sources.wiki.page import parse_page
+from thalamus.sources.wiki.repo import GIT_BASE_ARGS, git_env
+from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
 
 IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
 

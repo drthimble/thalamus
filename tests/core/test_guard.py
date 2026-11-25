@@ -4,10 +4,10 @@ import inspect
 import pytest
 from fakes import FakeSource, WhoAmISource
 
-from knowledge_proxy.core.envelope import Envelope, Item, Trust
-from knowledge_proxy.core.guard import Guard, guarded
-from knowledge_proxy.core.search_all import Searchable
-from knowledge_proxy.core.source import Source, SourceError
+from thalamus.core.envelope import Envelope, Item, Trust
+from thalamus.core.guard import Guard, guarded
+from thalamus.core.search_all import Searchable
+from thalamus.core.source import Source, SourceError
 
 REFUSED = "alpha is being reconfigured; try again in a moment"
 

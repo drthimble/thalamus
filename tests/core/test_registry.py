@@ -5,10 +5,10 @@ from pathlib import Path
 import pytest
 from fakes import FakeSource, app
 
-from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.registry import accept_tools, build_source, build_sources, tool_owners
-from knowledge_proxy.core.resolve import SourceSpec
+from thalamus.core.capability import Capability
+from thalamus.core.config import ConfigError
+from thalamus.core.registry import accept_tools, build_source, build_sources, tool_owners
+from thalamus.core.resolve import SourceSpec
 
 GITLAB = {
     "purpose": "p",

@@ -1,5 +1,5 @@
 [project]
-name = "knowledge-proxy"
+name = "thalamus"
 version = "0.1.0"
 description = "MCP memory facade: one authenticated endpoint for Hindsight, wikis and more"
 readme = "README.md"
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-kp = "knowledge_proxy.cli:main"
+thalamus = "thalamus.cli:main"
 
 [dependency-groups]
 dev = [
@@ -26,7 +26,7 @@ requires = ["hatchling>=1.25"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/knowledge_proxy"]
+packages = ["src/thalamus"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

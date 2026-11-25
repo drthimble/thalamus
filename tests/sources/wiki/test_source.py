@@ -4,16 +4,16 @@ import pytest
 from fakes import FakeForge, app, serve
 from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.drift import HasContract
-from knowledge_proxy.core.registry import build_source
-from knowledge_proxy.core.resolve import SourceSpec
-from knowledge_proxy.core.search_all import Searchable
-from knowledge_proxy.core.source import Source, SourceError
-from knowledge_proxy.sources.wiki import WikiSource, build
-from knowledge_proxy.sources.wiki.forge import ForgejoForge
-from knowledge_proxy.sources.wiki.repo import auth_header
-from knowledge_proxy.sources.wiki.write import IDENTITY
+from thalamus.core.config import ConfigError
+from thalamus.core.drift import HasContract
+from thalamus.core.registry import build_source
+from thalamus.core.resolve import SourceSpec
+from thalamus.core.search_all import Searchable
+from thalamus.core.source import Source, SourceError
+from thalamus.sources.wiki import WikiSource, build
+from thalamus.sources.wiki.forge import ForgejoForge
+from thalamus.sources.wiki.repo import auth_header
+from thalamus.sources.wiki.write import IDENTITY
 
 WEB = "https://git.example/tc/facts/src/branch/main/"
 API = "https://git.example/api/v1/repos/tc/facts"

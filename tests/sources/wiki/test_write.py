@@ -12,14 +12,14 @@ from fastmcp.exceptions import ToolError
 from fastmcp.utilities.tests import asgi_client
 from pydantic import ValidationError
 
-from knowledge_proxy.core.access import CLIENT
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.wiki import build
-from knowledge_proxy.sources.wiki import write as write_module
-from knowledge_proxy.sources.wiki.config import WikiConfig
-from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
-from knowledge_proxy.sources.wiki.schema import MAX_REPORT, Issue, validate_repo
-from knowledge_proxy.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
+from thalamus.core.access import CLIENT
+from thalamus.core.source import SourceError
+from thalamus.sources.wiki import build
+from thalamus.sources.wiki import write as write_module
+from thalamus.sources.wiki.config import WikiConfig
+from thalamus.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
+from thalamus.sources.wiki.schema import MAX_REPORT, Issue, validate_repo
+from thalamus.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
 
 
 def page(title: str, body: str = "") -> str:
@@ -520,7 +520,7 @@ async def test_concurrent_writes_take_turns(direct, v2_remote):
 
 
 async def test_a_write_finishes_after_its_caller_gave_up(direct, v2_remote, caplog):
-    caplog.set_level(logging.INFO, logger="knowledge_proxy.sources.wiki.write")
+    caplog.set_level(logging.INFO, logger="thalamus.sources.wiki.write")
     CLIENT.set("laptop")
     caller = asyncio.create_task(direct.write("late", [edit("homelab/host.md", "M4", "M4 Pro")]))
     await asyncio.sleep(0)  # the caller starts the write task

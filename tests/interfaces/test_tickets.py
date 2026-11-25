@@ -8,12 +8,12 @@ import pytest
 from fakes import FakeSource, WhoAmISource, serve
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
-from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import ServerConfig
-from knowledge_proxy.core.envelope import Envelope, Item
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.interfaces.mcp import server as server_module
-from knowledge_proxy.interfaces.mcp.render import NOTICE
+from thalamus.core.capability import Capability
+from thalamus.core.config import ServerConfig
+from thalamus.core.envelope import Envelope, Item
+from thalamus.core.source import SourceError
+from thalamus.interfaces.mcp import server as server_module
+from thalamus.interfaces.mcp.render import NOTICE
 
 WAIT = 0.1  # `wait` of the clients desktop and phone: a call that runs longer gets a ticket
 PATIENT = 30.0  # `wait` of the client patient: no call in these tests runs that long

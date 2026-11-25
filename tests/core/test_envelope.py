@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust, worst
+from thalamus.core.envelope import Envelope, Item, Notice, Trust, worst
 
 
 def test_trust_ranks_follow_the_ladder():

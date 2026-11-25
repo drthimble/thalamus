@@ -9,8 +9,8 @@ from typing import Any
 
 import httpx2
 
-from knowledge_proxy.core.drift import load_lock
-from knowledge_proxy.sources.lightrag import LOCK_PATH
+from thalamus.core.drift import load_lock
+from thalamus.sources.lightrag import LOCK_PATH
 
 NOVEL, RULES = "Glass Tower (novel).md", "Glass Tower - Rules.md"
 

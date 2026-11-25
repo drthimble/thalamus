@@ -4,7 +4,7 @@ import httpx2
 import pytest
 from pydantic import ValidationError
 
-from knowledge_proxy.core.semantic import SemanticConfig, SemanticError, TeiClient
+from thalamus.core.semantic import SemanticConfig, SemanticError, TeiClient
 
 URLS = {"embed_url": "http://tei:30008/v1/embeddings", "rerank_url": "http://tei:30009/v1/rerank"}
 

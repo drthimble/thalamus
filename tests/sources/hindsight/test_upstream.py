@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 import pytest
 
-from knowledge_proxy.core.drift import load_lock
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.hindsight import LOCK_PATH
-from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream, _http_client, _payload
+from thalamus.core.drift import load_lock
+from thalamus.core.source import SourceError
+from thalamus.sources.hindsight import LOCK_PATH
+from thalamus.sources.hindsight.upstream import HindsightUpstream, _http_client, _payload
 
 
 async def test_call_returns_payload_and_sends_only_own_token(hindsight_server):

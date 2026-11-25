@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from knowledge_proxy.core.observability import CallLog
+from thalamus.core.observability import CallLog
 
 
 def test_write_appends_json_lines(tmp_path):

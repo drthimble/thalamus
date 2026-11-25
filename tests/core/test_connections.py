@@ -1,7 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
-from knowledge_proxy.core.connections import (
+from thalamus.core.connections import (
     CONNECTION_KINDS,
     SOURCE_KEY,
     HindsightConnection,

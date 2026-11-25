@@ -6,18 +6,18 @@ from fake_lightrag import NOVEL, RULES, document, documents_reply
 from fakes import app, serve
 from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.cli import cmd_upstream
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
-from knowledge_proxy.core.registry import build_source
-from knowledge_proxy.core.resolve import SourceSpec
-from knowledge_proxy.core.search_all import Searchable
-from knowledge_proxy.core.source import Source
-from knowledge_proxy.sources import lightrag
-from knowledge_proxy.sources.lightrag import LOCK_PATH, LightRagSource, build
-from knowledge_proxy.sources.lightrag.capabilities import USED_BY
-from knowledge_proxy.sources.lightrag.config import LightRagConfig
-from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
+from thalamus.cli import cmd_upstream
+from thalamus.core.config import ConfigError
+from thalamus.core.drift import HasContract, load_lock, write_lock
+from thalamus.core.registry import build_source
+from thalamus.core.resolve import SourceSpec
+from thalamus.core.search_all import Searchable
+from thalamus.core.source import Source
+from thalamus.sources import lightrag
+from thalamus.sources.lightrag import LOCK_PATH, LightRagSource, build
+from thalamus.sources.lightrag.capabilities import USED_BY
+from thalamus.sources.lightrag.config import LightRagConfig
+from thalamus.sources.lightrag.upstream import LightRagUpstream
 
 
 def make_source(fake, tmp_path, name="stories", **overrides):
@@ -56,7 +56,7 @@ async def test_a_changed_request_schema_adds_the_drift_notice(fake_lightrag, tmp
     assert [(n.code, n.message) for n in env.warnings] == [
         (
             "upstream_drift",
-            "Upstream tools changed (POST /query, POST /query/data): facade update due – kp upstream diff stories",
+            "Upstream tools changed (POST /query, POST /query/data): facade update due – thalamus upstream diff stories",
         )
     ]
 
@@ -66,7 +66,7 @@ async def test_smoke_counts_documents_searches_naive_and_warns_without_lock(fake
     result = await source.smoke()
     assert result.ok
     assert result.detail == "2 documents, search ok (2 results)"  # naive: the passages, no graph
-    assert result.warnings == ["no contract lock – run `kp upstream accept stories`"]
+    assert result.warnings == ["no contract lock – run `thalamus upstream accept stories`"]
     assert fake_lightrag.bodies[-1]["mode"] == "naive"
     assert fake_lightrag.bodies[-1]["query"] == "Glass Tower"
     write_lock(source.lock_path, await source.contract())

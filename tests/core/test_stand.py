@@ -4,12 +4,12 @@ import logging
 import pytest
 from fakes import WhoAmISource
 
-from knowledge_proxy.core.access import TomlClients, hash_token
-from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.envelope import Envelope, Item, Trust
-from knowledge_proxy.core.source import SourceError, cancel
-from knowledge_proxy.core.stand import Live
+from thalamus.core.access import TomlClients, hash_token
+from thalamus.core.capability import Capability
+from thalamus.core.config import ConfigError
+from thalamus.core.envelope import Envelope, Item, Trust
+from thalamus.core.source import SourceError, cancel
+from thalamus.core.stand import Live
 
 HERMES = hash_token("tok-hermes")
 LAPTOP = hash_token("tok-laptop")

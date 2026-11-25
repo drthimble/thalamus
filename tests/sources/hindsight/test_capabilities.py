@@ -1,10 +1,10 @@
 import pytest
 
-from knowledge_proxy.core.envelope import Notice, Trust
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.hindsight.capabilities import HindsightTools
-from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
+from thalamus.core.envelope import Notice, Trust
+from thalamus.core.source import SourceError
+from thalamus.sources.hindsight.capabilities import HindsightTools
+from thalamus.sources.hindsight.config import HindsightConfig
+from thalamus.sources.hindsight.upstream import HindsightUpstream
 
 
 def tools(url, warnings=(), **overrides):

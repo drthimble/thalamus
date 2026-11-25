@@ -1,8 +1,8 @@
 import asyncio
 from array import array
 
-from knowledge_proxy.sources.wiki.index import SectionIndex
-from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, embed_text
+from thalamus.sources.wiki.index import SectionIndex
+from thalamus.sources.wiki.semantic import EmbeddingCache, embed_text
 
 
 async def test_fill_reuses_the_cache(make_semantic, fake_tei, index, tmp_path):

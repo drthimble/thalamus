@@ -8,10 +8,10 @@ import pytest
 from fake_tei import FakeTei, count_matches
 from fakes import FakeSource, HitSource, app
 
-from knowledge_proxy.core.access import GRANT, Grant
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.envelope import Item, Notice, Trust
-from knowledge_proxy.core.search_all import (
+from thalamus.core.access import GRANT, Grant
+from thalamus.core.config import ConfigError
+from thalamus.core.envelope import Item, Notice, Trust
+from thalamus.core.search_all import (
     TOOL,
     SearchAll,
     SearchAllConfig,
@@ -23,8 +23,8 @@ from knowledge_proxy.core.search_all import (
     query_words,
     windows,
 )
-from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
-from knowledge_proxy.core.source import SourceError
+from thalamus.core.semantic import SemanticConfig, TeiClient
+from thalamus.core.source import SourceError
 
 
 READS = {"laptop": {"alpha", "beta", "gamma"}, "hermes": {"alpha"}}  # the sources each client may read
@@ -107,7 +107,7 @@ def test_sources_with_search_hits_are_searchable():
 
 
 async def test_only_readable_sources_are_asked_and_named(make, caplog):
-    caplog.set_level("INFO", logger="knowledge_proxy.core.search_all")
+    caplog.set_level("INFO", logger="thalamus.core.search_all")
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
     beta = HitSource("beta", Trust.CONVERSATIONAL, error=SourceError("beta is down"))
     result = await run(make(alpha, beta), client="hermes")
@@ -415,7 +415,7 @@ async def test_source_errors_warnings_and_stale_are_passed_on(make):
 
 
 async def test_the_log_line_names_times_and_hits_without_the_query(make, caplog):
-    caplog.set_level("INFO", logger="knowledge_proxy.core.search_all")
+    caplog.set_level("INFO", logger="thalamus.core.search_all")
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
     await run(make(alpha), query="secret question")
     assert "alpha" in caplog.text and "1 hits" in caplog.text and "rerank 1 texts" in caplog.text

@@ -4,16 +4,16 @@ import pytest
 from fakes import app, serve
 from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
-from knowledge_proxy.core.registry import build_source
-from knowledge_proxy.core.resolve import SourceSpec
-from knowledge_proxy.core.search_all import Searchable
-from knowledge_proxy.core.source import Source
-from knowledge_proxy.sources.hindsight import LOCK_PATH, HindsightSource, build
-from knowledge_proxy.sources.hindsight.capabilities import USED_BY
-from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
+from thalamus.core.config import ConfigError
+from thalamus.core.drift import HasContract, load_lock, write_lock
+from thalamus.core.registry import build_source
+from thalamus.core.resolve import SourceSpec
+from thalamus.core.search_all import Searchable
+from thalamus.core.source import Source
+from thalamus.sources.hindsight import LOCK_PATH, HindsightSource, build
+from thalamus.sources.hindsight.capabilities import USED_BY
+from thalamus.sources.hindsight.config import HindsightConfig
+from thalamus.sources.hindsight.upstream import HindsightUpstream
 
 
 def make_source(url, tmp_path, **overrides):
@@ -48,7 +48,7 @@ async def test_changed_upstream_adds_a_warning(hindsight_server, tmp_path):
     recall = next(c for c in source.capabilities() if c.name == "hindsight_recall")
     env = await recall.handler(query="q")
     assert env.warnings[0].code == "upstream_drift"
-    assert "kp upstream diff hindsight" in env.warnings[0].message
+    assert "thalamus upstream diff hindsight" in env.warnings[0].message
 
 
 async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_server, tmp_path):
@@ -72,7 +72,7 @@ async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_
     assert recall.structured_content["warnings"] == [
         {
             "code": "upstream_drift",
-            "message": "Upstream tools changed (reflect): facade update due – kp upstream diff hindsight",
+            "message": "Upstream tools changed (reflect): facade update due – thalamus upstream diff hindsight",
         }
     ]
     assert reflect.is_error

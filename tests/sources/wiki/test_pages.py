@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-from knowledge_proxy.sources.wiki.pages import is_ignored, load_pages
+from thalamus.sources.wiki.pages import is_ignored, load_pages
 
 DEFAULT_IGNORE = ["_*.md", "**/_*.md"]
 

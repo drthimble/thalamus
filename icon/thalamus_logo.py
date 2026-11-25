@@ -1,4 +1,4 @@
-"""knowledge-proxy logo, Vanilla-WoW style: a painted brain with a glowing thalamus.
+"""Thalamus logo, Vanilla-WoW style: a painted brain with a glowing thalamus.
 
 The thalamus is the brain's relay: it routes signals to the right area and
 gates what passes, as the proxy does for memory sources. Sister icon of Spine's

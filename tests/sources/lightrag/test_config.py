@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from knowledge_proxy.core.envelope import Trust
-from knowledge_proxy.sources.lightrag.config import LightRagConfig
+from thalamus.core.envelope import Trust
+from thalamus.sources.lightrag.config import LightRagConfig
 
 
 def config(**overrides):

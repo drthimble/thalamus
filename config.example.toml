@@ -1,10 +1,10 @@
-# knowledge-proxy configuration.
+# Thalamus configuration.
 # Secrets never go into this file: reference them with *_env (environment variable) or *_file. A relative *_file
 # counts from the directory of the file it stands in.
 # Durations are strings with a unit: "250ms", "30s", "5m", "1h".
-# The data directory (call log, wiki clones, embedding caches) comes from $KP_DATA_DIR (default ./data).
+# The data directory (call log, wiki clones, embedding caches) comes from $THALAMUS_DATA_DIR (default ./data).
 # Names (connections, sources, clients) are [a-z][a-z0-9_]{0,39}; a source's name prefixes its tools.
-# `kp serve` takes over every change of this file and of the included ones while it runs, without a restart;
+# `thalamus serve` takes over every change of this file and of the included ones while it runs, without a restart;
 # only [server] needs one.
 
 # Spine's file: each of its [wikis.*] and each Hindsight bank of its [sinks.*] becomes a source of its own, named
@@ -13,7 +13,7 @@
 # include = ["~/Library/Application Support/spine/spine.toml"]
 
 [server]
-# name = "knowledge-proxy"   # the MCP server name clients see
+# name = "thalamus"          # the MCP server name clients see
 host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs
 port = 8000
 # Slow tools: a client with `wait` gets a job ticket instead of a timeout (README: Clients and slow tools).
@@ -37,7 +37,7 @@ token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:reposito
 # [wikis.agent]
 # web_url = "https://git.example.com/tcgoellnitz/agent-wiki"
 # repo_url = "https://git.example.com/tcgoellnitz/agent-wiki.git"
-# forge = "forgejo"                            # kp smoke checks the bot user's rights on the repo (push, no admin)
+# forge = "forgejo"                            # thalamus smoke checks the bot user's rights on the repo (push, no admin)
 # token_file = "/run/secrets/agent_wiki_token"  # write:repository
 
 # A Hindsight server; each source picks its bank. The MCP address <url>/mcp/<bank>/ is derived.
@@ -94,7 +94,7 @@ smoke_query = "Which projects are currently active?"
 timeout = "60s"                # every upstream call but the reflects (reflect_timeout, explore.timeout): recalls (in explore
                                # and memory_search_all too), the pages tools, the contract check. recall took ~30 s on a CPU
                                # reranker; 2026-10-14: 1.6-2.0 s in the memory_search_all fan-out (budget mid, 2000 tokens),
-                               # 3.3 s in kp smoke; 60 s stays for a slow reranker
+                               # 3.3 s in thalamus smoke; 60 s stays for a slow reranker
 reflect_timeout = "120s"
 sources_max_tokens = 4096      # hindsight_recall(sources=true): size limit of the source facts (Hindsight's default)
 drift_check_interval = "1h"
@@ -115,12 +115,12 @@ lightrag = "books"
 purpose = """The user's own German-language books: a fantasy novel and a role-playing rulebook. \
 Use for questions about these stories, their characters and rules, or when another source points to \
 the user's books. Ask in German."""
-# workspace = "stories"                        # optional: header LIGHTRAG-WORKSPACE; kp smoke warns if LightRAG ignores it
+# workspace = "stories"                        # optional: header LIGHTRAG-WORKSPACE; thalamus smoke warns if LightRAG ignores it
 trust = "selected"
 timeout = "30s"                                # search, documents, contract
 ask_timeout = "120s"                           # ask: LightRAG's own LLM answers (about 40 s measured)
 max_tokens = 8000                              # default size budget of <name>_search
-smoke_query = "overview"                       # kp smoke runs it as mode naive (no LLM)
+smoke_query = "overview"                       # thalamus smoke runs it as mode naive (no LLM)
 drift_check_interval = "1h"
 
 # A section without a connection key overrides a source derived from an included file (named like the included
@@ -161,14 +161,14 @@ rerank_texts = 64         # windows (of rerank_max_chars) per common rerank; low
 #                         # (the scale depends on the reranker: 0.1 suits bge-reranker-v2-m3 via vLLM/LiteLLM, scores 0-1;
 #                         # llama-server gives raw values: remove or reset it when switching, README "Switching the reranker")
 
-# --- Clients (kp serve only): one section per client, each with exactly one token. ---
-# Create a token with `kp token new <client>` and paste the hash here.
+# --- Clients (thalamus serve only): one section per client, each with exactly one token. ---
+# Create a token with `thalamus token new <client>` and paste the hash here.
 # read: source names and the sets "@all" (every source) and "@included" (every source derived from an included file).
 # write: source names, only own wikis with a write `mode`; writing includes reading.
 # max_trust: hides the sources of `read` below this trust ("conversational" = trust 1 to 3).
 # A name no source has (a typo, a source gone) is a warning, never an error: the right works again once it is back.
 [clients.hermes]
-token_sha256 = "replace-with-the-hash-from-kp-token-new"
+token_sha256 = "replace-with-the-hash-from-thalamus-token-new"
 read = ["hindsight", "facts_wiki"]
 # read = ["hindsight", "facts_wiki", "@included"]
 # max_trust = "conversational"
@@ -178,6 +178,6 @@ read = ["hindsight", "facts_wiki"]
 # Claude Desktop cancels every request after 60 s: give it its own token and a `wait` below that.
 # Claude Code and Hermes get a long per-server timeout instead (README) and need no `wait`.
 [clients.desktop]
-token_sha256 = "replace-with-the-hash-from-kp-token-new"
+token_sha256 = "replace-with-the-hash-from-thalamus-token-new"
 read = ["@all"]
 wait = "40s"            # calls still running after 40 s return a job ticket for fetch_result

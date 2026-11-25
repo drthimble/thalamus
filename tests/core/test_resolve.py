@@ -2,9 +2,9 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_proxy.core.config import ConfigError, load_config
-from knowledge_proxy.core.include import Bank, Included
-from knowledge_proxy.core.resolve import HINDSIGHT_PURPOSE, WIKI_PURPOSE, read_includes, resolve
+from thalamus.core.config import ConfigError, load_config
+from thalamus.core.include import Bank, Included
+from thalamus.core.resolve import HINDSIGHT_PURPOSE, WIKI_PURPOSE, read_includes, resolve
 
 WIKI = 'web_url="https://g.x/a/{n}"\nrepo_url="https://g.x/a/{n}.git"\nforge="forgejo"\n'
 

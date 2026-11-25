@@ -2,14 +2,14 @@ import sys
 
 import pytest
 
-from knowledge_proxy.core.envelope import Trust
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.wiki.capabilities import WikiTools, page_path
-from knowledge_proxy.sources.wiki.check import WikiCheck
-from knowledge_proxy.sources.wiki.config import WikiConfig
-from knowledge_proxy.sources.wiki.index import SectionIndex
-from knowledge_proxy.sources.wiki.pages import load_pages
-from knowledge_proxy.sources.wiki.repo import Git, WikiMirror
+from thalamus.core.envelope import Trust
+from thalamus.core.source import SourceError
+from thalamus.sources.wiki.capabilities import WikiTools, page_path
+from thalamus.sources.wiki.check import WikiCheck
+from thalamus.sources.wiki.config import WikiConfig
+from thalamus.sources.wiki.index import SectionIndex
+from thalamus.sources.wiki.pages import load_pages
+from thalamus.sources.wiki.repo import Git, WikiMirror
 
 WEB = "https://git.example/tc/facts/src/branch/main/"
 FORGE = {"type": "forgejo", "api_url": "https://git.example/api/v1/repos/tc/facts"}
@@ -487,7 +487,7 @@ async def test_history_tool_pages_with_until_commit_and_budget(htools, history_r
     assert ids["H7"][:10] not in [i.ref for i in env.items] and env.items
     with pytest.raises(SourceError, match="commit not found"):
         await htools.history("howto/guide.md", "", "", "0" * 12, 10)
-    monkeypatch.setattr("knowledge_proxy.sources.wiki.history.ANSWER_LINES", 1)
+    monkeypatch.setattr("thalamus.sources.wiki.history.ANSWER_LINES", 1)
     for path, text, label in [("howto/guide.md", "", "guide.md (modified)"), ("", "nginx", "guide.md (text removed)")]:
         newer, entry = (await htools.history(path, text, "", "", 10)).items[:2]  # the newest entry keeps its diff
         assert "diff left out" not in newer.content and entry.content.endswith(

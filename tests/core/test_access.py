@@ -1,6 +1,6 @@
 import pytest
 
-from knowledge_proxy.core.access import (
+from thalamus.core.access import (
     Principal,
     Rights,
     SourceInfo,
@@ -9,8 +9,8 @@ from knowledge_proxy.core.access import (
     new_token,
     resolve_rights,
 )
-from knowledge_proxy.core.config import ClientConfig, ConfigError
-from knowledge_proxy.core.envelope import Trust
+from thalamus.core.config import ClientConfig, ConfigError
+from thalamus.core.envelope import Trust
 
 SOURCES = {
     "facts": SourceInfo(Trust.CURATED, False, False),

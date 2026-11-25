@@ -3,8 +3,8 @@ import warnings
 
 import pytest
 
-from knowledge_proxy.sources.wiki.index import SectionIndex, fts_query
-from knowledge_proxy.sources.wiki.page import parse_page
+from thalamus.sources.wiki.index import SectionIndex, fts_query
+from thalamus.sources.wiki.page import parse_page
 
 PAGES = {
     "kitchen/weizensauerteig.md": "# Weizensauerteig\n\n## Zutaten:\n- Mehl\n\n## Zubereitung:\nSauerteig ansetzen.\n",

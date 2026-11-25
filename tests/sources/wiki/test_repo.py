@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_proxy.sources.wiki.repo import (
+from thalamus.sources.wiki.repo import (
     GIT_BASE_ARGS,
     Git,
     GitError,

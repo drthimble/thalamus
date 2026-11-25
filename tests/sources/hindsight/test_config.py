@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from knowledge_proxy.core.envelope import Trust
-from knowledge_proxy.sources.hindsight.config import HindsightConfig
+from thalamus.core.envelope import Trust
+from thalamus.sources.hindsight.config import HindsightConfig
 
 BASE = {"purpose": "p", "url": "http://h/mcp/"}
 

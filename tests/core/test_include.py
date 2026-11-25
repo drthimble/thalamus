@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_proxy.core.include import Bank, IncludeError, read_included
+from thalamus.core.include import Bank, IncludeError, read_included
 
 FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "spine.toml.example"
 

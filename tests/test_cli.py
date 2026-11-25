@@ -9,10 +9,10 @@ from fakes import FakeSource
 from fastmcp import Client, FastMCP
 from fastmcp.utilities.http import find_available_port
 
-from knowledge_proxy.cli import cmd_smoke, cmd_upstream, main, serve
-from knowledge_proxy.core import registry
-from knowledge_proxy.core.access import hash_token
-from knowledge_proxy.core.source import SmokeResult
+from thalamus.cli import cmd_smoke, cmd_upstream, main, serve
+from thalamus.core import registry
+from thalamus.core.access import hash_token
+from thalamus.core.source import SmokeResult
 
 
 class WarnSource(FakeSource):
@@ -50,6 +50,13 @@ def test_token_new_prints_v2_block(capsys):
     assert f'token_sha256 = "{hash_token(token)}"' in out
     assert "read = []" in out
     assert "scopes" not in out
+
+
+def test_cli_is_called_thalamus(capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["--help"])
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.startswith("usage: thalamus")
 
 
 def test_config_error_gives_exit_code_1(tmp_path, capsys):
@@ -187,7 +194,7 @@ def test_serve_wires_http_transport_sigterm_call_log_and_closes_the_state(tmp_pa
         seen["started"] = [s.started and not s.stopped for s in fake_builders.built]
 
     monkeypatch.setattr(FastMCP, "run_http_async", fake_run)
-    monkeypatch.setenv("KP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("THALAMUS_DATA_DIR", str(tmp_path / "data"))
     before = signal.getsignal(signal.SIGTERM)
     assert main(["--config", str(write_config(tmp_path)), "serve"]) == 0
     assert (seen["transport"], seen["path"], seen["host"], seen["port"]) == ("http", "/mcp", "127.0.0.1", 8123)
@@ -204,7 +211,7 @@ def test_serve_ends_quietly_on_sigterm(tmp_path, monkeypatch, fake_builders):
         signal.raise_signal(signal.SIGTERM)  # as uvicorn does after its graceful shutdown
 
     monkeypatch.setattr(FastMCP, "run_http_async", fake_run)
-    monkeypatch.setenv("KP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("THALAMUS_DATA_DIR", str(tmp_path / "data"))
     assert main(["--config", str(write_config(tmp_path)), "serve"]) == 0
     assert [s.stopped for s in fake_builders.built] == [True]
 
@@ -223,7 +230,7 @@ def test_serve_warns_without_clients(tmp_path, monkeypatch, caplog, fake_builder
         pass
 
     monkeypatch.setattr(FastMCP, "run_http_async", fake_run)
-    monkeypatch.setenv("KP_DATA_DIR", str(tmp_path / "data"))
+    monkeypatch.setenv("THALAMUS_DATA_DIR", str(tmp_path / "data"))
     assert main(["--config", str(write_config(tmp_path, clients=False)), "serve"]) == 0
     assert "no clients configured" in caplog.text
 
@@ -231,7 +238,7 @@ def test_serve_warns_without_clients(tmp_path, monkeypatch, caplog, fake_builder
 def test_serve_reports_an_unusable_data_dir(tmp_path, monkeypatch, capsys, fake_builders):
     blocker = tmp_path / "blocker"
     blocker.write_text("")  # a file where the data directory should be
-    monkeypatch.setenv("KP_DATA_DIR", str(blocker))
+    monkeypatch.setenv("THALAMUS_DATA_DIR", str(blocker))
     assert main(["--config", str(write_config(tmp_path)), "serve"]) == 1
     assert "cannot create the call log directory" in capsys.readouterr().err
     assert [s.stopped for s in fake_builders.built] == [True]
@@ -263,7 +270,7 @@ async def test_serve_end_to_end(tmp_path):
     path.write_text(base, encoding="utf-8")
     builders = Builders()
     port = find_available_port()
-    env = {"KP_DATA_DIR": str(tmp_path / "data")}
+    env = {"THALAMUS_DATA_DIR": str(tmp_path / "data")}
     task = asyncio.create_task(serve(path, env=env, builders={"wiki": builders.wiki}, port=port, interval=0.05))
     try:
         await wait_for_port(port, task)
@@ -364,7 +371,7 @@ def write_wiki(tmp_path, page):
 
 
 def test_validate_needs_no_config_and_exits_1_only_on_errors(tmp_path, monkeypatch, capsys):
-    monkeypatch.setenv("KP_CONFIG", str(tmp_path / "missing.toml"))  # any load_config call would fail
+    monkeypatch.setenv("THALAMUS_CONFIG", str(tmp_path / "missing.toml"))  # any load_config call would fail
     repo = write_wiki(tmp_path, "---\ntype: fact\nupdated: 2026-06-03\n---\n# Page\n\nTODO\n")
     assert main(["validate", repo]) == 0  # a warning only
     assert "0 errors, 1 warnings, 0 infos" in capsys.readouterr().out

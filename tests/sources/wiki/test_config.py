@@ -1,8 +1,8 @@
 import pytest
 from pydantic import ValidationError
 
-from knowledge_proxy.core.envelope import Trust
-from knowledge_proxy.sources.wiki.config import WikiConfig
+from thalamus.core.envelope import Trust
+from thalamus.sources.wiki.config import WikiConfig
 
 FORGE = {"type": "forgejo", "api_url": "https://git.example/api/v1/repos/tc/facts"}
 GITLAB = {"type": "gitlab", "api_url": "https://git.example/api/v4/projects/tc%2Ffacts"}

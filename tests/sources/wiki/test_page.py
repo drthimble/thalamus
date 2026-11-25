@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from knowledge_proxy.sources.wiki.page import Heading, Link, Section, parse_page, with_updated
+from thalamus.sources.wiki.page import Heading, Link, Section, parse_page, with_updated
 
 V1 = """# Lavendel
 

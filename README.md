@@ -5,11 +5,11 @@ clients get their own tokens and scopes. Every result is labeled with its source
 Design: `docs/superpowers/specs/2026-10-05-knowledge-proxy-design.md`.
 
 Sources: Hindsight (`explore`, `recall`, `reflect`, `pages_tree`, `pages_search`, `pages_read`; `recall` and `reflect`
-with `sources=true` add the memories a result is based on, see `src/knowledge_proxy/sources/hindsight/README.md`) and
+with `sources=true` add the memories a result is based on, see `src/thalamus/sources/hindsight/README.md`) and
 git wikis (`search`, `read`, `list`, `check`, `history`; `read` with `at` returns a page as it was at a date or commit;
-hybrid search with optional embeddings and reranker, see `src/knowledge_proxy/sources/wiki/README.md`). With a write
+hybrid search with optional embeddings and reranker, see `src/thalamus/sources/wiki/README.md`). With a write
 `mode` a wiki also gets `propose` (pull requests) or `write` (direct commits), see "Wiki write tools". LightRAG
-collections are read-only sources (`search`, `ask`, `documents`), see `src/knowledge_proxy/sources/lightrag/README.md`.
+collections are read-only sources (`search`, `ask`, `documents`), see `src/thalamus/sources/lightrag/README.md`.
 `memory_search_all` searches every source a client may read at once, see "Searching all sources".
 
 ## Development
@@ -23,21 +23,21 @@ Local run against a real Hindsight (the copied config is git-ignored; the exampl
 
 ```bash
 cp config.example.toml knowledge-proxy.local.toml
-uv run kp token new laptop
+uv run thalamus token new laptop
 ```
 
 Then edit `knowledge-proxy.local.toml`: `host = "127.0.0.1"`; keep a single `[clients.laptop]` with the printed hash; in `[sources.hindsight]` set `url` to your Hindsight MCP endpoint and replace `token_file` with `token_env = "KP_HINDSIGHT_TOKEN"`; in `[sources.facts_wiki]` replace `token_file` with `token_env = "KP_FACTS_WIKI_TOKEN"` (a Forgejo token with `read:repository`; with a write `mode` it needs `write:repository`); in `[semantic]` replace `rerank_token_file` with `rerank_token_env = "KP_RERANK_TOKEN"`. `[sources.stories]` is the LightRAG example: delete it (or comment it out) together with the `stories:read` scopes unless you run LightRAG (an unknown scope stops the server); otherwise set `url` (natively e.g. `http://127.0.0.1:20005`) and replace `token_file` with `token_env = "KP_LIGHTRAG_TOKEN"` (export it with the others). `[search_all]` needs `[semantic]`: without `[semantic]` delete it together with the `memory:read` scopes.
 
 ```bash
-export KP_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token> KP_FACTS_WIKI_TOKEN=<forgejo token> KP_RERANK_TOKEN=<llama-server api key>
-uv run kp smoke
-uv run kp serve
+export THALAMUS_CONFIG=knowledge-proxy.local.toml KP_HINDSIGHT_TOKEN=<hindsight token> KP_FACTS_WIKI_TOKEN=<forgejo token> KP_RERANK_TOKEN=<llama-server api key>
+uv run thalamus smoke
+uv run thalamus serve
 ```
 
 After hardening, Hindsight is reachable from the Mini only through `-p 127.0.0.1:30007:8888`. Run
-`kp smoke`, `kp upstream diff/accept` and the local tests on the Mini with
+`thalamus smoke`, `thalamus upstream diff/accept` and the local tests on the Mini with
 `url = "http://127.0.0.1:30007/mcp/knowledge/"` (or from the laptop through an SSH tunnel to that
-port, untested). The first `kp smoke` exits 2 ("no contract lock") until the lock is accepted and
+port, untested). The first `thalamus smoke` exits 2 ("no contract lock") until the lock is accepted and
 committed.
 
 Connect Claude Code (with a 10-minute timeout, see "Clients and slow tools"). Read the token into a
@@ -55,23 +55,23 @@ claude mcp add-json knowledge-proxy "{\"type\": \"http\", \"url\": \"http://127.
 
 | Command | Purpose |
 |---|---|
-| `kp serve` | run the MCP server (`/mcp`, Streamable HTTP) |
-| `kp smoke` | one test query per source; exit 0 ok, 1 failure, 2 warnings |
-| `kp token new <client>` | create a client token (shown once) and its hash |
-| `kp upstream diff <source>` | drift report against the contract lock (exit 2 if an update is due) |
-| `kp upstream accept <source>` | write the lock: server version and the upstream tools the facade uses (dev only) |
-| `kp validate <repo> [--changed-since SHA] [--format md\|json]` | check a wiki clone against its `wiki-schema.toml` (no config needed) |
+| `thalamus serve` | run the MCP server (`/mcp`, Streamable HTTP) |
+| `thalamus smoke` | one test query per source; exit 0 ok, 1 failure, 2 warnings |
+| `thalamus token new <client>` | create a client token (shown once) and its hash |
+| `thalamus upstream diff <source>` | drift report against the contract lock (exit 2 if an update is due) |
+| `thalamus upstream accept <source>` | write the lock: server version and the upstream tools the facade uses (dev only) |
+| `thalamus validate <repo> [--changed-since SHA] [--format md\|json]` | check a wiki clone against its `wiki-schema.toml` (no config needed) |
 
 ### Exit codes
 
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
-| `kp serve` | clean shutdown (also on SIGTERM/SIGINT) | config error, unusable data dir | — |
-| `kp smoke` | all sources OK | a source failed, or no sources configured | warnings only (e.g. drift, no lock, validator errors in a wiki) |
-| `kp upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |
-| `kp upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
-| `kp validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing, a symlink or invalid, `--changed-since` unusable (no git clone, bad revision) | — |
-| `kp token new` | token created | invalid client name | — |
+| `thalamus serve` | clean shutdown (also on SIGTERM/SIGINT) | config error, unusable data dir | — |
+| `thalamus smoke` | all sources OK | a source failed, or no sources configured | warnings only (e.g. drift, no lock, validator errors in a wiki) |
+| `thalamus upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |
+| `thalamus upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
+| `thalamus validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing, a symlink or invalid, `--changed-since` unusable (no git clone, bad revision) | — |
+| `thalamus token new` | token created | invalid client name | — |
 
 argparse usage errors also exit 2; a port already in use makes uvicorn exit 3. Ctrl-C in `smoke`/`upstream` exits 130.
 
@@ -144,24 +144,24 @@ container run -d --init --name knowledge-proxy \
   knowledge-proxy:0.1.0
 ```
 
-- **`--init`.** `kp serve` runs git subprocesses; an init process reaps them (PID 1 would not).
-- **Mounted files.** `/path/to/config/knowledge-proxy.toml` (a copy of `config.example.toml` with
+- **`--init`.** `thalamus serve` runs git subprocesses; an init process reaps them (PID 1 would not).
+- **Mounted files.** `/path/to/config/thalamus.toml` (a copy of `config.example.toml` with
   real hashes and `url`), `/path/to/secrets/hindsight_token` (the Hindsight API key),
   `/path/to/secrets/facts_wiki_token` (Forgejo token: `read:repository`, `write:repository` with a
   write `mode`),
   `/path/to/secrets/reranker_token` (llama-server API key) and
   `/path/to/secrets/lightrag_token` (LightRAG API key, only with a LightRAG source). All must be readable by uid 10001
-  (`kp`, the user the image runs as); secrets must be printable ASCII (no BOM, no line break
+  (`thalamus`, the user the image runs as); secrets must be printable ASCII (no BOM, no line break
   inside). Alternative to the secrets mount: pass a token with
   `-e KP_HINDSIGHT_TOKEN=…` and use `token_env = "KP_HINDSIGHT_TOKEN"` instead of `token_file`
   (likewise for the wiki, the reranker and LightRAG).
-- **Data volume.** A fresh named volume may be root-owned. If `kp serve` reports "cannot create the
+- **Data volume.** A fresh named volume may be root-owned. If `thalamus serve` reports "cannot create the
   call log directory", fix it once:
   `container run --rm -u 0 --entrypoint chown -v kp-data:/data knowledge-proxy:0.1.0 10001 /data`
 - **After start:** `container logs knowledge-proxy`, then
-  `container exec knowledge-proxy env KP_DATA_DIR=/tmp/kp-smoke kp smoke`. With its own data directory the
+  `container exec knowledge-proxy env THALAMUS_DATA_DIR=/tmp/kp-smoke thalamus smoke`. With its own data directory the
   smoke clones the wikis afresh into the container's `/tmp` and leaves the server's mirrors alone (see "Wiki
-  check" under Operations notes). `container exec knowledge-proxy ps` shows the init process as PID 1, `kp` as
+  check" under Operations notes). `container exec knowledge-proxy ps` shows the init process as PID 1, `thalamus` as
   PID 2.
 - **Networks.** The first network (`ai_shared`) carries the published port and egress; Hindsight and
   LightRAG are reached by container name via `ai_internal`. If a host process or a web UI on the host needs
@@ -169,7 +169,7 @@ container run -d --init --name knowledge-proxy \
   container a port bound to the host's `127.0.0.1` is not reachable).
 
 > **DNS fallback.** Bare hostnames may not resolve across custom networks (apple/container#1809).
-> If `kp smoke` cannot reach `hindsight`, take the container's IP from `container inspect hindsight`
+> If `thalamus smoke` cannot reach `hindsight`, take the container's IP from `container inspect hindsight`
 > and put it into `url` (`http://<ip>:8888/mcp/knowledge/`).
 
 **Local test with Docker.** The same image and mounts; a fresh named volume takes the owner of `/data`
@@ -184,13 +184,13 @@ docker run -d --init --name knowledge-proxy \
   -v /path/to/config:/config:ro \
   -v /path/to/secrets:/run/secrets:ro \
   knowledge-proxy:dev
-docker exec knowledge-proxy env KP_DATA_DIR=/tmp/kp-smoke kp smoke
+docker exec knowledge-proxy env THALAMUS_DATA_DIR=/tmp/kp-smoke thalamus smoke
 ```
 
 ## Windows
 
 Built, not yet tried there; the tests run on macOS only. Prerequisite: Git for Windows (`git` on `PATH`).
-`uv tool install .` in a checkout fetches Python 3.14 itself and installs `kp`; then run it as in "Development".
+`uv tool install .` in a checkout fetches Python 3.14 itself and installs `thalamus`; then run it as in "Development".
 On Windows every git call gets `-c core.longpaths=true` (the proxy ignores git's system config, where Git for
 Windows sets it), a git call that times out ends with its helpers through `taskkill /T /F`, and a clone that is
 replaced goes away despite git's read-only object files.
@@ -213,7 +213,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       `/api/tags` without key → 401 or 403). Only the proxy and you as admin have the key; rotate a key used
       during development.
 - [ ] `/openapi.json` stays reachable for the proxy (with the key is enough): the drift check reads it.
-- [ ] Several workspaces in one container share one key: only the proxy's scopes keep them apart. `kp smoke`
+- [ ] Several workspaces in one container share one key: only the proxy's scopes keep them apart. `thalamus smoke`
       warns if LightRAG ignores an instance's `workspace` (same documents as the default workspace).
 
 **Forgejo**
@@ -223,13 +223,13 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       category (`read:repository`, `write:repository`), not by repository: the bot's collaborator
       rights draw the line. One `token_*` per source; sources may share a token file; one bot per
       wiki if wikis must stay apart. A token of your own account reads all your private repos: replace it.
-- [ ] Every wiki with a write `mode` has a valid `wiki-schema.toml` and `kp validate` reports no errors
+- [ ] Every wiki with a write `mode` has a valid `wiki-schema.toml` and `thalamus validate` reports no errors
       on it (see "Wiki write tools").
 - [ ] `main` of the facts wiki (`pr_only`) protected by a branch protection rule: push disabled for the
       bot, required approvals ≥ 1 (without such a rule the bot, as a collaborator with write access,
       could merge its own pull requests); later the validator as status check.
 - [ ] `main` of the agent wiki (`direct_write`): push allowed for the bot, no force push, no deletion.
-- [ ] `kp smoke` with `forge` set: a bot user without write permission on the repository (the API's
+- [ ] `thalamus smoke` with `forge` set: a bot user without write permission on the repository (the API's
       `permissions.push`, not branch protection) → error, with admin rights → warning. It sees the
       user's rights, not the token's scope: a token without `write:repository` shows only on the first
       push ("… (write permission or branch protection?)").
@@ -260,8 +260,8 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 
 - **Drift is a notice, nothing is hidden.** Every `drift_check_interval` (default 1 h) the proxy compares the upstream tools it uses with the lock. If one changed or disappeared, every result of that source carries an `upstream_drift` notice until the adapter and the lock are updated. Facade tools stay listed; calls of a tool whose upstream tool is gone fail with an upstream error.
 - **One lock per adapter type.** `contract.lock.json` sits next to the adapter, so two `type = "hindsight"` (or `"lightrag"`) instances share it. Fine as long as they point at the same upstream version.
-- **`kp upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run accept in the repo and rebuild.
-- **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout` (default 90 s + 60 s = 150 s). With a CPU reranker a Hindsight `recall` alone took about 30 s (1.6–2.0 s in the `memory_search_all` fan-out on 2026-10-14, 3.3 s in `kp smoke`), hence the 60 s default `timeout`, which stays for a slow reranker; with a faster reranker lower the values. Claude Desktop and bridges started via `npx mcp-remote` (TypeScript SDK) cancel every request after 60 s (measured: `explore` → `cancelled` at 60.0 s); with the earlier CPU reranker only `hindsight_recall` (~35 s) fit there, so they get `wait` and job tickets for the rest. Claude Code and Hermes get a long per-server timeout instead (see "Clients and slow tools").
+- **`thalamus upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run accept in the repo and rebuild.
+- **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout` (default 90 s + 60 s = 150 s). With a CPU reranker a Hindsight `recall` alone took about 30 s (1.6–2.0 s in the `memory_search_all` fan-out on 2026-10-14, 3.3 s in `thalamus smoke`), hence the 60 s default `timeout`, which stays for a slow reranker; with a faster reranker lower the values. Claude Desktop and bridges started via `npx mcp-remote` (TypeScript SDK) cancel every request after 60 s (measured: `explore` → `cancelled` at 60.0 s); with the earlier CPU reranker only `hindsight_recall` (~35 s) fit there, so they get `wait` and job tickets for the rest. Claude Code and Hermes get a long per-server timeout instead (see "Clients and slow tools").
 - **Switching the reranker.** The defaults leave room for a slower reranker such as a local llama-server and fit a
   fast one (e.g. vLLM behind LiteLLM) too (`[semantic]` `rerank_candidates`/`rerank_max_chars`, `[search_all]`
   `timeout`/`rerank_timeout`/`rerank_texts`, Hindsight's `timeout`), so switching between them needs no tuning: in
@@ -271,29 +271,29 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
   few `memory_search_all` results; the wiki search only uses the order. Hindsight and LightRAG rerank through their
   own configs, usually with the same service: switch them along, and leave the proxy's Hindsight `timeout` at 60 s
   as long as you may switch back. Tuning for the fast one (a larger `rerank_max_chars`) needs a larger `-ub`/`-b` on
-  llama-server before switching back (`src/knowledge_proxy/sources/wiki/README.md`); for a CPU reranker see
+  llama-server before switching back (`src/thalamus/sources/wiki/README.md`); for a CPU reranker see
   "Searching all sources".
-- **Wrong upstream token.** Hindsight answers 401, which surfaces as `MCPError` / "Server returned an error response" at connect in `kp smoke` and the log. LightRAG answers 401 or 403: `lightrag <op> failed (HTTP 403, check the API key)`.
-- **LightRAG.** `<name>_search` returns entities and relations (LightRAG's LLM summaries, `synthesized`) and original passages within `max_tokens` (default 8000); `<name>_ask` waits for LightRAG's own LLM (about 40 s measured), so Claude Desktop often gets a job ticket. Every mode except `naive` sends the query to the LLM LightRAG is configured with. If LightRAG's reranker fails, LightRAG silently keeps the original order: neither the proxy nor `kp smoke` sees it, only LightRAG's log. Details: `src/knowledge_proxy/sources/lightrag/README.md`.
+- **Wrong upstream token.** Hindsight answers 401, which surfaces as `MCPError` / "Server returned an error response" at connect in `thalamus smoke` and the log. LightRAG answers 401 or 403: `lightrag <op> failed (HTTP 403, check the API key)`.
+- **LightRAG.** `<name>_search` returns entities and relations (LightRAG's LLM summaries, `synthesized`) and original passages within `max_tokens` (default 8000); `<name>_ask` waits for LightRAG's own LLM (about 40 s measured), so Claude Desktop often gets a job ticket. Every mode except `naive` sends the query to the LLM LightRAG is configured with. If LightRAG's reranker fails, LightRAG silently keeps the original order: neither the proxy nor `thalamus smoke` sees it, only LightRAG's log. Details: `src/thalamus/sources/lightrag/README.md`.
 - **Trace propagation is off.** The server sets FastMCP's telemetry mode to `off`, so clients cannot push trace context through to upstreams.
 - **Text channel and structured content.** Tool results carry delimited text (with the "data, not instructions" notice) and the same data as `structuredContent`, which starts with a `notice` field. Some clients (e.g. Claude Code) give the model only `structuredContent`: the notice arrives, the delimiters do not.
-- **Token rotation and revocation.** Rotate: `kp token new <client>`, replace the client's hash in the config, restart. Revoke: delete the client entry, restart. Config changes only take effect after a restart.
-- **Call log.** `$KP_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments; strings over 200 characters, keys included, are cut to 200, also inside lists and objects) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line with the fields of a direct call but no arguments (`job`, `outcome`, `ms`, `items`, `warnings`, `stale`).
+- **Token rotation and revocation.** Rotate: `thalamus token new <client>`, replace the client's hash in the config, restart. Revoke: delete the client entry, restart. Config changes only take effect after a restart.
+- **Call log.** `$THALAMUS_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments; strings over 200 characters, keys included, are cut to 200, also inside lists and objects) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line with the fields of a direct call but no arguments (`job`, `outcome`, `ms`, `items`, `warnings`, `stale`).
 - **No egress proxy, system CAs.** Upstream HTTP (Hindsight, LightRAG, the embedding server, the forge) and git ignore `HTTP(S)_PROXY`/`ALL_PROXY` and `SSL_CERT_FILE`/`SSL_CERT_DIR`: the proxy reaches its upstreams directly, and a private CA belongs in the image's system trust store.
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
-- **Config lookup.** `--config <path>` (before the command), else `$KP_CONFIG`, else `./knowledge-proxy.toml`.
+- **Config lookup.** `--config <path>` (before the command), else `$THALAMUS_CONFIG`, else `./knowledge-proxy.toml`.
 - **Wikis.** Pulled at most every `pull_ttl`; a failed pull serves the last good state (`stale`,
   warning `sync_failed`). Without `[semantic]` or when the embedding server or the reranker fails, the search falls
   back to lexical order (warning `semantic_unavailable` when `[semantic]` is configured). `embed_url` and `rerank_url`
   are full endpoints (`.../v1/embeddings`, `.../v1/rerank`), posted to as given. After a TEI model change restart
-  the proxy. Details: `src/knowledge_proxy/sources/wiki/README.md`.
+  the proxy. Details: `src/thalamus/sources/wiki/README.md`.
 - **Wiki check.** After every new commit in a wiki's read mirror the proxy validates the whole wiki in the
-  background with its `wiki-schema.toml` (the rules of `kp validate`; measured 41 ms for 74 pages, about 1 s for
+  background with its `wiki-schema.toml` (the rules of `thalamus validate`; measured 41 ms for 74 pages, about 1 s for
   3,700). Once the run for the current commit has finished, search, read and list answers of the wiki carry the
   notice `wiki_issues` while it has errors (warnings alone give none) or when the check cannot run (invalid
   `wiki-schema.toml`, unexpected error). `<wiki>_check` lists the findings, errors first, at most 50 (then
-  "… and N more"), and `kp smoke` reports errors as a warning (exit 2). For a fixed schedule run `kp smoke` from
-  cron with its own data directory (`KP_DATA_DIR=/data/smoke kp smoke`; one extra clone per wiki on the first run):
+  "… and N more"), and `thalamus smoke` reports errors as a warning (exit 2). For a fixed schedule run `thalamus smoke` from
+  cron with its own data directory (`THALAMUS_DATA_DIR=/data/smoke thalamus smoke`; one extra clone per wiki on the first run):
   on the server's directory it is a second process fetching and resetting the server's own mirror, which can fail
   the server's sync (`sync_failed`) or, rarely, label another commit's errors with the server's HEAD until the
   next one. A wiki without `wiki-schema.toml` is not checked.
@@ -303,7 +303,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 
 Wiki pages start with YAML front matter (`type`, `updated`, optional `status: draft` and `tags`).
 The wiki's own `wiki-schema.toml` defines page types per folder, required sections, expected fact
-keys and the review age (spec §10). `kp validate <repo>` checks a clone against it (working tree):
+keys and the review age (spec §10). `thalamus validate <repo>` checks a clone against it (working tree):
 Markdown report by default, `--format json` for programs. `--changed-since <sha>` checks only the
 pages that differ between `<sha>` and `HEAD` plus the pages linking to them (all pages if
 `wiki-schema.toml` changed); it needs a git clone and ignores uncommitted edits. For a PR branch pass
@@ -325,11 +325,11 @@ with `write:repository` for reads and writes); the server does not start without
   the server does not start without it). Nothing changes on `main` until you merge.
 - `mode = "direct_write"` → `<wiki>_write(message, changes, base)`: one commit pushed to the branch of
   an agent wiki; needs `trust = "unverified"` (or `external`). `forge` is optional here: only
-  `kp smoke` uses it.
+  `thalamus smoke` uses it.
 
 Every write needs a valid `wiki-schema.toml` in the repository, the facts wiki's too: without one every
 write is refused. Errors that already exist on a changed page or on a page linking to it block a write
-as well (no baseline yet), so run `kp validate` on the wiki before you switch a `mode` on.
+as well (no baseline yet), so run `thalamus validate` on the wiki before you switch a `mode` on.
 
 `changes` is a list of `put` (whole page), `edit` (`old` → `new`; `old` must occur exactly once,
 overlapping matches count), `move` and `delete`; at most `max_changes` (20) per call, every page that
@@ -343,7 +343,7 @@ changed paths, so on a case-insensitive file system (macOS) `schema.md` cannot r
 validator runs on the change (`--changed-since` semantics): errors block and come back in one answer,
 warnings come along (and into the pull request).
 
-Writes go through `$KP_DATA_DIR/wikis/<name>.write`, a clone of its own (never the read mirror), one
+Writes go through `$THALAMUS_DATA_DIR/wikis/<name>.write`, a clone of its own (never the read mirror), one
 at a time per wiki; when that clone sees a newer commit than the read mirror, the next read pulls. A
 client that gives up does not stop a write: it finishes, and its outcome shows only in the server log
 (`container logs knowledge-proxy`), not in the call log. If opening the pull request fails after the
@@ -354,7 +354,7 @@ the write clone".
 
 ## Upgrading an upstream deliberately
 
-`kp upstream diff <source>` → adapt the adapter → tests → `kp upstream accept <source>` → commit.
+`thalamus upstream diff <source>` → adapt the adapter → tests → `thalamus upstream accept <source>` → commit.
 Run it where the upstream is reachable (on the Mini: Hindsight via `127.0.0.1:30007`, see Development;
-LightRAG via its `url`). Details: `src/knowledge_proxy/sources/hindsight/README.md` and
-`src/knowledge_proxy/sources/lightrag/README.md`. Adding a source: `docs/extending.md`.
+LightRAG via its `url`). Details: `src/thalamus/sources/hindsight/README.md` and
+`src/thalamus/sources/lightrag/README.md`. Adding a source: `docs/extending.md`.

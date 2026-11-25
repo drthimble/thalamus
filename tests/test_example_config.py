@@ -1,17 +1,17 @@
 import tomllib
 from pathlib import Path
 
-from knowledge_proxy.core.config import load_config
-from knowledge_proxy.core.registry import _builders
-from knowledge_proxy.core.resolve import resolve
-from knowledge_proxy.core.search_all import SearchAllConfig
-from knowledge_proxy.core.semantic import SemanticConfig
-from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.lightrag.config import LightRagConfig
-from knowledge_proxy.sources.wiki.config import WikiConfig
+from thalamus.core.config import load_config
+from thalamus.core.registry import _builders
+from thalamus.core.resolve import resolve
+from thalamus.core.search_all import SearchAllConfig
+from thalamus.core.semantic import SemanticConfig
+from thalamus.sources.hindsight.config import HindsightConfig
+from thalamus.sources.lightrag.config import LightRagConfig
+from thalamus.sources.wiki.config import WikiConfig
 
 EXAMPLE = Path(__file__).parents[1] / "config.example.toml"
-PLACEHOLDER = "replace-with-the-hash-from-kp-token-new"
+PLACEHOLDER = "replace-with-the-hash-from-thalamus-token-new"
 
 MODELS = {"hindsight": HindsightConfig, "wiki": WikiConfig, "lightrag": LightRagConfig}  # source kind -> its section
 

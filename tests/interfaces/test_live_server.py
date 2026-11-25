@@ -7,12 +7,12 @@ import pytest
 from fakes import WhoAmISource
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
-from knowledge_proxy.core import stand as stand_module
-from knowledge_proxy.core.access import Principal, Rights, TomlClients, hash_token
-from knowledge_proxy.core.config import ServerConfig
-from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.stand import Live
-from knowledge_proxy.interfaces.mcp.server import build_server
+from thalamus.core import stand as stand_module
+from thalamus.core.access import Principal, Rights, TomlClients, hash_token
+from thalamus.core.config import ServerConfig
+from thalamus.core.observability import CallLog
+from thalamus.core.stand import Live
+from thalamus.interfaces.mcp.server import build_server
 
 WAIT = 0.1  # `wait` of the client desktop: a held call gets a ticket
 REPO = 'web_url = "https://g.x/a/w"\nrepo_url = "https://g.x/a/w.git"\nforge = "forgejo"\n'

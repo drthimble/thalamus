@@ -9,16 +9,16 @@ from pathlib import Path
 
 from fastmcp import FastMCP
 
-from knowledge_proxy.core.access import CLIENT, TomlClients, hash_token
-from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import AppConfig, ClientConfig, ServerConfig
-from knowledge_proxy.core.connections import CONNECTION_KINDS
-from knowledge_proxy.core.envelope import Envelope, Item, Trust
-from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.search_all import SearchAll
-from knowledge_proxy.core.source import Source, SmokeResult, SourceError
-from knowledge_proxy.core.stand import Live
-from knowledge_proxy.interfaces.mcp.server import build_server
+from thalamus.core.access import CLIENT, TomlClients, hash_token
+from thalamus.core.capability import Capability
+from thalamus.core.config import AppConfig, ClientConfig, ServerConfig
+from thalamus.core.connections import CONNECTION_KINDS
+from thalamus.core.envelope import Envelope, Item, Trust
+from thalamus.core.observability import CallLog
+from thalamus.core.search_all import SearchAll
+from thalamus.core.source import Source, SmokeResult, SourceError
+from thalamus.core.stand import Live
+from thalamus.interfaces.mcp.server import build_server
 
 
 def app(data_dir: Path, sources: dict | None = None, **settings) -> AppConfig:

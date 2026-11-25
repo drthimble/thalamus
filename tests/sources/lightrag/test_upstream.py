@@ -1,8 +1,8 @@
 import httpx2
 import pytest
 
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream, contract_from_openapi
+from thalamus.core.source import SourceError
+from thalamus.sources.lightrag.upstream import LightRagUpstream, contract_from_openapi
 
 USED = ["POST /query/data", "POST /query", "POST /documents/paginated"]
 

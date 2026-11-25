@@ -1,6 +1,6 @@
 import time
 
-from knowledge_proxy.core.source import describe, elapsed_ms, one_line
+from thalamus.core.source import describe, elapsed_ms, one_line
 
 
 def test_elapsed_ms_counts_from_a_perf_counter_value():

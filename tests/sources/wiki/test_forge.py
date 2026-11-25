@@ -4,8 +4,8 @@ import logging
 import httpx2
 import pytest
 
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.wiki.forge import FORGES, ForgejoForge
+from thalamus.core.source import SourceError
+from thalamus.sources.wiki.forge import FORGES, ForgejoForge
 
 API = "https://git.example/api/v1/repos/tc/wiki"
 PR_URL = "https://git.example/tc/wiki/pulls/7"

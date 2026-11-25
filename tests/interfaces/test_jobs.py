@@ -1,6 +1,6 @@
 import asyncio
 
-from knowledge_proxy.interfaces.mcp.jobs import ALPHABET, JobStore
+from thalamus.interfaces.mcp.jobs import ALPHABET, JobStore
 
 DESKTOP = ("anna", "desktop")  # owners are (user, token name): token names are unique per user only
 PHONE = ("anna", "phone")

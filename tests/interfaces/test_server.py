@@ -6,13 +6,13 @@ from fake_tei import FakeTei, count_matches
 from fakes import FakeSource, HitSource, WhoAmISource, serve
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
-from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.envelope import Envelope, Item, Trust
-from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.search_all import SearchAll, SearchAllConfig
-from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten
+from thalamus.core.capability import Capability
+from thalamus.core.envelope import Envelope, Item, Trust
+from thalamus.core.observability import CallLog
+from thalamus.core.search_all import SearchAll, SearchAllConfig
+from thalamus.core.semantic import SemanticConfig, TeiClient
+from thalamus.core.source import SourceError
+from thalamus.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten
 
 CLIENTS = {"hermes": ["alpha"], "laptop": ["alpha", "beta"]}
 
@@ -173,7 +173,7 @@ async def test_a_failed_stop_is_logged_and_the_other_sources_still_stop(log_path
     async with server([bad, good], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         await client.list_tools()
     assert good.stopped  # the shutdown went on after alpha's stop failed, and did not raise
-    [record] = [r for r in caplog.records if r.name == "knowledge_proxy.core.stand"]
+    [record] = [r for r in caplog.records if r.name == "thalamus.core.stand"]
     assert (record.levelname, record.getMessage()) == ("WARNING", "stopping source alpha failed")
     assert str(record.exc_info[1]) == "cannot stop"
 

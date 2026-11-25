@@ -1,6 +1,6 @@
-from knowledge_proxy.sources.wiki.index import SectionIndex
-from knowledge_proxy.sources.wiki.page import parse_page
-from knowledge_proxy.sources.wiki.search import hybrid_search, snippet
+from thalamus.sources.wiki.index import SectionIndex
+from thalamus.sources.wiki.page import parse_page
+from thalamus.sources.wiki.search import hybrid_search, snippet
 
 
 def paths(hits):
