@@ -6,7 +6,7 @@ from knowledge_proxy.sources.lightrag.config import LightRagConfig
 
 
 def config(**overrides):
-    return LightRagConfig(**{"type": "lightrag", "purpose": "p", "url": "http://rag:9621", **overrides})
+    return LightRagConfig(**{"purpose": "p", "url": "http://rag:9621", **overrides})
 
 
 def test_config_defaults():

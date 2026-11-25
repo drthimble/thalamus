@@ -1,8 +1,7 @@
-"""Config model of a `[sources.<name>]` section with `type = "lightrag"`."""
+"""Config model of a LightRAG source's resolved section (core.resolve): the source's own keys plus the `url` and
+the token pair of its `[lightrag.*]` connection."""
 
 from __future__ import annotations
-
-from typing import Literal
 
 from pydantic import Field, field_validator
 
@@ -11,7 +10,6 @@ from knowledge_proxy.core.envelope import Trust
 
 
 class LightRagConfig(StrictModel):
-    type: Literal["lightrag"]
     purpose: str
     url: str = Field(pattern=r"^https?://")  # API base, e.g. http://lightrag:9621
     token_env: str | None = None  # X-API-Key; optional: a LightRAG without LIGHTRAG_API_KEY is open

@@ -4,7 +4,7 @@ from pydantic import ValidationError
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.sources.hindsight.config import HindsightConfig
 
-BASE = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/"}
+BASE = {"purpose": "p", "url": "http://h/mcp/"}
 
 
 def test_config_defaults_and_durations():

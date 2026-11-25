@@ -8,7 +8,7 @@ from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 
 
 def tools(url, warnings=(), **overrides):
-    cfg = HindsightConfig(type="hindsight", purpose="Long-term memory.", url=url, **overrides)
+    cfg = HindsightConfig(purpose="Long-term memory.", url=url, **overrides)
     upstream = HindsightUpstream(url, "UPSTREAM-SECRET", cfg.timeout)
     caps = HindsightTools("hindsight", cfg, upstream, lambda: list(warnings)).capabilities()
     return {cap.name.removeprefix("hindsight_"): cap for cap in caps}

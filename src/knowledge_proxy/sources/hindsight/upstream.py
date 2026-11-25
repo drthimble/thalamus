@@ -39,7 +39,7 @@ def _http_client(
 
 
 class HindsightUpstream:
-    def __init__(self, url: str, token: str, timeout: float):
+    def __init__(self, url: str, token: str | None, timeout: float):  # None: an open endpoint, no auth header
         self._url = url
         self._token = token
         self._timeout = timeout  # of the contract fetch; each call names its own

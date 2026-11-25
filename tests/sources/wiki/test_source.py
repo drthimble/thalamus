@@ -6,7 +6,8 @@ from fastmcp.utilities.tests import asgi_client
 
 from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.drift import HasContract
-from knowledge_proxy.core.registry import build_sources
+from knowledge_proxy.core.registry import build_source
+from knowledge_proxy.core.resolve import SourceSpec
 from knowledge_proxy.core.search_all import Searchable
 from knowledge_proxy.core.source import Source, SourceError
 from knowledge_proxy.sources.wiki import WikiSource, build
@@ -16,13 +17,14 @@ from knowledge_proxy.sources.wiki.write import IDENTITY
 
 WEB = "https://git.example/tc/facts/src/branch/main/"
 API = "https://git.example/api/v1/repos/tc/facts"
-PR_ONLY = {"mode": "pr_only", "token_env": "KP_TEST_WIKI_TOKEN", "forge": {"type": "forgejo", "api_url": API}}
+FORGE = {"type": "forgejo", "api_url": API}
+PR_ONLY = {"mode": "pr_only", "token_env": "KP_TEST_WIKI_TOKEN"}
 DIRECT = {"mode": "direct_write", "trust": "unverified", "token_env": "KP_TEST_WIKI_TOKEN"}
 BROKEN = "---\ntype: fact\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
 
 
 def section(url, **extra):
-    return {"type": "wiki", "purpose": "Curated facts.", "repo_url": url, "web_url": WEB, **extra}
+    return {"purpose": "Curated facts.", "repo_url": url, "page_url": WEB, "forge": FORGE, **extra}
 
 
 def make_source(remote, tmp_path, url=None, semantic=None, **extra) -> WikiSource:
@@ -110,18 +112,25 @@ def test_build_gives_writes_their_own_clone(remote, tmp_path, monkeypatch):
     assert make_source(remote, tmp_path).writer is None and make_source(remote, tmp_path).forge is None
 
 
+def test_build_makes_no_forge_for_a_forge_without_pull_requests(remote, tmp_path, monkeypatch):
+    monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
+    gitlab = {"type": "gitlab", "api_url": "https://git.example/api/v4/projects/tc%2Ffacts"}
+    source = make_source(remote, tmp_path, forge=gitlab, **DIRECT)
+    assert source.writer is not None and source.forge is None and source.writer.forge is None
+
+
 def test_build_rejects_invalid_sections(remote, tmp_path):
     with pytest.raises(ConfigError) as exc:
-        make_source(remote, tmp_path, web_url="nope")
-    assert "source 'facts_wiki'" in str(exc.value) and "web_url" in str(exc.value)
+        make_source(remote, tmp_path, page_url="nope")
+    assert "source 'facts_wiki'" in str(exc.value) and "page_url" in str(exc.value)
     with pytest.raises(ConfigError) as exc:
         make_source(remote, tmp_path, semantic={"embed_url": "http://tei:1"})
     assert "[semantic]" in str(exc.value) and "rerank_url" in str(exc.value)
 
 
 def test_registry_knows_wiki(remote, tmp_path):
-    raw = section(remote.url)
-    assert [type(s).__name__ for s in build_sources(app(tmp_path / "data", {"facts_wiki": raw}))] == ["WikiSource"]
+    spec = SourceSpec("facts_wiki", "wiki", section(remote.url), None, "f")
+    assert type(build_source(spec, app(tmp_path / "data"))).__name__ == "WikiSource"
 
 
 async def test_refresh_rebuilds_only_on_a_new_head(remote, tmp_path):

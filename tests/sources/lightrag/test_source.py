@@ -9,7 +9,8 @@ from fastmcp.utilities.tests import asgi_client
 from knowledge_proxy.cli import cmd_upstream
 from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
-from knowledge_proxy.core.registry import build_sources
+from knowledge_proxy.core.registry import build_source
+from knowledge_proxy.core.resolve import SourceSpec
 from knowledge_proxy.core.search_all import Searchable
 from knowledge_proxy.core.source import Source
 from knowledge_proxy.sources import lightrag
@@ -20,14 +21,14 @@ from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
 
 
 def make_source(fake, tmp_path, name="stories", **overrides):
-    cfg = LightRagConfig(**{"type": "lightrag", "purpose": "The user's books.", "url": "http://rag:9621", **overrides})
+    cfg = LightRagConfig(**{"purpose": "The user's books.", "url": "http://rag:9621", **overrides})
     source = LightRagSource(name, cfg, LightRagUpstream(cfg.url, "RAG-KEY", cfg.workspace, fake.transport()))
     source.lock_path = tmp_path / "contract.lock.json"
     return source
 
 
 def section(**overrides):
-    return {"type": "lightrag", "purpose": "p", "url": "http://rag:9621", **overrides}
+    return {"purpose": "p", "url": "http://rag:9621", **overrides}
 
 
 DESK = {"desk": ["stories:read"]}  # the MCP client of these tests; its token is tok-desk
@@ -193,15 +194,15 @@ async def test_build_sends_the_token_from_the_environment(fake_lightrag, monkeyp
 
 def test_build_rejects_an_invalid_section(tmp_path):
     with pytest.raises(ConfigError) as exc:
-        build("stories", {"type": "lightrag", "url": "http://rag:9621"}, app(tmp_path, {}))
+        build("stories", {"url": "http://rag:9621"}, app(tmp_path, {}))
     assert "purpose" in str(exc.value)
 
 
 def test_registry_builds_two_instances_with_separate_tools(monkeypatch, tmp_path):
     monkeypatch.setenv("KP_TEST_RAG_TOKEN", "secret")
-    sources = build_sources(
-        app(tmp_path, {"stories": section(token_env="KP_TEST_RAG_TOKEN"), "library": section(workspace="papers")})
-    )
+    sections = {"stories": section(token_env="KP_TEST_RAG_TOKEN"), "library": section(workspace="papers")}
+    specs = [SourceSpec(name, "lightrag", raw, None, name) for name, raw in sections.items()]
+    sources = [build_source(spec, app(tmp_path)) for spec in specs]
     assert [type(s).__name__ for s in sources] == ["LightRagSource", "LightRagSource"]
     assert [c.name for s in sources for c in s.capabilities()] == [
         "stories_search",

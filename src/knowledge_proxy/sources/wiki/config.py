@@ -1,4 +1,5 @@
-"""Config model of a `[sources.<name>]` section with `type = "wiki"` (`[semantic]` lives in core.semantic)."""
+"""Config model of a wiki source's resolved section (core.resolve): the source's own keys plus what its `[wikis.*]`
+connection provides (`repo_url`, `branch`, `page_url`, `forge`). `[semantic]` lives in core.semantic."""
 
 from __future__ import annotations
 
@@ -20,17 +21,12 @@ def fix_hint(name: str, mode: str) -> str:
 
 
 class ForgeConfig(StrictModel):
-    """`forge = { type, api_url }`: where pull requests are opened. api_url is the repository's full API address."""
+    """`forge = { type, api_url }`, derived from the connection: the forge that hosts the wiki and the repository's
+    full API address. Only types in FORGES open pull requests."""
 
-    type: str
-    api_url: str = Field(pattern=r"^https?://\S+$")  # Forgejo: https://<host>/api/v1/repos/<owner>/<repo>
-
-    @field_validator("type")
-    @classmethod
-    def _known(cls, value: str) -> str:
-        if value not in FORGES:
-            raise ValueError(f"unknown forge type; known: {sorted(FORGES)}")
-        return value
+    type: Literal["forgejo", "gitlab"]
+    # Forgejo: https://<host>/api/v1/repos/<owner>/<repo>; GitLab: https://<host>/api/v4/projects/<owner>%2F<repo>
+    api_url: str = Field(pattern=r"^https?://\S+$")
 
     _api_url = field_validator("api_url")(no_credentials)
 
@@ -44,10 +40,9 @@ class ForgeConfig(StrictModel):
 
 
 class WikiConfig(StrictModel):
-    type: Literal["wiki"]
     purpose: str
     repo_url: str = Field(pattern=r"^(https?|file)://\S+$")  # file:// for tests
-    web_url: str = Field(pattern=r"^https?://\S+$")  # page URL = web_url + quoted path
+    page_url: str = Field(pattern=r"^https?://\S+$")  # page URL = page_url + quoted path
     branch: str = Field("main", pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$")
     token_env: str | None = Field(None, min_length=1)  # optional without mode: a public repo needs no token
     token_file: str | None = Field(None, min_length=1)
@@ -57,22 +52,20 @@ class WikiConfig(StrictModel):
     ignore: list[str] = ["_*.md", "**/_*.md"]  # globs (PurePosixPath.full_match): not indexed, not listed, not writable
     # Write tools (spec §9.6): pr_only opens pull requests, direct_write commits to `branch` of an agent wiki.
     mode: Literal["read", "pr_only", "direct_write"] = "read"
-    forge: ForgeConfig | None = None  # required for pr_only; for direct_write only `kp smoke` uses it
+    forge: ForgeConfig  # pr_only opens its pull requests there; for direct_write only `kp smoke` uses it
     max_changes: int = Field(20, ge=1, le=100)  # changes per write call
     max_page_kb: int = Field(100, ge=1, le=1024)  # size of every changed page after the change
 
-    _urls = field_validator("repo_url", "web_url")(no_credentials)
+    _urls = field_validator("repo_url", "page_url")(no_credentials)
 
     @model_validator(mode="after")
     def _write_mode_rules(self) -> WikiConfig:
         if self.mode == "read":
-            if self.forge is not None:
-                raise ValueError("'forge' needs mode 'pr_only' or 'direct_write'")
             return self
         if not (self.token_env or self.token_file):
             raise ValueError(f"mode {self.mode!r} needs token_env or token_file (a token with write access)")
-        if self.mode == "pr_only" and self.forge is None:
-            raise ValueError("mode 'pr_only' needs 'forge' (where pull requests are opened)")
+        if self.mode == "pr_only" and self.forge.type not in FORGES:
+            raise ValueError(f"pr_only needs a forge that opens pull requests ({', '.join(sorted(FORGES))})")
         if self.mode == "direct_write" and self.trust.rank < Trust.UNVERIFIED.rank:
             raise ValueError("mode 'direct_write' needs trust 'unverified' or 'external': nobody reviews the writes")
         return self

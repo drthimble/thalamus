@@ -138,7 +138,9 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     semantic = None
     if tei is not None:
         semantic = Semantic(tei, EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite"))
-    forge = FORGES[config.forge.type](config.forge.api_url, token) if config.forge is not None else None
+    forge = None  # only a write mode on a forge that opens pull requests needs one (pr_only; smoke for direct_write)
+    if config.mode != "read" and config.forge.type in FORGES:
+        forge = FORGES[config.forge.type](config.forge.api_url, token)
     writer = None
     if config.mode != "read":  # writes go through a clone of their own, never the read mirror (spec §9.6)
         clone_dir, clone_git = data / "wikis" / f"{name}.write", Git(data / "git-home", token, identity=IDENTITY)

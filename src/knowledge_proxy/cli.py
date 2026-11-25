@@ -13,7 +13,7 @@ from knowledge_proxy.core.auth import ClientRegistry, new_token
 from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
 from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
 from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.registry import build_sources, offered_scopes
+from knowledge_proxy.core.registry import offered_scopes
 from knowledge_proxy.core.search_all import SCOPE, build_search_all
 from knowledge_proxy.core.source import SmokeResult, Source, describe
 
@@ -49,6 +49,10 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "validate":
             return cmd_validate(Path(args.repo), args.changed_since, args.format)
         config = load_config(args.config)
+        # The V1 builder is gone (plan 15, Task 5); Task 9 rebuilds this on resolve + build_source. Imported here,
+        # not at the top, so the module still imports (token, validate, cmd_upstream, cmd_smoke keep working).
+        from knowledge_proxy.core.registry import build_sources  # type: ignore[attr-defined]
+
         sources = build_sources(config)
         if args.cmd == "serve":
             return cmd_serve(config, sources)

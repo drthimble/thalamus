@@ -11,7 +11,7 @@ from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
 
 
 def tools(fake, warnings=list, **overrides):
-    cfg = LightRagConfig(**{"type": "lightrag", "purpose": "p", "url": "http://rag:9621", **overrides})
+    cfg = LightRagConfig(**{"purpose": "p", "url": "http://rag:9621", **overrides})
     return LightRagTools("stories", cfg, LightRagUpstream(cfg.url, "RAG-KEY", None, fake.transport()), warnings)
 
 

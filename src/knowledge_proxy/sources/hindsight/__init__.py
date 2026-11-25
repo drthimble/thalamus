@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from knowledge_proxy.core.capability import Capability
-from knowledge_proxy.core.config import AppConfig, parse_section, section_secret
+from knowledge_proxy.core.config import AppConfig, optional_secret, parse_section
 from knowledge_proxy.core.drift import Contract, DriftWatch, smoke_warnings
 from knowledge_proxy.core.envelope import Envelope
 from knowledge_proxy.core.source import SmokeResult, describe, elapsed_ms
@@ -63,5 +63,5 @@ class HindsightSource:
 def build(name: str, section: dict[str, Any], app: AppConfig) -> HindsightSource:
     where = f"source {name!r}"
     config = parse_section(HindsightConfig, section, where)
-    token = section_secret(section, "token", where)
+    token = optional_secret(section, "token", where)
     return HindsightSource(name, config, HindsightUpstream(config.url, token, config.timeout))

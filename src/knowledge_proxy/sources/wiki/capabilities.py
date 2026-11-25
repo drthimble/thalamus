@@ -84,7 +84,7 @@ class WikiTools:
         self.writer = writer  # set exactly when the config has a write mode
 
     def _url(self, path: str) -> str:
-        return f"{self.config.web_url.rstrip('/')}/{quote(path)}"
+        return f"{self.config.page_url.rstrip('/')}/{quote(path)}"
 
     def _envelope(self, items: list[Item], notices: list[Notice] | None = None) -> Envelope:
         stale = self.mirror.error is not None

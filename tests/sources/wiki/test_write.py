@@ -164,9 +164,9 @@ CASE_INSENSITIVE = _case_insensitive()
 
 
 def make_writer(remote, tmp_path, mode="pr_only", forge=None, **extra) -> WikiWriter:
-    settings = {"mode": mode, "token_env": "KP_UNUSED_TOKEN"}
-    settings |= {"forge": FORGE} if mode == "pr_only" else {"trust": "unverified"}
-    config = WikiConfig(type="wiki", purpose="Wiki.", repo_url=remote.url, web_url=WEB, **settings | extra)
+    settings = {"purpose": "Wiki.", "repo_url": remote.url, "page_url": WEB, "forge": FORGE}
+    settings |= {"mode": mode, "token_env": "KP_UNUSED_TOKEN"} | ({} if mode == "pr_only" else {"trust": "unverified"})
+    config = WikiConfig(**settings | extra)
     mirror = WikiMirror("wiki", remote.url, "main", tmp_path / "mirror", Git(tmp_path / "home"), config.pull_ttl)
     git = Git(tmp_path / "home", identity=IDENTITY)
     clone = WikiMirror("wiki (write)", remote.url, "main", tmp_path / "wiki.write", git, 0.0)
@@ -537,7 +537,7 @@ async def test_a_write_finishes_after_its_caller_gave_up(direct, v2_remote, capl
 def wiki_server(remote, tmp_path, monkeypatch, **settings):
     """The source `wiki` built from config and served over MCP: client laptop reads and writes, hermes only reads."""
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
-    raw = {"type": "wiki", "purpose": "Wiki.", "repo_url": remote.url, "web_url": WEB}
+    raw = {"purpose": "Wiki.", "repo_url": remote.url, "page_url": WEB, "forge": FORGE}
     raw |= {"token_env": "KP_TEST_WIKI_TOKEN"} | settings
     source = build("wiki", raw, app(tmp_path / "data", {"wiki": raw}))
     clients = {"laptop": ["wiki:read", "wiki:write"], "hermes": ["wiki:read"]}
@@ -545,7 +545,7 @@ def wiki_server(remote, tmp_path, monkeypatch, **settings):
 
 
 async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
-    source, mcp = wiki_server(v2_remote, tmp_path, monkeypatch, mode="pr_only", forge=FORGE)
+    source, mcp = wiki_server(v2_remote, tmp_path, monkeypatch, mode="pr_only")
     source.writer.forge = forge = FakeForge()
     main = refs(v2_remote)["refs/heads/main"]
     async with asgi_client(mcp, auth="tok-hermes") as client:

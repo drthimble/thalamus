@@ -10,7 +10,7 @@ from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
 
 
 def facade(url, tmp_path):
-    cfg = HindsightConfig(type="hindsight", purpose="Long-term memory.", url=url)
+    cfg = HindsightConfig(purpose="Long-term memory.", url=url)
     source = HindsightSource("hindsight", cfg, HindsightUpstream(url, "UPSTREAM-SECRET", 5.0))
     source.lock_path = tmp_path / "contract.lock.json"
     return serve([source], tmp_path / "calls.jsonl", {"hermes": ["hindsight:read"]})

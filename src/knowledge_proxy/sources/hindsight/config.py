@@ -1,4 +1,5 @@
-"""Config model of a `[sources.<name>]` section with `type = "hindsight"`."""
+"""Config model of a Hindsight source's resolved section (core.resolve): the source's own keys plus the bank-scoped
+`url` and the token pair of its `[hindsight.*]` connection."""
 
 from __future__ import annotations
 
@@ -20,10 +21,9 @@ class ExploreConfig(StrictModel):
 
 
 class HindsightConfig(StrictModel):
-    type: Literal["hindsight"]
     purpose: str
     url: str = Field(pattern=r"^https?://")  # bank-scoped MCP endpoint, e.g. http://hindsight:8888/mcp/knowledge/
-    token_env: str | None = None
+    token_env: str | None = None  # optional: Spine allows a Hindsight without a token
     token_file: str | None = None
     trust: Trust = Trust.CONVERSATIONAL
     smoke_query: str = "Which projects are currently active?"
