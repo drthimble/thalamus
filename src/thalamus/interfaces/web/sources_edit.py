@@ -397,6 +397,16 @@ async def save_connection(request: Request) -> Response:
     return await _save(request, change, pending, f"/sources?saved=1#connection-{kind}-{name}", refused)
 
 
+def _derived_users(stand: Stand, kind: str, name: str) -> list[str]:
+    """The included sources of the Stand that would go with the own connection [kind.name]: the banks of included
+    sinks naming it (resolve merges the own connections first), unless an included file defines one of that name to
+    fall back on. An included wiki always has its own block to fall back on; lightrag is never included."""
+    if kind != "hindsight" or any(name in inc.connections.get(kind, {}) for inc in stand.included.values()):
+        return []
+    sinks = {bank.sink for inc in stand.included.values() for bank in inc.banks if bank.hindsight == name}
+    return [key for key, spec in stand.specs.items() if spec.origin is not None and key in sinks]
+
+
 async def delete_connection(request: Request) -> Response:
     stand = web_state(request).live.current
     kind, name = request.path_params["kind"], request.path_params["name"]
@@ -405,6 +415,7 @@ async def delete_connection(request: Request) -> Response:
     def change(doc: tomlkit.TOMLDocument) -> None:
         sources = _current(doc, "sources") or {}
         users = [key for key, raw in sources.items() if isinstance(raw, Mapping) and raw.get(SOURCE_KEY[kind]) == name]
+        users += _derived_users(stand, kind, name)
         if users:
             raise Refused("sources.edit.errors.connection_used", names=", ".join(users))
         remove_table(doc, [kind, name])

@@ -223,6 +223,25 @@ async def test_delete_connection(make_web, login, post):
     assert r.status_code == 303 and "mini" not in _doc(state).get("hindsight", {})
 
 
+async def test_delete_connection_an_included_bank_uses(make_web, login, post):
+    sink = '[sinks.team_memory]\nprovider = "hindsight"\nhindsight = "mini"\nbank = "team"\n'
+    state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE + sink})
+    await post(client, "/sources/source/hs/delete")
+    assert state.live.current.specs["team_memory"].origin is not None  # resolved through the own [hindsight.mini]
+    before = path.read_bytes()
+    r = await post(client, "/sources/connection/hindsight/mini/delete")
+    assert r.status_code == 400 and "still use this connection: team_memory" in r.text and path.read_bytes() == before
+
+
+async def test_delete_connection_an_included_file_also_defines(make_web, login, post):
+    spine = SPINE + '[hindsight.mini]\nurl = "http://spine:8888"\n'
+    spine += '[sinks.team_memory]\nprovider = "hindsight"\nhindsight = "mini"\nbank = "team"\n'
+    state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": spine})
+    await post(client, "/sources/source/hs/delete")
+    r = await post(client, "/sources/connection/hindsight/mini/delete")  # the bank falls back on the included one
+    assert r.status_code == 303 and "team_memory" in state.live.current.sources
+
+
 async def test_save_that_fails_reload_shows_last_error(make_web, login, post, monkeypatch):
     monkeypatch.delenv("UNSET_VAR", raising=False)
 
