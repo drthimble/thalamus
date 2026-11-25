@@ -94,12 +94,14 @@ class WikiSource:
             self._warm_error = str(exc) if isinstance(exc, SourceError) else type(exc).__name__
 
     async def status(self) -> SourceStatus:
-        """Warming while the warm-up runs; then an error if it failed or the wiki check finds errors; else ready."""
+        """Warming while the warm-up runs; then an error if it failed or the last finished wiki check found errors;
+        else ready. Starts and waits for nothing: a stopped instance must not touch its folder again (a successor may
+        use it), and a page render must not wait for a validator run."""
         if self._task is not None and not self._task.done():
             return SourceStatus("warming")
         if self._warm_error is not None:
             return SourceStatus("error", self._warm_error)
-        check = await self.check.current()
+        check = self.check.result
         if check is not None and check.problem:
             return SourceStatus("error", f"check could not run: {check.problem}")
         if check is not None and check.count("error"):

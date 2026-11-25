@@ -11,7 +11,7 @@ dependencies = [
     "jsonschema>=4.23",
     "pydantic>=2.12",
     "pyyaml>=6.0.3",
-    "tomlkit>=0.15.3",
+    "tomlkit>=0.13",
 ]
 
 [project.scripts]
