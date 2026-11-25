@@ -159,6 +159,79 @@ reset_unknown = "There is no such advanced setting."
 
 [tokens]
 title = "Access"
+# Back from "Delete".
+deleted = "Token deleted. A client that uses it is refused from its next request."
+
+# The three ways to connect a client: the buttons of the page, the title of each form.
+[tokens.connect]
+claude_code = "Connect Claude Code"
+claude_desktop = "Connect Claude Desktop"
+other = "Other client"
+
+[tokens.kind]
+claude_code = "Claude Code"
+claude_desktop = "Claude Desktop"
+other = "other"
+
+[tokens.list]
+title = "Tokens"
+help = "A token has its user's rights. Deleting it locks it: a client that uses it is refused from its next request."
+none = "No tokens yet."
+user = "User"
+name = "Name"
+kind = "Client"
+wait = "Wait"
+no_wait = "until the end"
+created = "Created"
+last_used = "Last used"
+never = "never"
+delete = "Delete"
+
+# The form that makes a token (token_new.html).
+[tokens.new]
+user = "User"
+name = "Name of the token"
+name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters; one name per user."
+wait = "Wait"
+wait_help = "How long a call may take before it returns a job ticket instead (fetch_result), e.g. 40s or 5m. Empty: wait until the end."
+create = "Create token"
+no_users = "There is no user yet: add one on the page Users & groups."
+
+[tokens.new.help]
+claude_code = "Makes a token for Claude Code and shows it once, with the command that connects Claude Code."
+claude_desktop = "Makes a token for Claude Desktop and shows it once, with the block for its configuration file. Claude Desktop gives up on a call after 60 seconds: by default a slower call returns a job ticket after 40 seconds."
+other = "Makes a token for another client and shows it once, with the address and header it connects with."
+
+# The answer to the form: the token, shown only now, and the snippets.
+[tokens.created]
+title = "Token {name} of {user} created"
+once = "The token is shown only now: copy it. Thalamus keeps only its hash; a lost token is deleted and made anew."
+token = "Token"
+back = "Back to Access"
+
+[tokens.snippet]
+command = "Command"
+powershell = "Command (PowerShell)"
+desktop = "Block for claude_desktop_config.json"
+other = "Address and header"
+
+# The notes below a snippet.
+[tokens.notes]
+terminal = "Run it in a terminal. A call may take up to 10 minutes."
+default_timeout = "Run it in PowerShell. This command sets no time limit: Claude Code's default time limit applies, so a long call may end early."
+desktop_path_macos = "Add the block to ~/Library/Application Support/Claude/claude_desktop_config.json (into its mcpServers if it has one already)."
+desktop_path_windows = 'Add the block to %APPDATA%\Claude\claude_desktop_config.json (into its mcpServers if it has one already).'
+desktop_path_other = "Add the block to ~/.config/Claude/claude_desktop_config.json (into its mcpServers if it has one already)."
+desktop_quit = "Quit Claude Desktop first, then edit the file: Claude Desktop writes it anew when it quits."
+desktop_node = "Needs Node.js: npx fetches mcp-remote, which connects Claude Desktop to Thalamus."
+other = "The client speaks MCP over HTTP (streamable HTTP) and sends the header with every request."
+
+# Why a token was not made; none repeats a value.
+[tokens.errors]
+name = "Choose a name of lowercase letters, digits and _, starting with a letter, at most 40 characters."
+exists = "This user already has a token named {name}."
+user = "There is no such user."
+wait = "Give the wait as a duration above zero, e.g. 40s or 5m, or leave it empty."
 
 [users]
 title = "Users & groups"

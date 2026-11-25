@@ -3,7 +3,9 @@ hands over to an app of the instance that runs already, and stops one (--quit) o
 
 import asyncio
 import json
+import logging
 import os
+import re
 import signal
 import socket
 
@@ -11,6 +13,7 @@ import httpx2
 import pytest
 from fakes import SERVED, FakeSource
 from fastmcp import Client
+from mcp.shared.exceptions import MCPError
 
 from thalamus.app import instance as instance_module
 from thalamus.app import launcher
@@ -242,3 +245,53 @@ def test_an_unwritable_app_json_names_the_file(tmp_path, capsys):
     assert main(str(config), None, browser=False) == 2
     err = capsys.readouterr().err
     assert str(tmp_path / "app.json") in err and "cannot serve" not in err
+
+
+async def _new_token(web, port, secret):
+    """Log in with the start URL and make a Claude Code token for the first user on the page Access."""
+    assert (await web.get(f"/start?key={secret}")).status_code == 303
+    origin = {"Origin": f"http://127.0.0.1:{port}"}
+    created = await web.post("/access/new", data={"kind": "claude_code", "user": "me", "name": "t"}, headers=origin)
+    assert created.status_code == 200
+    (token,) = re.findall(r'id="token">([A-Za-z0-9_-]+)<', created.text)
+    return token, origin
+
+
+async def test_deleted_token_refused_next_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher, "_os_account", lambda: "me")
+    instance, secret, port, task = await started(tmp_path)
+    try:
+        async with httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}") as web:
+            token, origin = await _new_token(web, port, secret)
+            async with Client(f"http://127.0.0.1:{port}/mcp", auth=token) as mcp:
+                assert "alpha_echo" in {tool.name for tool in await mcp.list_tools()}
+                bearer = {"Authorization": f"Bearer {token}"}
+                assert (await web.post("/mcp", json={}, headers=bearer)).status_code != 401
+                deleted = await web.post("/access/me/t/delete", headers=origin)
+                assert deleted.status_code == 303
+                with pytest.raises(MCPError):
+                    await mcp.list_tools()  # the same session, no reconnect: the next request is refused
+            assert (await web.post("/mcp", json={}, headers=bearer)).status_code == 401
+    finally:
+        await stopped(instance, secret, task)
+
+
+async def test_token_not_logged(tmp_path, monkeypatch, caplog, capfd):
+    """Neither our loggers nor the libraries' (fastmcp logs to stderr itself), nor the call log, hold the token."""
+    caplog.set_level(logging.DEBUG)
+    monkeypatch.setattr(launcher, "_os_account", lambda: "me")
+    instance, secret, port, task = await started(tmp_path)
+    try:
+        async with httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}") as web:
+            token, _ = await _new_token(web, port, secret)
+            async with Client(f"http://127.0.0.1:{port}/mcp", auth=token) as mcp:
+                assert (await mcp.call_tool("alpha_echo", {"text": "hi"})).structured_content
+    finally:
+        await stopped(instance, secret, task)
+    calls = instance.data_dir / "logs" / "calls.jsonl"
+    assert calls.exists() and '"t"' in calls.read_text()  # the call is logged by the token's name
+    assert caplog.records and not [r for r in caplog.records if token in r.getMessage()]
+    out, err = capfd.readouterr()
+    assert "thalamus: http://127.0.0.1" in out and token not in out + err
+    for path in (instance.data_dir / "logs").iterdir():
+        assert token not in path.read_text(errors="replace"), path

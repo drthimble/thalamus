@@ -1,0 +1,65 @@
+"""The snippets that connect a client to Thalamus with a new token (spec §5.12), shown once beside it on the page
+Access: Claude Code's command (PowerShell on Windows), Claude Desktop's block for claude_desktop_config.json (through
+mcp-remote, which speaks stdio to Claude Desktop and HTTP to Thalamus), and the address and header for any other
+client. The commands fit the system Thalamus runs on (`platform`). A snippet's label and notes are keys of the
+catalogs; the template makes their texts."""
+
+from __future__ import annotations
+
+import json
+import re
+import shlex
+import sys
+from dataclasses import dataclass
+
+KINDS = ("claude_code", "claude_desktop", "other")  # userdb.Kind, in the page's order
+# The default `wait` of a kind's token (seconds; None = wait until the end): Claude Desktop gives up on a call after
+# 60 s, so a slower one returns a job ticket after 40 s.
+DEFAULT_WAIT: dict[str, float | None] = {"claude_code": None, "claude_desktop": 40.0, "other": None}
+CLAUDE_CODE_TIMEOUT_MS = 600_000  # Claude Code's limit per call with add-json: 10 minutes
+_PLAIN = re.compile(r"[A-Za-z0-9_.-]+")  # a server name PowerShell takes without quotes
+
+
+@dataclass(frozen=True)
+class Snippet:
+    label: str  # catalog key
+    text: str
+    notes: tuple[str, ...] = ()  # catalog keys
+
+
+def _powershell(word: str) -> str:
+    return word if _PLAIN.fullmatch(word) else "'" + word.replace("'", "''") + "'"
+
+
+def _desktop_path_note(platform: str) -> str:
+    if platform == "darwin":
+        return "tokens.notes.desktop_path_macos"
+    if platform == "win32":
+        return "tokens.notes.desktop_path_windows"
+    return "tokens.notes.desktop_path_other"
+
+
+def snippets(kind: str, *, name: str, port: int, token: str, platform: str = sys.platform) -> list[Snippet]:
+    """The snippets that connect a client of `kind` to the server `name` ([server] name) on `port` with `token`."""
+    url = f"http://127.0.0.1:{port}/mcp"
+    bearer = f"Bearer {token}"
+    if kind == "claude_code" and platform == "win32":
+        command = f'claude mcp add --transport http {_powershell(name)} {url} --header "Authorization: {bearer}"'
+        return [Snippet("tokens.snippet.powershell", command, ("tokens.notes.default_timeout",))]
+    if kind == "claude_code":
+        config = {"type": "http", "url": url, "headers": {"Authorization": bearer}, "timeout": CLAUDE_CODE_TIMEOUT_MS}
+        payload = json.dumps(config, separators=(",", ":"))  # no "'" in it: the url and token have none
+        command = f"claude mcp add-json {shlex.quote(name)} '{payload}'"
+        return [Snippet("tokens.snippet.command", command, ("tokens.notes.terminal",))]
+    if kind == "claude_desktop":
+        server = {
+            "command": "npx",
+            "args": ["mcp-remote", url, "--allow-http", "--header", "Authorization:${THALAMUS_AUTH}"],
+            "env": {"THALAMUS_AUTH": bearer},
+        }
+        block = json.dumps({"mcpServers": {name: server}}, indent=2, ensure_ascii=False)
+        notes = (_desktop_path_note(platform), "tokens.notes.desktop_quit", "tokens.notes.desktop_node")
+        return [Snippet("tokens.snippet.desktop", block, notes)]
+    if kind == "other":
+        return [Snippet("tokens.snippet.other", f"URL: {url}\nAuthorization: {bearer}", ("tokens.notes.other",))]
+    raise ValueError(f"unknown kind of client {kind!r}")

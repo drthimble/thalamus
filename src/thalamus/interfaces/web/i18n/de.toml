@@ -159,6 +159,79 @@ reset_unknown = "Diese erweiterte Einstellung gibt es nicht."
 
 [tokens]
 title = "Zugänge"
+# Zurück von „Löschen“.
+deleted = "Token gelöscht. Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
+
+# Die drei Wege, einen Client anzubinden: die Knöpfe der Seite, der Titel jedes Formulars.
+[tokens.connect]
+claude_code = "Claude Code anbinden"
+claude_desktop = "Claude Desktop anbinden"
+other = "Anderer Client"
+
+[tokens.kind]
+claude_code = "Claude Code"
+claude_desktop = "Claude Desktop"
+other = "anderer"
+
+[tokens.list]
+title = "Tokens"
+help = "Ein Token hat die Rechte seines Nutzers. Löschen sperrt es: Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
+none = "Noch keine Tokens."
+user = "Nutzer"
+name = "Name"
+kind = "Client"
+wait = "Warten"
+no_wait = "bis zum Ende"
+created = "Erstellt"
+last_used = "Zuletzt benutzt"
+never = "nie"
+delete = "Löschen"
+
+# Das Formular, das ein Token erzeugt (token_new.html).
+[tokens.new]
+user = "Nutzer"
+name = "Name des Tokens"
+name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen; je Nutzer ein Name einmal."
+wait = "Warten"
+wait_help = "Wie lange ein Aufruf dauern darf, bevor er stattdessen ein Job-Ticket zurückgibt (fetch_result), z. B. 40s oder 5m. Leer: bis zum Ende warten."
+create = "Token erzeugen"
+no_users = "Es gibt noch keinen Nutzer: Lege einen auf der Seite Nutzer & Gruppen an."
+
+[tokens.new.help]
+claude_code = "Erzeugt ein Token für Claude Code und zeigt es einmal, mit dem Befehl, der Claude Code anbindet."
+claude_desktop = "Erzeugt ein Token für Claude Desktop und zeigt es einmal, mit dem Block für dessen Konfigurationsdatei. Claude Desktop bricht einen Aufruf nach 60 Sekunden ab: Als Vorgabe gibt ein langsamerer Aufruf nach 40 Sekunden ein Job-Ticket zurück."
+other = "Erzeugt ein Token für einen anderen Client und zeigt es einmal, mit der Adresse und dem Header, mit denen er sich verbindet."
+
+# Die Antwort auf das Formular: das Token, nur jetzt gezeigt, und die Schnipsel.
+[tokens.created]
+title = "Token {name} von {user} erzeugt"
+once = "Das Token wird nur jetzt gezeigt: Kopiere es. Thalamus behält nur seinen Hash; ein verlorenes Token wird gelöscht und neu erzeugt."
+token = "Token"
+back = "Zurück zu Zugänge"
+
+[tokens.snippet]
+command = "Befehl"
+powershell = "Befehl (PowerShell)"
+desktop = "Block für claude_desktop_config.json"
+other = "Adresse und Header"
+
+# Die Hinweise unter einem Schnipsel.
+[tokens.notes]
+terminal = "Im Terminal ausführen. Ein Aufruf darf bis zu 10 Minuten dauern."
+default_timeout = "In der PowerShell ausführen. Dieser Befehl setzt kein Zeitlimit: Es gilt das Standard-Zeitlimit von Claude Code, ein langer Aufruf kann also vorher abbrechen."
+desktop_path_macos = "Den Block in ~/Library/Application Support/Claude/claude_desktop_config.json einfügen (in deren mcpServers, falls es das schon gibt)."
+desktop_path_windows = 'Den Block in %APPDATA%\Claude\claude_desktop_config.json einfügen (in deren mcpServers, falls es das schon gibt).'
+desktop_path_other = "Den Block in ~/.config/Claude/claude_desktop_config.json einfügen (in deren mcpServers, falls es das schon gibt)."
+desktop_quit = "Claude Desktop erst beenden, dann die Datei bearbeiten: Claude Desktop schreibt sie beim Beenden neu."
+desktop_node = "Braucht Node.js: npx holt mcp-remote, das Claude Desktop mit Thalamus verbindet."
+other = "Der Client spricht MCP über HTTP (Streamable HTTP) und sendet den Header mit jeder Anfrage."
+
+# Warum ein Token nicht erzeugt wurde; keine Meldung wiederholt einen Wert.
+[tokens.errors]
+name = "Wähle einen Namen aus Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben, höchstens 40 Zeichen."
+exists = "Dieser Nutzer hat schon ein Token namens {name}."
+user = "Diesen Nutzer gibt es nicht."
+wait = "Gib die Wartezeit als Dauer über null an, z. B. 40s oder 5m, oder lass sie leer."
 
 [users]
 title = "Nutzer & Gruppen"
