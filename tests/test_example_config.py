@@ -17,6 +17,8 @@ PLACEHOLDER = "replace-with-the-hash-from-thalamus-token-new"
 MODELS = {"hindsight": HindsightConfig, "wiki": WikiConfig, "lightrag": LightRagConfig}  # source kind -> its section
 # "# key = value" and "# [table]" lose their "# "; prose (and a key's continuation lines) stays a comment.
 COMMENTED_KEY = re.compile(r"^# ?(\[[a-z_.]+\]|[a-z_]+ = .*)$")
+# What still looks like a commented key or table after the substitution: one COMMENTED_KEY missed.
+MISSED_KEY = re.compile(r"^#\s*([a-z_][a-z0-9_]*\s*=|\[[a-z0-9_.]+\]\s*$)")
 
 
 def write_with_hashes(tmp_path, text):
@@ -65,6 +67,7 @@ def test_example_loads_with_every_commented_key_enabled(tmp_path, monkeypatch):
     monkeypatch.setenv("USERPROFILE", str(tmp_path))
     lines = EXAMPLE.read_text(encoding="utf-8").splitlines()
     text = "\n".join(COMMENTED_KEY.sub(r"\1", line) for line in lines)
+    assert [line for line in text.splitlines() if MISSED_KEY.match(line)] == []
     path = write_with_hashes(tmp_path, text)
     config = load_config(path, env={})
     assert config.include == (tmp_path.resolve() / "Library/Application Support/spine/spine.toml",)

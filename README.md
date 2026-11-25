@@ -48,7 +48,7 @@ thalamus app
 `thalamus app [--config PATH] [--include PATH] [--no-browser | --quit | --url]`:
 
 - without options it serves the pages and `/mcp` on `127.0.0.1:<port>` and opens the browser; if the app of this
-  instance runs already, it opens that one (with `--no-browser`: prints its address) and exits.
+  instance runs already, it opens that one (not with `--no-browser`), prints its address and exits.
 - `--config PATH`: the instance of that file (it must exist) instead of the user's instance folder.
 - `--include PATH`: adds PATH to `include` of the instance's `thalamus.toml` unless it is there (a running app
   picks it up too).
@@ -70,18 +70,18 @@ The pages:
   connections and sources and for overrides of included ones. `[server]`, `[semantic]` and `[search_all]` are only
   shown: change them by hand in the file.
 - **Access**: the tokens; "Connect Claude Code", "Connect Claude Desktop" and "Other client" make one (see
-  "Connecting clients"). Deleting a token locks it.
+  "Connecting clients"). Deleting a token revokes it from the next request on.
 - **Users & groups**: users, groups and their rights (see "Rights").
 - **Log**: the latest tool calls: who called which tool with which arguments, outcome, items, duration; no results.
+
+A new instance has no sources: add a connection and a source on Sources (or `--include` Spine's file), then connect
+a client on Access.
 
 "Quit" in the sidebar stops Thalamus, the pages and `/mcp`. The browser opens a start URL with a key; a tab without
 it shows "Locked": run `thalamus app` again.
 
-Exit codes: 0 once the app has quit ("Quit", `--quit`, Ctrl-C, SIGTERM), after handing over to a running app, and
-after `--quit` and `--url`; 1 only for `--url` when no app of the instance runs; 2 for start errors: the instance
-cannot be opened (no file at `--config`), the own file is in error (`config error: …`), another start holds the
-instance's lock and does not answer within 20 s, `--quit` does not see the app end within 15 s, or the port is
-taken (`port 8700 is taken; change [server] port in …`). There is no fallback port: the clients know this one.
+A taken port stops the start with exit 2 (`port 8700 is taken; change [server] port in …`). There is no fallback
+port: the clients know this one. All exit codes: see "Exit codes".
 
 Spine's card starts Thalamus with `thalamus app --include <spine.toml> --no-browser`, opens the output of
 `thalamus app --url` in a tab (exit 0 means running) and stops it with `thalamus app --quit`. These calls are the
@@ -111,10 +111,11 @@ The example is the container's and does not start unchanged. In `thalamus.local.
 
 - `[server]`: `host = "127.0.0.1"`.
 - Connections: replace each `token_file = "/run/secrets/…"` with a variable: `token_env = "FACTS_WIKI_TOKEN"` in
-  `[wikis.facts]` (a Forgejo token with `read:repository`, `write:repository` with a write `mode`),
-  `token_env = "HINDSIGHT_TOKEN"` in `[hindsight.mini]`, whose `url` you set to your Hindsight server (its base
-  address), and `rerank_token_env = "RERANK_TOKEN"` in `[semantic]`. If you keep LightRAG, set `url` in
-  `[lightrag.books]` to its local address (e.g. `http://127.0.0.1:20005`) and `token_env = "LIGHTRAG_TOKEN"`.
+  `[wikis.facts]` (a Forgejo token with `read:repository`, `write:repository` with a write `mode`), whose `web_url` and
+  `repo_url` you point at your own repository, `token_env = "HINDSIGHT_TOKEN"` in `[hindsight.mini]`, whose `url` you
+  set to your Hindsight server (its base address), and `rerank_token_env = "RERANK_TOKEN"` in `[semantic]`. If you keep
+  LightRAG, set `url` in `[lightrag.books]` to its local address (e.g. `http://127.0.0.1:20005`) and
+  `token_env = "LIGHTRAG_TOKEN"`.
 - Delete what you do not run: `[sources.stories]` and `[lightrag.books]` without LightRAG; `[semantic]` and
   `[search_all]` without embedding and rerank servers (`[search_all]` needs `[semantic]`). A right that names a
   deleted source is only a warning.
@@ -229,7 +230,8 @@ Every 2 s Thalamus compares the modification time and size of its own file and o
 it builds a new state. A save on the page Sources builds it at once. This holds in both modes, under `serve` for
 `[clients.*]` too.
 
-- Unchanged sources carry over as they are: no restart, no new clone, no new index.
+- Unchanged sources carry over as they are: no restart, no new clone, no new index; a change of `[semantic]` counts
+  as a change of every source.
 - Changed and removed sources drain first. A new call on one gets `<name> is being reconfigured; try again in a
   moment`; running calls and jobs end normally, or are cancelled after their tools' time limit. Then the new ones
   start.
@@ -237,9 +239,9 @@ it builds a new state. A save on the page Sources builds it at once. This holds 
   written) keeps the last good state, with a warning.
 - A removed source becomes a notice (`team_homelab removed (…/spine.toml), granted to hermes`) on the page Sources
   and in the log.
-- Exceptions: `[server]` takes effect at the next start. A change of `[semantic]` rebuilds every source. New
-  content in a token file under the same path takes effect at the next start, or when a change of its source
-  rebuilds it.
+- Exceptions: `[server]` takes effect at the next start. New content in a token file under the same path takes
+  effect at the next start, or when a change of its source rebuilds it. This includes a token pasted anew on the
+  page Sources: quit and start the app again.
 
 ## Connecting clients
 
@@ -328,7 +330,7 @@ helpers through `taskkill /T /F`, and a clone that is replaced goes away despite
 | `thalamus app` | run the local app: its pages and `/mcp` on `127.0.0.1` (see "Quick start: thalamus app") |
 | `thalamus serve` | run the MCP server (`/mcp`, Streamable HTTP) |
 | `thalamus smoke` | one test query per source; exit 0 ok, 1 failure, 2 warnings |
-| `thalamus token new <client>` | create a client token (shown once) and its hash; for `serve`, under `app` tokens come from the Access page |
+| `thalamus token new <client>` | create a client token (shown once) and its hash; for `serve` (under `app` tokens come from the page Access) |
 | `thalamus upstream diff <source>` | drift report against the contract lock (exit 2 if an update is due) |
 | `thalamus upstream accept <source>` | write the lock: server version and the upstream tools the facade uses (dev only) |
 | `thalamus validate <repo> [--changed-since SHA] [--format md\|json]` | check a wiki clone against its `wiki-schema.toml` (no config needed) |
@@ -339,7 +341,7 @@ helpers through `taskkill /T /F`, and a clone that is replaced goes away despite
 |---|---|---|---|
 | `thalamus app` | the app has quit, handed over to a running app, after `--quit` and `--url` | only `--url` when no app of the instance runs | start errors: instance cannot be opened, config error, port taken, another start holds the lock and does not answer within 20 s, `--quit` does not see the app end within 15 s |
 | `thalamus serve` | clean shutdown (also on SIGTERM/SIGINT) | config error (also two clients with the same token), call log directory cannot be created | — |
-| `thalamus smoke` | all sources OK | a source failed, or no sources configured | warnings only (e.g. drift, no lock, validator errors in a wiki) |
+| `thalamus smoke` | all sources OK | config error, a source failed, or no sources configured | warnings only (e.g. drift, no lock, validator errors in a wiki) |
 | `thalamus upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |
 | `thalamus upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
 | `thalamus validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing, a symlink or invalid, `--changed-since` unusable (no git clone, bad revision) | — |
@@ -360,10 +362,8 @@ source's `<name>_ask` about 40 s. How each client copes (its snippet is under "C
   Thalamus; the model fetches the result with `fetch_result(job=…)`, or you ask later for "result k7m2qx".
   `fetch_result()` without a code lists the token's jobs. Only a token with `wait` sees `fetch_result`, and only its
   own jobs.
-- **Claude Code** (native HTTP) needs no `wait`, but a long per-server `timeout` in milliseconds (600000 in its
-  snippet); otherwise its HTTP requests end after 60 s. Calls over 2 min move to the background in Claude Code itself.
-  The PowerShell command for Windows sets no `timeout`, so there a long call may end early.
-- **Hermes** (`hermes-agent`) has its own per-server tool timeout (`timeout: 300` in its snippet) and needs no `wait`.
+- **Claude Code** and **Hermes** need no `wait`: their snippets set a long per-server timeout (see "Connecting
+  clients").
 
 Job limits in `[server]` (defaults): `job_ttl = "1h"` (a finished result stays fetchable this long),
 `max_running_jobs = 3` (calls running at once per token with `wait`, including those still inside `wait`; further
@@ -374,11 +374,11 @@ cancels running jobs and forgets results. Design: `docs/superpowers/specs/2026-1
 ## Searching all sources
 
 With `[search_all]` (it needs `[semantic]`) everyone who may read at least one source gets `memory_search_all` (see
-"Rights"). It asks every source the caller may read (its `read`, within its `max_trust`) in parallel, reranks all hits
-together with the `[semantic]` reranker and shows each hit's best-matching window of `rerank_max_chars` with its
-source, trust, date and `score`. The call's own `max_trust` (1 to 5, default 4) leaves out external sources unless it
-is 5. The `purpose` in `[search_all]` tells agents when to use it: when no source clearly fits a question. The tools of
-each source stay the way to follow up. Design: V1 spec §11a.
+"Rights"). It asks every source the caller may read (its `read` within its `max_trust`, plus its `write`) in parallel,
+reranks all hits together with the `[semantic]` reranker and shows each hit's best-matching window of `rerank_max_chars`
+with its source, trust, date and `score`. The call's own `max_trust` (1 to 5, default 4) leaves out external sources
+unless it is 5. The `purpose` in `[search_all]` tells agents when to use it: when no source clearly fits a question. The
+tools of each source stay the way to follow up. Design: V1 spec §11a.
 
 - What each source contributes: a wiki its hybrid search (10 hits, whole sections), Hindsight `recall` with budget
   `mid` and 2000 tokens, a LightRAG collection its `search` in mode `mix`, so every call also reaches LightRAG's LLM.
@@ -461,15 +461,15 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` limited to read tools; Thalamus needs `recall`, `reflect`, `get_page_tree`,
       `search_pages` and `get_page` (Hindsight 1.2.1 or later; the exact upstream tool definitions are pinned in
       `contract.lock.json`).
-- [ ] Rotate the API key; the new key goes only to Thalamus and the pipeline (and to the web UI's
-      `HINDSIGHT_CP_DATAPLANE_API_KEY`, if set).
+- [ ] Rotate the API key, then restart Thalamus; the new key goes only to Thalamus and the pipeline (and to the
+      web UI's `HINDSIGHT_CP_DATAPLANE_API_KEY`, if set).
 
 **LightRAG**
 - [ ] Bound to `127.0.0.1` natively, only `ai_internal` in a container, no LAN port; for its WebUI on the
       host publish `-p 127.0.0.1:<port>:9621`. The WebUI cannot be secured as well as the API.
 - [ ] `LIGHTRAG_API_KEY` set and `WHITELIST_PATHS=/health` (otherwise `/api/*` is open without auth; check:
       `/api/tags` without key → 401 or 403). Only Thalamus and you as admin have the key; rotate a key used
-      during development.
+      during development, then restart Thalamus.
 - [ ] `/openapi.json` stays reachable for Thalamus (with the key is enough): the drift check reads it.
 - [ ] Several workspaces in one container share one key: only the rights in Thalamus keep them apart.
       `thalamus smoke` warns if LightRAG ignores a source's `workspace` (same documents as the default workspace).
@@ -528,10 +528,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout`
   (default 90 s + 60 s = 150 s). With a CPU reranker a Hindsight `recall` alone took about 30 s (1.6–2.0 s in the
   `memory_search_all` fan-out on 2026-10-14, 3.3 s in `thalamus smoke`), hence the 60 s default `timeout`, which stays
-  for a slow reranker; with a faster reranker lower the values. Claude Desktop and bridges started via
-  `npx mcp-remote` (TypeScript SDK) cancel every request after 60 s (measured: `explore` → `cancelled` at 60.0 s);
-  with the earlier CPU reranker only `hindsight_recall` (~35 s) fit there, so they get `wait` and job tickets for the
-  rest. Claude Code and Hermes get a long per-server timeout instead (see "Clients and slow tools").
+  for a slow reranker; with a faster reranker lower the values. How clients cope: see "Clients and slow tools".
 - **Switching the reranker.** The defaults leave room for a slower reranker such as a local llama-server and fit a
   fast one (e.g. vLLM behind LiteLLM) too (`[semantic]` `rerank_candidates`/`rerank_max_chars`, `[search_all]`
   `timeout`/`rerank_timeout`/`rerank_texts`, Hindsight's `timeout`), so switching between them needs no tuning: in
@@ -560,6 +557,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
   `[clients.<client>]`; revoke by deleting the block. Both take effect when the file is saved (see "Live changes").
   Under `app`: make a new token on the page Access and delete the old one there; a deleted token is refused from the
   next request on.
+- **Upstream tokens.** New content in the same token file takes effect at the next start (see "Live changes").
 - **Call log.** `logs/calls.jsonl` in the data directory: `$THALAMUS_DATA_DIR/logs/calls.jsonl` under `serve`,
   `<instance>/data/logs/calls.jsonl` under `app` (its page Log shows the latest calls). Mode 0600, rotates at 10 MB,
   keeps 3 old files. Each line names the `user` and the `token` (under `serve` both are the client's name) and holds
@@ -595,7 +593,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 
 Wiki pages start with YAML front matter (`type`, `updated`, optional `status: draft` and `tags`).
 The wiki's own `wiki-schema.toml` defines page types per folder, required sections, expected fact
-keys and the review age (spec §10). `thalamus validate <repo>` checks a clone against it (working tree):
+keys and the review age (V1 spec §10). `thalamus validate <repo>` checks a clone against it (working tree):
 Markdown report by default, `--format json` for programs. `--changed-since <sha>` checks only the
 pages that differ between `<sha>` and `HEAD` plus the pages linking to them (all pages if
 `wiki-schema.toml` changed); it needs a git clone and ignores uncommitted edits. For a PR branch pass
@@ -608,7 +606,7 @@ and refuse every write without a valid one (see "Wiki write tools").
 ## Wiki write tools
 
 Off by default. A wiki gets write tools only with `mode` in its own source section **and** only for those who have
-the source in `write` (see "Rights"; spec §9.6). A write `mode` needs a token (`token_env` or `token_file` of the
+the source in `write` (see "Rights"; V1 spec §9.6). A write `mode` needs a token (`token_env` or `token_file` of the
 source or its connection: one token with `write:repository` for reads and writes). Without one the own file is in
 error: a start stops, a later save keeps the last good state (see "Live changes").
 

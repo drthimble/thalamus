@@ -5,11 +5,12 @@
 # The data directory (call log, wiki clones, embedding caches) comes from $THALAMUS_DATA_DIR (default ./data).
 # Names (connections, sources, clients) are [a-z][a-z0-9_]{0,39}; a source's name prefixes its tools.
 # `thalamus serve` takes over every change of this file and of the included ones while it runs, without a restart;
-# only [server] needs one.
+# only [server] and new content in a token file under the same path need one.
 # This example is for `thalamus serve` in the container (host 0.0.0.0, port 8000, /run/secrets). `thalamus app`
 # creates its own thalamus.toml in its instance folder with `port = 8700` and passes over [clients.*]: its users,
 # rights and tokens live in its database.
-# Every commented-out `# key = value` line here is valid as it stands: remove the "# " to use it.
+# Every commented-out `# key = value` line here is valid once the `# [table]` line above it is enabled too: remove
+# the "# " to use it.
 
 # Spine's file: each of its [wikis.*] and each Hindsight bank of its [sinks.*] becomes a source of its own, named
 # like the wiki or the first sink naming the bank, trust conversational, read only. `~` and paths relative to this
@@ -50,13 +51,13 @@ token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:reposito
 url = "http://hindsight:8888"
 token_file = "/run/secrets/hindsight_token"
 
-# A LightRAG server: read-only. You load documents yourself (LightRAG's WebUI or REST); the proxy only
+# A LightRAG server: read-only. You load documents yourself (LightRAG's WebUI or REST); Thalamus only
 # searches, asks and lists.
 [lightrag.books]
 url = "http://lightrag:9621"                   # API base (the container port; natively e.g. http://127.0.0.1:20005)
 token_file = "/run/secrets/lightrag_token"     # LIGHTRAG_API_KEY, sent as X-API-Key to url only; optional
 
-# --- Sources: what the proxy offers. Each names exactly one connection: wiki = "<name>", hindsight = "<name>" with
+# --- Sources: what Thalamus offers. Each names exactly one connection: wiki = "<name>", hindsight = "<name>" with
 # its `bank`, or lightrag = "<name>". ---
 # Every source needs a `purpose`: the hand-curated routing text for agents. It heads every tool description of the
 # source and is its line in the server instructions.
@@ -78,7 +79,8 @@ smoke_query = "ports"
 ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed, never written (still readable by path)
 # Write tools (README "Wiki write tools"), off by default, only for wikis of this file. pr_only: agents
 # propose changes as pull requests, you merge; the token then needs write:repository, the connection's forge must be
-# forgejo, and clients need the source in `write`. A write mode needs a token; otherwise the server does not start.
+# forgejo, and clients need the source in `write`. A write mode needs a token; otherwise the file is in error
+# (README "Live changes").
 # The repository needs a valid wiki-schema.toml; without one every write is refused.
 # mode = "pr_only"
 # max_changes = 20                             # changes per call

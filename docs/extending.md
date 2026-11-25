@@ -50,7 +50,8 @@ kinds Spine's file can carry.
    - `core/resolve.py` → `SourceSpec.kind`, `_FROM_CONNECTION`, `_spec` (what the connection puts into the section)
    - `core/registry.py` → `_builders()`, `source_models()`
 3. The app's Sources page (`interfaces/web/`). The connection form and the "Advanced" part of the source form are
-   generated from the models; a field type they cannot show raises `TypeError` (a test builds every form).
+   generated from the models; a field type the "Advanced" part cannot show raises `TypeError` (a test builds every
+   form).
    - `fields.py` → `CORE_KEYS` (the keys the core form or the connection sets)
    - `sources_edit.py` → `KIND_LABELS`
    - `templates/sources.html` → the kind's label and its "add" links
