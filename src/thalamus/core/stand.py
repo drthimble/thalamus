@@ -86,8 +86,9 @@ def _named_by(name: str, access: AccessStore) -> list[str]:
 
 
 class Live:
-    """The current Stand of one config file, kept up to date. `current` and `access` are replaced as a pair, never
-    changed in place; a request takes `current` once and works on that Stand to its end."""
+    """The current Stand of one config file, kept up to date. `current` and `access` are replaced, never changed in
+    place; a request takes `current` once and works on that Stand to its end. A switch publishes the new `access`
+    before it drains (it does not depend on the sources: a removed client is refused at once), `current` after."""
 
     current: Stand
     access: AccessStore
@@ -215,8 +216,10 @@ class Live:
         return task
 
     async def _switch(self, previous: Stand | None, draft: _Draft) -> None:
-        """Drain and stop the instances of `previous` that `draft` does not carry over, start the new ones, publish."""
+        """Publish the new access store; drain and stop the instances of `previous` that `draft` does not carry
+        over, start the new ones, publish the new Stand."""
         stand = draft.stand
+        self.access = draft.access
         if previous is not None:
             gone = [(name, s) for name, s in previous.sources.items() if stand.sources.get(name) is not s]
             await asyncio.gather(*(self._retire(source, self._guards[name]) for name, source in gone))
@@ -225,7 +228,7 @@ class Live:
                 await source.start()
             except Exception:  # start() only spawns work; its tools report what is wrong
                 log.error("starting source %s failed", source.name, exc_info=True)
-        self.current, self.access, self._guards = stand, draft.access, draft.guards
+        self.current, self._guards = stand, draft.guards
         for warning in stand.warnings:
             if previous is None or warning not in previous.warnings:
                 log.warning("%s", warning)

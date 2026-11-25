@@ -205,6 +205,22 @@ async def test_changed_source_drains_first(files, fake, started):
     assert live.current.sources["team"] is not old and live.current.sources["team"].started
 
 
+async def test_removed_client_is_refused_while_a_source_drains(files, fake, started):
+    live = await started(files[0])
+    old_instance, = fake.instances["team"]
+    call = asyncio.create_task(live.current.sources["team"].capabilities()[0].handler("x", hold=True))
+    await asyncio.sleep(0)
+    laptop = f'\n[clients.laptop]\ntoken_sha256 = "{LAPTOP}"\nread = ["@all"]\n'
+    files[0].write_text(own_file().replace(laptop, ""), encoding="utf-8")
+    files[1].write_text(wiki_block("team", branch="dev"), encoding="utf-8")  # `team` drains behind its call
+    reloading = asyncio.create_task(live.reload())
+    await until(lambda: live.access.verify("tok-laptop") is None)
+    assert not reloading.done() and live.access.verify("tok-hermes").user == "hermes"
+    old_instance.release.set()
+    assert await reloading is True
+    await call
+
+
 async def test_broken_include_keeps_last_good(files, fake, started):
     live = await started(files[0])
     before = live.current
