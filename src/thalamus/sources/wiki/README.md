@@ -161,7 +161,7 @@ for search, read and list only the source's own `ignore` (config) counts.
 
 ## Wiki check
 
-`check.py` (spec §9.7). On a new HEAD of the read mirror `refresh()` starts one background run of
+`check.py` (V1 spec §9.7). On a new HEAD of the read mirror `refresh()` starts one background run of
 `validate_repo` over the whole wiki (only after `start()`; `<name>_check` and `thalamus smoke` run it on demand). The
 run holds the mirror's lock (`WikiMirror.examine`, a worker thread) and reads the HEAD under it: no sync resets
 the working tree midway, and the result belongs to exactly that HEAD. Search, read and list calls whose mirror is
@@ -188,7 +188,7 @@ last run.
 
 ## Write tools
 
-`write.py` (spec §9.6). `WikiWriter` works in its own clone `$THALAMUS_DATA_DIR/wikis/<name>.write` (a second
+`write.py` (V1 spec §9.6). `WikiWriter` works in its own clone `$THALAMUS_DATA_DIR/wikis/<name>.write` (a second
 `WikiMirror` with TTL 0 and a `Git` runner whose commits are by `Thalamus`), one write at a time
 per wiki (`asyncio.Lock`), shielded like the sync. Per call:
 

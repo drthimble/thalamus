@@ -504,8 +504,8 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       `wait`, separate from Claude Code (see "Clients and slow tools").
 
 **Rotation and leak check**
-- [ ] Upstream tokens that ever sat in a client rotated; search Hindsight and the Hermes logs for the old token
-      strings.
+- [ ] Upstream tokens that ever sat in a client rotated, then Thalamus restarted; search Hindsight and the Hermes
+      logs for the old token strings.
 
 **Verify from the Hermes container**
 - [ ] Hindsight and LightRAG via LAN IP, gateway and container IP: must fail (from another LAN host too).

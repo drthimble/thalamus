@@ -2,7 +2,7 @@
 
 Read-only adapter for a LightRAG server (HKUDS/LightRAG, tested with 1.5.7, API version `0344`): one source per
 collection, `lightrag = "<connection>"` naming a `[lightrag.*]` connection (`url`, the key as token), with an optional
-`workspace`. Design: spec §8a.
+`workspace`. Design: V1 spec §8a.
 
 | Facade tool | Upstream | Notes |
 |---|---|---|

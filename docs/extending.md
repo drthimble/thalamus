@@ -41,7 +41,7 @@ kinds Spine's file can carry.
      `upstream_drift` notice (start and stop it with the source, pass `watch.notices` to the envelopes, use
      `watch.current()` with `smoke_warnings()` in `smoke()`; see `HindsightSource`).
    - Optional: `core.search_all.Searchable` (`async search_hits(query) -> Envelope`) lets the source take part
-     in `memory_search_all` (spec §11a): a bounded list of candidates with their full text (no snippets: the
+     in `memory_search_all` (V1 spec §11a): a bounded list of candidates with their full text (no snippets: the
      common rerank picks each hit's best window), in the source's own order, with its warnings and `stale` as
      its tools return them. Name a date in `meta` after what it means (`updated`, `date`, `indexed`).
 2. Core:
