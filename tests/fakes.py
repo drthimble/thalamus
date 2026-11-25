@@ -8,6 +8,7 @@ from fastmcp import FastMCP
 from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ClientConfig, ServerConfig
+from knowledge_proxy.core.connections import CONNECTION_KINDS
 from knowledge_proxy.core.envelope import Envelope, Item, Trust
 from knowledge_proxy.core.observability import CallLog
 from knowledge_proxy.core.source import Source, SmokeResult, SourceError
@@ -21,7 +22,7 @@ def app(data_dir: Path, sources: dict | None = None, **settings) -> AppConfig:
         path=data_dir / "kp.toml",
         server=ServerConfig(),
         include=(),
-        connections={},
+        connections={kind: {} for kind in CONNECTION_KINDS},
         sources=sources or {},
         clients={},
         data_dir=data_dir,
