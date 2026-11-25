@@ -15,6 +15,7 @@ from typing import Any
 from thalamus.core.capability import Capability, Handler
 from thalamus.core.source import Source, SourceError
 
+RECANCEL = 1.0  # seconds between cancellations of the tasks still running after the deadline
 
 class Guard:
     """Counts the tasks working on one instance. A task counts from entering `use()` until it leaves it, so a job
@@ -47,15 +48,19 @@ class Guard:
 
     async def close(self, deadline: float) -> None:
         """Refuse new work from now on and wait until the running work has ended. After `deadline` seconds the
-        running tasks are cancelled; it still waits for their end (a cancelled task may need time to clean up)."""
+        running tasks are cancelled; it still waits for their end (a cancelled task may need time to clean up), and
+        cancels those still running again every RECANCEL seconds: a handler may swallow one cancellation."""
         self._closed = True
-        try:
-            async with asyncio.timeout(deadline):
-                await self._idle.wait()
-        except TimeoutError:
-            for task in list(self._depth):
-                task.cancel()
-            await self._idle.wait()
+        wait = deadline
+        while True:
+            try:
+                async with asyncio.timeout(wait):
+                    await self._idle.wait()
+                return
+            except TimeoutError:
+                for task in list(self._depth):
+                    task.cancel()
+                wait = RECANCEL
 
 
 class _Guarded:

@@ -4,6 +4,7 @@ import inspect
 import pytest
 from fakes import FakeSource, WhoAmISource
 
+from thalamus.core import guard as guard_module
 from thalamus.core.envelope import Envelope, Item, Trust
 from thalamus.core.guard import Guard, guarded
 from thalamus.core.search_all import Searchable
@@ -77,6 +78,27 @@ async def test_guard_cancels_after_deadline_and_awaits():
     await entered.wait()
     await guard.close(deadline=0.05)
     assert ended == [True] and task.done() and task.cancelled()
+
+
+async def test_guard_cancels_again_until_idle(monkeypatch):
+    monkeypatch.setattr(guard_module, "RECANCEL", 0.01)
+    guard = Guard("alpha")
+    entered, swallowed = asyncio.Event(), []
+
+    async def stubborn():
+        async with guard.use():
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                swallowed.append(True)  # a handler that swallows one cancellation and goes on waiting
+            await asyncio.Event().wait()
+
+    task = asyncio.create_task(stubborn())
+    await entered.wait()
+    async with asyncio.timeout(1):
+        await guard.close(deadline=0.01)
+    assert swallowed == [True] and task.cancelled()
 
 
 async def test_guard_counts_nested_use_in_one_task():
