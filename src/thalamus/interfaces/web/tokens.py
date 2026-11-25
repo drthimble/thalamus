@@ -13,7 +13,7 @@ save and render."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
@@ -24,10 +24,9 @@ from starlette.routing import Route
 
 from thalamus.core.config import parse_duration, valid_name
 from thalamus.core.userdb import DbError, TokenRow, UserDb
-from thalamus.interfaces.web.language import current_language
-from thalamus.interfaces.web.render import render, text
+from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
+from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.snippets import DEFAULT_WAIT, KINDS, snippets
-from thalamus.interfaces.web.sources_edit import Form, Refusal
 from thalamus.interfaces.web.state import web_state
 
 NO_STORE = {"Cache-Control": "no-store"}  # the answer that shows a token: never kept by the browser
@@ -43,12 +42,6 @@ class TokenView:
     wait: str  # "40s"; "" = wait until the end
     created: str  # local time, to the minute
     last_used: str  # "" = never
-
-
-class Refused(Exception):
-    def __init__(self, key: str, field: str = "", **params: Any) -> None:
-        super().__init__(key)
-        self.refusal = Refusal(key, field, params=params)
 
 
 def _seconds(wait: float | None) -> str:
@@ -122,10 +115,8 @@ async def page(request: Request) -> Response:
 
 def _form_page(request: Request, form_data: dict[str, Any], refusal: Refusal | None = None, inputs=None) -> Response:
     values = {**form_data["values"], **(inputs or {})}
-    if refusal is not None and not refusal.core:
-        refusal = replace(refusal, message=text(current_language(request), refusal.message, **refusal.params))
     status = 200 if refusal is None else 400
-    form = Form(values, refusal)
+    form = Form(values, translated(request, refusal))
     return render(request, "token_new.html", status=status, nav="tokens", form=form, page=form_data)
 
 

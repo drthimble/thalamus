@@ -19,7 +19,6 @@ override_page); the routes check, save and render."""
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-import dataclasses
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -39,11 +38,10 @@ from thalamus.core.resolve import resolve
 from thalamus.core.stand import Stand
 from thalamus.core.toml_edit import ConfigEditor, probe_config, remove_table, set_table, write_secret
 from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
-from thalamus.interfaces.web.language import current_language
-from thalamus.interfaces.web.render import render, text
+from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
+from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import WebState, web_state
 
-AT = "edit"  # the place of a form page's message: one form per page
 NEW = "new"  # the last part of the address a new entry's form posts to (with the field `new`)
 TABLE = {key: table for table, key in SOURCE_KEY.items()}  # source kind -> its connections' table
 KIND_LABELS = {"wiki": "Wiki", "wikis": "Wiki", "hindsight": "Hindsight", "lightrag": "LightRAG"}
@@ -55,39 +53,6 @@ CONNECTION_FIELDS = {
 FORGES = ("forgejo", "gitlab")
 WRITE_MODES = ("pr_only", "direct_write")  # a wiki's modes beside the default "read"
 TOKEN_KEYS = ("token_env", "token_file")
-
-
-@dataclass(frozen=True)
-class Refusal:
-    """Why a form was not saved: `message`, a key of the catalogs with `params` (_page makes its text in the
-    request's language), or with `core` a message of the core, shown as it is; the field it is about ("" for none)
-    and the errors of the "Advanced" fields by key. Never holds a value of the form."""
-
-    message: str
-    field: str = ""
-    errors: Mapping[str, str] = dataclasses.field(default_factory=dict)
-    params: Mapping[str, Any] = dataclasses.field(default_factory=dict)
-    core: bool = False
-    at: str = AT
-
-
-class Refused(Exception):
-    def __init__(self, key: str, field: str = "", errors: Mapping[str, str] | None = None, **params: Any) -> None:
-        super().__init__(key)
-        self.refusal = Refusal(key, field, errors or {}, params)
-
-
-@dataclass
-class Form:
-    """The values a form shows (the entry as it is, or a refused form's inputs) and its refusal; `form[name]` is
-    the value of the field `name`, "" if it has none (_forms.html)."""
-
-    values: dict[str, str]
-    refusal: Refusal | None = None
-    at: str = AT
-
-    def __getitem__(self, name: str) -> str:
-        return self.values.get(name, "")
 
 
 @dataclass
@@ -363,9 +328,7 @@ def _page(request: Request, page: dict[str, Any], refusal: Refusal | None = None
     """A form page; refused, with status 400, the inputs filled in again and the message in the request's
     language."""
     values = {**page["values"], **(_inputs(inputs) if inputs is not None else {})}
-    if refusal is not None and not refusal.core:
-        refusal = replace(refusal, message=text(current_language(request), refusal.message, **refusal.params))
-    form = Form(values, refusal)
+    form = Form(values, translated(request, refusal))
     status = 200 if refusal is None else 400
     return render(request, "source_form.html", status=status, nav="sources", form=form, page=page)
 
