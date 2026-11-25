@@ -1,0 +1,351 @@
+# Die deutschen Texte der Seiten: dieselben Schlüssel, Platzhalter ({name}) und Pluralformen wie
+# en.toml, der Referenz. Ein Text ist reiner Text; nur ein Schlüssel auf _html darf Markup tragen.
+
+# Der Rahmen jeder Seite (base.html): die Seitenleiste.
+[base]
+local = "lokal"
+quit = "Beenden"
+# Der Titel von „Beenden“: es beendet den ganzen Prozess, nicht nur diese Seite.
+quit_hint = "Beendet Thalamus: die Seiten und /mcp für alle Clients."
+language = "Sprache"
+fold = "Seitenleiste einklappen"
+unfold = "Seitenleiste ausklappen"
+
+[base.nav]
+sources = "Quellen"
+tokens = "Zugänge"
+users = "Nutzer & Gruppen"
+log = "Log"
+
+# Die Bausteine, die alle Seiten teilen (_ui.html).
+[ui]
+more = "Mehr dazu"
+# Ein Kopieren-Knopf, und was er kurz sagt, sobald er kopiert hat (app.js).
+copy = "Kopieren"
+copied = "Kopiert"
+
+# Ob ein Token gesetzt ist (_forms.html).
+[forms.secret]
+env = "gesetzt (Umgebungsvariable {name})"
+set = "gesetzt"
+unset = "nicht gesetzt"
+
+# Die vier Seiten; ihre Köpfe.
+[sources]
+title = "Quellen"
+own_file = "eigene Datei"
+# Eine eingebundene Quelle, die die eigene Datei überschreibt ([sources.<name>] ohne Verbindung).
+overridden = "überschrieben"
+warnings = "Warnungen"
+notices = "Hinweise"
+# Zurück von einem Formular, dessen Speichern das Neuladen übernommen hat.
+saved = "Gespeichert und übernommen."
+
+# Eine Quelle, die ein Neuladen entfernt hat: ihre Herkunft folgt in Klammern, dann die
+# Nutzer, deren Rechte sie nennen.
+[sources.notice]
+removed = "{name} entfällt"
+granted = "freigegeben für {users}"
+
+# Warum das letzte Neuladen die Datei nicht übernommen hat (live.last_error): nach dem Speichern
+# auf dieser Seite oder nach einer Änderung von Hand.
+[sources.last_error]
+saved = "Gespeichert, aber nicht übernommen"
+broken = "Datei fehlerhaft, der letzte gute Stand bleibt"
+
+[sources.list]
+title = "Quellen"
+none = "Noch keine Quellen."
+name = "Name"
+kind = "Art"
+origin = "Herkunft"
+trust = "Trust"
+state = "Zustand"
+purpose = "Zweck und Werkzeuge"
+
+[sources.state]
+ready = "bereit"
+warming = "wärmt auf"
+error = "Fehler"
+
+# Warum eine Quelle nicht im Stand ist: enabled = false, oder (eine Warnung oben sagt, warum)
+# ihre Verbindung fehlt oder sie ließ sich nicht bauen.
+[sources.reason]
+disabled = "abgeschaltet"
+inactive = "inaktiv"
+
+[sources.connections]
+title = "Verbindungen"
+none = "Noch keine Verbindungen."
+settings = "Einstellungen"
+
+# [server], [semantic], [search_all]: nur angezeigt.
+[sources.settings]
+title = "Einstellungen der Datei"
+help = "Nur zur Ansicht: diese ändert man von Hand in der Datei."
+unset = "nicht gesetzt"
+# Neben [server] host: die Oberfläche lauscht immer auf 127.0.0.1.
+host_hint = "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1"
+
+# Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (source_form.html,
+# _source_forms.html).
+[sources.edit]
+edit = "Bearbeiten"
+override_link = "Überschreiben"
+new_source = "Neue Quelle:"
+new_connection = "Neue Verbindung:"
+add_connection = "Verbindung anlegen"
+save = "Speichern"
+delete = "Löschen"
+name = "Name"
+name_help = "Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe; höchstens 40 Zeichen. Später nicht änderbar."
+trust = "Trust"
+trust_default = "Vorgabe ({trust})"
+default = "Vorgabe"
+enabled = "Aktiv"
+yes = "ja"
+no = "nein"
+purpose = "Zweck"
+purpose_help = "Für Agenten: was die Quelle enthält und wann man sie nutzt. Auf Englisch."
+advanced = "Erweitert"
+changed = "geändert"
+reset = "Zurücksetzen"
+default_is = "Vorgabe: {value}"
+
+[sources.edit.connection]
+title = "Verbindung {name}"
+new = "Neue Verbindung ({kind})"
+web_url = "Webadresse des Repositorys"
+repo_url = "Klon-Adresse"
+forge = "Forge"
+branch = "Branch"
+description = "Beschreibung"
+url = "Adresse"
+
+[sources.edit.source]
+title = "Quelle {name}"
+new = "Neue Quelle ({kind})"
+connection = "Verbindung"
+no_connection = "Es gibt noch keine Verbindung dieser Art."
+bank = "Bank"
+workspace = "Workspace"
+mode = "Schreibmodus"
+mode_default = "read (Vorgabe)"
+
+[sources.edit.override]
+title = "Überschreibung von {name}"
+purpose_help = "Für Agenten. So belassen, wie die eingebundene Datei ihn hat, wird nichts geschrieben."
+help = "Was dem Wert der eingebundenen Datei entspricht, fehlt in der eigenen Datei; eine Überschreibung ohne Inhalt wird entfernt."
+
+# Das Token: wie das Formular es setzt. Nach dem Speichern nie wieder angezeigt.
+[sources.edit.token]
+label = "Token: {state}"
+keep = "Behalten"
+paste = "Token einfügen"
+env = "Aus einer Umgebungsvariable"
+none = "Keins"
+value = "Eingefügtes Token"
+variable = "Umgebungsvariable"
+help = "Ein eingefügtes Token liegt danach in secrets/ neben der Datei und wird nie wieder angezeigt."
+source_help = "Ein eingefügtes Token liegt danach in secrets/ neben der Datei und wird nie wieder angezeigt. Ohne eigenes Token nimmt die Quelle das ihrer Verbindung."
+
+# Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
+[sources.edit.errors]
+name = "Wähle einen Namen aus Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe, höchstens 40 Zeichen."
+connection_exists = "Eine Verbindung dieser Art und dieses Namens gibt es schon."
+source_exists = "Eine Quelle dieses Namens gibt es schon."
+gone = "Die Datei hat sich geändert: dieser Eintrag ist nicht mehr so, wie das Formular ihn zeigt. Öffne die Seite neu."
+connection_missing = "Wähle eine Verbindung."
+bank_missing = "Nenne die Hindsight-Bank."
+purpose_missing = "Beschreibe den Zweck der Quelle."
+token_empty = "Füge das Token ein oder wähle einen anderen Weg."
+token_printable = "Das eingefügte Token muss druckbares ASCII sein (ein Zeilenumbruch oder BOM darin?)."
+token_env = "Das ist kein Name einer Umgebungsvariable."
+token_mode = "Wähle, wie das Token gesetzt wird."
+advanced = "Einige erweiterte Werte sind ungültig; siehe die markierten Felder."
+not_written = "Die Datei ließ sich nicht schreiben: {reason}"
+connection_used = "Quellen nutzen diese Verbindung noch: {names}"
+reset_unknown = "Diese erweiterte Einstellung gibt es nicht."
+
+[tokens]
+title = "Zugänge"
+# Zurück von „Löschen“.
+deleted = "Token gelöscht. Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
+
+# Die drei Wege, einen Client anzubinden: die Knöpfe der Seite, der Titel jedes Formulars.
+[tokens.connect]
+claude_code = "Claude Code anbinden"
+claude_desktop = "Claude Desktop anbinden"
+other = "Anderer Client"
+
+[tokens.kind]
+claude_code = "Claude Code"
+claude_desktop = "Claude Desktop"
+other = "anderer"
+
+[tokens.list]
+title = "Tokens"
+help = "Ein Token hat die Rechte seines Nutzers. Löschen sperrt es: Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
+none = "Noch keine Tokens."
+user = "Nutzer"
+name = "Name"
+kind = "Client"
+wait = "Warten"
+no_wait = "bis zum Ende"
+created = "Erstellt"
+last_used = "Zuletzt benutzt"
+never = "nie"
+delete = "Löschen"
+
+# Das Formular, das ein Token erzeugt (token_new.html).
+[tokens.new]
+user = "Nutzer"
+name = "Name des Tokens"
+name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen; je Nutzer ein Name einmal."
+wait = "Warten"
+wait_help = "Wie lange ein Aufruf dauern darf, bevor er stattdessen ein Job-Ticket zurückgibt (fetch_result), z. B. 40s oder 5m. Leer: bis zum Ende warten."
+create = "Token erzeugen"
+no_users = "Es gibt noch keinen Nutzer: Lege einen auf der Seite Nutzer & Gruppen an."
+
+[tokens.new.help]
+claude_code = "Erzeugt ein Token für Claude Code und zeigt es einmal, mit dem Befehl, der Claude Code anbindet."
+claude_desktop = "Erzeugt ein Token für Claude Desktop und zeigt es einmal, mit dem Block für dessen Konfigurationsdatei. Claude Desktop bricht einen Aufruf nach 60 Sekunden ab: Als Vorgabe gibt ein langsamerer Aufruf nach 40 Sekunden ein Job-Ticket zurück."
+other = "Erzeugt ein Token für einen anderen Client und zeigt es einmal, mit der Adresse und dem Header, mit denen er sich verbindet."
+
+# Die Antwort auf das Formular: das Token, nur jetzt gezeigt, und die Schnipsel.
+[tokens.created]
+title = "Token {name} von {user} erzeugt"
+once = "Das Token wird nur jetzt gezeigt: Kopiere es. Thalamus behält nur seinen Hash; ein verlorenes Token wird gelöscht und neu erzeugt."
+token = "Token"
+back = "Zurück zu Zugänge"
+
+[tokens.snippet]
+command = "Befehl"
+powershell = "Befehl (PowerShell)"
+desktop = "Block für claude_desktop_config.json"
+other = "Adresse und Header"
+
+# Die Hinweise unter einem Schnipsel.
+[tokens.notes]
+terminal = "Im Terminal ausführen. Ein Aufruf darf bis zu 10 Minuten dauern."
+default_timeout = "In der PowerShell ausführen. Dieser Befehl setzt kein Zeitlimit: Es gilt das Standard-Zeitlimit von Claude Code, ein langer Aufruf kann also vorher abbrechen."
+desktop_path_macos = "Den Block in ~/Library/Application Support/Claude/claude_desktop_config.json einfügen (in deren mcpServers, falls es das schon gibt)."
+desktop_path_windows = 'Den Block in %APPDATA%\Claude\claude_desktop_config.json einfügen (in deren mcpServers, falls es das schon gibt).'
+desktop_path_other = "Den Block in ~/.config/Claude/claude_desktop_config.json einfügen (in deren mcpServers, falls es das schon gibt)."
+desktop_quit = "Claude Desktop erst beenden, dann die Datei bearbeiten: Claude Desktop schreibt sie beim Beenden neu."
+desktop_node = "Braucht Node.js: npx holt mcp-remote, das Claude Desktop mit Thalamus verbindet."
+other = "Der Client spricht MCP über HTTP (Streamable HTTP) und sendet den Header mit jeder Anfrage."
+
+# Warum ein Token nicht erzeugt wurde; keine Meldung wiederholt einen Wert.
+[tokens.errors]
+name = "Wähle einen Namen aus Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben, höchstens 40 Zeichen."
+exists = "Dieser Nutzer hat schon ein Token namens {name}."
+user = "Diesen Nutzer gibt es nicht."
+wait = "Gib die Wartezeit als Dauer über null an, z. B. 40s oder 5m, oder lass sie leer."
+
+[users]
+title = "Nutzer & Gruppen"
+help = "Ein Nutzer hat eigene Rechte und die seiner Gruppen; jedes seiner Tokens hat diese Rechte. Eine Änderung wirkt mit der nächsten Anfrage eines Clients."
+# Zurück vom Speichern oder „Löschen“.
+saved = "Gespeichert. Eine Änderung der Rechte wirkt mit der nächsten Anfrage."
+deleted = "Gelöscht."
+name = "Name"
+name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen. Ein Name lässt sich nicht ändern: den Eintrag löschen und neu anlegen."
+save = "Speichern"
+create = "Anlegen"
+
+[users.user]
+title = "Nutzer {name}"
+new = "Neuer Nutzer"
+email = "E-Mail"
+admin = "Admin"
+admin_help = "Lokal ohne Wirkung; gedacht für Thalamus im Container."
+groups = "Gruppen"
+no_groups = "Noch keine Gruppen: lege unten eine an."
+delete = "Nutzer löschen"
+delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab seiner nächsten Anfrage abgewiesen."
+
+[users.group]
+title = "Gruppe {name}"
+new = "Neue Gruppe"
+delete = "Gruppe löschen"
+delete_help = "Ihre Nutzer bleiben; sie verlieren die Rechte der Gruppe."
+
+# Die Rechte eines Nutzers oder einer Gruppe (rights_fields in _forms.html).
+[users.rights]
+read = "Lesen"
+all = "alle Quellen"
+included = "alle Quellen aus eingebundenen Dateien"
+write = "Schreiben (schließt Lesen ein)"
+no_writable = "Keine Quelle des Stands ist beschreibbar."
+max_trust = "Lesen bis Trust"
+no_limit = "ohne"
+help = "„Lesen bis Trust“ beschränkt nur das Lesen dieser Rechte, nicht die übrigen Rechte des Nutzers. Ein markierter Name hat gerade keine Quelle (unbekannt) oder keine beschreibbare: Er bleibt gespeichert und wirkt wieder, sobald die Quelle zurück ist; abhaken entfernt ihn."
+unknown = "unbekannt"
+not_writable = "nicht beschreibbar"
+
+# Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
+[users.errors]
+name = "Wähle einen Namen aus Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben, höchstens 40 Zeichen."
+user_exists = "Einen Nutzer namens {name} gibt es schon."
+group_exists = "Eine Gruppe namens {name} gibt es schon."
+max_trust = "Wähle eine Trust-Stufe oder „ohne“."
+
+[log]
+title = "Log"
+help = "Die letzten Werkzeugaufrufe des MCP-Servers, neueste zuerst: wer welches Werkzeug mit welchen Argumenten aufgerufen hat, wie es ausging, wie viele Einträge es lieferte und wie lange es dauerte. Ergebnisse stehen nicht im Log. „Aktualisieren“ lädt die Zeilen neu, mit den Filtern, wie sie gerade eingestellt sind."
+refresh = "Aktualisieren"
+
+[log.filter]
+user = "Nutzer"
+tool = "Werkzeug"
+outcome = "Ergebnis"
+any = "alle"
+apply = "Filtern"
+reset = "Zurücksetzen"
+
+# Ein Ergebnis des Aufruf-Logs in Worten; ein anderes wird gezeigt, wie es ist.
+[log.outcome]
+ok = "ok"
+pending = "als Auftrag weitergeführt"
+error = "Fehler"
+cancelled = "abgebrochen"
+
+[log.list]
+time = "Zeit"
+user = "Nutzer"
+token = "Token"
+tool = "Werkzeug"
+args = "Argumente"
+outcome = "Ergebnis"
+items = "Anzahl"
+ms = "Dauer"
+duration = "{ms} ms"
+none = "Noch keine Aufrufe."
+no_match = "Kein Aufruf passt zum Filter."
+# Das Log ist da, aber nicht lesbar (Rechte, keine Datei).
+unreadable = "Das Log der Aufrufe ist nicht lesbar; prüfe die Rechte von logs/calls.jsonl."
+listed = "Die neuesten {shown} von {matched} passenden Aufrufen."
+
+# Eine Anfrage, die der Wächter oder die Start-URL abgelehnt hat (forbidden.html).
+[forbidden]
+title = "Abgelehnt"
+heading = "Diese Anfrage nimmt Thalamus nicht an"
+text = "Thalamus lässt sich nur über seine eigenen Seiten bedienen. Öffne es mit thalamus app."
+
+[forbidden.reasons]
+host = "Sie ging nicht an die Adresse von Thalamus, sondern an einen anderen Namen."
+origin = "Sie kam nicht von einer Seite der App. Eine fremde Webseite darf Thalamus nicht bedienen; es wurde nichts geändert."
+key = "Der Schlüssel im Aufruf passt nicht zu diesem Start von Thalamus."
+
+# Die Seite einer Anfrage ohne das Cookie dieses Starts (locked.html).
+[locked]
+title = "Gesperrt"
+heading = "Bitte mit thalamus app öffnen"
+text = "Starte thalamus app noch einmal: Es öffnet diese Seite mit ihrem Schlüssel. Thalamus lässt nur Aufrufe mit diesem Schlüssel zu, damit fremde Webseiten im selben Browser es weder lesen noch bedienen können."
+
+# Die Seite nach dem Beenden (bye.html).
+[bye]
+title = "Beendet"
+heading = "Thalamus ist beendet."
+text = "Du kannst den Tab schließen. Über Thalamus verbundene Clients sind getrennt, bis es wieder läuft."

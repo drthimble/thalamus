@@ -1,0 +1,24 @@
+{# A form page of Sources (web.sources_edit): an own connection, an own source with its "Advanced"
+   part, or the override of an included source (_source_forms.html). Its message stands above the
+   form (form_note at "edit"); "Delete" is a form of its own in the head. The "Reset" buttons of the
+   advanced fields belong to the empty form "reset" (attribute form), so Enter in a field still
+   saves the whole form. #}
+{% extends "base.html" %}
+{% from "_ui.html" import page_head, card %}
+{% from "_forms.html" import form_note %}
+{% from "_source_forms.html" import title, connection_fields, source_fields, override_fields %}
+{% block title %}{{ title(page) }}{% endblock %}
+{% block head %}{% call page_head(title(page), crumbs=[(t("sources.title"), "/sources")]) %}
+{%- if page.delete %}<form method="post" action="{{ page.delete }}"><button class="btn plain small" type="submit">{{ t("sources.edit.delete") }}</button></form>{% endif %}
+{%- endcall %}{% endblock %}
+
+{% block main %}
+{% call card(none, card="edit", id="edit") %}
+{{ form_note(form.refusal, "edit") }}
+<form class="row form" method="post" action="{{ page.action }}"><fieldset>
+{% if page.what == "connection" %}{{ connection_fields(form, page) }}{% elif page.what == "source" %}{{ source_fields(form, page) }}{% else %}{{ override_fields(form, page) }}{% endif %}
+    <button class="btn primary" type="submit">{{ t("sources.edit.save") }}</button>
+</fieldset></form>
+{% if page.what == "source" and page.name %}<form id="reset" method="post" action="{{ page.action }}"></form>{% endif %}
+{% endcall %}
+{% endblock %}

@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from pathlib import Path
 
 import pytest
 from fakes import WhoAmISource
@@ -10,7 +11,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Envelope, Item, Trust
 from thalamus.core.source import SourceError, cancel
-from thalamus.core.stand import Live
+from thalamus.core.stand import Live, Notice, rights_warnings
 
 HERMES = hash_token("tok-hermes")
 LAPTOP = hash_token("tok-laptop")
@@ -167,17 +168,24 @@ async def test_removed_source_is_stopped_and_noticed(files, fake, started, caplo
     with caplog.at_level(logging.WARNING):
         assert await live.reload() is True
     assert "team" not in live.current.sources and team.stopped
-    notice = f"team entfällt ({files[1]}), freigegeben für hermes"  # laptop reads it only through @all
+    notice = Notice("team", files[1], ("hermes",))  # laptop reads it only through @all
     assert live.notices == [notice]
-    assert notice in caplog.text
-    assert any("hermes" in w and "team" in w for w in live.current.warnings)  # its right names a missing source
+    assert f"team removed ({files[1]}), granted to hermes" in caplog.text
+    assert live.current.warnings == ()  # rights warnings are not part of a Stand: the app changes rights without one
+    assert any("hermes" in w and "team" in w for w in rights_warnings(live.access, live.current.info))
+    assert "rights of 'hermes' name sources that are missing or not writable: team" in caplog.text
+
+
+def test_notice_reads_in_english():
+    assert str(Notice("team", Path("/x/spine.toml"), ("a", "b"))) == "team removed (/x/spine.toml), granted to a, b"
+    assert str(Notice("alpha", None, ())) == "alpha removed (own file)"
 
 
 async def test_removed_own_source_is_noticed(files, started):
     live = await started(files[0])
     files[0].write_text(own_file().replace('[sources.alpha]\nwiki = "facts"', '[sources.beta]\nwiki = "facts"'))
     assert await live.reload() is True
-    assert live.notices == ["alpha entfällt (own file), freigegeben für hermes"]
+    assert live.notices == [Notice("alpha", None, ("hermes",))]
 
 
 async def test_changed_source_drains_first(files, fake, started):
@@ -245,6 +253,38 @@ async def test_broken_own_file_keeps_last_good(files, started, caplog):
         assert await live.reload() is False
     assert live.current is before and live.access is not None
     assert "keeping the last good state" in caplog.text
+
+
+async def test_last_error_set_and_cleared(files, started):
+    live = await started(files[0])
+    assert live.last_error is None
+    files[0].write_text("[sources.alpha\n", encoding="utf-8")
+    assert await live.reload() is False
+    assert live.last_error is not None and live.last_error.startswith(f"{files[0].resolve()}: ")
+    files[0].write_text(own_file(), encoding="utf-8")
+    assert await live.reload() is True
+    assert live.last_error is None
+
+
+async def test_last_error_of_an_unexpected_failure_names_only_the_type(files, started, monkeypatch):
+    live = await started(files[0])
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("secret value")
+
+    monkeypatch.setattr(stand_module, "read_includes", broken)
+    assert await live.reload() is False
+    assert live.last_error == "reading failed: RuntimeError"
+
+
+async def test_live_without_clients_starts(files, started):
+    files[0].write_text(own_file() + "\n[clients.x]\nnot_a_key = 1\n", encoding="utf-8")
+    with pytest.raises(ConfigError, match="not_a_key"):
+        await started(files[0])
+    live = await started(files[0], clients=False)
+    assert live.current.config.clients == {} and "alpha" in live.current.sources
+    assert await live.reload() is True  # a reload skips them too
+    assert live.current.config.clients == {}
 
 
 async def test_invalid_override_keeps_last_good(files, fake, started, caplog):

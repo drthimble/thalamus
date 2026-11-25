@@ -1,0 +1,57 @@
+{# The page Users & groups (web.users): each user, then "New user", each group, then "New group",
+   a folding card each (its anchor `card.at`: user-<name>, group-<name>, new-user, new-group) with
+   its form (data-form) and, for an entry, "Delete" as a form of its own. A user's card: the name
+   (fixed; a new one's typed in), email, admin, its groups and its own rights; a group's: its
+   rights, its members in the head. A refused form's card is open with its inputs and message;
+   back from a save (?saved=1&open=<card>) the saved card is open. #}
+{% extends "base.html" %}
+{% from "_ui.html" import page_head, note, fold %}
+{% from "_forms.html" import form_note, text_field, boxes, rights_fields %}
+{% block title %}{{ t("users.title") }}{% endblock %}
+{% block head %}{{ page_head(t("users.title")) }}{% endblock %}
+
+{% macro entry(card) -%}
+{% set form = forms[card.at] %}
+{% set new = not card.name %}
+{% set chips = card.chips|list + ([t("users.user.admin")] if card.values.admin else []) %}
+{% set keys = "users." ~ card.what %}
+{% set new_key, title_key, delete_key, delete_help = keys ~ ".new", keys ~ ".title", keys ~ ".delete", keys ~ ".delete_help" %}
+{% set title = t(new_key) if new else t(title_key, name=card.name) %}
+{% call fold(title, open=(card.at == open), id=card.at, card=card.what, chips=chips) %}
+{{ form_note(form.refusal, card.at) }}
+<form class="row form" method="post" action="/users/{{ card.what }}" data-form="{{ card.at }}"><fieldset>
+{% if new %}
+    <input type="hidden" name="new" value="1">
+{{ text_field(form, t("users.name"), "name", also=card.at ~ "-name-help") }}
+    <span class="hint wide" id="{{ card.at }}-name-help">{{ t("users.name_help") }}</span>
+{% else %}
+    <input type="hidden" name="name" value="{{ card.name }}">
+{% endif %}
+{% if card.what == "user" %}
+{{ text_field(form, t("users.user.email"), "email", cls="grow") }}
+    <label class="field check"><input type="checkbox" name="admin" value="1"{% if form["admin"] %} checked{% endif %}> {{ t("users.user.admin") }}</label>
+    <span class="hint check">{{ t("users.user.admin_help") }}</span>
+{{ boxes(form, t("users.user.groups"), "groups", card.groups, t("users.user.no_groups")) }}
+{% endif %}
+{{ rights_fields(form, card.rights, trusts) }}
+    <button class="btn primary" type="submit">{{ t("users.create") if new else t("users.save") }}</button>
+</fieldset></form>
+{% if not new %}
+<form class="row form" method="post" action="/users/{{ card.what }}/{{ card.name }}/delete"><fieldset>
+    <button class="btn plain small" type="submit">{{ t(delete_key) }}</button>
+    <span class="hint check">{{ t(delete_help) }}</span>
+</fieldset></form>
+{% endif %}
+{% endcall %}
+{%- endmacro %}
+
+{% block main %}
+{% if saved %}{{ note("ok", t("users.saved")) }}{% elif deleted %}{{ note("ok", t("users.deleted")) }}{% endif %}
+<div class="help"><p>{{ t("users.help") }}</p></div>
+{% for card in page.users %}{{ entry(card) }}
+{% endfor %}
+{{ entry(page.new_user) }}
+{% for card in page.groups %}{{ entry(card) }}
+{% endfor %}
+{{ entry(page.new_group) }}
+{% endblock %}

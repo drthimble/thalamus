@@ -15,6 +15,13 @@ build/
 # Local runtime data and secrets
 data/
 secrets/
+logs/
+# The app's instance files beside a thalamus.toml (thalamus app)
+thalamus.db
+thalamus.db-wal
+thalamus.db-shm
+app.json
+app.lock
 .env
 *.env
 

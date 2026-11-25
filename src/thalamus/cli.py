@@ -1,4 +1,4 @@
-"""thalamus: serve | smoke | token new | upstream diff/accept | validate."""
+"""thalamus: app | serve | smoke | token new | upstream diff/accept | validate."""
 
 from __future__ import annotations
 
@@ -30,6 +30,21 @@ def main(argv: list[str] | None = None) -> int:
         help="path to the TOML config (default: $THALAMUS_CONFIG, else ./thalamus.toml); put it before the command",
     )
     sub = parser.add_subparsers(dest="cmd", required=True)
+    app = sub.add_parser("app", help="run the local app: its pages and /mcp on 127.0.0.1")
+    app.add_argument(  # its own dest: a subparser's default would overwrite the global --config
+        "--config",
+        dest="app_config",
+        metavar="PATH",
+        help="the thalamus.toml of the instance; its folder is the instance (default: the user's instance folder, "
+        "created on the first start; $THALAMUS_CONFIG does not apply)",
+    )
+    app.add_argument("--include", metavar="PATH", help="add PATH to include of the config file unless it is there")
+    exclusive = app.add_mutually_exclusive_group()
+    exclusive.add_argument("--no-browser", action="store_true", help="do not open the browser")
+    exclusive.add_argument("--quit", action="store_true", help="stop the running app and wait until it has stopped")
+    exclusive.add_argument(
+        "--url", action="store_true", help="print the start URL of the running app (exit code 1 when none runs)"
+    )
     sub.add_parser("serve", help="run the MCP server")
     sub.add_parser("smoke", help="send one test query per source")
     token = sub.add_parser("token", help="client tokens").add_subparsers(dest="token_cmd", required=True)
@@ -48,6 +63,12 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     for noisy in ("httpx", "httpx2", "mcp.client.streamable_http"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
+    if args.cmd == "app":
+        from thalamus.app import launcher
+
+        return launcher.main(
+            args.app_config or args.config, args.include, browser=not args.no_browser, quit=args.quit, url=args.url
+        )
     try:
         if args.cmd == "token":
             return cmd_token_new(args.client)

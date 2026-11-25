@@ -11,7 +11,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, optional_secret, parse_section
 from thalamus.core.envelope import Envelope
 from thalamus.core.semantic import semantic_client
-from thalamus.core.source import SmokeResult, SourceError, cancel, describe, elapsed_ms
+from thalamus.core.source import SmokeResult, SourceError, SourceStatus, cancel, describe, elapsed_ms
 from thalamus.sources.wiki.capabilities import WikiTools
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
@@ -50,6 +50,7 @@ class WikiSource:
         self._head: str | None = None  # HEAD that _index was built from
         self._started = False
         self._task: asyncio.Task | None = None
+        self._warm_error: str | None = None  # why the warm-up failed, until a refresh() works
         self.check = WikiCheck(name, mirror, config.mode)
         self._tools = WikiTools(name, config, mirror, self.refresh, self.check, semantic, writer)
 
@@ -77,6 +78,7 @@ class WikiSource:
             self.check.kick()
             if self.semantic is not None:
                 self.semantic.kick(max(self.config.pull_ttl, MIN_FILL_INTERVAL))
+        self._warm_error = None
         return self._index
 
     async def start(self) -> None:
@@ -88,6 +90,23 @@ class WikiSource:
             await self.refresh()
         except Exception as exc:  # tools retry on their own after pull_ttl
             log.warning("%s: warm-up failed: %r", self.name, exc)
+            # a SourceError's text is meant for clients; any other message may hold a value
+            self._warm_error = str(exc) if isinstance(exc, SourceError) else type(exc).__name__
+
+    async def status(self) -> SourceStatus:
+        """Warming while the warm-up runs; then an error if it failed or the last finished wiki check found errors;
+        else ready. Starts and waits for nothing: a stopped instance must not touch its folder again (a successor may
+        use it), and a page render must not wait for a validator run."""
+        if self._task is not None and not self._task.done():
+            return SourceStatus("warming")
+        if self._warm_error is not None:
+            return SourceStatus("error", self._warm_error)
+        check = self.check.result
+        if check is not None and check.problem:
+            return SourceStatus("error", f"check could not run: {check.problem}")
+        if check is not None and check.count("error"):
+            return SourceStatus("error", f"check: {check.count('error')} errors")
+        return SourceStatus("ready")
 
     async def stop(self) -> None:
         """Cancel the background work, then wait for the git work that is not the caller's to cancel (syncs and

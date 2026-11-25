@@ -1,0 +1,351 @@
+# The pages' English texts: the reference catalog. Its keys, placeholders ({name}) and plural
+# forms (a table of `one` and `other`) are the ones de.toml must have as well. A text is plain
+# text; only a key ending in _html may carry markup. Keys follow the page and the place.
+
+# The frame of every page (base.html): the sidebar.
+[base]
+local = "local"
+quit = "Quit"
+# The title of "Quit": it ends the whole process, not only this page.
+quit_hint = "Stops Thalamus: the pages and /mcp for every client."
+language = "Language"
+fold = "Collapse sidebar"
+unfold = "Expand sidebar"
+
+[base.nav]
+sources = "Sources"
+tokens = "Access"
+users = "Users & groups"
+log = "Log"
+
+# The building blocks every page shares (_ui.html).
+[ui]
+more = "More"
+# A copy button, and what it says for a moment once it has copied (app.js).
+copy = "Copy"
+copied = "Copied"
+
+# Whether a token is set (_forms.html).
+[forms.secret]
+env = "set (environment variable {name})"
+set = "set"
+unset = "not set"
+
+# The four pages; their heads.
+[sources]
+title = "Sources"
+own_file = "own file"
+# An included source the own file overrides ([sources.<name>] without a connection).
+overridden = "overridden"
+warnings = "Warnings"
+notices = "Notices"
+# Back from a form whose save the reload took.
+saved = "Saved and applied."
+
+# A source a reload removed: its origin follows in brackets, then the users whose rights
+# name it.
+[sources.notice]
+removed = "{name} removed"
+granted = "granted to {users}"
+
+# Why the last reload did not take the file (live.last_error): after a save on this page, or a
+# change by hand.
+[sources.last_error]
+saved = "Saved, but not applied"
+broken = "The file has an error; the last good state stays"
+
+[sources.list]
+title = "Sources"
+none = "No sources yet."
+name = "Name"
+kind = "Kind"
+origin = "Origin"
+trust = "Trust"
+state = "State"
+purpose = "Purpose and tools"
+
+[sources.state]
+ready = "ready"
+warming = "warming up"
+error = "error"
+
+# Why a source is not in the live state: enabled = false, or (a warning above says why) its
+# connection is missing or it could not be built.
+[sources.reason]
+disabled = "disabled"
+inactive = "inactive"
+
+[sources.connections]
+title = "Connections"
+none = "No connections yet."
+settings = "Settings"
+
+# [server], [semantic], [search_all]: shown only.
+[sources.settings]
+title = "Settings of the file"
+help = "Shown only: these are changed by hand in the file."
+unset = "not set"
+# Beside [server] host: the app always listens on 127.0.0.1.
+host_hint = "used by thalamus serve; the app listens on 127.0.0.1 only"
+
+# The forms of own connections, own sources and overrides (source_form.html, _source_forms.html).
+[sources.edit]
+edit = "Edit"
+override_link = "Override"
+new_source = "New source:"
+new_connection = "New connection:"
+add_connection = "Add a connection"
+save = "Save"
+delete = "Delete"
+name = "Name"
+name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. It cannot be changed later."
+trust = "Trust"
+trust_default = "Default ({trust})"
+default = "Default"
+enabled = "Active"
+yes = "yes"
+no = "no"
+purpose = "Purpose"
+purpose_help = "For agents: what the source holds and when to use it. Written in English."
+advanced = "Advanced"
+changed = "changed"
+reset = "Reset"
+default_is = "Default: {value}"
+
+[sources.edit.connection]
+title = "Connection {name}"
+new = "New connection ({kind})"
+web_url = "Web address of the repository"
+repo_url = "Clone address"
+forge = "Forge"
+branch = "Branch"
+description = "Description"
+url = "Address"
+
+[sources.edit.source]
+title = "Source {name}"
+new = "New source ({kind})"
+connection = "Connection"
+no_connection = "There is no connection of this kind yet."
+bank = "Bank"
+workspace = "Workspace"
+mode = "Write mode"
+mode_default = "read (default)"
+
+[sources.edit.override]
+title = "Override of {name}"
+purpose_help = "For agents. Left as the included file has it, nothing is written."
+help = "What equals the included file's value is left out of the own file; an override with nothing left is removed."
+
+# The token: how the form sets it. Never shown again once saved.
+[sources.edit.token]
+label = "Token: {state}"
+keep = "Keep"
+paste = "Paste a token"
+env = "From an environment variable"
+none = "None"
+value = "Pasted token"
+variable = "Environment variable"
+help = "A pasted token is stored in secrets/ beside the file and never shown again."
+source_help = "A pasted token is stored in secrets/ beside the file and never shown again. Without a token of its own, the source uses its connection's."
+
+# Why a form was not saved; none repeats a value.
+[sources.edit.errors]
+name = "Choose a name of lowercase letters, digits and _, starting with a letter, at most 40 characters."
+connection_exists = "A connection of this kind and name exists already."
+source_exists = "A source of this name exists already."
+gone = "The file has changed: this entry is no longer as the form shows it. Open the page again."
+connection_missing = "Choose a connection."
+bank_missing = "Name the Hindsight bank."
+purpose_missing = "Describe the purpose of the source."
+token_empty = "Paste the token, or choose another way to set it."
+token_printable = "The pasted token must be printable ASCII (a line break or BOM in it?)."
+token_env = "That is not the name of an environment variable."
+token_mode = "Choose how the token is set."
+advanced = "Some advanced values are invalid; see the marked fields."
+not_written = "The file could not be written: {reason}"
+connection_used = "Sources still use this connection: {names}"
+reset_unknown = "There is no such advanced setting."
+
+[tokens]
+title = "Access"
+# Back from "Delete".
+deleted = "Token deleted. A client that uses it is refused from its next request."
+
+# The three ways to connect a client: the buttons of the page, the title of each form.
+[tokens.connect]
+claude_code = "Connect Claude Code"
+claude_desktop = "Connect Claude Desktop"
+other = "Other client"
+
+[tokens.kind]
+claude_code = "Claude Code"
+claude_desktop = "Claude Desktop"
+other = "other"
+
+[tokens.list]
+title = "Tokens"
+help = "A token has its user's rights. Deleting it locks it: a client that uses it is refused from its next request."
+none = "No tokens yet."
+user = "User"
+name = "Name"
+kind = "Client"
+wait = "Wait"
+no_wait = "until the end"
+created = "Created"
+last_used = "Last used"
+never = "never"
+delete = "Delete"
+
+# The form that makes a token (token_new.html).
+[tokens.new]
+user = "User"
+name = "Name of the token"
+name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters; one name per user."
+wait = "Wait"
+wait_help = "How long a call may take before it returns a job ticket instead (fetch_result), e.g. 40s or 5m. Empty: wait until the end."
+create = "Create token"
+no_users = "There is no user yet: add one on the page Users & groups."
+
+[tokens.new.help]
+claude_code = "Makes a token for Claude Code and shows it once, with the command that connects Claude Code."
+claude_desktop = "Makes a token for Claude Desktop and shows it once, with the block for its configuration file. Claude Desktop gives up on a call after 60 seconds: by default a slower call returns a job ticket after 40 seconds."
+other = "Makes a token for another client and shows it once, with the address and header it connects with."
+
+# The answer to the form: the token, shown only now, and the snippets.
+[tokens.created]
+title = "Token {name} of {user} created"
+once = "The token is shown only now: copy it. Thalamus keeps only its hash; a lost token is deleted and made anew."
+token = "Token"
+back = "Back to Access"
+
+[tokens.snippet]
+command = "Command"
+powershell = "Command (PowerShell)"
+desktop = "Block for claude_desktop_config.json"
+other = "Address and header"
+
+# The notes below a snippet.
+[tokens.notes]
+terminal = "Run it in a terminal. A call may take up to 10 minutes."
+default_timeout = "Run it in PowerShell. This command sets no time limit: Claude Code's default time limit applies, so a long call may end early."
+desktop_path_macos = "Add the block to ~/Library/Application Support/Claude/claude_desktop_config.json (into its mcpServers if it has one already)."
+desktop_path_windows = 'Add the block to %APPDATA%\Claude\claude_desktop_config.json (into its mcpServers if it has one already).'
+desktop_path_other = "Add the block to ~/.config/Claude/claude_desktop_config.json (into its mcpServers if it has one already)."
+desktop_quit = "Quit Claude Desktop first, then edit the file: Claude Desktop writes it anew when it quits."
+desktop_node = "Needs Node.js: npx fetches mcp-remote, which connects Claude Desktop to Thalamus."
+other = "The client speaks MCP over HTTP (streamable HTTP) and sends the header with every request."
+
+# Why a token was not made; none repeats a value.
+[tokens.errors]
+name = "Choose a name of lowercase letters, digits and _, starting with a letter, at most 40 characters."
+exists = "This user already has a token named {name}."
+user = "There is no such user."
+wait = "Give the wait as a duration above zero, e.g. 40s or 5m, or leave it empty."
+
+[users]
+title = "Users & groups"
+help = "A user has its own rights and those of its groups; each of its tokens has these rights. A change takes effect with the next request of a client."
+# Back from a save or "Delete".
+saved = "Saved. A change of rights takes effect with the next request."
+deleted = "Deleted."
+name = "Name"
+name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. A name cannot be changed: delete the entry and create it anew."
+save = "Save"
+create = "Create"
+
+[users.user]
+title = "User {name}"
+new = "New user"
+email = "Email"
+admin = "Admin"
+admin_help = "No effect locally; meant for running Thalamus in a container."
+groups = "Groups"
+no_groups = "No groups yet: create one below."
+delete = "Delete user"
+delete_help = "Its tokens go with it: a client that uses one is refused from its next request."
+
+[users.group]
+title = "Group {name}"
+new = "New group"
+delete = "Delete group"
+delete_help = "Its users stay; they lose the group's rights."
+
+# The rights of a user or a group (rights_fields in _forms.html).
+[users.rights]
+read = "Read"
+all = "every source"
+included = "every source from an included file"
+write = "Write (includes reading)"
+no_writable = "No source of the live state can be written."
+max_trust = "Read up to trust"
+no_limit = "no limit"
+help = "Up to trust limits only the reading of these rights, not the user's other rights. A marked name has no source now (unknown) or none that can be written: it stays saved and works again once the source is back; untick it to remove it."
+unknown = "unknown"
+not_writable = "not writable"
+
+# Why a form was not saved; none repeats a value.
+[users.errors]
+name = "Choose a name of lowercase letters, digits and _, starting with a letter, at most 40 characters."
+user_exists = "A user named {name} already exists."
+group_exists = "A group named {name} already exists."
+max_trust = "Choose a trust level or no limit."
+
+[log]
+title = "Log"
+help = "The latest tool calls of the MCP server, newest first: who called which tool with which arguments, how it ended, how many items it returned and how long it took. The log holds no results. Refresh loads the rows anew with the filters as they are set."
+refresh = "Refresh"
+
+[log.filter]
+user = "User"
+tool = "Tool"
+outcome = "Outcome"
+any = "any"
+apply = "Filter"
+reset = "Reset"
+
+# An outcome of the call log in words; another one is shown as it is.
+[log.outcome]
+ok = "ok"
+pending = "continued as a job"
+error = "error"
+cancelled = "cancelled"
+
+[log.list]
+time = "Time"
+user = "User"
+token = "Token"
+tool = "Tool"
+args = "Arguments"
+outcome = "Outcome"
+items = "Items"
+ms = "Duration"
+duration = "{ms} ms"
+none = "No calls yet."
+no_match = "No call matches the filter."
+# The log is there but reading it failed (permissions, not a file).
+unreadable = "The call log cannot be read; check the permissions of logs/calls.jsonl."
+listed = "The newest {shown} of {matched} matching calls."
+
+# A request the guard or the start URL refused (forbidden.html).
+[forbidden]
+title = "Refused"
+heading = "Thalamus does not accept this request"
+text = "Thalamus can only be used through its own pages. Open it with thalamus app."
+
+[forbidden.reasons]
+host = "It was sent to another host name, not to the address of Thalamus."
+origin = "It did not come from a page of the app. Another website may not use Thalamus; nothing was changed."
+key = "The key in the address does not match this start of Thalamus."
+
+# The page of a request without the cookie of this start (locked.html).
+[locked]
+title = "Locked"
+heading = "Please open Thalamus with thalamus app"
+text = "Run thalamus app again: it opens this page with its key. Thalamus only accepts requests that carry that key, so other websites in the same browser can neither read nor use it."
+
+# The page after quitting (bye.html).
+[bye]
+title = "Quit"
+heading = "Thalamus has quit."
+text = "You can close this tab. Clients connected through Thalamus are cut off until it runs again."

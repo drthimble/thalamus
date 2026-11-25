@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}{{ t("forbidden.title") }}{% endblock %}
+{# A request the guard or the start URL refused, and why (`reason`: host, origin or key): no
+   sidebar, no script. #}
+{% block script %}{% endblock %}
+{% block page %}
+<main class="notice">
+  <h2>{{ t("forbidden.heading") }}</h2>
+  {% if reason == "host" %}<p>{{ t("forbidden.reasons.host") }}</p>
+  {%- elif reason == "origin" %}<p>{{ t("forbidden.reasons.origin") }}</p>
+  {%- elif reason == "key" %}<p>{{ t("forbidden.reasons.key") }}</p>{% endif %}
+  <p>{{ t("forbidden.text") }}</p>
+</main>
+{% endblock %}

@@ -1,5 +1,5 @@
-"""Build sources from resolved specs and hand out their tool names. `_builders()` is the only place that names
-concrete sources."""
+"""Build sources from resolved specs and hand out their tool names. `_builders()` and `source_models()` are the only
+places that name concrete sources."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import logging
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
-from thalamus.core.config import AppConfig, ConfigError
+from thalamus.core.config import AppConfig, ConfigError, StrictModel
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import NAME as SEARCH_ALL
 from thalamus.core.search_all import TOOL as SEARCH_ALL_TOOL
@@ -22,6 +22,15 @@ def _builders() -> dict[str, SourceBuilder]:
     from thalamus.sources import hindsight, lightrag, wiki
 
     return {"hindsight": hindsight.build, "wiki": wiki.build, "lightrag": lightrag.build}
+
+
+def source_models() -> dict[str, type[StrictModel]]:
+    """The section model of each source kind: the app's forms check against them."""
+    from thalamus.sources.hindsight.config import HindsightConfig
+    from thalamus.sources.lightrag.config import LightRagConfig
+    from thalamus.sources.wiki.config import WikiConfig
+
+    return {"wiki": WikiConfig, "hindsight": HindsightConfig, "lightrag": LightRagConfig}
 
 
 def build_source(spec: SourceSpec, app: AppConfig, builders: Mapping[str, SourceBuilder] | None = None) -> Source:

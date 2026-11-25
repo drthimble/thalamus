@@ -1,0 +1,105 @@
+import pytest
+
+from thalamus.core.config import StrictModel
+from thalamus.interfaces.web import fields as fields_module
+from thalamus.interfaces.web.fields import CORE_KEYS, FormField, advanced_fields, flatten, nest, read_form, show
+
+
+def test_wiki_advanced_fields():
+    fields = advanced_fields("wiki")
+    assert [f.key for f in fields] == ["pull_ttl", "smoke_query", "ignore", "max_changes", "max_page_kb"]
+    assert (fields[0].kind, fields[0].default, show(fields[0], fields[0].default)) == ("duration", 300.0, "5m")
+
+
+def test_hindsight_explore_is_nested():
+    f = {f.key: f for f in advanced_fields("hindsight")}["explore.reflect_budget"]
+    assert (f.kind, f.choices, f.default) == ("choice", ("low", "mid"), "low")
+
+
+def test_kinds_of_every_source():
+    kinds = {kind: {f.key: f.kind for f in advanced_fields(kind)} for kind in CORE_KEYS}
+    assert kinds["wiki"] == {
+        "pull_ttl": "duration", "smoke_query": "text", "ignore": "lines", "max_changes": "int", "max_page_kb": "int"
+    }
+    assert kinds["hindsight"]["explore.prefer_observations"] == "bool"
+    assert kinds["hindsight"]["explore.timeout"] == "duration"
+    assert kinds["lightrag"] == {
+        "timeout": "duration", "ask_timeout": "duration", "max_tokens": "int", "smoke_query": "text",
+        "drift_check_interval": "duration",
+    }
+
+
+def test_read_form_drops_empty_and_defaults():
+    form = {"adv.pull_ttl": "5m", "adv.max_changes": "", "adv.smoke_query": "x"}
+    assert read_form(advanced_fields("wiki"), form) == ({"smoke_query": "x"}, {})
+
+
+def test_read_form_keeps_harsh_but_valid_values():
+    assert read_form(advanced_fields("wiki"), {"adv.pull_ttl": "1s"})[0] == {"pull_ttl": "1s"}
+
+
+def test_read_form_errors_name_the_field():
+    assert set(read_form(advanced_fields("wiki"), {"adv.max_changes": "abc"})[1]) == {"max_changes"}
+
+
+def test_read_form_errors_never_repeat_the_value():
+    secret = "ghp_s3cretTokenValue"
+    form = {f"adv.{f.key}": secret for f in advanced_fields("hindsight") if f.kind != "text"}
+    values, errors = read_form(advanced_fields("hindsight"), form)
+    assert values == {} and set(errors) == {key.removeprefix("adv.") for key in form}
+    assert all(secret not in text for text in errors.values())
+
+
+def test_read_form_checks_the_field_constraints():
+    fields = advanced_fields("lightrag")
+    errors = read_form(fields, {"adv.timeout": "0s", "adv.max_tokens": "30001", "adv.smoke_query": "ab"})[1]
+    assert set(errors) == {"timeout", "max_tokens", "smoke_query"}
+
+
+def test_read_form_types_and_nesting():
+    form = {"adv.explore.timeout": "2m", "adv.explore.prefer_observations": "false", "adv.sources_max_tokens": "10"}
+    assert read_form(advanced_fields("hindsight"), form) == (
+        {"explore.timeout": "2m", "explore.prefer_observations": False, "sources_max_tokens": 10}, {}
+    )
+
+
+def test_read_form_lines():
+    fields = advanced_fields("wiki")
+    assert read_form(fields, {"adv.ignore": "_*.md\r\n\n  drafts/**  \n"})[0] == {"ignore": ["_*.md", "drafts/**"]}
+    assert read_form(fields, {"adv.ignore": "_*.md\n**/_*.md"})[0] == {}
+
+
+def test_every_advanced_field_has_help():
+    assert all(f.help for kind in ("wiki", "hindsight", "lightrag") for f in advanced_fields(kind))
+
+
+def test_show():
+    by_key = {f.key: f for f in advanced_fields("hindsight")}
+    timeout = by_key["timeout"]
+    shown = [show(timeout, s) for s in (3600.0, 90.0, 0.25, 1.5, 0.0, 5400.0)]
+    assert shown == ["1h", "90s", "250ms", "1.5s", "0s", "90m"]
+    assert show(timeout, "2m") == "2m"
+    assert show(by_key["explore.prefer_observations"], True) == "true"
+    assert show({f.key: f for f in advanced_fields("wiki")}["ignore"], ["a", "b"]) == "a\nb"
+
+
+def test_new_field_types_are_caught(monkeypatch):
+    class Odd(StrictModel):
+        purpose: str
+        ratio: float = 0.5
+
+    monkeypatch.setitem(fields_module.CORE_KEYS, "odd", {"purpose"})
+    monkeypatch.setattr(fields_module, "source_models", lambda: {"odd": Odd})
+    with pytest.raises(TypeError, match="ratio"):
+        advanced_fields("odd")
+
+
+def test_a_hand_made_field_reads_by_its_kind():
+    field = FormField(key="wait", kind="duration", default=30.0, choices=(), help="How long to wait.")
+    assert read_form([field], {"adv.wait": "1m"}) == ({"wait": "1m"}, {})
+    assert set(read_form([field], {"adv.wait": "soon"})[1]) == {"wait"}
+
+
+def test_nest_and_flatten():
+    assert nest({"explore.timeout": "2m", "timeout": "1m"}) == {"explore": {"timeout": "2m"}, "timeout": "1m"}
+    assert flatten(nest({"explore.timeout": "2m"})) == {"explore.timeout": "2m"}
