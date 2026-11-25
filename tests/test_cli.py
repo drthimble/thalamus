@@ -2,6 +2,7 @@ import asyncio
 import copy
 import json
 import signal
+from dataclasses import replace
 
 import pytest
 from fakes import FakeSource
@@ -293,7 +294,7 @@ def test_main_dispatches_smoke_and_upstream(tmp_path, capsys, fake_builders):
     assert not any(s.started for s in fake_builders.built)  # built, never started
 
 
-def test_smoke_prints_resolution_warnings_first(tmp_path, monkeypatch, capsys):
+def test_smoke_prints_resolution_warnings_first(tmp_path, monkeypatch, capsys, caplog):
     spine = tmp_path / "spine.toml"
     spine.write_text("[wikis.x]\n" + REPO.format("x") + "\n[wikis.y]\n" + REPO.format("y"), encoding="utf-8")
     override = '\n[sources.gone]\ntrust = "selected"\n'
@@ -306,7 +307,33 @@ def test_smoke_prints_resolution_warnings_first(tmp_path, monkeypatch, capsys):
     assert f"warning: {spine}: source 'x' skipped: RuntimeError" in captured.err
     assert "warning: source 'gone': override without a source" in captured.err
     assert "might hold a value" not in captured.err
+    assert "building source x failed" in caplog.text and "might hold a value" in caplog.text  # the cause: log only
     assert [line.split()[:2] for line in captured.out.splitlines()] == [["OK", "fake"], ["OK", "y"]]
+
+
+class SharedTool(FakeSource):
+    """One tool, `shared_echo`, whatever the source's name."""
+
+    def capabilities(self):
+        return [replace(cap, name="shared_echo") for cap in super().capabilities()]
+
+
+def test_smoke_refuses_an_own_tool_clash(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(registry, "_builders", lambda: {"wiki": lambda name, section, app: SharedTool(name)})
+    assert main(["--config", str(write_config(tmp_path, extra=source("other"))), "smoke"]) == 1
+    assert "config error: tool 'shared_echo' is offered by both 'fake' and 'other'" in capsys.readouterr().err
+
+
+def test_smoke_skips_a_derived_source_whose_tool_is_taken(tmp_path, monkeypatch, capsys):
+    spine = tmp_path / "spine.toml"
+    spine.write_text("[wikis.x]\n" + REPO.format("x"), encoding="utf-8")
+    path = write_config(tmp_path)
+    path.write_text(f'include = ["{spine}"]\n' + path.read_text())
+    monkeypatch.setattr(registry, "_builders", lambda: {"wiki": lambda name, section, app: SharedTool(name)})
+    assert main(["--config", str(path), "smoke"]) == 0
+    captured = capsys.readouterr()
+    assert f"warning: {spine}: source 'x' skipped: tool 'shared_echo' is offered by 'fake'" in captured.err
+    assert [line.split()[:2] for line in captured.out.splitlines()] == [["OK", "fake"]]
 
 
 def test_smoke_refuses_a_broken_own_source(tmp_path, monkeypatch, capsys):

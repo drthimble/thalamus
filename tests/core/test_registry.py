@@ -1,11 +1,13 @@
+import logging
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from fakes import FakeSource, app
 
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.registry import accept_tools, build_source, tool_owners
+from knowledge_proxy.core.registry import accept_tools, build_source, build_sources, tool_owners
 from knowledge_proxy.core.resolve import SourceSpec
 
 GITLAB = {
@@ -98,3 +100,45 @@ def test_accept_tools_is_all_or_nothing_for_the_given_sources():
     taken: dict[str, str] = {}
     assert accept_tools([FakeSource("a"), Echo("b", "a_echo"), FakeSource("c")], taken) == ["a_echo"]
     assert taken == {}
+
+
+
+def spec(name, origin=None):
+    return SourceSpec(name, "wiki", {}, None if origin is None else Path(origin), "f")
+
+
+def build(name, section, a):
+    """x fails to build; y offers the tool a_echo; any other name is a FakeSource."""
+    if name == "x":
+        raise RuntimeError("a message that might hold a value")
+    return Echo(name, "a_echo") if name == "y" else FakeSource(name)
+
+
+def test_build_sources_puts_own_first_and_reuses(tmp_path):
+    kept = FakeSource("b")
+    specs = [spec("a", "/s.toml"), spec("b"), spec("c")]
+    sources, warnings = build_sources(
+        specs, app(tmp_path), {"wiki": build}, reuse=lambda s: kept if s.name == "b" else None
+    )
+    assert list(sources) == ["b", "c", "a"] and warnings == []
+    assert sources["b"] is kept
+
+
+def test_build_sources_skips_derived_ones_with_a_warning(tmp_path, caplog):
+    specs = [spec(name, "/s.toml") for name in ("x", "y", "memory")] + [spec("a")]
+    with caplog.at_level(logging.WARNING):
+        sources, warnings = build_sources(specs, app(tmp_path, search_all={"purpose": "p"}), {"wiki": build})
+    assert list(sources) == ["a"]
+    assert warnings == [
+        "/s.toml: source 'x' skipped: RuntimeError",
+        "/s.toml: source 'y' skipped: tool 'a_echo' is offered by 'a'",
+        "/s.toml: source 'memory' skipped: memory_search_all takes that name",
+    ]
+    assert "building source x failed" in caplog.text and "might hold a value" in caplog.text  # the cause: log only
+
+
+def test_build_sources_refuses_own_ones_that_fail(tmp_path):
+    with pytest.raises(RuntimeError):
+        build_sources([spec("x")], app(tmp_path), {"wiki": build})
+    with pytest.raises(ConfigError, match="tool 'a_echo' is offered by both 'a' and 'y'"):
+        build_sources([spec("a"), spec("y")], app(tmp_path), {"wiki": build})

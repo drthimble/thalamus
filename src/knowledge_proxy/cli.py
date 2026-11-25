@@ -15,7 +15,7 @@ from knowledge_proxy.core.access import TomlClients, new_token
 from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
 from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
 from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.registry import SourceBuilder, build_source
+from knowledge_proxy.core.registry import SourceBuilder, build_sources
 from knowledge_proxy.core.resolve import read_includes, resolve
 from knowledge_proxy.core.source import SmokeResult, Source, describe
 from knowledge_proxy.core.stand import Live
@@ -56,7 +56,7 @@ def main(argv: list[str] | None = None) -> int:
         config = load_config(args.config)
         if args.cmd == "serve":
             return cmd_serve(config.path)
-        sources = build_sources(config)
+        sources = sources_of(config)
         if args.cmd == "smoke":
             return asyncio.run(cmd_smoke(sources))
         return asyncio.run(cmd_upstream(args.up_cmd, args.source, sources))
@@ -94,28 +94,15 @@ def cmd_validate(repo: Path, changed_since: str | None, fmt: str) -> int:
     return 1 if any(issue.severity == "error" for issue in issues) else 0
 
 
-def build_sources(config: AppConfig) -> list[Source]:
-    """The sources of `config` and its included files, built but not started (smoke, upstream). As in `kp serve`, an
-    own source that cannot be built is an error and a derived one a warning. The warnings of the resolution go to
-    stderr before any result."""
+def sources_of(config: AppConfig) -> list[Source]:
+    """The sources `kp serve` would serve for `config` and its included files, built but not started (smoke,
+    upstream). The warnings about the others go to stderr before any result."""
     included, warnings = read_includes(config, {})
     resolved = resolve(config, included)
-    warnings += resolved.warnings
-    sources = []
-    for spec in resolved.specs:
-        try:
-            sources.append(build_source(spec, config))
-        except ConfigError as exc:
-            if spec.origin is None:
-                raise
-            warnings.append(f"{spec.origin}: {exc}; the source is skipped")
-        except Exception as exc:  # its message may hold a value: name only the type
-            if spec.origin is None:
-                raise
-            warnings.append(f"{spec.origin}: source {spec.name!r} skipped: {type(exc).__name__}")
-    for warning in warnings:
+    sources, skipped = build_sources(resolved.specs, config)
+    for warning in [*warnings, *resolved.warnings, *skipped]:
         print(f"warning: {warning}", file=sys.stderr)
-    return sources
+    return list(sources.values())
 
 
 async def serve(

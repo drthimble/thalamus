@@ -18,9 +18,8 @@ from knowledge_proxy.core.config import AppConfig, ConfigError, load_config
 from knowledge_proxy.core.envelope import Trust
 from knowledge_proxy.core.guard import Guard, guarded
 from knowledge_proxy.core.include import Included
-from knowledge_proxy.core.registry import SourceBuilder, accept_tools, build_source
+from knowledge_proxy.core.registry import SourceBuilder, build_sources
 from knowledge_proxy.core.resolve import SourceSpec, read_includes, resolve
-from knowledge_proxy.core.search_all import NAME as SEARCH_ALL
 from knowledge_proxy.core.search_all import TOOL as SEARCH_ALL_TOOL
 from knowledge_proxy.core.search_all import SearchAll, build_search_all
 from knowledge_proxy.core.source import Source
@@ -144,45 +143,27 @@ class Live:
         included, warnings = read_includes(config, previous.included if previous else {})
         resolved = resolve(config, included)
         warnings += resolved.warnings
+
+        def reuse(spec: SourceSpec) -> Source | None:  # the previous instance, if it serves the spec unchanged
+            if previous is not None and self._reusable(previous, spec, config):
+                return previous.sources[spec.name]
+            return None
+
+        selected, skipped = build_sources(resolved.specs, config, self._builders, reuse=reuse)
+        warnings += skipped
+        by_name = {spec.name: spec for spec in resolved.specs}
         sources: dict[str, Source] = {}
         specs: dict[str, SourceSpec] = {}
         guards: dict[str, Guard] = {}
-        new: list[Source] = []
-        taken: dict[str, str] = {}  # tool name -> source name
-        for spec in sorted(resolved.specs, key=lambda s: s.origin is not None):  # own sources first
-            name, own = spec.name, spec.origin is None
-            if name == SEARCH_ALL and config.search_all is not None and not own:  # an own one: build_search_all
-                warnings.append(f"{spec.origin}: source {name!r} skipped: {SEARCH_ALL_TOOL} takes that name")
-                continue
-            reused = previous is not None and self._reusable(previous, spec, config)
-            if reused:
-                source, guard = previous.sources[name], self._guards[name]
+        new: list[Source] = []  # built for this Stand: guarded here, started by _switch
+        for name, source in selected.items():
+            if previous is not None and source is previous.sources.get(name):  # carried over with its guard
+                guard = self._guards[name]
             else:
-                try:
-                    built = build_source(spec, config, self._builders)
-                except ConfigError as exc:
-                    if own:
-                        raise
-                    warnings.append(f"{spec.origin}: {exc}; the source is skipped")
-                    continue
-                except Exception as exc:  # its message may hold a value: name only the type, log the rest
-                    if own:
-                        raise
-                    log.warning("building source %s failed", name, exc_info=True)
-                    warnings.append(f"{spec.origin}: source {name!r} skipped: {type(exc).__name__}")
-                    continue
                 guard = Guard(name)
-                source = guarded(built, guard)
-            clashes = accept_tools([source], taken)
-            if clashes:
-                owner = taken.get(clashes[0], name)
-                if own:
-                    raise ConfigError(f"tool {clashes[0]!r} is offered by both {owner!r} and {name!r}")
-                warnings.append(f"{spec.origin}: source {name!r} skipped: tool {clashes[0]!r} is offered by {owner!r}")
-                continue
-            if not reused:
+                source = guarded(source, guard)
                 new.append(source)
-            sources[name], specs[name], guards[name] = source, spec, guard
+            sources[name], specs[name], guards[name] = source, by_name[name], guard
         info = {
             name: SourceInfo(
                 trust=source.trust,
