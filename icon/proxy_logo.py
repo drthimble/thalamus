@@ -4,12 +4,21 @@ Sister icon of Spine's (knowledge-pipeline/icon/spine_logo.py): same 64-unit
 grid, bevelled edge, grain, vignette and mint glow; cold stone instead of teal.
 
     python3 icon/proxy_logo.py icon/proxy-logo.svg
+    python3 icon/proxy_logo.py icon/proxy-logo-violet.svg violet
+
+The optional second argument picks the glow: mint (default) or violet (405 nm).
 """
 import sys
 
 CX, SPRING, R_IN, R_OUT = 32, 32, 11, 15.5
 BOTTOM = 60
 GATE_BOTTOM = 45  # lower edge of the portcullis: raised halfway
+
+# Glow through the gate: core, light, mid, edge, spill on the stone.
+PALETTES = {
+    "mint": ("#f2fff8", "#a8f5d6", "#2f9e83", "#103d3a", "#8ff0c8"),
+    "violet": ("#f5ebff", "#c79bff", "#8200c8", "#2a0a4a", "#a45cf0"),  # 405 nm
+}
 
 
 def stone_joints() -> str:
@@ -65,7 +74,8 @@ def portcullis() -> str:
     return "".join(bars)
 
 
-def build() -> str:
+def build(palette: str = "mint") -> str:
+    core, light, mid, edge, spill = PALETTES[palette]
     opening = f"M{CX - R_IN},{BOTTOM} V{SPRING} A{R_IN},{R_IN} 0 0 1 {CX + R_IN},{SPRING} V{BOTTOM}Z"
     ring = (
         f"M{CX - R_OUT},{BOTTOM} V{SPRING} A{R_OUT},{R_OUT} 0 0 1 {CX + R_OUT},{SPRING} V{BOTTOM}"
@@ -82,6 +92,11 @@ def build() -> str:
         key_y=SPRING - R_OUT - 0.6,
         key_b=SPRING - R_IN + 0.4,
         spring=SPRING,
+        core=core,
+        light=light,
+        mid=mid,
+        edge=edge,
+        spill=spill,
     )
 
 
@@ -98,11 +113,11 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 <stop offset="0" stop-color="#b8b2a2"/><stop offset="0.5" stop-color="#77725f"/><stop offset="1" stop-color="#36332b"/>
 </linearGradient>
 <radialGradient id="light" cx="0.5" cy="0.62" r="0.6">
-<stop offset="0" stop-color="#f2fff8"/><stop offset="0.3" stop-color="#a8f5d6"/>
-<stop offset="0.75" stop-color="#2f9e83"/><stop offset="1" stop-color="#103d3a"/>
+<stop offset="0" stop-color="{core}"/><stop offset="0.3" stop-color="{light}"/>
+<stop offset="0.75" stop-color="{mid}"/><stop offset="1" stop-color="{edge}"/>
 </radialGradient>
 <radialGradient id="spill" cx="0.5" cy="0.62" r="0.5">
-<stop offset="0" stop-color="#8ff0c8" stop-opacity="0.55"/><stop offset="1" stop-color="#8ff0c8" stop-opacity="0"/>
+<stop offset="0" stop-color="{spill}" stop-opacity="0.55"/><stop offset="1" stop-color="{spill}" stop-opacity="0"/>
 </radialGradient>
 <radialGradient id="vig" cx="0.5" cy="0.5" r="0.72">
 <stop offset="0.55" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.8"/>
@@ -147,7 +162,7 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
   <path d="M22,{spring} A10,10 0 0 1 42,{spring}" fill="none" stroke="#000" stroke-width="2.2" opacity="0.45" transform="translate(0 0.8)"/>
 </g>
 <rect x="2" y="2" width="60" height="60" fill="url(#spill)" style="mix-blend-mode:screen"/>
-<ellipse cx="32" cy="61" rx="15" ry="3.2" fill="#a8f5d6" opacity="0.55" filter="url(#haze)"/>
+<ellipse cx="32" cy="61" rx="15" ry="3.2" fill="{light}" opacity="0.55" filter="url(#haze)"/>
 <rect x="2" y="2" width="60" height="60" fill="url(#vig)"/>
 <rect x="2" y="2" width="60" height="60" filter="url(#grain)" opacity="0.22" style="mix-blend-mode:overlay"/>
 <path d="M2,2 H62 L60,4 H4 V60 L2,62Z" fill="#fff" opacity="0.22"/>
@@ -159,4 +174,4 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 
 if __name__ == "__main__":
     with open(sys.argv[1], "w") as f:
-        f.write(build())
+        f.write(build(sys.argv[2] if len(sys.argv) > 2 else "mint"))
