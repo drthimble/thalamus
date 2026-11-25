@@ -84,6 +84,11 @@ class Instance:
         return self.home / "secrets"
 
     @property
+    def secret_path(self) -> Path:
+        """The app's secret (load_or_create_secret)."""
+        return self.secrets_dir / "app.secret"
+
+    @property
     def logs_dir(self) -> Path:
         return self.home / "logs"
 
@@ -200,7 +205,7 @@ def load_or_create_secret(instance: Instance) -> str:
     instance created it first, its secret counts. An empty file is an InstanceError, since an empty secret would let
     anyone in, and so is one that is no UTF-8 text, and one that reads as missing yet blocks the link into place
     twice in a row (a dangling symlink). Messages name the file, never the secret."""
-    path = instance.secrets_dir / "app.secret"
+    path = instance.secret_path
     # Two rounds: the second reads the secret another start linked into place meanwhile.
     for _ in range(2):
         try:

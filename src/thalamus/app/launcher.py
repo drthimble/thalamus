@@ -24,7 +24,7 @@ import sys
 import threading
 import time
 import webbrowser
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from http.cookies import CookieError, SimpleCookie
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
@@ -140,9 +140,11 @@ def _serve_locked(instance: Instance, secret: str, *, browser: bool) -> int:
     except OSError as exc:
         return _fail(f"thalamus app: cannot serve on {HOST}:{port}: {exc}", logged=True)
     # uvicorn re-raises SIGTERM after its graceful shutdown; as KeyboardInterrupt it unwinds through run_app, so the
-    # sources are closed and app.json removed (as cmd_serve). Signal handlers can only be set in the main thread.
-    main_thread = threading.current_thread() is threading.main_thread()
-    previous = signal.signal(signal.SIGTERM, signal.default_int_handler) if main_thread else None
+    # sources are closed and app.json removed (as cmd_serve). Signal handlers can only be set in the main thread; an
+    # ignored SIGTERM stays ignored.
+    remap = threading.current_thread() is threading.main_thread()
+    remap = remap and signal.getsignal(signal.SIGTERM) is not signal.SIG_IGN
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler) if remap else None
     try:
         with sock:
             asyncio.run(run_app(instance, secret=secret, sock=sock, browser=browser))
@@ -150,11 +152,15 @@ def _serve_locked(instance: Instance, secret: str, *, browser: bool) -> int:
         pass
     except ConfigError as exc:
         return _fail(f"config error: {exc}", logged=True)
-    except (OSError, StartError) as exc:
+    except OSError as exc:  # app.json or the call log: name the file
+        if exc.filename is not None:
+            return _fail(f"thalamus app: {exc.filename}: {exc.strerror or exc}", logged=True)
+        return _fail(f"thalamus app: cannot serve on {HOST}:{port}: {exc}", logged=True)
+    except StartError as exc:
         return _fail(f"thalamus app: cannot serve on {HOST}:{port}: {exc}", logged=True)
     finally:
-        if main_thread:
-            signal.signal(signal.SIGTERM, previous)
+        if remap:
+            signal.signal(signal.SIGTERM, signal.SIG_DFL if previous is None else previous)
     log.info("stopped")
     return 0
 
@@ -170,7 +176,7 @@ def _fail(line: str, *, logged: bool = False) -> int:
 
 def _has_secret(instance: Instance) -> bool:
     # A running app has created it: without it no app of the instance runs, and load_or_create_secret would create it.
-    return (instance.secrets_dir / "app.secret").exists()
+    return instance.secret_path.exists()
 
 
 def _quit(config: str | None) -> int:
@@ -294,7 +300,7 @@ def bind_port(port: int) -> socket.socket:
     that just quit (TIME_WAIT) counts as free, so a quick restart keeps its port. A port that accepts connections or
     is in use is PortTaken; there is no other port to fall back on, the clients know this one."""
     if port and _accepts_connections(port):
-        raise PortTaken(errno.EADDRINUSE, f"port {port} is taken")
+        raise PortTaken(f"port {port} is taken")
     sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         if os.name == "posix":
@@ -304,7 +310,7 @@ def bind_port(port: int) -> socket.socket:
     except OSError as exc:
         sock.close()
         if exc.errno == errno.EADDRINUSE:
-            raise PortTaken(errno.EADDRINUSE, f"port {port} is taken") from None
+            raise PortTaken(f"port {port} is taken") from None
         raise
     return sock
 
@@ -431,6 +437,7 @@ async def run_app(
                 timeout_graceful_shutdown=GRACEFUL_SHUTDOWN,
             )
             server = uvicorn.Server(config)
+            hangup = _stop_on_hangup(shutdown)
             serving = asyncio.create_task(server.serve(sockets=[sock]))
             try:
                 await _serve(instance, server, serving, port=port, secret=secret, browser=browser)
@@ -439,6 +446,7 @@ async def run_app(
                 # included, instead of cancelling it midway.
                 server.should_exit = True
                 await asyncio.wait({serving})
+                hangup()
                 _remove_own_app_json(instance)
         finally:  # the server has closed its jobs in its lifespan; now the sources
             watch.cancel()
@@ -467,6 +475,23 @@ async def _serve(instance: Instance, server, serving: asyncio.Task, *, port: int
         await asyncio.to_thread(webbrowser.open, start_url(port, secret))
     await asyncio.wait({serving})
     serving.result()
+
+
+def _stop_on_hangup(stop: Callable[[], None]) -> Callable[[], None]:
+    """Have SIGHUP (POSIX) call `stop`, as Spine does: a closed terminal or a logout stops the app as a quit does,
+    with its cleanup, instead of ending the process (uvicorn handles SIGINT and SIGTERM only). Only in the main thread
+    (only there can Python set handlers), and a SIGHUP that is ignored stays ignored: under `nohup thalamus app &`
+    closing the terminal must not stop the app. Returns the function that puts the previous handler back. `stop` only
+    sets a flag uvicorn polls, so it may run in the handler."""
+    signum = getattr(signal, "SIGHUP", None)
+    if (
+        signum is None
+        or threading.current_thread() is not threading.main_thread()
+        or signal.getsignal(signum) is signal.SIG_IGN
+    ):
+        return lambda: None
+    previous = signal.signal(signum, lambda *_: stop())
+    return lambda: signal.signal(signum, signal.SIG_DFL if previous is None else previous)
 
 
 def _remove_own_app_json(instance: Instance) -> None:

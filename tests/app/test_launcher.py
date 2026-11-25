@@ -3,6 +3,8 @@ hands over to an app of the instance that runs already, and stops one (--quit) o
 
 import asyncio
 import json
+import os
+import signal
 import socket
 
 import httpx2
@@ -72,8 +74,10 @@ async def stopped(instance, secret, task):
 
 def test_port_taken_is_a_clear_error(tmp_path):
     with socket.create_server(("127.0.0.1", 0)) as busy:
-        with pytest.raises(PortTaken, match="is taken"):
-            bind_port(busy.getsockname()[1])
+        port = busy.getsockname()[1]
+        with pytest.raises(PortTaken) as exc:
+            bind_port(port)
+    assert str(exc.value) == f"port {port} is taken"
 
 
 def test_bind_port_listens_on_loopback(tmp_path):
@@ -193,10 +197,11 @@ def test_include_added_on_start(tmp_path, capsys):
     spine = tmp_path / "spine.toml"
     spine.write_text("[wikis.s]\n" + SERVED, encoding="utf-8")
     with socket.create_server(("127.0.0.1", 0)) as busy:
-        config = config_file(tmp_path, port=busy.getsockname()[1])
+        port = busy.getsockname()[1]
+        config = config_file(tmp_path, port=port)
         assert main(str(config), str(spine), browser=False) == 2
     err = capsys.readouterr().err
-    assert f"is taken; change [server] port in {config}" in err
+    assert err == f"thalamus app: port {port} is taken; change [server] port in {config}\n"
     assert str(spine) in config.read_text()
     assert (tmp_path / "logs" / "thalamus.log").read_text().count("is taken") == 1
 
@@ -206,3 +211,34 @@ def test_a_broken_own_file_is_a_config_error(tmp_path, capsys):
         config = config_file(tmp_path, port=busy.getsockname()[1], extra="\n[nonsense]\n")
         assert main(str(config), None, browser=False) == 2
     assert "config error: unknown top-level sections" in capsys.readouterr().err
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGHUP"), reason="no SIGHUP on Windows")
+async def test_sighup_stops_the_app_cleanly(tmp_path):
+    instance, secret, port, task = await started(tmp_path)
+    os.kill(os.getpid(), signal.SIGHUP)  # a closed terminal, a logout
+    await asyncio.wait_for(task, 10)  # ends without an error, not cancelled
+    assert not instance.app_json.exists()
+    assert signal.getsignal(signal.SIGHUP) is signal.SIG_DFL  # put back
+
+
+@pytest.mark.skipif(not hasattr(signal, "SIGHUP"), reason="no SIGHUP on Windows")
+async def test_an_ignored_sighup_stays_ignored(tmp_path):
+    previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)  # nohup thalamus app &
+    try:
+        instance, secret, port, task = await started(tmp_path)
+        assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+        await stopped(instance, secret, task)
+        assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN
+    finally:
+        signal.signal(signal.SIGHUP, previous)
+
+
+def test_an_unwritable_app_json_names_the_file(tmp_path, capsys):
+    with socket.create_server(("127.0.0.1", 0)) as probe:
+        free = probe.getsockname()[1]
+    config = config_file(tmp_path, port=free)
+    (tmp_path / "app.json").mkdir()  # a folder where app.json should be written
+    assert main(str(config), None, browser=False) == 2
+    err = capsys.readouterr().err
+    assert str(tmp_path / "app.json") in err and "cannot serve" not in err
