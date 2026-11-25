@@ -2,7 +2,7 @@
 <title id="t">Thalamus</title>
 <defs>
 <radialGradient id="bg" cx="0.5" cy="0.45" r="0.75">
-<stop offset="0" stop-color="#4b2f73"/><stop offset="0.45" stop-color="#1f1436"/><stop offset="1" stop-color="#050308"/>
+<stop offset="0" stop-color="#2c6a62"/><stop offset="0.45" stop-color="#0f2a2c"/><stop offset="1" stop-color="#050308"/>
 </radialGradient>
 <linearGradient id="flesh" x1="0.1" y1="0" x2="0.9" y2="1">
 <stop offset="0" stop-color="#f2b9ae"/><stop offset="0.3" stop-color="#c97a82"/>
@@ -13,8 +13,8 @@
 <stop offset="1" stop-color="#000" stop-opacity="0.7"/>
 </radialGradient>
 <radialGradient id="core" cx="0.5" cy="0.5" r="0.5">
-<stop offset="0" stop-color="#fbf4ff"/><stop offset="0.25" stop-color="#d2a6ff"/>
-<stop offset="0.6" stop-color="#8200c8" stop-opacity="0.75"/><stop offset="1" stop-color="#8200c8" stop-opacity="0"/>
+<stop offset="0" stop-color="#f2fff8"/><stop offset="0.25" stop-color="#a8f5d6"/>
+<stop offset="0.6" stop-color="#2f9e83" stop-opacity="0.75"/><stop offset="1" stop-color="#2f9e83" stop-opacity="0"/>
 </radialGradient>
 <radialGradient id="vig" cx="0.5" cy="0.5" r="0.72">
 <stop offset="0.5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.85"/>
@@ -51,9 +51,9 @@
 <g filter="url(#soft)">
 <rect x="2" y="2" width="60" height="60" fill="url(#bg)"/>
 <g filter="url(#haze)" opacity="0.6">
-  <ellipse cx="18" cy="52" rx="14" ry="6" fill="#6b2a7a"/>
-  <ellipse cx="52" cy="10" rx="10" ry="5" fill="#3a2a8a"/>
-  <ellipse cx="34" cy="28" rx="24" ry="19" fill="#9a4cff" opacity="0.6"/>
+  <ellipse cx="18" cy="52" rx="14" ry="6" fill="#1f5a55"/>
+  <ellipse cx="52" cy="10" rx="10" ry="5" fill="#2a4a6a"/>
+  <ellipse cx="34" cy="28" rx="24" ry="19" fill="#3fd8a8" opacity="0.6"/>
 </g>
 
 <g filter="url(#drop)">
@@ -75,8 +75,8 @@
 </g>
 
 <circle cx="35" cy="33" r="14" fill="url(#core)" style="mix-blend-mode:screen"/>
-<path d="M35.0,33.0 Q20.8,30.2 12,24 M35.0,33.0 Q28.7,23.0 20,13 M35.0,33.0 Q32.8,18.2 36,9 M35.0,33.0 Q40.9,24.6 49,14 M35.0,33.0 Q43.9,27.3 56,26 M35.0,33.0 Q21.9,35.3 11,35 M35.0,33.0 Q42.1,33.2 48,37" fill="none" stroke="#e8d2ff" stroke-width="1" stroke-linecap="round" filter="url(#energy)" opacity="0.85"/>
-<g filter="url(#energy)" fill="#fbf4ff">
+<path d="M35.0,33.0 Q20.8,30.2 12,24 M35.0,33.0 Q28.7,23.0 20,13 M35.0,33.0 Q32.8,18.2 36,9 M35.0,33.0 Q40.9,24.6 49,14 M35.0,33.0 Q43.9,27.3 56,26 M35.0,33.0 Q21.9,35.3 11,35 M35.0,33.0 Q42.1,33.2 48,37" fill="none" stroke="#c8ffe4" stroke-width="1" stroke-linecap="round" filter="url(#energy)" opacity="0.85"/>
+<g filter="url(#energy)" fill="#f2fff8">
   <ellipse cx="33.3" cy="33" rx="2.4" ry="3.3" transform="rotate(-20 33.3 33)"/>
   <ellipse cx="36.9" cy="33" rx="2.4" ry="3.3" transform="rotate(20 36.9 33)"/>
 </g>

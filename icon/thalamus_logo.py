@@ -3,13 +3,16 @@
 The thalamus is the brain's relay: it routes signals to the right area and
 gates what passes, as the proxy does for memory sources. Sister icon of Spine's
 (knowledge-pipeline/icon/spine_logo.py): same 64-unit grid, bevelled edge,
-grain, vignette and 405 nm violet glow.
+grain, vignette and mint or 405 nm violet glow.
 
 Painterly instead of exact: the gyri are seeded meandering brush strokes (dark
 furrow plus offset highlight), edges are displaced, the whole art is softened
 like an upscaled 64 px texture.
 
     python3 icon/thalamus_logo.py icon/thalamus-logo.svg
+    python3 icon/thalamus_logo.py icon/thalamus-logo-violet.svg violet
+
+The optional second argument picks the glow: mint (default) or violet (405 nm).
 """
 import math
 import random
@@ -20,6 +23,15 @@ CEREBRUM = (
     "C46,42.5 42,41.5 38.5,42 C34,47 25,48 19,45 C13,43.5 10,40.5 8,36 Z"
 )
 CORE = (35.0, 33.0)
+
+# Field (centre, middle), smoke (low left, high right, behind the brain),
+# core (white, light, deep), rays.
+PALETTES = {
+    "violet": dict(bg0="#4b2f73", bg1="#1f1436", sm1="#6b2a7a", sm2="#3a2a8a", sm3="#9a4cff",
+                   c0="#fbf4ff", c1="#d2a6ff", c2="#8200c8", ray="#e8d2ff"),
+    "mint": dict(bg0="#2c6a62", bg1="#0f2a2c", sm1="#1f5a55", sm2="#2a4a6a", sm3="#3fd8a8",
+                 c0="#f2fff8", c1="#a8f5d6", c2="#2f9e83", ray="#c8ffe4"),
+}
 
 
 def inside(x: float, y: float) -> bool:
@@ -46,7 +58,7 @@ def meanders(rnd: random.Random, n: int) -> list[str]:
     return paths
 
 
-def build() -> str:
+def build(palette: str = "mint") -> str:
     rnd = random.Random(21)
     furrows = meanders(rnd, 34)
     dark = "".join(
@@ -64,14 +76,14 @@ def build() -> str:
         my = (cy + ey) / 2 + rnd.uniform(-3, 3)
         rays.append(f"M{cx:.1f},{cy:.1f} Q{mx:.1f},{my:.1f} {ex},{ey}")
     ray_d = " ".join(rays)
-    return TEMPLATE.format(cerebrum=CEREBRUM, dark=dark, light=light, rays=ray_d)
+    return TEMPLATE.format(cerebrum=CEREBRUM, dark=dark, light=light, rays=ray_d, **PALETTES[palette])
 
 
 TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="256" height="256" role="img" aria-labelledby="t">
 <title id="t">Thalamus</title>
 <defs>
 <radialGradient id="bg" cx="0.5" cy="0.45" r="0.75">
-<stop offset="0" stop-color="#4b2f73"/><stop offset="0.45" stop-color="#1f1436"/><stop offset="1" stop-color="#050308"/>
+<stop offset="0" stop-color="{bg0}"/><stop offset="0.45" stop-color="{bg1}"/><stop offset="1" stop-color="#050308"/>
 </radialGradient>
 <linearGradient id="flesh" x1="0.1" y1="0" x2="0.9" y2="1">
 <stop offset="0" stop-color="#f2b9ae"/><stop offset="0.3" stop-color="#c97a82"/>
@@ -82,8 +94,8 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 <stop offset="1" stop-color="#000" stop-opacity="0.7"/>
 </radialGradient>
 <radialGradient id="core" cx="0.5" cy="0.5" r="0.5">
-<stop offset="0" stop-color="#fbf4ff"/><stop offset="0.25" stop-color="#d2a6ff"/>
-<stop offset="0.6" stop-color="#8200c8" stop-opacity="0.75"/><stop offset="1" stop-color="#8200c8" stop-opacity="0"/>
+<stop offset="0" stop-color="{c0}"/><stop offset="0.25" stop-color="{c1}"/>
+<stop offset="0.6" stop-color="{c2}" stop-opacity="0.75"/><stop offset="1" stop-color="{c2}" stop-opacity="0"/>
 </radialGradient>
 <radialGradient id="vig" cx="0.5" cy="0.5" r="0.72">
 <stop offset="0.5" stop-color="#000" stop-opacity="0"/><stop offset="1" stop-color="#000" stop-opacity="0.85"/>
@@ -120,9 +132,9 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 <g filter="url(#soft)">
 <rect x="2" y="2" width="60" height="60" fill="url(#bg)"/>
 <g filter="url(#haze)" opacity="0.6">
-  <ellipse cx="18" cy="52" rx="14" ry="6" fill="#6b2a7a"/>
-  <ellipse cx="52" cy="10" rx="10" ry="5" fill="#3a2a8a"/>
-  <ellipse cx="34" cy="28" rx="24" ry="19" fill="#9a4cff" opacity="0.6"/>
+  <ellipse cx="18" cy="52" rx="14" ry="6" fill="{sm1}"/>
+  <ellipse cx="52" cy="10" rx="10" ry="5" fill="{sm2}"/>
+  <ellipse cx="34" cy="28" rx="24" ry="19" fill="{sm3}" opacity="0.6"/>
 </g>
 
 <g filter="url(#drop)">
@@ -144,8 +156,8 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 </g>
 
 <circle cx="35" cy="33" r="14" fill="url(#core)" style="mix-blend-mode:screen"/>
-<path d="{rays}" fill="none" stroke="#e8d2ff" stroke-width="1" stroke-linecap="round" filter="url(#energy)" opacity="0.85"/>
-<g filter="url(#energy)" fill="#fbf4ff">
+<path d="{rays}" fill="none" stroke="{ray}" stroke-width="1" stroke-linecap="round" filter="url(#energy)" opacity="0.85"/>
+<g filter="url(#energy)" fill="{c0}">
   <ellipse cx="33.3" cy="33" rx="2.4" ry="3.3" transform="rotate(-20 33.3 33)"/>
   <ellipse cx="36.9" cy="33" rx="2.4" ry="3.3" transform="rotate(20 36.9 33)"/>
 </g>
@@ -162,4 +174,4 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 
 if __name__ == "__main__":
     with open(sys.argv[1], "w") as f:
-        f.write(build())
+        f.write(build(sys.argv[2] if len(sys.argv) > 2 else "mint"))

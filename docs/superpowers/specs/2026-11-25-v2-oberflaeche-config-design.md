@@ -387,7 +387,8 @@ der Werkzeuge, die Werkzeuglisten und die Anleitung sind für beide Betriebsarte
 Icons und die Sprachumschaltung Deutsch/Englisch werden kopiert und angepasst, nicht geteilt. Marke in der
 Seitenleiste (Nutzer): **„Thalamus“** mit dem Zusatz „lokal“, parallel zu „Spine“ in der App (seit Spine `0dea3b2`;
 zuerst war „Proxy“ gewählt, dann der neue Name, §5.15). **Logo (Nutzer):** `icon/thalamus-logo.svg`, ein Gehirn in
-Seitenansicht mit violett glühendem Thalamus-Kern, Generator `icon/thalamus_logo.py`. Die früheren Tor-Icons
+Seitenansicht mit glühendem Thalamus-Kern, Mint als Standard wie bei Spine; die violette Variante liegt daneben
+(`icon/thalamus-logo-violet.svg`), Generator `icon/thalamus_logo.py [mint|violet]`. Die früheren Tor-Icons
 (`icon/proxy-logo.svg` mint, `icon/proxy-logo-violet.svg`, Generator `icon/proxy_logo.py`) bleiben als Alternative im
 Repo.
 Texte in `i18n/{de,en}.toml` wie in der App.
