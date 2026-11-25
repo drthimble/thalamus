@@ -15,7 +15,8 @@ import hmac
 
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import PlainTextResponse, Response
+from starlette.status import WS_1008_POLICY_VIOLATION
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from thalamus.app.instance import Instance
@@ -61,7 +62,8 @@ class WebGuard:
     A 403 says why ("host" or "origin") on the page forbidden.html. Every response, a refusal as well, carries
     NO_FRAMING: no page may show the app in a frame.
 
-    /mcp and everything below it pass untouched. The guard is plain ASGI, not BaseHTTPMiddleware, which would buffer
+    /mcp and everything below it pass untouched, and so does the lifespan; any other scope that is no HTTP request
+    is refused (a websocket closed with 1008). The guard is plain ASGI, not BaseHTTPMiddleware, which would buffer
     the streams of /mcp."""
 
     def __init__(self, app: ASGIApp, *, state: WebState) -> None:
@@ -70,22 +72,36 @@ class WebGuard:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
-        if scope["type"] != "http" or path == MCP_PATH or path.startswith(MCP_PATH + "/"):
+        if scope["type"] == "lifespan" or path == MCP_PATH or path.startswith(MCP_PATH + "/"):
             await self.app(scope, receive, send)
             return
+        if scope["type"] != "http":  # a websocket (the pages have none) or a scope the guard does not know
+            if scope["type"] == "websocket":
+                await send({"type": "websocket.close", "code": WS_1008_POLICY_VIOLATION})
+            return
+        started = False
 
         async def send_unframed(message: Message) -> None:
+            nonlocal started
             if message["type"] == "http.response.start":
+                started = True
                 headers = MutableHeaders(scope=message)
                 for name, value in NO_FRAMING.items():
                     headers[name] = value
             await send(message)
 
-        refusal = self._refusal(Request(scope))
-        if refusal is not None:
-            await refusal(scope, receive, send_unframed)
-        else:
-            await self.app(scope, receive, send_unframed)
+        # A failing route gets its 500 here, with NO_FRAMING: Starlette's ServerErrorMiddleware sits outside the
+        # guard and would answer without it. The error rises on, for the server's log.
+        try:
+            refusal = self._refusal(Request(scope))
+            if refusal is not None:
+                await refusal(scope, receive, send_unframed)
+            else:
+                await self.app(scope, receive, send_unframed)
+        except Exception:
+            if not started:
+                await PlainTextResponse("Internal Server Error", status_code=500)(scope, receive, send_unframed)
+            raise
 
     def _refusal(self, request: Request) -> Response | None:
         host = request.headers.get("host", "")

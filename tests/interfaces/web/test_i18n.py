@@ -100,6 +100,7 @@ def test_pick_language(cookie, header, lang):
 
 
 def test_missing_text_falls_back_to_english_then_key(monkeypatch, caplog):
+    monkeypatch.setattr(render_module, "STRICT", False)
     monkeypatch.setitem(catalog("en").texts, "only.en", "English {x}")
     with caplog.at_level(logging.WARNING, logger=render_module.__name__):
         assert render_module.text("de", "only.en", x=1) == "English 1"
@@ -111,3 +112,14 @@ def test_html_keys_escape_their_parameters(monkeypatch):
     monkeypatch.setitem(catalog("en").texts, "x.file_html", "File: <code>{path}</code>")
     shown = render_module.text("en", "x.file_html", path="<b>")
     assert isinstance(shown, Markup) and shown == "File: <code>&lt;b&gt;</code>"
+
+
+async def test_page_with_unknown_key_fails_when_strict(web, login, monkeypatch):
+    state, client = web
+    await login(client, state)
+    monkeypatch.delitem(catalog("en").texts, "sources.title")
+    with pytest.raises(MissingKey):
+        await client.get("/sources")
+    monkeypatch.setattr(render_module, "STRICT", False)
+    r = await client.get("/sources")
+    assert r.status_code == 200 and "<h2>sources.title</h2>" in r.text

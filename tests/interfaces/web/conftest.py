@@ -2,8 +2,9 @@
 
 `make_web(toml=..., files=..., builders=..., mcp=False)` builds one: `files` (name -> text) are written beside the
 thalamus.toml first (an included spine.toml, a token file), `builders` replace the fake builders, and `mcp=True` mounts
-the MCP app under /mcp. `web` is make_web() with the defaults. The client is not logged in: `await login(client,
-state)` opens the start URL, `await post(client, path, data)` sends a form as the app's own pages do (with Origin)."""
+the MCP app under /mcp. `web` is make_web() with the defaults. Missing texts fail (render.STRICT) in every web test.
+The client is not logged in: `await login(client, state)` opens the start URL, `await post(client, path, data)` sends
+a form as the app's own pages do (with Origin)."""
 
 from __future__ import annotations
 
@@ -19,7 +20,7 @@ from thalamus.core.observability import CallLog
 from thalamus.core.stand import Live
 from thalamus.core.userdb import DbAccess, UserDb
 from thalamus.interfaces.mcp.server import build_server
-from thalamus.interfaces.web import build_app
+from thalamus.interfaces.web import build_app, render
 from thalamus.interfaces.web.state import WebState
 
 PORT = 8700
@@ -48,6 +49,12 @@ def fake_builders():
         return FakeSource(name, purpose=section.get("purpose", "Fake source."))
 
     return {"wiki": build, "hindsight": build, "lightrag": build}
+
+
+@pytest.fixture(autouse=True)
+def strict_texts(monkeypatch):
+    """A page that renders a key without a text fails its test (render.STRICT) instead of falling back."""
+    monkeypatch.setattr(render, "STRICT", True)
 
 
 @pytest.fixture

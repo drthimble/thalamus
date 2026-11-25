@@ -1,5 +1,9 @@
 """The guard of the pages: host, origin and cookie; /mcp untouched."""
 
+import httpx2
+from starlette.routing import Route
+
+from thalamus.interfaces.web import build_app
 from thalamus.interfaces.web.security import NO_FRAMING, allowed_hosts, cookie_name, matches
 
 OWN = "http://127.0.0.1:8700"  # the app's origin (conftest.OWN)
@@ -78,3 +82,50 @@ async def test_mcp_not_guarded(make_web):
     assert "X-Frame-Options" not in r.headers
     r = await client.get("/mcp/other", headers={"Host": "evil.example"})  # below /mcp: FastMCP's answer too
     assert r.status_code == 404 and "X-Frame-Options" not in r.headers
+
+
+async def test_other_scopes_refused(web):
+    state, _ = web
+    app = build_app(state)
+    sent = []
+
+    async def receive():
+        return {"type": "websocket.connect"}
+
+    async def send(message):
+        sent.append(message)
+
+    await app({"type": "websocket", "path": "/sources", "headers": [], "query_string": b""}, receive, send)
+    assert sent == [{"type": "websocket.close", "code": 1008}]
+
+
+async def test_lifespan_passes(web):
+    state, _ = web
+    app = build_app(state)
+    events = iter([{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}])
+    sent = []
+
+    async def receive():
+        return next(events)
+
+    async def send(message):
+        sent.append(message["type"])
+
+    await app({"type": "lifespan", "state": {}}, receive, send)
+    assert sent == ["lifespan.startup.complete", "lifespan.shutdown.complete"]
+
+
+async def test_server_error_forbids_framing(web):
+    state, _ = web
+    app = build_app(state)
+
+    async def boom(request):
+        raise RuntimeError("boom")
+
+    app.router.routes.append(Route("/boom", boom))
+    transport = httpx2.ASGITransport(app=app, raise_app_exceptions=False)
+    async with httpx2.AsyncClient(transport=transport, base_url=OWN) as client:
+        client.cookies.set(cookie_name(state.instance), state.token)
+        r = await client.get("/boom")
+    assert r.status_code == 500 and "boom" not in r.text
+    assert all(r.headers[name] == value for name, value in NO_FRAMING.items())

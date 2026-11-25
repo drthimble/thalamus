@@ -25,17 +25,22 @@ from thalamus.interfaces.web.sidebar import is_folded
 log = logging.getLogger(__name__)
 
 _language: ContextVar[str] = ContextVar("language", default=DEFAULT_LANGUAGE)
+# A missing text fails (MissingKey) instead of falling back, as Spine's I18N_STRICT: the web tests set it, so a page
+# that renders a key without a text fails its test.
+STRICT = False
 
 
 def text(lang: str, key: str, /, count: int | None = None, **params) -> str:
     """The text of `key` in `lang` (Catalog.t). For a key ending in _html it is Markup, its parameters escaped first;
     any other text is plain text, which Jinja escapes. A key without a text in `lang` gives the English text, else
-    the key, and logs a warning: a page must not fail over a text (the catalog tests are the loud place)."""
+    the key, and logs a warning: a page must not fail over a text. With STRICT (the tests) it raises MissingKey."""
     if key.endswith("_html"):
         params = {name: escape(value) for name, value in params.items()}
     try:
         shown = catalog(lang).t(key, count, **params)
     except MissingKey:
+        if STRICT:
+            raise
         log.warning("no %s text for %s", lang, key)
         try:
             shown = catalog(DEFAULT_LANGUAGE).t(key, count, **params)
