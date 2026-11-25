@@ -346,9 +346,12 @@ der Werkzeuge, die Werkzeuglisten und die Anleitung sind für beide Betriebsarte
   neuen Stand sofort, ohne auf die Prüfung zu warten. Ein Knopf „Neu einlesen“ ist nicht nötig.
 - **Umschalten:** Der neue Stand vergleicht jede Quelle mit der gleichnamigen des alten anhand ihrer wirksamen
   Einstellungen samt aufgelöster Verbindung und aufgelöstem Token. Gleiche Quellen werden übernommen, ohne Neustart,
-  ohne neues Klonen oder Indizieren. Neue und geänderte werden gebaut und gestartet (`start()` kehrt sofort zurück).
-  Dann wird umgeschaltet. Entfernte und ersetzte Quellen werden gestoppt, sobald ihre laufenden Aufrufe zu Ende sind,
-  spätestens nach deren Zeitlimit.
+  ohne neues Klonen oder Indizieren. Entfernte und geänderte Quellen laufen zuerst aus: Neue Aufrufe auf sie
+  bekommen kurz „wird umgestellt, gleich nochmal versuchen“, laufende (auch Abholschein-Jobs und Teile von
+  `memory_search_all`) enden normal, spätestens nach dem Zeitlimit ihrer Werkzeuge werden sie abgebrochen. Erst dann
+  starten die neuen Instanzen und der neue Stand wird umgeschaltet. So fassen nie zwei Instanzen desselben Namens
+  gleichzeitig ihren Ordner an, und kein Aufruf muss auf etwas warten (Claude, nach dem Plan-Review 2026-11-25:
+  einfacher und ohne Verklemmungen als ein früheres Umschalten mit wartenden Aufrufen).
 - **Kaputte Dateien:** Ist die eigene Datei beim Start ungültig, startet der Proxy nicht (wie heute). Wird sie zur
   Laufzeit ungültig, oder ist eine eingebundene Datei nicht lesbar oder kaputt (halb geschrieben), bleibt der letzte
   gute Stand mit einer Warnung. Eine eingebundene Datei, die schon beim Start fehlt oder kaputt ist, ergibt eine
