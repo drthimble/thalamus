@@ -90,12 +90,17 @@ class WikiSource:
             log.warning("%s: warm-up failed: %r", self.name, exc)
 
     async def stop(self) -> None:
+        """Cancel the background work, then wait for the git work that is not the caller's to cancel (syncs and
+        writes run to their end, see WikiMirror.ensure): a successor may start in the same folder right after."""
         self._started = False
         await cancel(self._task)
         self._task = None
         await self.check.stop()
         if self.semantic is not None:
             await self.semantic.stop()
+        if self.writer is not None:  # first: a write may make the read mirror due, never sync it
+            await self.writer.idle()
+        await self.mirror.idle()
 
     async def smoke(self) -> SmokeResult:
         started = time.perf_counter()

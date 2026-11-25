@@ -9,7 +9,7 @@ from thalamus.core.drift import HasContract
 from thalamus.core.registry import build_source
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import Searchable
-from thalamus.core.source import Source, SourceError
+from thalamus.core.source import Source, SourceError, cancel
 from thalamus.sources.wiki import WikiSource, build
 from thalamus.sources.wiki.forge import ForgejoForge
 from thalamus.sources.wiki.repo import auth_header
@@ -202,6 +202,52 @@ async def test_stop_cancels_the_warm_up_and_closes_tei(remote, tmp_path, make_se
     assert task.cancelled() and source.semantic.tei._http.is_closed
     await source.refresh()
     assert source.semantic._task is None  # stopped: a later refresh starts no fill
+
+
+async def until_locked(lock: asyncio.Lock) -> None:
+    async with asyncio.timeout(5):
+        while not lock.locked():
+            await asyncio.sleep(0)
+
+
+async def test_stop_waits_for_the_sync_in_flight(remote, tmp_path):
+    """stop() returns only when the instance no longer touches its folder: a successor may start there at once."""
+    first = make_source(remote, tmp_path)
+    await first.start()
+    await until_locked(first.mirror._lock)  # the warm-up clones now
+    await first.stop()
+    assert not first.mirror._lock.locked()
+    assert first.mirror.error is None and first.mirror.head is not None  # its clone ran to its end, undisturbed
+    second = make_source(remote, tmp_path)  # the same data folder
+    await second.start()
+    await second._task
+    assert second.mirror.error is None and second.mirror.head == remote.git("rev-parse", "HEAD").strip()
+    await second.stop()
+
+
+async def test_stop_waits_for_the_write_clone_and_a_write_in_flight(remote, tmp_path, monkeypatch):
+    monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
+    source = make_source(remote, tmp_path, **DIRECT)
+    writer = source.writer
+    syncing = asyncio.create_task(writer.clone.ensure())
+    await until_locked(writer.clone._lock)
+    await cancel(syncing)  # its caller gave up; the sync runs on
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def write_in_flight():  # as a write whose caller gave up holds the writer's lock to its end
+        async with writer._lock:
+            entered.set()
+            await release.wait()
+
+    writing = asyncio.create_task(write_in_flight())
+    await entered.wait()
+    stopping = asyncio.create_task(source.stop())
+    await asyncio.sleep(0.05)
+    assert not stopping.done()
+    release.set()
+    await stopping
+    await writing
+    assert not writer.clone._lock.locked() and writer.clone.head is not None
 
 
 async def test_answers_carry_the_check_notice_after_the_background_check(v2_remote, tmp_path):

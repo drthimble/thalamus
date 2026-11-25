@@ -62,6 +62,8 @@ class Source(Protocol):
       not contain secrets. Any other exception is masked.
     - `smoke()` never raises and works without `start()` (the CLI calls it on unstarted sources);
       failures are reported as `SmokeResult(ok=False, ...)`.
+    - `stop()` returns only when the instance no longer touches its data: a new instance of the same name may
+      start on the same folder right after (spec §5.7).
     """
 
     name: str

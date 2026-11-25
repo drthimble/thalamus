@@ -249,6 +249,12 @@ class WikiMirror:
         async with self._lock:
             self._attempt = None
 
+    async def idle(self) -> None:
+        """Return once no sync runs: one in flight ends first, also one whose caller gave up (see ensure). Bounded
+        by git's own timeouts."""
+        async with self._lock:
+            pass
+
     async def ensure(self) -> None:
         if not self._due():
             return

@@ -243,6 +243,13 @@ class WikiWriter:
         self.forge = forge
         self._lock = asyncio.Lock()
 
+    async def idle(self) -> None:
+        """Return once no write runs (one whose caller gave up runs to its end, see _shielded) and the write clone
+        does not sync."""
+        async with self._lock:
+            pass
+        await self.clone.idle()
+
     async def propose(self, title: str, changes: list[Change], description: str = "", base: str = "") -> Envelope:
         """pr_only: the change set as one commit on a new branch plus a pull request into the configured branch."""
         client = _client()
