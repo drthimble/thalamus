@@ -49,6 +49,8 @@ async def test_quit_shuts_down_after_the_page(web, login, post):
     state, client = web
     await login(client, state)
     state.shutdown.assert_not_called()
+    page = (await client.get("/sources")).text
+    assert 'title="Stops Thalamus: the pages and /mcp for every client."' in page  # more than this page
     r = await post(client, "/quit")
     assert r.status_code == 200 and "Thalamus has quit" in r.text
     state.shutdown.assert_called_once_with()

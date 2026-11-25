@@ -5,6 +5,8 @@
 [base]
 local = "lokal"
 quit = "Beenden"
+# Der Titel von „Beenden“: es beendet den ganzen Prozess, nicht nur diese Seite.
+quit_hint = "Beendet Thalamus: die Seiten und /mcp für alle Clients."
 language = "Sprache"
 fold = "Seitenleiste einklappen"
 unfold = "Seitenleiste ausklappen"
@@ -82,6 +84,8 @@ settings = "Einstellungen"
 title = "Einstellungen der Datei"
 help = "Nur zur Ansicht: diese ändert man von Hand in der Datei."
 unset = "nicht gesetzt"
+# Neben [server] host: die Oberfläche lauscht immer auf 127.0.0.1.
+host_hint = "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1"
 
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (source_form.html,
 # _source_forms.html).
@@ -95,7 +99,7 @@ save = "Speichern"
 delete = "Löschen"
 name = "Name"
 name_help = "Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe; höchstens 40 Zeichen. Später nicht änderbar."
-trust = "Vertrauen"
+trust = "Trust"
 trust_default = "Vorgabe ({trust})"
 default = "Vorgabe"
 enabled = "Aktiv"

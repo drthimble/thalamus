@@ -136,6 +136,10 @@ async def test_server_sections_read_only(make_web, login):
     await login(client, state)
     page = (await client.get("/sources")).text
     assert "port = 8700" in page and "max_jobs = 25" in page and "[server]" in page
+    hint = '<span class="hint" data-hint="host">(used by thalamus serve; the app listens on 127.0.0.1 only)'
+    assert f"host = 127.0.0.1 {hint}" in page
+    german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    assert "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1" in german
     assert "[semantic]" in page and "[search_all]" in page
     assert 'name="port"' not in page and "<input" not in page.split("<main", 1)[1]
 

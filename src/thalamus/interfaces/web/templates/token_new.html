@@ -4,7 +4,7 @@
    each with "Copy" (app.js) and its notes. #}
 {% extends "base.html" %}
 {% set connect = "tokens.connect." ~ page.kind %}
-{% from "_ui.html" import page_head, note, card, copy_button %}
+{% from "_ui.html" import page_head, note, card %}
 {% from "_forms.html" import form_note, text_field, select_field %}
 {% block title %}{{ t(connect) }}{% endblock %}
 {% block head %}{{ page_head(t(connect), crumbs=[(t("tokens.title"), "/access")]) }}{% endblock %}

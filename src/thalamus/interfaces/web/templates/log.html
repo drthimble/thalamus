@@ -9,7 +9,7 @@
 {% block head %}{{ page_head(t("log.title")) }}{% endblock %}
 
 {% block main %}
-<div class="help plain" data-help><p>{{ t("log.help") }}</p></div>
+<div class="help plain"><p>{{ t("log.help") }}</p></div>
 <form class="filter" id="log-filter" method="get" action="/log"><fieldset>
   {% for name, values in view.options.items() %}
   {% set label = "log.filter." ~ name %}

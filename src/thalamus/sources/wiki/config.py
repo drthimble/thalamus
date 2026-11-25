@@ -47,8 +47,10 @@ class WikiConfig(StrictModel):
     token_env: str | None = Field(None, min_length=1)  # optional without mode: a public repo needs no token
     token_file: str | None = Field(None, min_length=1)
     trust: Trust = Trust.CURATED
-    pull_ttl: Duration = Field(  # 0 = fetch before every call
-        300.0, description="How long the fetched repository stays current before a call fetches it again."
+    pull_ttl: Duration = Field(
+        300.0,
+        description="How long the fetched repository stays current before a call fetches it again; 0 = fetch before "
+        "every call.",
     )
     smoke_query: str = Field(  # an empty query would make the smoke test vacuous
         "ports", min_length=1, description="Search query the smoke test runs; it must find at least one page."

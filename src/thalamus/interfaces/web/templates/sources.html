@@ -2,7 +2,8 @@
    state's warnings with those of the rights as they are now, the notices of removed sources,
    newest first); then the cards Sources (the table: name, kind,
    origin, trust, state with its detail, purpose folded when long, tools), Connections and the
-   file's own settings ([server], [semantic], [search_all]), shown only: they are changed by hand.
+   file's own settings ([server], [semantic], [search_all]), shown only: they are changed by hand;
+   [server] host says that only `thalamus serve` uses it.
    A token is never shown, only whether it is set and from which environment variable. Each own
    source and connection links to its form, each included source to its override
    (web.sources_edit), and each card to the forms that add one; a row's anchor (source-<name>,
@@ -107,7 +108,7 @@
 <div class="row top-aligned" data-section="{{ name }}">
   <div class="grow">
     <div class="t"><code>[{{ name }}]</code></div>
-    <div class="d list">{% if values %}{% for key, value in values.items() %}{{ setting(key, value) }}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}{{ t("sources.settings.unset") }}{% endif %}</div>
+    <div class="d list">{% if values %}{% for key, value in values.items() %}{{ setting(key, value) }}{% if key == "host" and name == "server" %} <span class="hint" data-hint="host">({{ t("sources.settings.host_hint") }})</span>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}{% else %}{{ t("sources.settings.unset") }}{% endif %}</div>
   </div>
 </div>
 {% endfor %}
