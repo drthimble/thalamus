@@ -153,6 +153,25 @@ async def test_removed_source_call_refused(config, running):
     assert refused.is_error and "Unknown tool" in refused.content[0].text
 
 
+async def test_named_right_works_again_when_its_source_comes_back(config, running):
+    clients = {"hermes": (["beta"], None)}
+    live, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}, clients))
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        assert (await client.call_tool("beta_whoami", {"text": "x"})).structured_content["items"][0]["content"] == (
+            "hermes"
+        )
+        config({"alpha": "Alpha."}, clients)
+        assert await live.reload()
+        assert names(await client.list_tools()) == []
+        refused = await client.call_tool("beta_whoami", {"text": "x"}, raise_on_error=False)
+        config({"alpha": "Alpha.", "beta": "Beta."}, clients)
+        assert await live.reload()
+        assert names(await client.list_tools()) == ["beta_whoami"]
+        again = await client.call_tool("beta_whoami", {"text": "x"})
+    assert refused.is_error and "Unknown tool" in refused.content[0].text
+    assert again.structured_content["items"][0]["content"] == "hermes"
+
+
 async def test_call_survives_swap(config, running, built):
     live, mcp = await running(config({"alpha": "Alpha."}))
     old = built.last("alpha")

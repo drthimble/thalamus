@@ -5,7 +5,7 @@ import pytest
 from fakes import WhoAmISource
 
 from thalamus.core import stand as stand_module
-from thalamus.core.access import TomlClients, hash_token
+from thalamus.core.access import GRANT, Grant, TomlClients, hash_token
 from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Envelope, Item, Trust
@@ -47,6 +47,10 @@ class Instance(WhoAmISource):
         return caps + [Capability(f"{self.name}_{v}", "Verb.", f"{self.name}:read", handler, 1.0) for v in self.verbs]
 
     async def search_hits(self, query: str) -> Envelope:
+        if f"hold {self.name}" in query:
+            self.entered.set()
+            await self.release.wait()
+        self.events.append(("searched", self))
         return Envelope(self.name, self.trust, items=[Item(ref="hit", content=query)])
 
     async def start(self):
@@ -340,6 +344,32 @@ async def test_old_search_all_closes_after_switch(files, started):
     await asyncio.sleep(0.01)  # it closes in the background once its running searches end (none here)
     with pytest.raises(SourceError, match="memory is being reconfigured"):
         await old.search("apple tree")
+
+
+async def test_search_all_across_a_swap_ends_before_the_old_instance_stops(files, fake, started, monkeypatch):
+    search = '\n[semantic]\nembed_url = "http://tei/v1/embeddings"\nrerank_url = "http://tei/v1/rerank"\n'
+    search += '\n[search_all]\npurpose = "Everything."\n'
+    files[0].write_text(own_file(extra=search), encoding="utf-8")
+    live = await started(files[0])
+    search_all = live.current.search_all
+
+    async def rerank(query, texts, timeout):
+        return [1.0] * len(texts)
+
+    monkeypatch.setattr(search_all.tei, "rerank", rerank)
+    old_instance, = fake.instances["team"]
+    GRANT.set(Grant(read=frozenset({"alpha", "team"}), write=frozenset(), unknown=frozenset()))
+    searching = asyncio.create_task(search_all.search("hold team"))
+    await old_instance.entered.wait()
+    files[1].write_text(wiki_block("team", branch="dev"), encoding="utf-8")
+    reloading = asyncio.create_task(live.reload())
+    await until(lambda: len(fake.instances["team"]) == 2)  # the new instance is built; the old one drains
+    assert not reloading.done() and not old_instance.stopped
+    old_instance.release.set()
+    envelope = await searching
+    assert await reloading is True
+    assert sorted(item.meta["source"] for item in envelope.items) == ["alpha", "team"]
+    assert fake.events.index(("searched", old_instance)) < fake.events.index(("stop", old_instance))
 
 
 async def test_reloads_are_serialized(files, fake, started):
