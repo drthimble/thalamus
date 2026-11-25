@@ -47,14 +47,24 @@ class WikiConfig(StrictModel):
     token_env: str | None = Field(None, min_length=1)  # optional without mode: a public repo needs no token
     token_file: str | None = Field(None, min_length=1)
     trust: Trust = Trust.CURATED
-    pull_ttl: Duration = 300.0  # 0 = fetch before every call
-    smoke_query: str = Field("ports", min_length=1)  # an empty query would make the smoke test vacuous
-    ignore: list[str] = ["_*.md", "**/_*.md"]  # globs (PurePosixPath.full_match): not indexed, not listed, not writable
+    pull_ttl: Duration = Field(  # 0 = fetch before every call
+        300.0, description="How long the fetched repository stays current before a call fetches it again."
+    )
+    smoke_query: str = Field(  # an empty query would make the smoke test vacuous
+        "ports", min_length=1, description="Search query the smoke test runs; it must find at least one page."
+    )
+    ignore: list[str] = Field(  # globs (PurePosixPath.full_match): not indexed, not listed, not writable
+        ["_*.md", "**/_*.md"], description="Glob patterns of pages that are not indexed, listed or writable."
+    )
     # Write tools (spec §9.6): pr_only opens pull requests, direct_write commits to `branch` of an agent wiki.
     mode: Literal["read", "pr_only", "direct_write"] = "read"
     forge: ForgeConfig  # pr_only opens its pull requests there; for direct_write only `thalamus smoke` uses it
-    max_changes: int = Field(20, ge=1, le=100)  # changes per write call
-    max_page_kb: int = Field(100, ge=1, le=1024)  # size of every changed page after the change
+    max_changes: int = Field(  # changes per write call
+        20, ge=1, le=100, description="Largest number of page changes in one write call."
+    )
+    max_page_kb: int = Field(  # size of every changed page after the change
+        100, ge=1, le=1024, description="Largest size in KB of a changed page after the change."
+    )
 
     _urls = field_validator("repo_url", "page_url")(no_credentials)
 
