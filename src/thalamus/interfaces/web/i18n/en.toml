@@ -235,6 +235,51 @@ wait = "Give the wait as a duration above zero, e.g. 40s or 5m, or leave it empt
 
 [users]
 title = "Users & groups"
+help = "A user has its own rights and those of its groups; each of its tokens has these rights. A change takes effect with the next request of a client."
+# Back from a save or "Delete".
+saved = "Saved. A change of rights takes effect with the next request."
+deleted = "Deleted."
+name = "Name"
+name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. A name cannot be changed: delete the entry and create it anew."
+save = "Save"
+create = "Create"
+
+[users.user]
+title = "User {name}"
+new = "New user"
+email = "Email"
+admin = "Admin"
+admin_help = "No effect locally; meant for running Thalamus in a container."
+groups = "Groups"
+no_groups = "No groups yet: create one below."
+delete = "Delete user"
+delete_help = "Its tokens go with it: a client that uses one is refused from its next request."
+
+[users.group]
+title = "Group {name}"
+new = "New group"
+delete = "Delete group"
+delete_help = "Its users stay; they lose the group's rights."
+
+# The rights of a user or a group (rights_fields in _forms.html).
+[users.rights]
+read = "Read"
+all = "every source"
+included = "every source from an included file"
+write = "Write (includes reading)"
+no_writable = "No source of the live state can be written."
+max_trust = "Read up to trust"
+no_limit = "no limit"
+help = "Up to trust limits only the reading of these rights, not the user's other rights. A marked name has no source now (unknown) or none that can be written: it stays saved and works again once the source is back; untick it to remove it."
+unknown = "unknown"
+not_writable = "not writable"
+
+# Why a form was not saved; none repeats a value.
+[users.errors]
+name = "Choose a name of lowercase letters, digits and _, starting with a letter, at most 40 characters."
+user_exists = "A user named {name} already exists."
+group_exists = "A group named {name} already exists."
+max_trust = "Choose a trust level or no limit."
 
 [log]
 title = "Log"

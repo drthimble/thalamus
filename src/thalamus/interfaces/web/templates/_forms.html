@@ -48,3 +48,29 @@
       <select name="{{ name }}"{{ marked(form, name, also) }}>{% for value, text in choices %}<option value="{{ value }}"{% if value == form[name] %} selected{% endif %}>{{ text }}</option>{% endfor %}</select>
     </label>
 {%- endmacro %}
+
+{# A group of boxes of `form` (Spine's tag filter): its label, `name`, the boxes (web.users.Box:
+   what each sends, whether it is ticked, a source's trust beside it, its mark) and `empty`, said
+   while there is none. A marked box is a saved name without its source or group: it stays
+   ticked, so an unchanged save keeps it, until it is unticked. #}
+{% macro boxes(form, label, name, boxes, empty=none) -%}
+    <div class="field wide boxes" role="group" aria-label="{{ label }}"{{ marked(form, name) }}>{{ label }}
+      <span class="checks">
+        {%- for box in boxes %}<label><input type="checkbox" name="{{ name }}" value="{{ box.value }}"{% if box.checked %} checked{% endif %}> {{ box.value }}
+          {%- if box.value == "@all" %} <span class="hint">{{ t("users.rights.all") }}</span>{% elif box.value == "@included" %} <span class="hint">{{ t("users.rights.included") }}</span>{% elif box.trust %} <span class="hint">{{ box.trust }}</span>{% endif %}
+          {%- if box.mark %}{% set mark = "users.rights." ~ box.mark %} <span class="chip red" data-mark="{{ box.mark }}">{{ t(mark) }}</span>{% endif %}</label>
+        {%- endfor %}
+        {%- if not boxes and empty %}<span class="hint">{{ empty }}</span>{% endif %}
+      </span>
+    </div>
+{%- endmacro %}
+
+{# The rights of a user or a group (web.users.rights_view): `read` (@all, @included, each source
+   of the live state with its trust), `write` (each writable source) and `max_trust` ("no limit" or
+   a trust level, `trusts`: (value, text) pairs); a saved name without its source is marked and kept (§5.5). #}
+{% macro rights_fields(form, rights, trusts) -%}
+{{ boxes(form, t("users.rights.read"), "read", rights.read) }}
+{{ boxes(form, t("users.rights.write"), "write", rights.write, t("users.rights.no_writable")) }}
+{{ select_field(form, t("users.rights.max_trust"), "max_trust", [("", t("users.rights.no_limit"))] + trusts) }}
+    <span class="hint wide">{{ t("users.rights.help") }}</span>
+{%- endmacro %}

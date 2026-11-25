@@ -13,6 +13,7 @@ import httpx2
 import pytest
 from fakes import SERVED, FakeSource
 from fastmcp import Client
+from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
 from thalamus.app import instance as instance_module
@@ -272,6 +273,26 @@ async def test_deleted_token_refused_next_request(tmp_path, monkeypatch):
                 with pytest.raises(MCPError):
                     await mcp.list_tools()  # the same session, no reconnect: the next request is refused
             assert (await web.post("/mcp", json={}, headers=bearer)).status_code == 401
+    finally:
+        await stopped(instance, secret, task)
+
+
+async def test_rights_change_applies_to_next_request(tmp_path, monkeypatch):
+    monkeypatch.setattr(launcher, "_os_account", lambda: "me")
+    beta = '\n[sources.beta]\nwiki = "kp_fake"\npurpose = "Beta."\n'
+    instance, secret, port, task = await started(tmp_path, extra=beta)
+    try:
+        async with httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}") as web:
+            token, origin = await _new_token(web, port, secret)  # "me" reads @all
+            async with Client(f"http://127.0.0.1:{port}/mcp", auth=token) as mcp:
+                assert {"alpha_echo", "beta_echo"} <= {tool.name for tool in await mcp.list_tools()}
+                saved = await web.post("/users/user", data={"name": "me", "read": ["alpha"]}, headers=origin)
+                assert saved.status_code == 303
+                tools = {tool.name for tool in await mcp.list_tools()}  # the same session, no reconnect
+                assert "alpha_echo" in tools and "beta_echo" not in tools
+                with pytest.raises(ToolError):
+                    await mcp.call_tool("beta_echo", {"text": "hi"})
+                assert (await mcp.call_tool("alpha_echo", {"text": "hi"})).structured_content
     finally:
         await stopped(instance, secret, task)
 

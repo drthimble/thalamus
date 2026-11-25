@@ -235,6 +235,51 @@ wait = "Gib die Wartezeit als Dauer über null an, z. B. 40s oder 5m, oder lass 
 
 [users]
 title = "Nutzer & Gruppen"
+help = "Ein Nutzer hat eigene Rechte und die seiner Gruppen; jedes seiner Tokens hat diese Rechte. Eine Änderung wirkt mit der nächsten Anfrage eines Clients."
+# Zurück vom Speichern oder „Löschen“.
+saved = "Gespeichert. Eine Änderung der Rechte wirkt mit der nächsten Anfrage."
+deleted = "Gelöscht."
+name = "Name"
+name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen. Ein Name lässt sich nicht ändern: den Eintrag löschen und neu anlegen."
+save = "Speichern"
+create = "Anlegen"
+
+[users.user]
+title = "Nutzer {name}"
+new = "Neuer Nutzer"
+email = "E-Mail"
+admin = "Admin"
+admin_help = "Lokal ohne Wirkung; gedacht für Thalamus im Container."
+groups = "Gruppen"
+no_groups = "Noch keine Gruppen: lege unten eine an."
+delete = "Nutzer löschen"
+delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab seiner nächsten Anfrage abgewiesen."
+
+[users.group]
+title = "Gruppe {name}"
+new = "Neue Gruppe"
+delete = "Gruppe löschen"
+delete_help = "Ihre Nutzer bleiben; sie verlieren die Rechte der Gruppe."
+
+# Die Rechte eines Nutzers oder einer Gruppe (rights_fields in _forms.html).
+[users.rights]
+read = "Lesen"
+all = "alle Quellen"
+included = "alle Quellen aus eingebundenen Dateien"
+write = "Schreiben (schließt Lesen ein)"
+no_writable = "Keine Quelle des Stands ist beschreibbar."
+max_trust = "Lesen bis Trust"
+no_limit = "ohne"
+help = "„Lesen bis Trust“ beschränkt nur das Lesen dieser Rechte, nicht die übrigen Rechte des Nutzers. Ein markierter Name hat gerade keine Quelle (unbekannt) oder keine beschreibbare: Er bleibt gespeichert und wirkt wieder, sobald die Quelle zurück ist; abhaken entfernt ihn."
+unknown = "unbekannt"
+not_writable = "nicht beschreibbar"
+
+# Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
+[users.errors]
+name = "Wähle einen Namen aus Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben, höchstens 40 Zeichen."
+user_exists = "Einen Nutzer namens {name} gibt es schon."
+group_exists = "Eine Gruppe namens {name} gibt es schon."
+max_trust = "Wähle eine Trust-Stufe oder „ohne“."
 
 [log]
 title = "Log"
