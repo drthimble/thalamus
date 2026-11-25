@@ -24,7 +24,7 @@ class ConfigError(ValueError):
 _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h)")
 _UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
-_ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
+ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 NAME_RULE = "start with a lowercase letter, then lowercase letters, digits or '_', at most 40 characters"
 _TOP_LEVEL = {"include", "server", "wikis", "hindsight", "lightrag", "sources", "clients", "semantic", "search_all"}
 # What a source section without a connection key may set: it overrides an included source (spec §5.3).
@@ -151,7 +151,10 @@ def source_kind(section: Mapping[str, Any]) -> str | None:
 def _include(value: Any, base: Path) -> tuple[Path, ...]:
     if not isinstance(value, list) or not all(isinstance(entry, str) and entry for entry in value):
         raise ConfigError("include must be a list of paths (strings)")
-    return tuple((base / Path(entry).expanduser()).resolve() for entry in value)
+    try:
+        return tuple((base / Path(entry).expanduser()).resolve() for entry in value)
+    except RuntimeError:  # `~user` unknown, or no home directory; the value is not named
+        raise ConfigError("include: cannot expand ~") from None
 
 
 def _connections(raw: Mapping[str, Any]) -> dict[str, dict[str, dict[str, Any]]]:
@@ -258,7 +261,7 @@ def resolve_secret(
     if bool(env_name) == bool(file_name):
         raise ConfigError(f"set exactly one of '{key}_env' or '{key}_file'")
     if env_name:
-        if not _ENV_NAME.fullmatch(str(env_name)):  # may be the pasted secret: never echo it
+        if not ENV_NAME.fullmatch(str(env_name)):  # may be the pasted secret: never echo it
             raise ConfigError(f"'{key}_env' is not a valid environment variable name")
         value = env.get(str(env_name), "")
         if not value.strip():

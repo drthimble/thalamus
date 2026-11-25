@@ -19,6 +19,7 @@ from typing import Any, Literal
 from pydantic import ValidationError
 
 from thalamus.core.config import (
+    ENV_NAME,
     NAME_RULE,
     AppConfig,
     ConfigError,
@@ -28,6 +29,7 @@ from thalamus.core.config import (
     valid_name,
 )
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY, forge_urls, hindsight_mcp_url
+from thalamus.core.envelope import Trust
 from thalamus.core.include import Included, IncludeError, read_included
 
 WIKI_PURPOSE = (
@@ -61,7 +63,7 @@ class SourceSpec:
 
 @dataclass(frozen=True)
 class Resolved:
-    specs: tuple[SourceSpec, ...]  # own sources in file order, then derived ones (wikis before banks)
+    specs: tuple[SourceSpec, ...]  # own sources in file order, then derived ones (per file: wikis, then banks)
     warnings: tuple[str, ...]  # the included files' own warnings first
     included_names: frozenset[str]  # the names of the derived sources among specs (`@included`)
 
@@ -121,17 +123,21 @@ def _wiki_purpose(name: str, description: str | None) -> str:
 
 
 def _derived(included: Sequence[Included], connections: Connections, warn: list[str]) -> list[tuple[str, dict, Path]]:
-    """(name, raw section, origin) of each source the included files yield: every wiki, then every bank."""
+    """(name, raw section, origin) of each source the included files yield, file by file: a file's wikis, then its
+    banks. A name goes to the first file that yields it (§5.3), whatever the kind."""
     derived: dict[str, tuple[str, dict, Path]] = {}
+    pairs: set[tuple[str, str]] = set()
     for inc in included:
         for name in inc.connections.get("wikis", {}):
             connection = connections["wikis"].get(name)
-            if name in derived or connection is None:  # a later file's duplicate, or invalid: _merge warned
+            if connection is None:  # invalid: _merge warned
+                continue
+            if name in derived:
+                if "hindsight" in derived[name][1]:  # a wiki of the same name is a connection clash: _merge warned
+                    warn.append(f"{inc.path}: [wikis.{name}] passed over: another included source is named {name!r}")
                 continue
             purpose = _wiki_purpose(name, connection.description)
             derived[name] = (name, {"wiki": name, "trust": _DERIVED_TRUST, "purpose": purpose}, inc.path)
-    pairs: set[tuple[str, str]] = set()
-    for inc in included:
         for bank in inc.banks:
             if (bank.hindsight, bank.bank) in pairs:
                 continue  # one source per bank, named after the first sink naming it
@@ -155,9 +161,25 @@ def _enabled(name: str, raw: Mapping[str, Any]) -> bool:
     return enabled
 
 
+def _check_override(name: str, raw: Mapping[str, Any]) -> None:
+    """The values of an override (the keys load_config checked). Its builder would refuse them too, but only as a
+    warning about the included file: the error is the own file's."""
+    where = f"source {name!r}"
+    if "trust" in raw and raw["trust"] not in {trust.value for trust in Trust}:
+        raise ConfigError(f"{where}: 'trust' must be one of {[trust.value for trust in Trust]}")
+    if "purpose" in raw and not (isinstance(raw["purpose"], str) and raw["purpose"].strip()):
+        raise ConfigError(f"{where}: 'purpose' must be a non-empty string")
+    if "token_env" in raw and not (isinstance(raw["token_env"], str) and ENV_NAME.fullmatch(raw["token_env"])):
+        raise ConfigError(f"{where}: 'token_env' is not a valid environment variable name")  # may be the secret
+    if all(token in raw for token in _TOKEN):
+        raise ConfigError(f"{where}: set at most one of 'token_env' or 'token_file'")
+
+
 def _own_source(name: str, raw: Mapping[str, Any], base: Path) -> dict[str, Any]:
     """An own source or override, checked whether or not it applies today: its token_file absolute."""
     _enabled(name, raw)
+    if source_kind(raw) is None:
+        _check_override(name, raw)
     if "token_file" not in raw:
         return dict(raw)
     return {**raw, "token_file": _absolute(raw["token_file"], base, f"source {name!r}")}

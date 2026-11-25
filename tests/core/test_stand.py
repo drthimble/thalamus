@@ -226,6 +226,16 @@ async def test_broken_own_file_keeps_last_good(files, started, caplog):
     assert "keeping the last good state" in caplog.text
 
 
+async def test_invalid_override_keeps_last_good(files, fake, started, caplog):
+    live = await started(files[0])
+    before = live.current
+    files[0].write_text(own_file(extra='\n[sources.team]\ntrust = "bogus"\n'), encoding="utf-8")
+    with caplog.at_level(logging.WARNING):
+        assert await live.reload() is False
+    assert live.current is before and fake.built == ["alpha", "team"]
+    assert "source 'team': 'trust' must be one of" in caplog.text and "bogus" not in caplog.text
+
+
 async def test_broken_own_file_at_start_refuses(files, started):
     files[0].write_text("[sources.alpha\n", encoding="utf-8")
     with pytest.raises(ConfigError):

@@ -249,7 +249,47 @@ def test_spec_order(tmp_path):
                   banks=[Bank("b1", "server", "one")])
     second = spine(tmp_path, "b.toml", wikis={"w3": wiki("w3")})
     names = [spec.name for spec in resolve(cfg, [first, second]).specs]
-    assert names == ["zeta", "alpha", "w2", "w1", "w3", "b1"]
+    assert names == ["zeta", "alpha", "w2", "w1", "b1", "w3"]  # per file: its wikis, then its banks
+
+
+def test_first_included_file_wins_across_kinds(tmp_path):
+    first = spine(tmp_path, hindsight={"server": {"url": "http://h:1"}}, banks=[Bank("team", "server", "knowledge")])
+    second = spine(tmp_path, "b.toml", wikis={"team": wiki("team")})
+    resolved = resolve(load(tmp_path, ""), [first, second])
+    spec, = resolved.specs
+    assert (spec.name, spec.kind, spec.origin) == ("team", "hindsight", tmp_path / "spine.toml")
+    assert any(str(tmp_path / "b.toml") in w and "[wikis.team]" in w and "passed over" in w for w in resolved.warnings)
+
+
+def test_override_on_derived_bank(tmp_path):
+    cfg = load(tmp_path, '[sources.main]\ntrust="selected"\npurpose="Main bank."\n')
+    inc = spine(tmp_path, hindsight={"server": {"url": "http://h:1"}}, banks=[Bank("main", "server", "knowledge")])
+    spec, = resolve(cfg, [inc]).specs
+    assert (spec.kind, spec.section["trust"], spec.section["purpose"]) == ("hindsight", "selected", "Main bank.")
+    assert spec.section["url"] == "http://h:1/mcp/knowledge/"
+
+
+@pytest.mark.parametrize(
+    "text,needle",
+    [
+        ('trust="bogus"\n', "'trust' must be one of"),
+        ("trust=3\n", "'trust' must be one of"),
+        ('purpose=""\n', "'purpose' must be a non-empty string"),
+        ("purpose=5\n", "'purpose' must be a non-empty string"),
+        ('token_env="not a name"\n', "'token_env' is not a valid environment variable name"),
+        ('token_env="T"\ntoken_file="/s/t"\n', "set at most one of 'token_env' or 'token_file'"),
+    ],
+)
+def test_invalid_override_is_an_own_error(tmp_path, text, needle):
+    cfg = load(tmp_path, "[sources.team]\n" + text)
+    with pytest.raises(ConfigError, match=r"source 'team'") as info:
+        resolve(cfg, [spine(tmp_path, wikis={"team": wiki("team")})])
+    assert needle in str(info.value) and "bogus" not in str(info.value) and "not a name" not in str(info.value)
+
+
+def test_invalid_override_without_included_source_is_an_error_too(tmp_path):
+    with pytest.raises(ConfigError, match="source 'gone': 'trust'"):
+        resolve(load(tmp_path, '[sources.gone]\ntrust="bogus"\n'), [])
 
 
 def test_fingerprint(tmp_path):

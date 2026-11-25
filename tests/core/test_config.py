@@ -92,6 +92,12 @@ def test_include_paths_absolute_and_home(tmp_path, monkeypatch):
     )
 
 
+def test_unexpandable_include_is_an_error(tmp_path):
+    with pytest.raises(ConfigError, match="include: cannot expand ~") as exc:
+        load(tmp_path, 'include = ["~nosuchuser_kp/spine.toml"]\n')
+    assert "nosuchuser" not in str(exc.value)
+
+
 def test_relative_config_path_is_made_absolute(tmp_path, monkeypatch):
     write(tmp_path, 'include = ["spine.toml"]\n')
     monkeypatch.chdir(tmp_path)
