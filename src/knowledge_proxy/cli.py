@@ -7,14 +7,20 @@ import asyncio
 import logging
 import signal
 import sys
+import threading
+from collections.abc import Mapping
 from pathlib import Path
 
-from knowledge_proxy.core.access import new_token
+from knowledge_proxy.core.access import TomlClients, new_token
 from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
 from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
 from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.search_all import build_search_all
+from knowledge_proxy.core.registry import SourceBuilder, build_source
+from knowledge_proxy.core.resolve import read_includes, resolve
 from knowledge_proxy.core.source import SmokeResult, Source, describe
+from knowledge_proxy.core.stand import Live
+
+log = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -48,13 +54,9 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "validate":
             return cmd_validate(Path(args.repo), args.changed_since, args.format)
         config = load_config(args.config)
-        # The V1 builder is gone (plan 15, Task 5); Task 9 rebuilds this on resolve + build_source. Imported here,
-        # not at the top, so the module still imports (token, validate, cmd_upstream, cmd_smoke keep working).
-        from knowledge_proxy.core.registry import build_sources  # type: ignore[attr-defined]
-
-        sources = build_sources(config)
         if args.cmd == "serve":
-            return cmd_serve(config, sources)
+            return cmd_serve(config.path)
+        sources = build_sources(config)
         if args.cmd == "smoke":
             return asyncio.run(cmd_smoke(sources))
         return asyncio.run(cmd_upstream(args.up_cmd, args.source, sources))
@@ -76,7 +78,7 @@ def cmd_token_new(client: str) -> int:
     print("add to the config:")
     print(f"  [clients.{client}]")
     print(f'  token_sha256 = "{digest}"')
-    print("  scopes = []")
+    print("  read = []")
     return 0
 
 
@@ -92,29 +94,85 @@ def cmd_validate(repo: Path, changed_since: str | None, fmt: str) -> int:
     return 1 if any(issue.severity == "error" for issue in issues) else 0
 
 
-def cmd_serve(config: AppConfig, sources: list[Source]) -> int:
+def build_sources(config: AppConfig) -> list[Source]:
+    """The sources of `config` and its included files, built but not started (smoke, upstream). As in `kp serve`, an
+    own source that cannot be built is an error and a derived one a warning. The warnings of the resolution go to
+    stderr before any result."""
+    included, warnings = read_includes(config, {})
+    resolved = resolve(config, included)
+    warnings += resolved.warnings
+    sources = []
+    for spec in resolved.specs:
+        try:
+            sources.append(build_source(spec, config))
+        except ConfigError as exc:
+            if spec.origin is None:
+                raise
+            warnings.append(f"{spec.origin}: {exc}; the source is skipped")
+        except Exception as exc:  # its message may hold a value: name only the type
+            if spec.origin is None:
+                raise
+            warnings.append(f"{spec.origin}: source {spec.name!r} skipped: {type(exc).__name__}")
+    for warning in warnings:
+        print(f"warning: {warning}", file=sys.stderr)
+    return sources
+
+
+async def serve(
+    path: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+    builders: Mapping[str, SourceBuilder] | None = None,
+    host: str | None = None,
+    port: int | None = None,
+    interval: float = 2.0,
+) -> None:
+    """Run the MCP server on the live state of `path` in this event loop until cancelled or shut down. A change of the
+    own or an included file takes effect without a restart; `[server]` only at the next start. `host` and `port`
+    override `[server]`. ConfigError: the own file is in error at start, or the call log has no place."""
     from knowledge_proxy.interfaces.mcp.server import build_server
 
-    registry = ClientRegistry(config.clients)
-    search_all = build_search_all(config, sources, registry.scopes_for)
-    if not config.clients:
-        logging.getLogger(__name__).warning("no clients configured: every request will be rejected")
-    log_path = config.data_dir / "logs" / "calls.jsonl"
+    live = await Live.start(
+        path, access=lambda stand: TomlClients(stand.config.clients), env=env, builders=builders, interval=interval
+    )
+    watch = asyncio.create_task(live.watch())
     try:
-        call_log = CallLog(log_path)
-    except OSError as exc:
-        print(f"cannot create the call log directory {log_path.parent}: {exc.strerror}", file=sys.stderr)
-        return 1
-    mcp = build_server(sources, registry, call_log, config=config.server, search_all=search_all)
-    # uvicorn re-raises SIGTERM after its graceful shutdown; as KeyboardInterrupt it unwinds through
-    # FastMCP's lifespan, so every Source.stop() runs.
-    previous = signal.signal(signal.SIGTERM, signal.default_int_handler)
+        config = live.current.config
+        if not config.clients:
+            log.warning("no clients configured: every request will be rejected")
+        log_path = config.data_dir / "logs" / "calls.jsonl"
+        try:
+            call_log = CallLog(log_path)
+        except OSError as exc:
+            raise ConfigError(f"cannot create the call log directory {log_path.parent}: {exc.strerror}") from None
+        mcp = build_server(live, lambda: live.access, call_log, server=config.server)
+        await mcp.run_http_async(
+            transport="http",
+            host=config.server.host if host is None else host,
+            port=config.server.port if port is None else port,
+            path="/mcp",
+            show_banner=False,
+        )
+    finally:  # the server has closed its jobs in its lifespan; now the sources
+        watch.cancel()
+        try:
+            await asyncio.wait({watch})  # never raises the watch's own CancelledError
+        finally:
+            await live.close()
+
+
+def cmd_serve(path: Path) -> int:
+    # uvicorn re-raises SIGTERM after its graceful shutdown; as KeyboardInterrupt it unwinds through serve(), so the
+    # server's lifespan and live.close() run. Signal handlers can only be set in the main thread.
+    main_thread = threading.current_thread() is threading.main_thread()
+    previous = signal.signal(signal.SIGTERM, signal.default_int_handler) if main_thread else None
     try:
-        mcp.run(transport="http", host=config.server.host, port=config.server.port, path="/mcp", show_banner=False)
+        asyncio.run(serve(path))
     except KeyboardInterrupt:
         pass
     finally:
-        signal.signal(signal.SIGTERM, previous)
+        if main_thread:
+            signal.signal(signal.SIGTERM, previous)
     return 0
 
 
