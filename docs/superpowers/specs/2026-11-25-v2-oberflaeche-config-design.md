@@ -1,7 +1,7 @@
 # knowledge-proxy V2: eigene Oberfläche, neue Config, lebender Stand — Design
 
 **Datum:** 2026-11-25
-**Status:** Im Brainstorming mit dem Nutzer abgestimmt (2026-11-25), Freigabe ausstehend.
+**Status:** Im Brainstorming mit dem Nutzer abgestimmt und vom Nutzer freigegeben (2026-11-25).
 **Vorlage:** `knowledge-pipeline` `v2/develop`, `docs/superpowers/specs/2026-11-24-v2-proxy-kompatibilitaet-design.md`
 (freigegeben 2026-11-24), dort §5.1–§5.7, §5.9 und §6. Was dort entschieden ist, gilt; dieses Dokument führt den
 Proxy-Teil weiter und weicht an zwei markierten Stellen ab (§5.3 `include`, §5.6 Rechte).
