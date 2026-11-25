@@ -74,7 +74,6 @@ class _Draft:
     access: AccessStore
     guards: dict[str, Guard]  # the guard of each instance in stand
     new: list[Source]  # the instances built for stand, not started yet
-    seen: dict[Path, Stamp]  # = stand.stamps
 
 
 def _stamp(path: Path) -> Stamp:
@@ -147,7 +146,7 @@ class Live:
         self._builders = builders
         self._lock = asyncio.Lock()  # never two reloads at once
         self._guards: dict[str, Guard] = {}  # of the instances in current
-        self._seen: dict[Path, Stamp] = {}
+        self._seen: Mapping[Path, Stamp] = {}
         self._background: set[asyncio.Task] = set()
         self._closed = False
 
@@ -166,7 +165,7 @@ class Live:
         included file is a warning. `clients` goes to every load_config."""
         live = cls(path, access, env, builders, interval, clients)
         draft = await live._prepare(None, live._stamps(()))
-        live._seen = draft.seen
+        live._seen = draft.stand.stamps
         await live._switch(None, draft)
         return live
 
@@ -224,7 +223,7 @@ class Live:
             if search_all is not None:
                 await search_all.close()
             raise
-        return _Draft(stand, access, guards, new, stamps)
+        return _Draft(stand, access, guards, new)
 
     def _reusable(self, previous: Stand, spec: SourceSpec, config: AppConfig, stamps: Mapping[Path, Stamp]) -> bool:
         """The previous instance of the spec's name serves it unchanged. Beside the spec, a builder reads `[semantic]`
@@ -313,7 +312,7 @@ class Live:
                 log.exception("config %s: reading failed; keeping the last good state", self.path)
                 self.last_error = f"reading failed: {type(exc).__name__}"
                 return False
-            self._seen = draft.seen
+            self._seen = draft.stand.stamps
             await self._switch(previous, draft)
             self.last_error = None
             return True

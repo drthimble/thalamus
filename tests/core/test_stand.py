@@ -523,6 +523,8 @@ async def test_token_file_that_appears_later_builds_the_source(files, fake, star
     live = await started(files[0], watch=True, interval=0.02)
     assert "team" not in live.current.sources
     assert any("source 'team': token missing" in w for w in live.current.warnings)
+    await asyncio.sleep(0.1)
+    assert fake.built.count("team") == 1  # watched while skipped, but no reload while nothing changes
     (files[1].parent / "team-token").write_text("tok-team", encoding="utf-8")
     await until(lambda: "team" in live.current.sources)
     assert fake.tokens["team"] == ["tok-team"]
