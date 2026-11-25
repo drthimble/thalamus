@@ -57,7 +57,3 @@ def tool_owners(sources: Iterable[Source]) -> dict[str, str]:
             raise ConfigError(f"tool {clashes[0]!r} is offered by both {first!r} and {source.name!r}")
     return owners
 
-
-def offered_scopes(sources: list[Source]) -> set[str]:
-    """V1 scopes; kept only while `kp serve` still checks them (cli.py is rebuilt on rights in plan 15, Task 9)."""
-    return {cap.scope for source in sources for cap in source.capabilities()}

@@ -535,28 +535,31 @@ async def test_a_write_finishes_after_its_caller_gave_up(direct, v2_remote, capl
 
 
 def wiki_server(remote, tmp_path, monkeypatch, **settings):
-    """The source `wiki` built from config and served over MCP: client laptop reads and writes, hermes only reads."""
+    """The source `wiki` built from config and its server (to enter): client laptop reads and writes, hermes only
+    reads."""
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
     raw = {"purpose": "Wiki.", "repo_url": remote.url, "page_url": WEB, "forge": FORGE}
     raw |= {"token_env": "KP_TEST_WIKI_TOKEN"} | settings
     source = build("wiki", raw, app(tmp_path / "data", {"wiki": raw}))
-    clients = {"laptop": ["wiki:read", "wiki:write"], "hermes": ["wiki:read"]}
-    return source, serve([source], tmp_path / "calls.jsonl", clients)
+    reads, writes = {"hermes": ["wiki"], "laptop": []}, {"laptop": ["wiki"]}  # writing includes reading
+    return source, serve([source], tmp_path / "calls.jsonl", reads, writes=writes)
 
 
 async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
-    source, mcp = wiki_server(v2_remote, tmp_path, monkeypatch, mode="pr_only")
+    source, served = wiki_server(v2_remote, tmp_path, monkeypatch, mode="pr_only")
     source.writer.forge = forge = FakeForge()
     main = refs(v2_remote)["refs/heads/main"]
-    async with asgi_client(mcp, auth="tok-hermes") as client:
-        read_tools = {"wiki_search", "wiki_read", "wiki_list", "wiki_check", "wiki_history"}
-        assert {tool.name for tool in await client.list_tools()} == read_tools
-    async with asgi_client(mcp, auth="tok-laptop") as client:
-        changes = [{"op": "put", "path": "homelab/notes.md", "content": NOTES}]
-        args = {"title": "Add disk notes", "changes": changes, "description": "The Mini got a disk."}
-        before = date.today()
-        result = await client.call_tool("wiki_propose", args)
-        days = {before.isoformat(), date.today().isoformat()}  # two if the write ran over midnight
+    async with served as mcp:
+        async with asgi_client(mcp, auth="tok-hermes") as client:
+            read_tools = {"wiki_search", "wiki_read", "wiki_list", "wiki_check", "wiki_history"}
+            assert {tool.name for tool in await client.list_tools()} == read_tools
+        async with asgi_client(mcp, auth="tok-laptop") as client:
+            assert {tool.name for tool in await client.list_tools()} == read_tools | {"wiki_propose"}  # write reads
+            changes = [{"op": "put", "path": "homelab/notes.md", "content": NOTES}]
+            args = {"title": "Add disk notes", "changes": changes, "description": "The Mini got a disk."}
+            before = date.today()
+            result = await client.call_tool("wiki_propose", args)
+            days = {before.isoformat(), date.today().isoformat()}  # two if the write ran over midnight
     [branch] = new_branches(v2_remote)
     assert re.fullmatch(r"kp/laptop/\d{4}-\d{2}-\d{2}-add-disk-notes-[0-9a-f]{4}", branch)
     assert at(v2_remote, branch, "homelab/notes.md") in {NOTES.replace("2026-10-01", day) for day in days}
@@ -578,9 +581,9 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
 
 
 async def test_write_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
-    _, mcp = wiki_server(v2_remote, tmp_path, monkeypatch, mode="direct_write", trust="unverified")
+    _, served = wiki_server(v2_remote, tmp_path, monkeypatch, mode="direct_write", trust="unverified")
     main = refs(v2_remote)["refs/heads/main"]
-    async with asgi_client(mcp, auth="tok-laptop") as client:
+    async with served as mcp, asgi_client(mcp, auth="tok-laptop") as client:
         assert "wiki_write" in {tool.name for tool in await client.list_tools()}
         before = (await client.call_tool("wiki_read", {"path": "homelab/host.md"})).structured_content["items"][0]
         changes = [{"op": "edit", "path": "homelab/host.md", "old": "M4", "new": "M4 Pro"}]

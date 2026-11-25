@@ -25,9 +25,8 @@ from knowledge_proxy.core.source import Source, SourceError, elapsed_ms
 
 log = logging.getLogger(__name__)
 
-NAME = "memory"  # tool memory_search_all, scope memory:read: no source may carry this name
+NAME = "memory"  # tool memory_search_all: no source may carry this name
 TOOL = f"{NAME}_search_all"
-SCOPE = f"{NAME}:read"
 MIN_QUERY = 3
 MAX_TITLE = 100  # characters of a hit's title put before each of its windows as context
 MIN_WORD = 4  # characters of a query word that counts when a long hit chooses its windows
@@ -296,7 +295,7 @@ class SearchAll:
             "none. synthesized marks "
             "summaries an LLM wrote. max_trust (1-5, default 4) leaves out sources of less trustworthy levels; "
             "5 includes external sources. Sources that fail or time out are named in warnings.",
-            SCOPE,
+            "",  # no scope: every principal that may read a source gets it, over exactly those sources (§5.5)
             search_all,
             timeout=cfg.timeout + cfg.rerank_timeout + 5,
         )
@@ -310,6 +309,6 @@ def build_search_all(app: AppConfig, sources: list[Source]) -> SearchAll | None:
     if app.semantic is None:
         raise ConfigError("[search_all] needs [semantic] (the common reranker)")
     if any(source.name == NAME for source in sources):
-        raise ConfigError(f"no source may be named {NAME!r} with [search_all]: tool {TOOL} and scope {SCOPE}")
+        raise ConfigError(f"no source may be named {NAME!r} with [search_all]: tool {TOOL}")
     searchable = [source for source in sources if isinstance(source, Searchable)]
     return SearchAll(config, searchable, semantic_client(app.semantic, app.path.parent))

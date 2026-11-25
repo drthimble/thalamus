@@ -1,4 +1,4 @@
-"""Jobs of slow tool calls: short codes, per-client limits, expiry. In memory, one event loop, no locks.
+"""Jobs of slow tool calls: short codes, per-owner limits, expiry. In memory, one event loop, no locks.
 
 Job ≈ MCP task (status, result): a later tasks adapter can sit on this store.
 """
@@ -13,12 +13,13 @@ from dataclasses import dataclass
 
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # without 0 o 1 l i
 CODE_LENGTH = 6
+Owner = tuple[str, str]  # (user, token name): token names are unique per user only (spec §5.5)
 
 
 @dataclass(eq=False)
 class Job:
     code: str
-    client: str
+    owner: Owner
     tool: str
     summary: str  # start of the first argument, shown in the job list
     task: asyncio.Task
@@ -46,35 +47,35 @@ class JobStore:
         self.max_jobs = max_jobs
         self.clock = clock
         self._on_done = on_done
-        self._jobs: dict[str, dict[str, Job]] = {}  # client -> code -> job, oldest first
+        self._jobs: dict[Owner, dict[str, Job]] = {}  # owner -> code -> job, oldest first
 
-    def _own(self, client: str) -> dict[str, Job]:
-        """The client's jobs, without finished ones older than the ttl."""
-        jobs = self._jobs.setdefault(client, {})
+    def _own(self, owner: Owner) -> dict[str, Job]:
+        """The owner's jobs, without finished ones older than the ttl."""
+        jobs = self._jobs.setdefault(owner, {})
         now = self.clock()
         for code in [c for c, j in jobs.items() if j.finished is not None and now - j.finished >= self.ttl]:
             del jobs[code]
         return jobs
 
-    def running(self, client: str) -> int:
-        return sum(1 for job in self._own(client).values() if not job.task.done())
+    def running(self, owner: Owner) -> int:
+        return sum(1 for job in self._own(owner).values() if not job.task.done())
 
-    def add(self, client: str, tool: str, summary: str, task: asyncio.Task, started: float) -> Job:
-        jobs = self._own(client)
+    def add(self, owner: Owner, tool: str, summary: str, task: asyncio.Task, started: float) -> Job:
+        jobs = self._own(owner)
         code = _new_code(jobs)
-        job = jobs[code] = Job(code, client, tool, summary, task, started)
+        job = jobs[code] = Job(code, owner, tool, summary, task, started)
         task.add_done_callback(lambda _: self._finish(job))
         finished = [c for c, j in jobs.items() if j.finished is not None]
         for old in finished[: max(0, len(jobs) - self.max_jobs)]:
             del jobs[old]
         return job
 
-    def get(self, client: str, code: str) -> Job | None:
-        return self._own(client).get(code.strip().lower())
+    def get(self, owner: Owner, code: str) -> Job | None:
+        return self._own(owner).get(code.strip().lower())
 
-    def jobs(self, client: str) -> list[Job]:
+    def jobs(self, owner: Owner) -> list[Job]:
         """Newest first."""
-        return list(reversed(self._own(client).values()))
+        return list(reversed(self._own(owner).values()))
 
     def _finish(self, job: Job) -> None:
         job.finished = self.clock()

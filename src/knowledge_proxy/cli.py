@@ -13,8 +13,7 @@ from knowledge_proxy.core.access import new_token
 from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
 from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
 from knowledge_proxy.core.observability import CallLog
-from knowledge_proxy.core.registry import offered_scopes
-from knowledge_proxy.core.search_all import SCOPE, build_search_all
+from knowledge_proxy.core.search_all import build_search_all
 from knowledge_proxy.core.source import SmokeResult, Source, describe
 
 
@@ -98,7 +97,6 @@ def cmd_serve(config: AppConfig, sources: list[Source]) -> int:
 
     registry = ClientRegistry(config.clients)
     search_all = build_search_all(config, sources, registry.scopes_for)
-    registry.check_scopes(offered_scopes(sources) | ({SCOPE} if search_all is not None else set()))
     if not config.clients:
         logging.getLogger(__name__).warning("no clients configured: every request will be rejected")
     log_path = config.data_dir / "logs" / "calls.jsonl"

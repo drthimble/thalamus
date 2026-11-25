@@ -1,6 +1,10 @@
 """Shared test doubles; importable as `fakes` through `pythonpath` in pyproject.toml."""
 
 import asyncio
+import contextlib
+import tempfile
+from collections.abc import AsyncIterator
+from dataclasses import replace
 from pathlib import Path
 
 from fastmcp import FastMCP
@@ -11,7 +15,9 @@ from knowledge_proxy.core.config import AppConfig, ClientConfig, ServerConfig
 from knowledge_proxy.core.connections import CONNECTION_KINDS
 from knowledge_proxy.core.envelope import Envelope, Item, Trust
 from knowledge_proxy.core.observability import CallLog
+from knowledge_proxy.core.search_all import SearchAll
 from knowledge_proxy.core.source import Source, SmokeResult, SourceError
+from knowledge_proxy.core.stand import Live
 from knowledge_proxy.interfaces.mcp.server import build_server
 
 
@@ -30,27 +36,61 @@ def app(data_dir: Path, sources: dict | None = None, **settings) -> AppConfig:
     )
 
 
-def clients(clients: dict[str, list[str]], waits: dict[str, float] | None = None) -> TomlClients:
-    """`clients`: name -> its `read`. Each client's token is `tok-<name>`, its `wait` the one in `waits` (else none)."""
-    waits = waits or {}
+def clients(
+    reads: dict[str, list[str]],
+    waits: dict[str, float] | None = None,
+    writes: dict[str, list[str]] | None = None,
+    max_trust: dict[str, Trust] | None = None,
+) -> TomlClients:
+    """`reads`: client name -> its `read`. Each client's token is `tok-<name>`; its `wait`, `write` and `max_trust` are
+    the ones in `waits`, `writes` and `max_trust` (else none)."""
+    waits, writes, max_trust = waits or {}, writes or {}, max_trust or {}
     return TomlClients(
         {
-            name: ClientConfig(token_sha256=hash_token(f"tok-{name}"), read=read, wait=waits.get(name))
-            for name, read in clients.items()
+            name: ClientConfig(
+                token_sha256=hash_token(f"tok-{name}"),
+                read=read,
+                write=writes.get(name, []),
+                max_trust=max_trust.get(name),
+                wait=waits.get(name),
+            )
+            for name, read in reads.items()
         }
     )
 
 
-_clients = clients  # serve's parameter shadows the name
+SERVED = 'web_url = "https://g.x/a/kp_fake"\nrepo_url = "https://g.x/a/kp_fake.git"\nforge = "forgejo"\n'
 
 
-def serve(
-    sources: list[Source], log: Path | CallLog, clients: dict[str, list[str]], waits=None, **settings
-) -> FastMCP:
-    """`sources` over MCP for `clients` (see `clients`), calls logged to `log` (a path or a CallLog); `settings`
-    (config, search_all) go to build_server."""
+@contextlib.asynccontextmanager
+async def serve(
+    sources: list[Source],
+    log: Path | CallLog,
+    reads: dict[str, list[str]],
+    waits: dict[str, float] | None = None,
+    writes: dict[str, list[str]] | None = None,
+    *,
+    server: ServerConfig | None = None,
+    search_all: SearchAll | None = None,
+) -> AsyncIterator[FastMCP]:
+    """The MCP server on a Live state of `sources` (built, not started) for the clients in `reads`, `waits` and
+    `writes` (see `clients`), calls logged to `log` (a path or a CallLog). `search_all` replaces the state's
+    memory_search_all. Live starts the sources and, when the block ends, stops them and closes `search_all`."""
     call_log = log if isinstance(log, CallLog) else CallLog(log)
-    return build_server(sources, _clients(clients, waits), call_log, **settings)  # Task 8 rebuilds the server
+    access = clients(reads, waits, writes)
+    built = {source.name: source for source in sources}
+    with tempfile.TemporaryDirectory() as tmp:
+        path = Path(tmp) / "kp.toml"
+        sections = "".join(f'\n[sources.{name}]\nwiki = "kp_fake"\npurpose = "-"\n' for name in built)
+        path.write_text("[wikis.kp_fake]\n" + SERVED + sections, encoding="utf-8")
+        builders = {"wiki": lambda name, section, app: built[name]}
+        live = await Live.start(path, access=lambda stand: access, env={}, builders=builders)
+        try:
+            if search_all is not None:
+                live.current = replace(live.current, search_all=search_all)
+            yield build_server(live, lambda: live.access, call_log, server=server or ServerConfig())
+        finally:
+            await live.close()
 
 
 class FakeSource:
@@ -80,15 +120,18 @@ class FakeSource:
 
 
 class WhoAmISource(FakeSource):
-    """One tool, `<name>_whoami`: names the calling client; with `hold` it first waits until `release` is set."""
+    """One tool, `<name>_whoami`: names the calling client; with `hold` it first sets `entered`, then waits until
+    `release` is set."""
 
-    def __init__(self, name: str = "alpha"):
-        super().__init__(name)
+    def __init__(self, name: str = "alpha", purpose: str = "Fake source."):
+        super().__init__(name, purpose=purpose)
         self.release = asyncio.Event()
+        self.entered = asyncio.Event()
 
     def capabilities(self) -> list[Capability]:
         async def whoami(text: str, hold: bool = False) -> Envelope:
             if hold:
+                self.entered.set()
                 await self.release.wait()
             return Envelope(source=self.name, trust=self.trust, items=[Item(ref="who", content=str(CLIENT.get()))])
 

@@ -55,8 +55,9 @@ async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_
     url, _ = await hindsight_server(include_reflect=False)
     source = make_source(url, tmp_path)
     await source.drift.check()
-    mcp = serve([source], tmp_path / "calls.jsonl", {"hermes": ["hindsight:read"]})
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with serve([source], tmp_path / "calls.jsonl", {"hermes": ["hindsight"]}) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
         listed = sorted(t.name for t in await client.list_tools())
         recall = await client.call_tool("hindsight_recall", {"query": "q"})
         reflect = await client.call_tool("hindsight_reflect", {"question": "q"}, raise_on_error=False)

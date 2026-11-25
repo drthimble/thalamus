@@ -424,7 +424,7 @@ async def test_the_log_line_names_times_and_hits_without_the_query(make, caplog)
 
 async def test_capability_name_scope_timeout_and_description(make):
     cap = make(HitSource("alpha"), timeout="20s", rerank_timeout="15s").capability()
-    assert (cap.name, cap.scope, cap.timeout) == ("memory_search_all", "memory:read", 40)
+    assert (cap.name, cap.scope, cap.timeout) == ("memory_search_all", "", 40)  # no scope: any reader gets it
     assert "updated" in cap.description and "indexed" in cap.description and "max_trust" in cap.description
 
 

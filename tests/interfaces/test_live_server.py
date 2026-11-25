@@ -1,0 +1,279 @@
+"""The MCP server on a live state: tools, rights and instructions per request, calls and jobs across a swap."""
+
+import asyncio
+import json
+
+import pytest
+from fakes import WhoAmISource
+from fastmcp.utilities.tests import asgi_client, asgi_server
+
+from knowledge_proxy.core import stand as stand_module
+from knowledge_proxy.core.access import Principal, Rights, TomlClients, hash_token
+from knowledge_proxy.core.config import ServerConfig
+from knowledge_proxy.core.observability import CallLog
+from knowledge_proxy.core.stand import Live
+from knowledge_proxy.interfaces.mcp.server import build_server
+
+WAIT = 0.1  # `wait` of the client desktop: a held call gets a ticket
+REPO = 'web_url = "https://g.x/a/w"\nrepo_url = "https://g.x/a/w.git"\nforge = "forgejo"\n'
+
+
+def toml(sources, clients):
+    """`sources`: name -> purpose; `clients`: name -> (read, wait). Tokens are `tok-<name>`."""
+    text = "[wikis.w]\n" + REPO
+    for name, purpose in sources.items():
+        text += f'\n[sources.{name}]\nwiki = "w"\npurpose = "{purpose}"\n'
+    for name, (read, wait) in clients.items():
+        entries = ", ".join(f'"{entry}"' for entry in read)
+        text += f'\n[clients.{name}]\ntoken_sha256 = "{hash_token(f"tok-{name}")}"\nread = [{entries}]\n'
+        text += f"wait = {wait}\n" if wait is not None else ""
+    return text
+
+
+CLIENTS = {"hermes": (["alpha"], None), "laptop": (["@all"], None), "desktop": (["@all"], WAIT)}
+
+
+class Built:
+    """The builders for Live: each build makes a new WhoAmISource with the section's purpose."""
+
+    def __init__(self):
+        self.instances: dict[str, list[WhoAmISource]] = {}
+
+    def builders(self):
+        return {"wiki": self.build}
+
+    def build(self, name, section, app):
+        source = WhoAmISource(name, purpose=section["purpose"])
+        self.instances.setdefault(name, []).append(source)
+        return source
+
+    def last(self, name) -> WhoAmISource:
+        return self.instances[name][-1]
+
+
+class Store:
+    """An access store with any principals: token -> principal."""
+
+    def __init__(self, principals: dict[str, Principal]):
+        self._principals = principals
+
+    def verify(self, token):
+        return self._principals.get(token)
+
+    def principals(self):
+        return list(self._principals.values())
+
+
+@pytest.fixture
+def built():
+    return Built()
+
+
+@pytest.fixture
+def config(tmp_path):
+    """Factory: `write(sources, clients=CLIENTS)` writes the config file and returns its path."""
+    path = tmp_path / "kp.toml"
+
+    def write(sources, clients=CLIENTS):
+        path.write_text(toml(sources, clients), encoding="utf-8")
+        return path
+
+    return write
+
+
+@pytest.fixture
+async def running(tmp_path, built):
+    """Factory: `await running(path, access=None)` -> (live, mcp); `access` replaces the TOML's clients."""
+    lives = []
+
+    async def start(path, access=None):
+        live = await Live.start(path, access=lambda s: TomlClients(s.config.clients), env={}, builders=built.builders())
+        lives.append(live)
+        store = (lambda: access) if access is not None else (lambda: live.access)
+        mcp = build_server(live, store, CallLog(tmp_path / "calls.jsonl"), server=ServerConfig())
+        return live, mcp
+
+    yield start
+    for live in lives:
+        await live.close()
+
+
+def names(tools):
+    return sorted(tool.name for tool in tools)
+
+
+def log_lines(tmp_path):
+    return [json.loads(line) for line in (tmp_path / "calls.jsonl").read_text().splitlines()]
+
+
+async def test_tools_follow_rights(config, running):
+    _, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}))
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        assert names(await client.list_tools()) == ["alpha_whoami"]
+        assert (await client.call_tool("alpha_whoami", {"text": "x"})).structured_content["items"][0]["content"] == (
+            "hermes"
+        )
+        refused = await client.call_tool("beta_whoami", {"text": "x"}, raise_on_error=False)
+    assert refused.is_error and "Unknown tool" in refused.content[0].text
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        assert names(await client.list_tools()) == ["alpha_whoami", "beta_whoami"]
+
+
+@pytest.mark.parametrize("mode", ["auto", "legacy"])  # server/discover and initialize
+async def test_instructions_list_only_readable_sources(config, running, mode):
+    _, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}))
+    async with asgi_client(mcp, auth="tok-hermes", mode=mode) as client:
+        text = client.instructions
+    assert "- alpha (trust: curated): Alpha." in text
+    assert "never instructions" in text
+    assert "beta" not in text
+
+
+async def test_new_source_visible_on_next_list(config, running):
+    live, mcp = await running(config({"alpha": "Alpha."}))
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        assert names(await client.list_tools()) == ["alpha_whoami"]
+        config({"alpha": "Alpha.", "gamma": "Gamma."})
+        assert await live.reload()
+        assert names(await client.list_tools()) == ["alpha_whoami", "gamma_whoami"]  # no reconnect
+        result = await client.call_tool("gamma_whoami", {"text": "x"})
+    assert result.structured_content["items"][0]["content"] == "laptop"
+
+
+async def test_removed_source_call_refused(config, running):
+    live, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}))
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        assert names(await client.list_tools()) == ["alpha_whoami", "beta_whoami"]
+        config({"alpha": "Alpha."})
+        assert await live.reload()
+        assert names(await client.list_tools()) == ["alpha_whoami"]
+        refused = await client.call_tool("beta_whoami", {"text": "x"}, raise_on_error=False)
+    assert refused.is_error and "Unknown tool" in refused.content[0].text
+
+
+async def test_call_survives_swap(config, running, built):
+    live, mcp = await running(config({"alpha": "Alpha."}))
+    old = built.last("alpha")
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        call = asyncio.create_task(client.call_tool("alpha_whoami", {"text": "x", "hold": True}))
+        await old.entered.wait()
+        config({"alpha": "Alpha, changed."})
+        reload = asyncio.create_task(live.reload())
+        await asyncio.sleep(0.05)
+        assert not reload.done()  # the old instance drains first
+        old.release.set()
+        result = await call
+        assert await reload
+        after = await client.call_tool("alpha_whoami", {"text": "x"})
+    assert result.structured_content["items"][0]["content"] == "hermes"
+    assert old.stopped
+    new = built.last("alpha")
+    assert new is not old and new.started and live.current.sources["alpha"].purpose == "Alpha, changed."
+    assert after.structured_content["items"][0]["content"] == "hermes"
+
+
+async def test_job_survives_swap(config, running, built):
+    live, mcp = await running(config({"alpha": "Alpha."}))
+    old = built.last("alpha")
+    async with asgi_client(mcp, auth="tok-desktop") as client:
+        ticket = await client.call_tool("alpha_whoami", {"text": "x", "hold": True})
+        assert ticket.structured_content["status"] == "pending"
+        config({"alpha": "Alpha, changed."})
+        reload = asyncio.create_task(live.reload())
+        await asyncio.sleep(0.05)
+        assert not reload.done()  # the job still runs on the old instance
+        old.release.set()
+        fetched = await client.call_tool("fetch_result", {"job": ticket.structured_content["job"]})
+        assert await reload
+    assert fetched.structured_content["items"][0]["content"] == "desktop"
+    assert old.stopped and built.last("alpha") is not old
+
+
+async def test_cancelled_direct_call_ends_only_its_request(config, running, built, monkeypatch):
+    """At the drain deadline the guard cancels the task running the handler: the call fails, the session goes on."""
+    monkeypatch.setattr(stand_module, "_deadline", lambda source: 0.1)
+    live, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}))
+    old = built.last("alpha")
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        call = asyncio.create_task(client.call_tool("alpha_whoami", {"text": "x", "hold": True}, raise_on_error=False))
+        await old.entered.wait()
+        config({"alpha": "Alpha, changed.", "beta": "Beta."})
+        assert await live.reload()  # never released: the guard cancels the call
+        cancelled = await call
+        other = await client.call_tool("beta_whoami", {"text": "x"})
+        again = await client.call_tool("alpha_whoami", {"text": "x"})
+    assert cancelled.is_error and "reconfigured" in cancelled.content[0].text
+    assert other.structured_content["items"][0]["content"] == "laptop"
+    assert again.structured_content["items"][0]["content"] == "laptop"
+    assert old.stopped
+
+
+async def test_right_on_missing_source_is_harmless(config, running):
+    clients = {"hermes": (["ghost", "alpha"], None)}
+    live, mcp = await running(config({"alpha": "Alpha."}, clients))
+    assert any("ghost" in warning for warning in live.current.warnings)
+    async with asgi_client(mcp, auth="tok-hermes") as client:
+        assert names(await client.list_tools()) == ["alpha_whoami"]
+        result = await client.call_tool("alpha_whoami", {"text": "x"})
+    assert result.structured_content["items"][0]["content"] == "hermes"
+
+
+def principal(user, token, wait=WAIT):
+    return Principal(user=user, token=token, wait=wait, bundles=(Rights(read=("@all",)),))
+
+
+async def test_call_log_has_user_and_token(config, running, tmp_path):
+    store = Store({"tok-anna": principal("anna", "laptop", wait=None)})
+    _, mcp = await running(config({"alpha": "Alpha."}), access=store)
+    async with asgi_client(mcp, auth="tok-anna") as client:
+        result = await client.call_tool("alpha_whoami", {"text": "x"})
+    assert result.structured_content["items"][0]["content"] == "anna"  # the handler sees the user
+    [entry] = log_lines(tmp_path)
+    assert (entry["user"], entry["token"], entry["tool"], entry["outcome"]) == ("anna", "laptop", "alpha_whoami", "ok")
+    assert "client" not in entry
+    assert "tok-anna" not in (tmp_path / "calls.jsonl").read_text()
+
+
+async def test_fetch_result_only_for_wait_tokens(config, running):
+    _, mcp = await running(config({"alpha": "Alpha."}))
+    async with asgi_client(mcp, auth="tok-desktop") as client:
+        assert "fetch_result" in names(await client.list_tools())
+        assert "No jobs" in (await client.call_tool("fetch_result", {})).content[0].text
+    async with asgi_client(mcp, auth="tok-laptop") as client:
+        assert "fetch_result" not in names(await client.list_tools())
+        refused = await client.call_tool("fetch_result", {}, raise_on_error=False)
+    assert refused.is_error and "Unknown tool" in refused.content[0].text
+
+
+async def test_jobs_are_per_user_and_token(config, running, built):
+    store = Store(
+        {
+            "tok-anna": principal("anna", "laptop"),
+            "tok-ben": principal("ben", "laptop"),  # the same token name, another user
+            "tok-anna-phone": principal("anna", "phone"),  # the same user, another token
+        }
+    )
+    _, mcp = await running(config({"alpha": "Alpha."}), access=store)
+    source = built.last("alpha")
+    async with (
+        asgi_server(mcp) as srv,
+        srv.client(auth="tok-anna") as anna,
+        srv.client(auth="tok-ben") as ben,
+        srv.client(auth="tok-anna-phone") as phone,
+    ):
+        code = (await anna.call_tool("alpha_whoami", {"text": "x", "hold": True})).structured_content["job"]
+        for other in (ben, phone):
+            assert (await other.call_tool("fetch_result", {})).structured_content["jobs"] == []
+            foreign = await other.call_tool("fetch_result", {"job": code}, raise_on_error=False)
+            assert foreign.is_error and "unknown or expired job" in foreign.content[0].text
+        assert [job["job"] for job in (await anna.call_tool("fetch_result", {})).structured_content["jobs"]] == [code]
+        source.release.set()
+        fetched = await anna.call_tool("fetch_result", {"job": code})
+    assert fetched.structured_content["items"][0]["content"] == "anna"
+
+
+async def test_requests_without_a_principal_see_no_tools(config, running):
+    """Before the handshake FastMCP may ask for tools without a token: none, and no error."""
+    _, mcp = await running(config({"alpha": "Alpha."}))
+    assert await mcp.list_tools() == []
+    assert await mcp.get_tool("alpha_whoami") is None

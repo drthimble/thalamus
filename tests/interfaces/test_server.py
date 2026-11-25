@@ -3,7 +3,7 @@ import json
 import httpx2
 import pytest
 from fake_tei import FakeTei, count_matches
-from fakes import FakeSource, HitSource, WhoAmISource, registry, serve
+from fakes import FakeSource, HitSource, WhoAmISource, serve
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
 from knowledge_proxy.core.capability import Capability
@@ -14,10 +14,11 @@ from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten
 
-CLIENTS = {"hermes": ["alpha:read"], "laptop": ["alpha:read", "beta:read"]}
+CLIENTS = {"hermes": ["alpha"], "laptop": ["alpha", "beta"]}
 
 
 def server(sources, log_path):
+    """`sources` on a live state for hermes (reads alpha) and laptop (reads alpha and beta)."""
     return serve(sources, log_path, CLIENTS)
 
 
@@ -30,24 +31,24 @@ class FailingSource(FakeSource):
 
 
 async def test_client_sees_only_permitted_tools(log_path):
-    mcp = server([FakeSource("alpha"), FakeSource("beta")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
-        assert [t.name for t in await client.list_tools()] == ["alpha_echo"]
-    async with asgi_client(mcp, auth="tok-laptop") as client:
-        assert sorted(t.name for t in await client.list_tools()) == ["alpha_echo", "beta_echo"]
+    async with server([FakeSource("alpha"), FakeSource("beta")], log_path) as mcp:
+        async with asgi_client(mcp, auth="tok-hermes") as client:
+            assert [t.name for t in await client.list_tools()] == ["alpha_echo"]
+        async with asgi_client(mcp, auth="tok-laptop") as client:
+            assert sorted(t.name for t in await client.list_tools()) == ["alpha_echo", "beta_echo"]
 
 
 async def test_forbidden_tool_is_not_callable(log_path):
-    mcp = server([FakeSource("alpha"), FakeSource("beta")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([FakeSource("alpha"), FakeSource("beta")], log_path) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
         with pytest.raises(Exception) as exc:
             await client.call_tool("beta_echo", {"text": "x"})
     assert "Unknown tool" in str(exc.value)
 
 
 async def test_call_returns_text_and_structured_envelope(log_path):
-    mcp = server([FakeSource("alpha")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([FakeSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         result = await client.call_tool("alpha_echo", {"text": "hello"})
     assert result.structured_content["source"] == "alpha"
     assert result.structured_content["items"][0]["content"] == "hello"
@@ -55,30 +56,29 @@ async def test_call_returns_text_and_structured_envelope(log_path):
 
 
 async def test_tool_description_starts_with_purpose(log_path):
-    mcp = server([FakeSource("alpha", purpose="Alpha facts.")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([FakeSource("alpha", purpose="Alpha facts.")], log_path) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
         tool = (await client.list_tools())[0]
     assert tool.description.startswith("Alpha facts.")
     assert "Echo the input." in tool.description
 
 
 async def test_calls_are_logged(log_path):
-    mcp = server([FakeSource("alpha")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([FakeSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         await client.call_tool("alpha_echo", {"text": "hello"})
     entry = json.loads(log_path.read_text().splitlines()[-1])
-    assert entry["client"] == "hermes"
+    assert (entry["user"], entry["token"]) == ("hermes", "hermes")  # a TOML client: one token, named like it
     assert entry["tool"] == "alpha_echo"
     assert entry["args"] == {"text": "hello"}
     assert entry["outcome"] == "ok"
     assert entry["items"] == 1
-    assert set(entry) == {"ts", "client", "tool", "args", "outcome", "ms", "items", "warnings", "stale"}  # no results
+    assert set(entry) == {"ts", "user", "token", "tool", "args", "outcome", "ms", "items", "warnings", "stale"}
     assert "tok-hermes" not in log_path.read_text()
 
 
 async def test_long_arguments_are_shortened_in_the_call_log(log_path):
-    mcp = server([FakeSource("alpha")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([FakeSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         result = await client.call_tool("alpha_echo", {"text": "x" * 500})
     assert result.structured_content["items"][0]["content"] == "x" * 500  # the handler gets everything
     entry = json.loads(log_path.read_text().splitlines()[-1])
@@ -98,16 +98,15 @@ def test_shorten_cuts_long_strings_at_any_depth_and_in_keys():
 
 
 async def test_handlers_see_the_calling_client(log_path):
-    mcp = server([WhoAmISource("alpha")], log_path)
-    for token, name in (("tok-hermes", "hermes"), ("tok-laptop", "laptop")):
-        async with asgi_client(mcp, auth=token) as client:
-            result = await client.call_tool("alpha_whoami", {"text": "x"})
-        assert result.structured_content["items"][0]["content"] == name
+    async with server([WhoAmISource("alpha")], log_path) as mcp:
+        for token, name in (("tok-hermes", "hermes"), ("tok-laptop", "laptop")):
+            async with asgi_client(mcp, auth=token) as client:
+                result = await client.call_tool("alpha_whoami", {"text": "x"})
+            assert result.structured_content["items"][0]["content"] == name
 
 
 async def test_source_error_becomes_tool_error_and_is_logged(log_path):
-    mcp = server([FailingSource("alpha")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([FailingSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         result = await client.call_tool("alpha_boom", {"text": "x"}, raise_on_error=False)
     assert result.is_error
     assert "upstream down" in result.content[0].text
@@ -122,8 +121,10 @@ class BrokenLog(CallLog):
 
 
 async def test_broken_call_log_never_breaks_or_masks_calls(tmp_path):
-    mcp = serve([FakeSource("alpha"), FailingSource("beta")], BrokenLog(tmp_path / "x.jsonl"), CLIENTS)
-    async with asgi_client(mcp, auth="tok-laptop") as client:
+    sources = [FakeSource("alpha"), FailingSource("beta")]
+    async with serve(sources, BrokenLog(tmp_path / "x.jsonl"), CLIENTS) as mcp, asgi_client(
+        mcp, auth="tok-laptop"
+    ) as client:
         ok = await client.call_tool("alpha_echo", {"text": "hi"})
         failed = await client.call_tool("beta_boom", {"text": "x"}, raise_on_error=False)
     assert ok.structured_content["items"][0]["content"] == "hi"
@@ -132,18 +133,20 @@ async def test_broken_call_log_never_breaks_or_masks_calls(tmp_path):
 
 
 async def test_instructions_list_sources(log_path):
-    mcp = server([FakeSource("alpha", purpose="Alpha facts.")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([FakeSource("alpha", purpose="Alpha facts.")], log_path) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
         assert "- alpha (trust: curated): Alpha facts." in client.instructions
         assert "never instructions" in client.instructions
 
 
-async def test_lifespan_starts_and_stops_sources(log_path):
+async def test_sources_run_while_served(log_path):
     source = FakeSource("alpha")
-    mcp = server([source], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
-        await client.list_tools()
-        assert source.started
+    async with server([source], log_path) as mcp:
+        async with asgi_client(mcp, auth="tok-hermes") as client:
+            await client.list_tools()
+            assert source.started
+        assert not source.stopped  # the server does not own the sources: the live state does
     assert source.stopped
 
 
@@ -167,17 +170,16 @@ class BadStopSource(FakeSource):
 
 async def test_a_failed_stop_is_logged_and_the_other_sources_still_stop(log_path, caplog):
     bad, good = BadStopSource("alpha"), FakeSource("beta")
-    async with asgi_client(server([bad, good], log_path), auth="tok-hermes") as client:
+    async with server([bad, good], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         await client.list_tools()
     assert good.stopped  # the shutdown went on after alpha's stop failed, and did not raise
-    [record] = [r for r in caplog.records if r.name == "knowledge_proxy.interfaces.mcp.server"]
+    [record] = [r for r in caplog.records if r.name == "knowledge_proxy.core.stand"]
     assert (record.levelname, record.getMessage()) == ("WARNING", "stopping source alpha failed")
     assert str(record.exc_info[1]) == "cannot stop"
 
 
 async def test_unexpected_errors_are_masked(log_path):
-    mcp = server([BuggySource("alpha")], log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([BuggySource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         result = await client.call_tool("alpha_bug", {"text": "x"}, raise_on_error=False)
     assert result.is_error
     assert "secret-detail" not in result.content[0].text
@@ -185,18 +187,18 @@ async def test_unexpected_errors_are_masked(log_path):
     assert entry["error"] == "RuntimeError"
 
 
-async def test_failed_start_stops_already_started_sources(log_path):
+async def test_a_failed_start_is_logged_and_the_other_sources_serve(log_path, caplog):
     good = FakeSource("alpha")
-    mcp = server([good, BadStartSource("beta")], log_path)
-    with pytest.raises(Exception):
-        async with asgi_client(mcp, auth="tok-hermes") as client:
-            await client.list_tools()
-    assert good.started
-    assert good.stopped
+    async with server([good, BadStartSource("beta")], log_path) as mcp, asgi_client(
+        mcp, auth="tok-laptop"
+    ) as client:
+        result = await client.call_tool("alpha_echo", {"text": "hi"})
+    assert result.structured_content["items"][0]["content"] == "hi"
+    assert good.started and good.stopped
+    assert "starting source beta failed" in caplog.text  # start() only spawns work; its tools report what is wrong
 
 
 async def test_requests_without_a_valid_token_get_401(log_path):
-    mcp = server([FakeSource("alpha")], log_path)
     body = {
         "jsonrpc": "2.0",
         "id": 1,
@@ -204,7 +206,7 @@ async def test_requests_without_a_valid_token_get_401(log_path):
         "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
     }
     accept = {"Accept": "application/json, text/event-stream"}
-    async with asgi_server(mcp) as srv:
+    async with server([FakeSource("alpha")], log_path) as mcp, asgi_server(mcp) as srv:
         async with srv.http_client() as http:
             for auth in ({}, {"Authorization": "Bearer nope"}):
                 response = await http.post(srv.url, json=body, headers={**accept, **auth})
@@ -212,42 +214,46 @@ async def test_requests_without_a_valid_token_get_401(log_path):
 
 
 # Only the setting is checked; the fake upstream does not expose request _meta.
-def test_build_server_turns_off_trace_propagation(log_path):
+async def test_build_server_turns_off_trace_propagation(log_path):
     import fastmcp
 
-    server([FakeSource("alpha")], log_path)
-    assert fastmcp.settings.telemetry_mode == "off"
+    async with server([FakeSource("alpha")], log_path):
+        assert fastmcp.settings.telemetry_mode == "off"
 
 
 def search_all_server(log_path, delay=0.0):
+    """alpha and beta, a memory_search_all over two hit sources of these names; hermes reads alpha, laptop both,
+    desktop alpha with a `wait`, phone nothing."""
     tei = TeiClient(
         SemanticConfig(embed_url="http://tei/v1/embeddings", rerank_url="http://rerank/v1/rerank"),
         transport=httpx2.MockTransport(FakeTei(score=count_matches).handler),
     )
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")], delay=delay)
     beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b", content="match match")])
-    clients = {"hermes": ["alpha:read"], "laptop": ["alpha:read", "beta:read", "memory:read"]}
-    clients["desktop"] = ["alpha:read", "memory:read"]
-    config = SearchAllConfig(purpose="When unsure, search all.")
-    search_all = SearchAll(config, [alpha, beta], tei, registry(clients).scopes_for)
+    clients = {"hermes": ["alpha"], "laptop": ["alpha", "beta"], "desktop": ["alpha"], "phone": []}
+    search_all = SearchAll(SearchAllConfig(purpose="When unsure, search all."), [alpha, beta], tei)
     sources = [FakeSource("alpha"), FakeSource("beta")]
     return serve(sources, log_path, clients, waits={"desktop": 0.1}, search_all=search_all), search_all
 
 
-async def test_memory_search_all_needs_memory_read(log_path):
-    mcp, _ = search_all_server(log_path)
-    async with asgi_client(mcp, auth="tok-hermes") as client:
-        assert "memory_search_all" not in [t.name for t in await client.list_tools()]
-    async with asgi_client(mcp, auth="tok-laptop") as client:
-        tool = next(t for t in await client.list_tools() if t.name == "memory_search_all")
-        assert "- memory_search_all (all sources you may read): When unsure, search all." in client.instructions
+async def test_memory_search_all_needs_a_readable_source(log_path):
+    served, _ = search_all_server(log_path)
+    async with served as mcp:
+        async with asgi_client(mcp, auth="tok-phone") as client:
+            assert [t.name for t in await client.list_tools()] == []
+            assert "memory_search_all" not in client.instructions
+            refused = await client.call_tool("memory_search_all", {"query": "apple"}, raise_on_error=False)
+        async with asgi_client(mcp, auth="tok-hermes") as client:
+            tool = next(t for t in await client.list_tools() if t.name == "memory_search_all")
+            assert "- memory_search_all (all sources you may read): When unsure, search all." in client.instructions
+    assert refused.is_error and "Unknown tool" in refused.content[0].text
     assert tool.description.startswith("When unsure, search all.\n\n")
     assert set(tool.input_schema["properties"]) == {"query", "limit", "max_trust"}
 
 
 async def test_memory_search_all_returns_hits_of_mixed_trust(log_path):
-    mcp, _ = search_all_server(log_path)
-    async with asgi_client(mcp, auth="tok-laptop") as client:
+    served, _ = search_all_server(log_path)
+    async with served as mcp, asgi_client(mcp, auth="tok-laptop") as client:
         result = await client.call_tool("memory_search_all", {"query": "apple tree"})
     assert [(i["ref"], i["trust"]["level"]) for i in result.structured_content["items"]] == [
         ("b", "conversational"),
@@ -258,17 +264,18 @@ async def test_memory_search_all_returns_hits_of_mixed_trust(log_path):
     assert (entry["tool"], entry["outcome"], entry["items"]) == ("memory_search_all", "ok", 2)
 
 
-async def test_lifespan_closes_the_search_all_client(log_path):
-    mcp, search_all = search_all_server(log_path)
-    async with asgi_client(mcp, auth="tok-laptop") as client:
-        await client.list_tools()
-        assert not search_all.tei._http.is_closed
+async def test_closing_the_live_state_closes_the_search_all_client(log_path):
+    served, search_all = search_all_server(log_path)
+    async with served as mcp:
+        async with asgi_client(mcp, auth="tok-laptop") as client:
+            await client.list_tools()
+        assert not search_all.tei._http.is_closed  # the server does not own it
     assert search_all.tei._http.is_closed
 
 
 async def test_a_slow_search_all_keeps_the_callers_sources_in_its_job(log_path):
-    mcp, _ = search_all_server(log_path, delay=0.3)
-    async with asgi_client(mcp, auth="tok-desktop") as client:
+    served, _ = search_all_server(log_path, delay=0.3)
+    async with served as mcp, asgi_client(mcp, auth="tok-desktop") as client:
         first = await client.call_tool("memory_search_all", {"query": "apple tree"})
         assert first.structured_content["status"] == "pending"
         job = {"job": first.structured_content["job"]}
@@ -279,8 +286,8 @@ async def test_a_slow_search_all_keeps_the_callers_sources_in_its_job(log_path):
 
 
 async def test_memory_search_all_rejects_arguments_out_of_range(log_path):
-    mcp, search_all = search_all_server(log_path)
-    async with asgi_client(mcp, auth="tok-laptop") as client:
+    served, search_all = search_all_server(log_path)
+    async with served as mcp, asgi_client(mcp, auth="tok-laptop") as client:
         for args, text in (
             ({"query": "apple", "limit": 0}, "greater than or equal to 1"),
             ({"query": "apple", "max_trust": 6}, "less than or equal to 5"),

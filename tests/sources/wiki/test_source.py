@@ -282,12 +282,12 @@ async def test_smoke_checks_the_forge(remote, tmp_path):
 
 async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
     source = make_source(remote, tmp_path)
-    mcp = serve([source], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki:read"], "other": []})
-    async with asgi_client(mcp, auth="tok-other") as client:
-        assert await client.list_tools() == []
-    async with asgi_client(mcp, auth="tok-hermes") as client:
-        tools = {t.name: t for t in await client.list_tools()}
-        result = await client.call_tool("facts_wiki_search", {"query": "Sauerteig"})
+    async with serve([source], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki"], "other": []}) as mcp:
+        async with asgi_client(mcp, auth="tok-other") as client:
+            assert await client.list_tools() == []
+        async with asgi_client(mcp, auth="tok-hermes") as client:
+            tools = {t.name: t for t in await client.list_tools()}
+            result = await client.call_tool("facts_wiki_search", {"query": "Sauerteig"})
     assert sorted(tools) == [
         "facts_wiki_check", "facts_wiki_history", "facts_wiki_list", "facts_wiki_read", "facts_wiki_search",
     ]
@@ -300,8 +300,8 @@ async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
 @pytest.mark.usefixtures("utc_tz")
 async def test_history_and_check_through_the_mcp_server(history_remote, tmp_path):
     short = {key: commit[:10] for key, commit in history_remote.ids.items()}
-    mcp = serve([make_source(history_remote, tmp_path)], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki:read"]})
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    served = serve([make_source(history_remote, tmp_path)], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki"]})
+    async with served as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         # H1 (11-01) lies before the window, the merge H7 (11-05) after it; swapped bounds would find nothing
         window = {"path": "howto/guide.md", "since": "2026-11-02", "until": "2026-11-04"}
         page = await client.call_tool("facts_wiki_history", window)
