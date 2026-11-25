@@ -59,6 +59,35 @@ def test_cli_is_called_thalamus(capsys):
     assert capsys.readouterr().out.startswith("usage: thalamus")
 
 
+@pytest.fixture
+def app_calls(monkeypatch):
+    """The calls of launcher.main that `thalamus app` makes (none starts anything)."""
+    from thalamus.app import launcher
+
+    calls = []
+    monkeypatch.setattr(launcher, "main", lambda *args, **kwargs: calls.append((args, kwargs)) or 0)
+    return calls
+
+
+def test_cli_app_parses_config_after_command(app_calls, monkeypatch):
+    monkeypatch.setenv("THALAMUS_CONFIG", "/elsewhere.toml")  # not for `app`: its folder or --config
+    assert main(["app", "--config", "p.toml", "--url"]) == 0
+    assert main(["--config", "g.toml", "app", "--include", "s.toml", "--no-browser"]) == 0
+    assert main(["app", "--quit"]) == 0
+    assert app_calls == [
+        (("p.toml", None), {"browser": True, "quit": False, "url": True}),
+        (("g.toml", "s.toml"), {"browser": False, "quit": False, "url": False}),
+        ((None, None), {"browser": True, "quit": True, "url": False}),
+    ]
+
+
+def test_cli_app_options_exclude_each_other(app_calls, capsys):
+    with pytest.raises(SystemExit) as exc:
+        main(["app", "--quit", "--url"])
+    assert exc.value.code == 2
+    assert app_calls == []
+
+
 def test_config_error_gives_exit_code_1(tmp_path, capsys):
     assert main(["--config", str(tmp_path / "missing.toml"), "smoke"]) == 1
     assert "config error" in capsys.readouterr().err
