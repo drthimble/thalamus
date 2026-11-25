@@ -179,7 +179,7 @@ last run.
 ## Write tools
 
 `write.py` (spec §9.6). `WikiWriter` works in its own clone `$THALAMUS_DATA_DIR/wikis/<name>.write` (a second
-`WikiMirror` with TTL 0 and a `Git` runner whose commits are by `knowledge-proxy`), one write at a time
+`WikiMirror` with TTL 0 and a `Git` runner whose commits are by `Thalamus`), one write at a time
 per wiki (`asyncio.Lock`), shielded like the sync. Per call:
 
 1. Check the input without git: client identity (`core.access.CLIENT`); `title`/`message` one line of at
@@ -208,7 +208,7 @@ per wiki (`asyncio.Lock`), shielded like the sync. Per call:
    system `HOST.md` is `host.md`), then no match with an ignore glob (`schema.md` is `SCHEMA.md`). Then
    `validate_repo(clone, changed_since=<origin/<branch>>)`; errors → `SourceError` with up to 50 issue
    lines, then "… and N more" (pages outside the change marked "(not in your change)").
-7. `pr_only`: `ls-remote` must not know the new branch; push `HEAD:refs/heads/kp/…`. If git reports a
+7. `pr_only`: `ls-remote` must not know the new branch; push `HEAD:refs/heads/thalamus/…`. If git reports a
    failure, `ls-remote` looks again: a branch at exactly the new commit counts as pushed (its pull request
    still gets opened); otherwise "nothing was written" (with "(write permission or branch protection?)"
    when there is no branch); no answer → "branch … may exist, look before calling again". Then

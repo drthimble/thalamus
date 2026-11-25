@@ -1,6 +1,6 @@
 """Write tools of a wiki (spec §9.6): change sets through a write clone of its own, validated before every push.
 
-pr_only pushes a new branch kp/<client>/<date>-<slug>-<hex> and opens a pull request on the forge; direct_write
+pr_only pushes a new branch thalamus/<client>/<date>-<slug>-<hex> and opens a pull request on the forge; direct_write
 pushes to the configured branch. Never a force push, never a ref deletion; every refspec is built here.
 """
 
@@ -42,7 +42,7 @@ log = logging.getLogger(__name__)
 
 MAX_LINE = 200  # title or commit message: one line
 MAX_DESCRIPTION = 10_000
-IDENTITY = ("knowledge-proxy", "knowledge-proxy@localhost")  # author and committer of every write (repo.Git)
+IDENTITY = ("Thalamus", "thalamus@localhost")  # author and committer of every write (repo.Git)
 PUSH_HINT = "(write permission or branch protection?)"  # the first thing to check when a push is refused
 _FIELDS = {"put": {"content"}, "edit": {"old", "new"}, "move": {"to"}, "delete": set()}
 
@@ -214,7 +214,7 @@ def _fenced(text: str) -> str:
 
 def _pr_body(description: str, client: str, changed: list[str], issues: list[Issue]) -> str:
     """The facade's facts first, the agent's description last: it cannot hide or fake them."""
-    lines = [f"Proposed by client `{client}` through knowledge-proxy.", "", "Changed pages:"]
+    lines = [f"Proposed by client `{client}` through Thalamus.", "", "Changed pages:"]
     lines.append(_fenced("\n".join(changed)))  # a path is the agent's text: in a code block it cannot add Markdown
     if issues:
         lines += ["", "Validator warnings and hints:", _fenced("\n".join(issue_lines(issues, set(changed))))]
@@ -289,7 +289,7 @@ class WikiWriter:
     async def _propose(self, client: str, title: str, description: str, changes: list[Change], base: str) -> Envelope:
         done = await self._commit(title, client, changes, base)
         day = datetime.now(timezone.utc).date().isoformat()
-        branch = f"kp/{client}/{day}-{_slug(title)}-{secrets.token_hex(2)}"
+        branch = f"thalamus/{client}/{day}-{_slug(title)}-{secrets.token_hex(2)}"
         try:
             if await self._tip(branch):
                 raise SourceError(f"branch {branch} exists already; nothing was written, call again")

@@ -235,7 +235,7 @@ def _history_template(tmp_path_factory) -> Path:
         "howto/later.md": "# Later\n\n## Body\nAdded later.\n",
     }
     ids["H6"] = r.commit("notes update", notes, when="2026-11-04T12:00:00+00:00")
-    merge = "Merge pull request 'move guide' (#1) from kp/desktop/move-guide into main"
+    merge = "Merge pull request 'move guide' (#1) from thalamus/desktop/move-guide into main"
     ids["H7"] = r.merge("pr", merge, when="2026-11-05T12:00:00+00:00")
     ids["H8"] = r.commit("remove notes", delete=["notes/x.md"], when="2026-11-06T12:00:00+00:00")
     (root / "ids.json").write_text(json.dumps(ids), encoding="utf-8")

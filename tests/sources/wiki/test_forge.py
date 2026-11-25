@@ -31,10 +31,10 @@ def test_forgejo_is_registered():
 
 async def test_open_pr_posts_branch_base_title_and_body():
     f, requests = forge(httpx2.Response(201, json={"number": 7, "html_url": PR_URL}))
-    assert await f.open_pr("kp/laptop/2026-10-12-x-ab12", "main", "Add x", "Body") == PR_URL
+    assert await f.open_pr("thalamus/laptop/2026-10-12-x-ab12", "main", "Add x", "Body") == PR_URL
     request = requests[0]
     assert (request.method, str(request.url)) == ("POST", API + "/pulls")
-    payload = {"head": "kp/laptop/2026-10-12-x-ab12", "base": "main", "title": "Add x", "body": "Body"}
+    payload = {"head": "thalamus/laptop/2026-10-12-x-ab12", "base": "main", "title": "Add x", "body": "Body"}
     assert json.loads(request.content) == payload
     assert request.headers["authorization"] == f"token {TOKEN}"
 
@@ -51,7 +51,7 @@ async def test_open_pr_posts_branch_base_title_and_body():
 async def test_open_pr_failures_are_generic_and_never_follow_redirects(response, caplog):
     f, requests = forge(response)
     with pytest.raises(SourceError) as exc:
-        await f.open_pr("kp/laptop/x", "main", "t", "b")
+        await f.open_pr("thalamus/laptop/x", "main", "t", "b")
     assert "pull request" in str(exc.value)
     assert "secret" not in str(exc.value) and "evil" not in str(exc.value)
     assert len(requests) == 1  # a redirect is not followed: the token never reaches another host
@@ -62,7 +62,7 @@ async def test_forge_answer_goes_to_the_log_on_one_line(caplog):
     caplog.set_level(logging.INFO)
     f, _ = forge(httpx2.Response(500, text="first line\nsecond line"))
     with pytest.raises(SourceError) as exc:
-        await f.open_pr("kp/laptop/x", "main", "t", "b")
+        await f.open_pr("thalamus/laptop/x", "main", "t", "b")
     assert str(exc.value) == "opening the pull request failed"
     assert "first line second line" in caplog.text
 
@@ -95,7 +95,7 @@ async def test_check_reports_rights(response, errors, warnings):
 async def test_unusable_api_url_fails_cleanly():
     f = ForgejoForge("https://git.example:abc/api/v1/repos/tc/wiki", TOKEN)  # httpx2.InvalidURL, not an HTTPError
     with pytest.raises(SourceError, match="^opening the pull request failed$"):
-        await f.open_pr("kp/laptop/x", "main", "t", "b")
+        await f.open_pr("thalamus/laptop/x", "main", "t", "b")
     assert await f.check() == (unusable("InvalidURL"), [])
 
 

@@ -281,7 +281,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - **Call log.** `$THALAMUS_DATA_DIR/logs/calls.jsonl` (mode 0600, rotates at 10 MB, keeps 3 old files). It contains the queries (tool arguments; strings over 200 characters, keys included, are cut to 200, also inside lists and objects) per client, never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line with the fields of a direct call but no arguments (`job`, `outcome`, `ms`, `items`, `warnings`, `stale`).
 - **No egress proxy, system CAs.** Upstream HTTP (Hindsight, LightRAG, the embedding server, the forge) and git ignore `HTTP(S)_PROXY`/`ALL_PROXY` and `SSL_CERT_FILE`/`SSL_CERT_DIR`: the proxy reaches its upstreams directly, and a private CA belongs in the image's system trust store.
 - **Plain HTTP.** The proxy speaks no TLS: tokens travel in cleartext on the LAN/VPN (accepted). `-p 0.0.0.0:<port>` exposes the port to the whole LAN; bind to a specific address if that is too wide.
-- **Config lookup.** `--config <path>` (before the command), else `$THALAMUS_CONFIG`, else `./knowledge-proxy.toml`.
+- **Config lookup.** `--config <path>` (before the command), else `$THALAMUS_CONFIG`, else `./thalamus.toml`.
 - **Wikis.** Pulled at most every `pull_ttl`; a failed pull serves the last good state (`stale`,
   warning `sync_failed`). Without `[semantic]` or when the embedding server or the reranker fails, the search falls
   back to lexical order (warning `semantic_unavailable` when `[semantic]` is configured). `embed_url` and `rerank_url`
@@ -320,7 +320,7 @@ with the scope `<wiki>:write` (spec §9.6). A write `mode` needs `token_env` or 
 with `write:repository` for reads and writes); the server does not start without it.
 
 - `mode = "pr_only"` → `<wiki>_propose(title, changes, description, base)`: one commit on a new
-  branch `kp/<client>/<date>-<slug>-<hex>`, then a pull request on the `forge`
+  branch `thalamus/<client>/<date>-<slug>-<hex>`, then a pull request on the `forge`
   (`forge = { type = "forgejo", api_url = "https://<host>/api/v1/repos/<owner>/<repo>" }`, required:
   the server does not start without it). Nothing changes on `main` until you merge.
 - `mode = "direct_write"` → `<wiki>_write(message, changes, base)`: one commit pushed to the branch of
