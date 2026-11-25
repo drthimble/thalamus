@@ -1,0 +1,65 @@
+# Die deutschen Texte der Seiten: dieselben Schlüssel, Platzhalter ({name}) und Pluralformen wie
+# en.toml, der Referenz. Ein Text ist reiner Text; nur ein Schlüssel auf _html darf Markup tragen.
+
+# Der Rahmen jeder Seite (base.html): die Seitenleiste.
+[base]
+local = "lokal"
+quit = "Beenden"
+language = "Sprache"
+fold = "Seitenleiste einklappen"
+unfold = "Seitenleiste ausklappen"
+
+[base.nav]
+sources = "Quellen"
+tokens = "Zugänge"
+users = "Nutzer & Gruppen"
+log = "Log"
+
+# Die Bausteine, die alle Seiten teilen (_ui.html).
+[ui]
+more = "Mehr dazu"
+# Ein Kopieren-Knopf, und was er kurz sagt, sobald er kopiert hat (app.js).
+copy = "Kopieren"
+copied = "Kopiert"
+
+# Ob ein Token gesetzt ist (_forms.html).
+[forms.secret]
+env = "gesetzt (Umgebungsvariable {name})"
+set = "gesetzt"
+unset = "nicht gesetzt"
+
+# Die vier Seiten; ihre Köpfe.
+[sources]
+title = "Quellen"
+
+[tokens]
+title = "Zugänge"
+
+[users]
+title = "Nutzer & Gruppen"
+
+[log]
+title = "Log"
+
+# Eine Anfrage, die der Wächter oder die Start-URL abgelehnt hat (forbidden.html).
+[forbidden]
+title = "Abgelehnt"
+heading = "Diese Anfrage nimmt Thalamus nicht an"
+text = "Thalamus lässt sich nur über seine eigenen Seiten bedienen. Öffne es mit thalamus app."
+
+[forbidden.reasons]
+host = "Sie ging nicht an die Adresse von Thalamus, sondern an einen anderen Namen."
+origin = "Sie kam nicht von einer Seite der App. Eine fremde Webseite darf Thalamus nicht bedienen; es wurde nichts geändert."
+key = "Der Schlüssel im Aufruf passt nicht zu diesem Start von Thalamus."
+
+# Die Seite einer Anfrage ohne das Cookie dieses Starts (locked.html).
+[locked]
+title = "Gesperrt"
+heading = "Bitte mit thalamus app öffnen"
+text = "Starte thalamus app noch einmal: Es öffnet diese Seite mit ihrem Schlüssel. Thalamus lässt nur Aufrufe mit diesem Schlüssel zu, damit fremde Webseiten im selben Browser es weder lesen noch bedienen können."
+
+# Die Seite nach dem Beenden (bye.html).
+[bye]
+title = "Beendet"
+heading = "Thalamus ist beendet."
+text = "Du kannst den Tab schließen. Über Thalamus verbundene Clients sind getrennt, bis es wieder läuft."

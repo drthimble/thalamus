@@ -1,0 +1,115 @@
+"""The session of one start: start URL, health check, quitting, language, sidebar and the frame of every page."""
+
+import re
+
+from thalamus.app.instance import health_proof
+from thalamus.interfaces.web.language import language_cookie, local_target
+from thalamus.interfaces.web.security import cookie_name
+from thalamus.interfaces.web.sidebar import sidebar_cookie
+
+NONCE = "0123456789abcdef0123456789abcdef"
+
+
+async def test_start_with_wrong_key_refused(web):
+    state, client = web
+    for query in ("?key=wrong", "", "?key=" + state.token):  # the cookie's value is no key
+        r = await client.get("/start" + query)
+        assert r.status_code == 403 and "does not match" in r.text, query
+        assert "set-cookie" not in r.headers
+
+
+async def test_start_sets_cookie_and_hides_key(web):
+    state, client = web
+    r = await client.get(f"/start?key={state.secret}")
+    assert r.status_code == 303 and r.headers["location"] == "/sources"
+    cookie = r.headers["set-cookie"]
+    assert "HttpOnly" in cookie and "SameSite=Strict" in cookie and "Max-Age=31536000" in cookie
+    assert cookie.startswith(f"{cookie_name(state.instance)}={state.token};") and state.secret not in cookie
+    r = await client.get("/sources")
+    assert r.status_code == 200
+
+
+async def test_root_leads_to_sources(web, login):
+    state, client = web
+    await login(client, state)
+    r = await client.get("/")
+    assert r.status_code == 303 and r.headers["location"] == "/sources"
+
+
+async def test_health_proves_the_secret(web):
+    state, client = web
+    r = await client.get("/health")
+    assert r.json() == {"app": "thalamus", "instance": state.instance.instance_id}
+    r = await client.get(f"/health?nonce={NONCE}")
+    assert r.json()["proof"] == health_proof(state.secret, NONCE)
+    assert "proof" not in (await client.get("/health?nonce=xyz")).json()  # no nonce of the launcher
+
+
+async def test_quit_shuts_down_after_the_page(web, login, post):
+    state, client = web
+    await login(client, state)
+    state.shutdown.assert_not_called()
+    r = await post(client, "/quit")
+    assert r.status_code == 200 and "Thalamus has quit" in r.text
+    state.shutdown.assert_called_once_with()
+
+
+async def test_language_from_cookie_and_header(web, login, post):
+    state, client = web
+    await login(client, state)
+    r = await client.get("/sources", headers={"Accept-Language": "de-DE,de;q=0.9,en;q=0.8"})
+    assert '<html lang="de">' in r.text and "Quellen" in r.text
+    r = await client.get("/sources")
+    assert '<html lang="en">' in r.text and "Sources" in r.text
+    r = await post(client, "/language", {"lang": "de", "next": "/users"})
+    assert r.status_code == 303 and r.headers["location"] == "/users"
+    cookie = r.headers["set-cookie"]
+    assert cookie.startswith(f"{language_cookie(state.instance)}=de;") and "SameSite=Strict" in cookie
+    r = await client.get("/sources", headers={"Accept-Language": "en"})  # the cookie wins
+    assert '<html lang="de">' in r.text and "Nutzer &amp; Gruppen" in r.text
+    assert (await post(client, "/language", {"lang": "fr"})).status_code == 400
+
+
+async def test_switch_returns_to_local_paths_only(web, login, post):
+    state, client = web
+    await login(client, state)
+    r = await post(client, "/language", {"lang": "en", "next": "//evil.example/x"})
+    assert r.headers["location"] == "/"
+    assert local_target("/log?user=x") == "/log?user=x"
+    for target in ("https://evil.example", "//evil", "/\\evil", "/\tx", "relative"):
+        assert local_target(target) == "/", target
+
+
+async def test_sidebar_fold(web, login, post):
+    state, client = web
+    await login(client, state)
+    assert 'class="window"' in (await client.get("/sources")).text
+    r = await post(client, "/sidebar", {"folded": "1", "next": "/log"})
+    assert r.status_code == 303 and r.headers["location"] == "/log"
+    assert r.headers["set-cookie"].startswith(f"{sidebar_cookie(state.instance)}=1;")
+    page = (await client.get("/log")).text
+    assert 'class="window folded"' in page and "Expand sidebar" in page
+    await post(client, "/sidebar", {"folded": "0", "next": "/log"})
+    assert 'class="window"' in (await client.get("/log")).text
+    assert (await post(client, "/sidebar", {"folded": "x"})).status_code == 400
+
+
+async def test_brand_and_nav(web, login):
+    state, client = web
+    await login(client, state)
+    page = (await client.get("/users", headers={"Accept-Language": "de"})).text
+    assert "<b>Thalamus</b>" in page and "lokal" in page
+    assert 'src="/static/thalamus-logo.svg"' in page and 'href="/static/app.css"' in page
+    nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.S).group(1)
+    assert re.findall(r'href="([^"]+)"', nav) == ["/sources", "/access", "/users", "/log"]
+    assert re.findall(r'class="on" aria-current="page" href="([^"]+)"', nav) == ["/users"]
+    assert "Beenden" in page and 'name="next" value="/users"' in page
+
+
+async def test_each_page_has_its_head(web, login):
+    state, client = web
+    await login(client, state)
+    for path, title in (("/sources", "Sources"), ("/access", "Access"), ("/users", "Users &amp; groups"),
+                        ("/log", "Log")):
+        r = await client.get(path)
+        assert r.status_code == 200 and f"<h2>{title}</h2>" in r.text and f"<title>{title} · Thalamus" in r.text

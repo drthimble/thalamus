@@ -1,0 +1,66 @@
+# The pages' English texts: the reference catalog. Its keys, placeholders ({name}) and plural
+# forms (a table of `one` and `other`) are the ones de.toml must have as well. A text is plain
+# text; only a key ending in _html may carry markup. Keys follow the page and the place.
+
+# The frame of every page (base.html): the sidebar.
+[base]
+local = "local"
+quit = "Quit"
+language = "Language"
+fold = "Collapse sidebar"
+unfold = "Expand sidebar"
+
+[base.nav]
+sources = "Sources"
+tokens = "Access"
+users = "Users & groups"
+log = "Log"
+
+# The building blocks every page shares (_ui.html).
+[ui]
+more = "More"
+# A copy button, and what it says for a moment once it has copied (app.js).
+copy = "Copy"
+copied = "Copied"
+
+# Whether a token is set (_forms.html).
+[forms.secret]
+env = "set (environment variable {name})"
+set = "set"
+unset = "not set"
+
+# The four pages; their heads.
+[sources]
+title = "Sources"
+
+[tokens]
+title = "Access"
+
+[users]
+title = "Users & groups"
+
+[log]
+title = "Log"
+
+# A request the guard or the start URL refused (forbidden.html).
+[forbidden]
+title = "Refused"
+heading = "Thalamus does not accept this request"
+text = "Thalamus can only be used through its own pages. Open it with thalamus app."
+
+[forbidden.reasons]
+host = "It was sent to another host name, not to the address of Thalamus."
+origin = "It did not come from a page of the app. Another website may not use Thalamus; nothing was changed."
+key = "The key in the address does not match this start of Thalamus."
+
+# The page of a request without the cookie of this start (locked.html).
+[locked]
+title = "Locked"
+heading = "Please open Thalamus with thalamus app"
+text = "Run thalamus app again: it opens this page with its key. Thalamus only accepts requests that carry that key, so other websites in the same browser can neither read nor use it."
+
+# The page after quitting (bye.html).
+[bye]
+title = "Quit"
+heading = "Thalamus has quit."
+text = "You can close this tab. Clients connected through Thalamus are cut off until it runs again."

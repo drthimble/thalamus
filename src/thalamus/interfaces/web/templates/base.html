@@ -1,0 +1,61 @@
+{# Every page, after Spine's base.html: the sidebar with the navigation, "Quit" and the language
+   switcher, and the main column: the page's head (block head), why an action did not happen
+   (`error`, a text of the route) and the page (block main). A page without the sidebar (the
+   refused request, the locked page, the goodbye) replaces block page and loads no script (block
+   script). #}
+{% from "_ui.html" import note %}
+<!DOCTYPE html>
+<html lang="{{ lang }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}{% endblock %} · Thalamus</title>
+<link rel="icon" href="/static/thalamus-logo.svg" type="image/svg+xml">
+{% block style %}<link rel="stylesheet" href="/static/app.css">{% endblock %}
+{% block script %}<script src="/static/htmx.min.js" defer></script>
+<script src="/static/app.js" defer></script>{% endblock %}
+</head>
+<body>
+{% block page %}
+{# Folded (sidebar.is_folded), the sidebar is a rail of icons: the texts of the links and of
+   "Quit" are for screen readers only, a link names itself in its title, the language switcher
+   waits until it is unfolded again (app.css). The icons draw lines only (no fill), so they look
+   the same on any background. #}
+<div class="window{% if folded %} folded{% endif %}">
+  <aside class="side">
+    <div class="brand">
+      <img class="logo" src="/static/thalamus-logo.svg" alt="">
+      <div class="label"><b>Thalamus</b><small>{{ t("base.local") }}</small></div>
+      {% set fold_label = t("base.unfold") if folded else t("base.fold") %}
+      <form class="side-fold" method="post" action="/sidebar">
+        <input type="hidden" name="next" value="{{ here }}">
+        <button class="icon" type="submit" name="folded" value="{{ '0' if folded else '1' }}" aria-label="{{ fold_label }}" title="{{ fold_label }}"><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.5" width="12" height="11" rx="2"/><path d="M6 2.5v11"/></svg></button>
+      </form>
+    </div>
+    <nav class="nav">
+      <a{% if nav == "sources" %} class="on" aria-current="page"{% endif %} href="/sources"{% if folded %} title="{{ t('base.nav.sources') }}"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><ellipse cx="8" cy="4" rx="5" ry="1.8"/><path d="M3 4v8c0 1 2.2 1.8 5 1.8s5-.8 5-1.8V4"/><path d="M3 8c0 1 2.2 1.8 5 1.8s5-.8 5-1.8"/></svg><span class="label">{{ t("base.nav.sources") }}</span></a>
+      <a{% if nav == "tokens" %} class="on" aria-current="page"{% endif %} href="/access"{% if folded %} title="{{ t('base.nav.tokens') }}"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="5.5" cy="10.5" r="3"/><path d="M7.6 8.4l5.9-5.9M11 5l1.8 1.8M9.3 6.7l1.5 1.5"/></svg><span class="label">{{ t("base.nav.tokens") }}</span></a>
+      <a{% if nav == "users" %} class="on" aria-current="page"{% endif %} href="/users"{% if folded %} title="{{ t('base.nav.users') }}"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5c.6-2.4 2.3-3.8 4.5-3.8s3.9 1.4 4.5 3.8"/><path d="M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12 9.9c1.3.5 2.2 1.7 2.5 3.6"/></svg><span class="label">{{ t("base.nav.users") }}</span></a>
+      <a{% if nav == "log" %} class="on" aria-current="page"{% endif %} href="/log"{% if folded %} title="{{ t('base.nav.log') }}"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg><span class="label">{{ t("base.nav.log") }}</span></a>
+    </nav>
+    {# The switcher names each language in its own name; it returns to `here` (this page, or the
+       start for a page a form's POST showed: render._here). #}
+    <div class="side-foot">
+      <form method="post" action="/quit">
+        <button class="btn plain quit" type="submit"{% if folded %} title="{{ t('base.quit') }}"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v5"/><path d="M5 4.3a5 5 0 1 0 6 0"/></svg><span class="label">{{ t("base.quit") }}</span></button>
+      </form>
+      <form class="lang" method="post" action="/language" aria-label="{{ t('base.language') }}">
+        <input type="hidden" name="next" value="{{ here }}">
+        {% for code, name in language_names.items() %}<button class="btn small{% if code == lang %} on{% endif %}" type="submit" name="lang" value="{{ code }}" lang="{{ code }}" aria-pressed="{{ 'true' if code == lang else 'false' }}">{{ name }}</button>{% endfor %}
+      </form>
+    </div>
+  </aside>
+  <main class="main">
+{% block head %}{% endblock %}
+{% if error %}{{ note("warn", error, alert=true) }}{% endif %}
+{% block main %}{% endblock %}
+  </main>
+</div>
+{% endblock %}
+</body>
+</html>
