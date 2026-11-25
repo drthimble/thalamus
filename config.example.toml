@@ -6,6 +6,10 @@
 # Names (connections, sources, clients) are [a-z][a-z0-9_]{0,39}; a source's name prefixes its tools.
 # `thalamus serve` takes over every change of this file and of the included ones while it runs, without a restart;
 # only [server] needs one.
+# This example is for `thalamus serve` in the container (host 0.0.0.0, port 8000, /run/secrets). `thalamus app`
+# creates its own thalamus.toml in its instance folder with `port = 8700` and passes over [clients.*]: its users,
+# rights and tokens live in its database.
+# Every commented-out `# key = value` line here is valid as it stands: remove the "# " to use it.
 
 # Spine's file: each of its [wikis.*] and each Hindsight bank of its [sinks.*] becomes a source of its own, named
 # like the wiki or the first sink naming the bank, trust conversational, read only. `~` and paths relative to this
@@ -31,13 +35,14 @@ repo_url = "https://git.example.com/tcgoellnitz/facts.git"
 forge = "forgejo"                              # or "gitlab" (read only: pull requests need forgejo)
 branch = "main"
 token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:repository with a write mode); bot user
-# description = "Curated facts: ports, configs, recipes"  # only in the purpose of a source derived from an included wiki of this name
+# Optional; used only in the purpose of a source derived from an included wiki of this name:
+# description = "Curated facts: ports, configs, recipes"
 
 # The agent wiki's repository (see [sources.agent_wiki] below).
 # [wikis.agent]
 # web_url = "https://git.example.com/tcgoellnitz/agent-wiki"
 # repo_url = "https://git.example.com/tcgoellnitz/agent-wiki.git"
-# forge = "forgejo"                            # thalamus smoke checks the bot user's rights on the repo (push, no admin)
+# forge = "forgejo"                            # thalamus smoke checks the bot user's rights (push, no admin)
 # token_file = "/run/secrets/agent_wiki_token"  # write:repository
 
 # A Hindsight server; each source picks its bank. The MCP address <url>/mcp/<bank>/ is derived.
@@ -45,7 +50,7 @@ token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:reposito
 url = "http://hindsight:8888"
 token_file = "/run/secrets/hindsight_token"
 
-# A LightRAG server (spec §8a): read-only. You load documents yourself (LightRAG's WebUI or REST); the proxy only
+# A LightRAG server: read-only. You load documents yourself (LightRAG's WebUI or REST); the proxy only
 # searches, asks and lists.
 [lightrag.books]
 url = "http://lightrag:9621"                   # API base (the container port; natively e.g. http://127.0.0.1:20005)
@@ -71,7 +76,7 @@ trust = "curated"
 pull_ttl = "5m"
 smoke_query = "ports"
 ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed, never written (still readable by path)
-# Write tools (spec §9.6, README "Wiki write tools"), off by default, only for wikis of this file. pr_only: agents
+# Write tools (README "Wiki write tools"), off by default, only for wikis of this file. pr_only: agents
 # propose changes as pull requests, you merge; the token then needs write:repository, the connection's forge must be
 # forgejo, and clients need the source in `write`. A write mode needs a token; otherwise the server does not start.
 # The repository needs a valid wiki-schema.toml; without one every write is refused.
@@ -88,25 +93,33 @@ discussions may be outdated, so cross-check the current state in facts_wiki. For
 decisions Hindsight wins over the wiki. For Hindsight alone, start with hindsight_explore; use \
 hindsight_recall for specifics and hindsight_reflect for analysis. Prepared overviews on chosen \
 topics, if any were created: hindsight_pages_tree."""
-# Hindsight >= 1.2.1 (renamed the page tools); an allowlist (HINDSIGHT_API_MCP_ENABLED_TOOLS) needs recall, reflect, get_page_tree, search_pages, get_page
+# Needs Hindsight >= 1.2.1 (renamed the page tools); an allowlist (HINDSIGHT_API_MCP_ENABLED_TOOLS) needs recall,
+# reflect, get_page_tree, search_pages, get_page.
 trust = "conversational"
 smoke_query = "Which projects are currently active?"
-timeout = "60s"                # every upstream call but the reflects (reflect_timeout, explore.timeout): recalls (in explore
-                               # and memory_search_all too), the pages tools, the contract check. recall took ~30 s on a CPU
-                               # reranker; 2026-10-14: 1.6-2.0 s in the memory_search_all fan-out (budget mid, 2000 tokens),
-                               # 3.3 s in thalamus smoke; 60 s stays for a slow reranker
+# timeout: every upstream call but the reflects (reflect_timeout, explore.timeout): recalls (in explore and
+# memory_search_all too), the pages tools, the contract check. recall took ~30 s on a CPU reranker; 2026-10-14:
+# 1.6-2.0 s in the memory_search_all fan-out (budget mid, 2000 tokens), 3.3 s in thalamus smoke; 60 s stays for a
+# slow reranker.
+timeout = "60s"
 reflect_timeout = "120s"
 sources_max_tokens = 4096      # hindsight_recall(sources=true): size limit of the source facts (Hindsight's default)
 drift_check_interval = "1h"
-explore = { reflect_budget = "low", reflect_max_tokens = 800, max_followups = 3, followup_budget = "mid", prefer_observations = true, timeout = "90s" }
-                               # prefer_observations: explore leaves out world facts an observation already restates
+# hindsight_explore: one reflect, then up to max_followups recalls. prefer_observations: explore leaves out world
+# facts an observation already restates.
+[sources.hindsight.explore]
+reflect_budget = "low"
+reflect_max_tokens = 800
+max_followups = 3
+followup_budget = "mid"
+prefer_observations = true
+timeout = "90s"
 
 # An agent wiki: agents write directly (one commit per call, no review), so its trust is unverified.
 # Like every wiki with a write mode, its repository needs a wiki-schema.toml. Needs [wikis.agent] above.
 # [sources.agent_wiki]
 # wiki = "agent"
-# purpose = """Notes written by agents without human review: observations, working notes, \
-# intermediate results. Unverified: confirm in facts_wiki or with the user before relying on it."""
+# purpose = "Notes agents wrote without human review. Unverified: confirm in facts_wiki or with the user first."
 # trust = "unverified"                          # direct_write needs unverified or external
 # mode = "direct_write"
 
@@ -115,7 +128,8 @@ lightrag = "books"
 purpose = """The user's own German-language books: a fantasy novel and a role-playing rulebook. \
 Use for questions about these stories, their characters and rules, or when another source points to \
 the user's books. Ask in German."""
-# workspace = "stories"                        # optional: header LIGHTRAG-WORKSPACE; thalamus smoke warns if LightRAG ignores it
+# Optional: sent as header LIGHTRAG-WORKSPACE; thalamus smoke warns if LightRAG ignores it.
+# workspace = "stories"
 trust = "selected"
 timeout = "30s"                                # search, documents, contract
 ask_timeout = "120s"                           # ask: LightRAG's own LLM answers (about 40 s measured)
@@ -136,18 +150,19 @@ drift_check_interval = "1h"
 embed_url = "http://192.0.2.10:30008/v1/embeddings"  # TEI's OpenAI route, BAAI/bge-m3
 # embed_model = "bge-m3"                           # sent as `model` and the cache's model name; LiteLLM needs it
 # embed_token_file = "/run/secrets/embed_token"    # API key of the embedding server (LiteLLM); Bearer to embed_url only
-embed_max_chars = 8000                              # every text is cut to this; 8000 fits 8k-token models, 512 tokens: ~1000
+embed_max_chars = 8000                              # every text is cut to this; 8000 fits 8k-token models (512: ~1000)
 rerank_url = "http://192.0.2.10:30009/v1/rerank"  # the full endpoint: llama-server --rerank, bge-reranker-v2-m3
 # rerank_model = "bge-reranker-v2-m3"              # sent as `model`; needed by LiteLLM/vLLM serving several models
 rerank_token_file = "/run/secrets/reranker_token"   # llama-server --api-key; sent as Bearer to rerank_url only
 batch_size = 32                                     # = max_client_batch_size of TEI; the reranker gets the same chunks
-max_concurrent = 2                                  # per endpoint, per wiki and for memory_search_all; TEI is shared with Hindsight
+max_concurrent = 2                                  # per endpoint, wiki and memory_search_all; Hindsight shares TEI
 query_timeout = "10s"                               # live search; afterwards lexical order
 index_timeout = "120s"                              # background embedding, per chunk of batch_size × max_concurrent
 rerank_candidates = 20                              # FTS top 10 (best section per page) plus vector top 10
-rerank_max_chars = 1000                             # query and candidate texts are cut to this; raise both with a faster reranker
+rerank_max_chars = 1000                             # query, candidates cut to this; raise both with a faster reranker
 
-# Optional: memory_search_all (spec §11a), one search over every source a client may read, reranked together.
+# Optional: memory_search_all (README "Searching all sources"), one search over every source a client may read,
+# reranked together.
 # Needs [semantic]. Every client that may read at least one source gets the tool, over exactly its sources.
 [search_all]
 purpose = """When it is unclear which source knows the answer: one search across all memory sources \
@@ -157,9 +172,10 @@ source's tools directly. Follow up on hits with the source tools."""
 timeout = "20s"           # per source; raise it with a slow reranker (Hindsight and LightRAG rerank internally)
 rerank_timeout = "15s"    # the common rerank of up to rerank_texts windows
 rerank_texts = 64         # windows (of rerank_max_chars) per common rerank; lower it for a slow reranker
-# source_min_score = 0.1  # every answering source's best hit appears if it scores at least this; unset: pure score order
-#                         # (the scale depends on the reranker: 0.1 suits bge-reranker-v2-m3 via vLLM/LiteLLM, scores 0-1;
-#                         # llama-server gives raw values: remove or reset it when switching, README "Switching the reranker")
+# source_min_score: every answering source's best hit appears if it scores at least this; unset: pure score order.
+# The scale depends on the reranker: 0.1 suits bge-reranker-v2-m3 via vLLM/LiteLLM (scores 0-1); llama-server gives
+# raw values: remove or reset it when switching (README "Switching the reranker").
+# source_min_score = 0.1
 
 # --- Clients (thalamus serve only): one section per client, each with exactly one token. ---
 # Create a token with `thalamus token new <client>` and paste the hash here.
@@ -169,10 +185,9 @@ rerank_texts = 64         # windows (of rerank_max_chars) per common rerank; low
 # A name no source has (a typo, a source gone) is a warning, never an error: the right works again once it is back.
 [clients.hermes]
 token_sha256 = "replace-with-the-hash-from-thalamus-token-new"
-read = ["hindsight", "facts_wiki"]
-# read = ["hindsight", "facts_wiki", "@included"]
+read = ["hindsight", "facts_wiki"]      # add "@included" for the sources of the included spine.toml
 # max_trust = "conversational"
-# With a write mode in [sources.facts_wiki] (and the agent wiki above):
+# With a write mode in [sources.facts_wiki] and the agent wiki above:
 # write = ["facts_wiki", "agent_wiki"]
 
 # Claude Desktop cancels every request after 60 s: give it its own token and a `wait` below that.
