@@ -10,6 +10,7 @@ without a request (log_view); the routes only render."""
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -54,6 +55,7 @@ class LogView:
     read: int  # entries read
     chosen: dict[str, str]  # filter -> chosen value ("" = any)
     options: dict[str, list[str]]  # filter -> the values to choose from
+    unreadable: bool = False  # the log exists but cannot be read (permissions, a directory): no entries
 
 
 def _text(value: Any) -> str:
@@ -91,8 +93,12 @@ def _row(entry: Mapping[str, Any]) -> CallRow:
 
 def log_view(path: Path, chosen: Mapping[str, str]) -> LogView:
     """The latest READ entries of the call log at `path`, filtered by `chosen` (filter -> value, "" or missing = any):
-    at most MAX_ROWS rows, newest first, and the values each filter offers, a chosen one among them."""
-    entries = read_recent(path, READ)
+    at most MAX_ROWS rows, newest first, and the values each filter offers, a chosen one among them. Reads the file:
+    the routes call it in a thread, off the loop that serves /mcp."""
+    try:
+        entries, unreadable = read_recent(path, READ), False
+    except OSError:  # a missing log is no error (read_recent gives nothing); this one is there and fails
+        entries, unreadable = [], True
     picked = {name: chosen.get(name, "") for name in FILTERS}
     options = {}
     for name in FILTERS:
@@ -100,23 +106,25 @@ def log_view(path: Path, chosen: Mapping[str, str]) -> LogView:
         options[name] = sorted(values - {""})
     matching = [entry for entry in entries if all(not v or _text(entry.get(n)) == v for n, v in picked.items())]
     rows = [_row(entry) for entry in matching[:MAX_ROWS]]
-    return LogView(rows=rows, matched=len(matching), read=len(entries), chosen=picked, options=options)
+    read = len(entries)
+    return LogView(rows=rows, matched=len(matching), read=read, chosen=picked, options=options, unreadable=unreadable)
 
 
 # --- the routes ---
 
 
-def _view(request: Request) -> LogView:
-    return log_view(web_state(request).call_log, request.query_params)
+async def _view(request: Request) -> LogView:
+    """The view of the request's filters, read in a thread: a long log must not hold up the loop that serves /mcp."""
+    return await asyncio.to_thread(log_view, web_state(request).call_log, dict(request.query_params))
 
 
 async def page(request: Request) -> Response:
-    return render(request, "log.html", nav="log", view=_view(request), outcomes=OUTCOMES)
+    return render(request, "log.html", nav="log", view=await _view(request), outcomes=OUTCOMES)
 
 
 async def rows(request: Request) -> Response:
     """The table's rows alone, for htmx's "Refresh"."""
-    return render(request, "_log_rows.html", view=_view(request), outcomes=OUTCOMES)
+    return render(request, "_log_rows.html", view=await _view(request), outcomes=OUTCOMES)
 
 
 routes = [Route("/log", page), Route("/log/rows", rows)]

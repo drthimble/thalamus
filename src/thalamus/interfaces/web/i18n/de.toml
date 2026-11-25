@@ -323,6 +323,8 @@ ms = "Dauer"
 duration = "{ms} ms"
 none = "Noch keine Aufrufe."
 no_match = "Kein Aufruf passt zum Filter."
+# Das Log ist da, aber nicht lesbar (Rechte, keine Datei).
+unreadable = "Das Log der Aufrufe ist nicht lesbar; prüfe die Rechte von logs/calls.jsonl."
 listed = "Die neuesten {shown} von {matched} passenden Aufrufen."
 
 # Eine Anfrage, die der Wächter oder die Start-URL abgelehnt hat (forbidden.html).

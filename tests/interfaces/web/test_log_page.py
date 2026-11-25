@@ -2,8 +2,12 @@
 rows alone for htmx's "Refresh" (GET /log/rows)."""
 
 import json
+import threading
 
 from markupsafe import escape
+
+from thalamus.core.observability import read_recent
+from thalamus.interfaces.web import log
 
 ENTRIES = [
     {"ts": "2026-11-25T08:00:00.000+00:00", "user": "me", "token": "laptop", "tool": "facts_wiki_search",
@@ -98,3 +102,28 @@ async def test_rows_without_cookie_refresh_the_page(web):
     _, client = web
     rows = await client.get("/log/rows", headers={"HX-Request": "true"})
     assert rows.status_code == 401 and rows.headers["HX-Refresh"] == "true"
+
+
+async def test_unreadable_log_shows_a_note(web, login):
+    state, client = web
+    await login(client, state)
+    state.call_log.mkdir(parents=True)  # reading it fails with an OSError on every platform
+    page = await client.get("/log")
+    assert page.status_code == 200 and "The call log cannot be read" in page.text and "No calls yet." not in page.text
+    rows = await client.get("/log/rows")
+    assert rows.status_code == 200 and "The call log cannot be read" in rows.text
+    german = await client.get("/log", headers={"Accept-Language": "de"})
+    assert "Das Log der Aufrufe ist nicht lesbar" in german.text
+
+
+async def test_log_read_off_the_event_loop(web, login, monkeypatch):
+    state, client = await _open(web, login)
+    threads = []
+
+    def read(path, limit):
+        threads.append(threading.current_thread())
+        return read_recent(path, limit)
+
+    monkeypatch.setattr(log, "read_recent", read)
+    assert "q_first" in (await client.get("/log")).text and "q_first" in (await client.get("/log/rows")).text
+    assert len(threads) == 2 and threading.main_thread() not in threads  # /mcp is served on the loop meanwhile

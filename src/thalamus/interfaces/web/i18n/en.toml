@@ -323,6 +323,8 @@ ms = "Duration"
 duration = "{ms} ms"
 none = "No calls yet."
 no_match = "No call matches the filter."
+# The log is there but reading it failed (permissions, not a file).
+unreadable = "The call log cannot be read; check the permissions of logs/calls.jsonl."
 listed = "The newest {shown} of {matched} matching calls."
 
 # A request the guard or the start URL refused (forbidden.html).
