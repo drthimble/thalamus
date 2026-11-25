@@ -218,9 +218,12 @@ async def test_job_cancelled_by_its_guard_says_so_on_fetch(config, running, buil
         ticket = await client.call_tool("alpha_whoami", {"text": "x", "hold": True})
         config({"alpha": "Alpha, changed."})
         assert await live.reload()  # never released: the guard cancels the job
-        fetched = await client.call_tool("fetch_result", {"job": ticket.structured_content["job"]}, raise_on_error=False)
+        job = {"job": ticket.structured_content["job"]}
+        fetched = await client.call_tool("fetch_result", job, raise_on_error=False)
     assert fetched.is_error
-    assert fetched.content[0].text == "alpha_whoami was stopped: its source is being reconfigured; try again in a moment"
+    assert fetched.content[0].text == (
+        "alpha_whoami was stopped: its source is being reconfigured; try again in a moment"
+    )
     assert old.stopped
 
 
@@ -301,7 +304,8 @@ class OddScopes(WhoAmISource):
     def capabilities(self):
         whoami, = super().capabilities()
         odd = {"admin": f"{self.name}:admin", "foreign": "beta:read", "bare": self.name}
-        return [whoami] + [Capability(f"{self.name}_{v}", "Odd.", scope, whoami.handler, 1.0) for v, scope in odd.items()]
+        odd_caps = [Capability(f"{self.name}_{v}", "Odd.", scope, whoami.handler, 1.0) for v, scope in odd.items()]
+        return [whoami, *odd_caps]
 
 
 async def test_tools_with_odd_scopes_are_not_offered(config, running, built, caplog):
