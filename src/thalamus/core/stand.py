@@ -28,8 +28,8 @@ from thalamus.core.source import Source
 log = logging.getLogger(__name__)
 
 GRACE = 2.0  # seconds a draining instance gets beyond the time limit of its slowest tool
-# (st_mtime_ns, st_size, st_ino, st_ctime_ns) of a file; None: missing or unreadable. The change time shows a
-# chmod or chown: a token file made readable.
+# (st_mtime_ns, st_size, st_ino, st_ctime_ns) of a file; None: missing, or stat failed. The change time shows
+# a chmod or chown: a token file made readable.
 Stamp = tuple[int, int, int, int] | None
 
 

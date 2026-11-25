@@ -333,3 +333,51 @@ Expected: PASS, keine Warnungen.
 - Die übrigen aufgeschobenen Kleinigkeiten aus Plan 15/16/17 (Wächter `kp`, Purpose von `agent_wiki`,
   tomlkit-Layout, `grep -rn lightrag`).
 - Live-Übernahme eines Tokens aus einer Umgebungsvariable (geht im laufenden Prozess nicht).
+
+## Abweichungen und Entscheidungen bei der Umsetzung (2026-11-25)
+
+Umgesetzt subagent-driven (alle Subagenten Opus, Review nach jedem Task, Abschluss-Review über den ganzen Branch mit
+einer Fix-Runde, deren Re-Review sauber war). Der Nutzer gab vor dem Start „Feuer frei“; der Plan lief ohne
+Freigabe-Pause. Suite am Ende: 1342 passed, keine Warnungen (vorher 1331). Branch `claude/plan-18-token-rotation` aus
+`v2/develop` (`872beef`); Merge und Push stehen aus (nur nach Rückfrage).
+
+**Abweichung von der Spec:** §5.7 sagt „Änderungszeit und Größe“ und „Token-Dateien werden nicht beobachtet, neuer
+Inhalt erst nach einem Neustart“. Jetzt: der Stempel ist `(st_mtime_ns, st_size, st_ino, st_ctime_ns)`, und jede
+Token-Datei, die eine Quelle liest (ihr `token_file`, dazu die `*_token_file` von `[semantic]`), wird beobachtet; ein
+neuer Inhalt baut die Quellen, die sie lesen, in der nächsten 2-s-Runde neu. `token_env` braucht weiter einen Neustart.
+Die Spec bleibt unverändert (wie in Plan 17: die Pläne halten die Abweichungen fest).
+
+**Entscheidungen des Controllers (Rulings):**
+
+- Task 1: `Stand.watched()` liefert die Schlüssel von `Stand.stamps` (eigene Datei, eingebundene Dateien, jede
+  Token-Datei einer aufgelösten Spec, ob gebaut oder nicht) statt „Includes plus Token-Dateien gebauter Specs“: die
+  Token-Datei einer übersprungenen Quelle muss beobachtet bleiben, und `_seen` muss dieselben Schlüssel haben wie die
+  nächste Runde, sonst lädt der Watcher jede Runde neu. Ein Test hält das fest (`team` wird bei fehlender Datei über
+  mehrere Runden nur einmal gebaut). `_Draft.seen` fiel als Alias weg.
+- Task 2: das nichtssagende `is not None` im Seitentest entfiel; der Test prüft stattdessen, dass das zweite Einfügen
+  nur `hs` neu baut.
+- Abschluss-Review, vier wichtige Befunde in einer Fix-Runde: ein NUL-Byte in einem eingebundenen `token_file` ließ
+  `os.stat` mit `ValueError` den Start abbrechen (Regression der Regel „eine eingebundene Datei stoppt Thalamus nie“;
+  jetzt `None`-Stempel, Quelle übersprungen); ein nicht-String `*_token_file` in `[semantic]` gab `TypeError` statt
+  des `[semantic]`-Fehlers; `st_ctime_ns` kam in den Stempel, damit ein `chmod`/`chown` (Token-Datei lesbar gemacht)
+  erkannt wird; ein `log.info("reloaded: rebuilt …")` je Umschaltung mit neu gebauten Quellen (nur Namen), damit die
+  Live-Prüfungen unten etwas zu sehen haben. Dazu Kleinigkeiten derselben Runde: README „is picked up within 2 s“
+  (die Quelle drained zuerst), kurze Form des Hinweises „temp file + rename“, „mount the folder, not single files“,
+  Docstrings von `token_files` und `serve`, `docs/extending.md` (nur `token_file` und `[semantic]`s
+  `*_token_file` live, `token_env` beim nächsten Start; der Fixer korrigierte damit eine falsche Vorgabe des
+  Controllers), Kommentar-Sweep „the proxy“ → Thalamus, Hindsight-Beschreibung „use the source's timeout“.
+- Bleiben bewusst: ein zusätzliches Leer-Neuladen, wenn sich die Menge der beobachteten Dateien während eines langen
+  Drains ändert; ein eingefügter Token, der schon geschrieben ist, wenn danach das Ersetzen der Config scheitert
+  (selten, die Seite meldet „not written“); „client identity“/„authenticated client“ in `search_all.py` und
+  `write.py` (dort ist der MCP-Aufrufer gemeint); die lokale Variable `hint` in `forge.py` (hält die Zeile ≤ 120);
+  eine rotierte `[semantic]`-Token-Datei baut auch Hindsight und LightRAG neu (wie jede `[semantic]`-Änderung).
+- Planfehler: das Rest-`grep` in Task 3 Step 4 trifft mit `forge\.api_url` auch den legitimen Code
+  `sources/wiki/__init__.py` (`config.forge.api_url`); kein offener Befund.
+
+**Zu prüfen im Betrieb (Nutzer):** auf dem Mini unter Apple Container eine Token-Datei per Umbenennen rotieren
+(Ordner-Mount `/run/secrets`) und im Log `reloaded: rebuilt <quelle>` sehen; dabei prüfen, dass der Mount stabile
+Inode- und ctime-Werte liefert (sonst stünde die Zeile jede Runde im Log).
+
+**Offen, außerhalb dieses Plans:** ruff/mypy sind nicht in der venv; `tests/sources/wiki/test_index.py::
+test_a_dropped_index_closes_its_database` flackert gelegentlich (ungeschlossener Socket-Transport, vom Branch
+unberührt).
