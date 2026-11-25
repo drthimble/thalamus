@@ -362,8 +362,8 @@ source's `<name>_ask` about 40 s. How each client copes (its snippet is under "C
   Thalamus; the model fetches the result with `fetch_result(job=…)`, or you ask later for "result k7m2qx".
   `fetch_result()` without a code lists the token's jobs. Only a token with `wait` sees `fetch_result`, and only its
   own jobs.
-- **Claude Code** and **Hermes** need no `wait`: their snippets set a long per-server timeout (not the Windows
-  command, see "Connecting clients").
+- **Claude Code** and **Hermes** need no `wait`: their snippets set a long per-server timeout (the Windows command
+  sets none, so a long call may end early there; see "Connecting clients").
 
 Job limits in `[server]` (defaults): `job_ttl = "1h"` (a finished result stays fetchable this long),
 `max_running_jobs = 3` (calls running at once per token with `wait`, including those still inside `wait`; further
