@@ -293,9 +293,14 @@ class LiveTools(Provider):
         return offers
 
     def _build(self, stand: Stand) -> dict[str, _Offer]:
+        """The offers of `stand`. A tool whose scope is not exactly `<source>:read` or `<source>:write` is never
+        offered: no right could be checked for it."""
         offers: dict[str, _Offer] = {}
         for name, source in stand.sources.items():
             for cap in source.capabilities():
+                if cap.scope not in (f"{name}:read", f"{name}:write"):
+                    logger.warning("tool %s of source %s not offered: unexpected scope %r", cap.name, name, cap.scope)
+                    continue
                 offers[cap.name] = _Offer(self._tool(cap, source.purpose), cap, name, cap.scope == f"{name}:write")
         if stand.search_all is not None:
             cap = stand.search_all.capability()  # its handler runs inside the search_all guard

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 
 import pytest
 from fakes import WhoAmISource
@@ -9,6 +10,7 @@ from fastmcp.utilities.tests import asgi_client, asgi_server
 
 from thalamus.core import stand as stand_module
 from thalamus.core.access import Principal, Rights, TomlClients, hash_token
+from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.observability import CallLog
 from thalamus.core.stand import Live
@@ -277,3 +279,24 @@ async def test_requests_without_a_principal_see_no_tools(config, running):
     _, mcp = await running(config({"alpha": "Alpha."}))
     assert await mcp.list_tools() == []
     assert await mcp.get_tool("alpha_whoami") is None
+
+
+class OddScopes(WhoAmISource):
+    """`<name>_whoami` plus tools whose scope is neither `<name>:read` nor `<name>:write`."""
+
+    def capabilities(self):
+        whoami, = super().capabilities()
+        odd = {"admin": f"{self.name}:admin", "foreign": "beta:read", "bare": self.name}
+        return [whoami] + [Capability(f"{self.name}_{v}", "Odd.", scope, whoami.handler, 1.0) for v, scope in odd.items()]
+
+
+async def test_tools_with_odd_scopes_are_not_offered(config, running, built, caplog):
+    built.build = lambda name, section, app: OddScopes(name, purpose=section["purpose"])
+    live, mcp = await running(config({"alpha": "Alpha."}))
+    with caplog.at_level(logging.WARNING):
+        async with asgi_client(mcp, auth="tok-laptop") as client:
+            assert names(await client.list_tools()) == ["alpha_whoami"]
+            refused = await client.call_tool("alpha_foreign", {"text": "x"}, raise_on_error=False)
+    assert refused.is_error and "Unknown tool" in refused.content[0].text
+    assert not live.current.info["alpha"].writable
+    assert "alpha_admin" in caplog.text and "alpha_foreign" in caplog.text and "alpha_bare" in caplog.text
