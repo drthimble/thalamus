@@ -120,6 +120,23 @@ def test_token_file_absolute_and_home(tmp_path, monkeypatch):
     assert tokens == {"a": str(tmp_path / "k"), "b": str(tmp_path / "home" / "k"), "c": "/abs/k"}
 
 
+def test_unexpandable_token_file_drops_the_block(tmp_path):
+    p = write(tmp_path, '[hindsight.h]\nurl="http://h:1"\ntoken_file="~nosuchuser_kp/k"\n'
+                        '[hindsight.ok]\nurl="http://h:1"\n')
+    inc = read_included(p)
+    assert list(inc.connections["hindsight"]) == ["ok"]
+    assert len(inc.warnings) == 1 and "[hindsight.h]" in inc.warnings[0] and "token_file" in inc.warnings[0]
+    assert "nosuchuser_kp" not in inc.warnings[0]
+
+
+def test_relative_include_path_gives_absolute_token_file(tmp_path, monkeypatch):
+    (tmp_path / "sub").mkdir()
+    write(tmp_path / "sub", '[hindsight.h]\nurl="http://h:1"\ntoken_file="k"\n')
+    monkeypatch.chdir(tmp_path)
+    token_file = read_included(Path("sub/spine.toml")).connections["hindsight"]["h"]["token_file"]
+    assert token_file == str(tmp_path / "sub" / "k")
+
+
 @pytest.mark.parametrize("content", [None, b"\xff\xfe\x00", b"a = "])
 def test_unreadable_files_raise_with_path(tmp_path, content):
     p = tmp_path / "spine.toml"

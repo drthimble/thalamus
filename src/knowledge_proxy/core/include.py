@@ -89,7 +89,12 @@ def _connection(kind: str, name: str, block: dict[str, Any], base: Path, warn: l
         warn.append(f"[{kind}.{name}] skipped: {_errors(exc)}")
         return None
     if known.get("token_file"):
-        known["token_file"] = str(base / Path(known["token_file"]).expanduser())
+        try:
+            token_file = Path(known["token_file"]).expanduser()
+        except RuntimeError:  # `~user` unknown, or no home directory: never stops the proxy
+            warn.append(f"[{kind}.{name}] skipped: token_file: cannot expand ~")
+            return None
+        known["token_file"] = str(base / token_file)
     return known
 
 
@@ -115,7 +120,7 @@ def read_included(path: Path) -> Included:
     for kind in INCLUDED_KINDS:
         connections[kind] = {}
         for name, block in _blocks(raw, kind, warn).items():
-            connection = _connection(kind, name, block, path.parent, warn)
+            connection = _connection(kind, name, block, path.parent.absolute(), warn)
             if connection is not None:
                 connections[kind][name] = connection
     banks = _banks(_blocks(raw, "sinks", warn), warn)
