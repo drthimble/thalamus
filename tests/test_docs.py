@@ -15,10 +15,13 @@ DOCS = [
     *sorted((ROOT / "src" / "thalamus" / "sources").glob("*/README.md")),
 ]
 V1 = {  # pattern -> what replaced it
-    r'^\s*type\s*=\s*"(wiki|hindsight|lightrag)"': "a connection key (wiki/hindsight/lightrag = <name>)",
-    r"(?<!token's )\bscopes?\b": "read/write rights",  # a Forgejo token's own scope stays
-    r"\b[a-z_<>]+:(read|write)\b": "read/write rights",
-    r"\bapi_url\b": "web_url + forge",
+    r'\btype\s*=\s*"(wiki|hindsight|lightrag|forgejo)"': "a connection key (wiki/hindsight/lightrag = <name>)",
+    # Exempt: "not the token's scope" (README, wiki README) means a Forgejo token's own scope, not a V1 scope.
+    r"(?<!token's )\bscopes?\b": "read/write rights",
+    r"(?<![\w<])[a-z_<>]+:(read|write)\b": "read/write rights",
+    # Only the V1 config forms: the forge's internal field api_url (forge.py) may be described.
+    r"\bapi_url\s*=": "web_url + forge",
+    r"\bforge\s*=\s*\{": "web_url + forge",
     r"\bkp (serve|app|smoke|token|upstream|validate)\b": "thalamus <command>",
     r"\bKP_[A-Z_]+": "THALAMUS_* or your own variable name",
     r"\bkp-(?!synced\b)[a-z]+": "thalamus-… (volume, smoke dir)",  # .git/kp-synced stays: an interior name
