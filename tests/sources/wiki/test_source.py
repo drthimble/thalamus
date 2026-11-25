@@ -1,4 +1,5 @@
 import asyncio
+import shutil
 
 import pytest
 from fakes import FakeForge, app, serve
@@ -9,7 +10,7 @@ from thalamus.core.drift import HasContract
 from thalamus.core.registry import build_source
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import Searchable
-from thalamus.core.source import Source, SourceError, cancel
+from thalamus.core.source import Source, SourceError, SourceStatus, cancel, source_status
 from thalamus.sources.wiki import WikiSource, build
 from thalamus.sources.wiki.forge import ForgejoForge
 from thalamus.sources.wiki.repo import auth_header
@@ -273,6 +274,42 @@ async def test_a_failed_warm_up_is_logged_not_raised(remote, tmp_path, caplog):
     await source._task  # does not raise
     await source.stop()
     assert "facts_wiki: warm-up failed: SourceError('facts_wiki is unavailable" in caplog.text
+
+
+async def test_wiki_status_after_failed_warm_up(remote, tmp_path):
+    missing = tmp_path / "missing.git"
+    source = make_source(remote, tmp_path, url=missing.as_uri(), pull_ttl="0s")
+    await source.start()
+    await source._task
+    status = await source_status(source)
+    assert status == SourceStatus("error", "facts_wiki is unavailable (no successful sync yet)")
+    assert str(missing) not in status.detail  # neither the URL nor anything in it
+    shutil.copytree(remote.bare, missing)
+    await source.refresh()  # a later tool call syncs: the warm-up's error is gone
+    assert await source_status(source) == SourceStatus("ready")
+    await source.stop()
+
+
+async def test_wiki_status_ready_after_warm_up(remote, tmp_path):
+    source = make_source(remote, tmp_path)
+    await source.start()
+    assert await source_status(source) == SourceStatus("warming")  # the clone runs in the background
+    await source._task
+    assert await source_status(source) == SourceStatus("ready")
+    await source.stop()
+
+
+async def test_wiki_status_reports_the_check(v2_remote, tmp_path):
+    v2_remote.commit("break", {"broken.md": BROKEN})
+    source = make_source(v2_remote, tmp_path, pull_ttl="0s")
+    await source.start()
+    await source._task
+    assert await source_status(source) == SourceStatus("error", "check: 1 errors")
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    await source.refresh()
+    status = await source_status(source)
+    assert status.state == "error" and status.detail.startswith("check could not run: wiki-schema.toml: ")
+    await source.stop()
 
 
 async def test_smoke_ok_without_start(remote, tmp_path, make_semantic):

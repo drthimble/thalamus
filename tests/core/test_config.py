@@ -167,6 +167,15 @@ def test_client_defaults(tmp_path):
     assert (c.read, c.write, c.max_trust, c.wait) == (["@all"], ["agent_wiki"], None, None)
 
 
+def test_app_mode_skips_clients(tmp_path):
+    p = write(tmp_path, "[clients.x]\nnot_a_key = 1\n")
+    assert load_config(p, env={}, clients=False).clients == {}
+    with pytest.raises(ConfigError, match="not_a_key"):
+        load_config(p, env={})
+    write(tmp_path, 'clients = "not a table"\n')
+    assert load_config(p, env={}, clients=False).clients == {}  # not even read
+
+
 def test_client_scopes_key_is_gone(tmp_path):
     with pytest.raises(ConfigError, match="scopes"):
         load(tmp_path, '[clients.c]\ntoken_sha256="' + "a" * 64 + '"\nscopes=[]\n')

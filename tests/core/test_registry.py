@@ -7,8 +7,11 @@ from fakes import FakeSource, app
 
 from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
-from thalamus.core.registry import accept_tools, build_source, build_sources, tool_owners
+from thalamus.core.registry import accept_tools, build_source, build_sources, source_models, tool_owners
 from thalamus.core.resolve import SourceSpec
+from thalamus.sources.hindsight.config import HindsightConfig
+from thalamus.sources.lightrag.config import LightRagConfig
+from thalamus.sources.wiki.config import WikiConfig
 
 GITLAB = {
     "purpose": "p",
@@ -142,3 +145,7 @@ def test_build_sources_refuses_own_ones_that_fail(tmp_path):
         build_sources([spec("x")], app(tmp_path), {"wiki": build})
     with pytest.raises(ConfigError, match="tool 'a_echo' is offered by both 'a' and 'y'"):
         build_sources([spec("a"), spec("y")], app(tmp_path), {"wiki": build})
+
+
+def test_source_models():
+    assert source_models() == {"wiki": WikiConfig, "hindsight": HindsightConfig, "lightrag": LightRagConfig}

@@ -101,10 +101,13 @@ class Live:
         env: Mapping[str, str] | None,
         builders: Mapping[str, SourceBuilder] | None,
         interval: float,
+        clients: bool = True,
     ):
         self.path = Path(path).resolve()
         self.interval = interval
         self.notices: list[str] = []  # since the start, newest last
+        self.last_error: str | None = None  # why the last reload() failed; None after one that worked
+        self._clients = clients  # False: `[clients]` is skipped (`thalamus app`, see load_config)
         self._access = access
         self._env = env
         self._builders = builders
@@ -123,10 +126,11 @@ class Live:
         env: Mapping[str, str] | None = None,
         builders: Mapping[str, SourceBuilder] | None = None,
         interval: float = 2.0,
+        clients: bool = True,
     ) -> Live:
         """Load, build and start. An error of the own file is a ConfigError, as at any start; a missing or broken
-        included file is a warning."""
-        live = cls(path, access, env, builders, interval)
+        included file is a warning. `clients` goes to every load_config."""
+        live = cls(path, access, env, builders, interval, clients)
         draft = await live._prepare(None, live._stamps(()))
         live._seen = draft.seen
         await live._switch(None, draft)
@@ -141,7 +145,7 @@ class Live:
         """The next Stand, with its new instances built but not started; changes nothing. ConfigError: an error of
         the own file. `seen`: stamps taken before reading; a file not in it is stamped before it is read, so a
         change while reading is seen in the next round."""
-        config = load_config(self.path, self._env)
+        config = load_config(self.path, self._env, clients=self._clients)
         stamps = self._stamps(config.include, seen)
         included, warnings = read_includes(config, previous.included if previous else {})
         resolved = resolve(config, included)
@@ -247,9 +251,9 @@ class Live:
             log.warning("%s", notice)
 
     async def reload(self) -> bool:
-        """Build and switch to a new Stand; False, with a warning in the log, if the own file is in error (the last
-        good Stand stays). Runs to its end even if the caller is cancelled: a switch stopped halfway would leave
-        closed guards in the current Stand."""
+        """Build and switch to a new Stand; False, with a warning in the log and the reason in `last_error`, if the own
+        file is in error (the last good Stand stays). Runs to its end even if the caller is cancelled: a switch stopped
+        halfway would leave closed guards in the current Stand."""
         return await asyncio.shield(self._later(self._reload()))
 
     async def _reload(self) -> bool:
@@ -263,12 +267,15 @@ class Live:
                 draft = await self._prepare(previous, seen)
             except ConfigError as exc:
                 log.warning("config %s: %s; keeping the last good state", self.path, exc)
+                self.last_error = str(exc)
                 return False
-            except Exception:
+            except Exception as exc:  # its message may hold a value: name only the type, log the rest
                 log.exception("config %s: reading failed; keeping the last good state", self.path)
+                self.last_error = f"reading failed: {type(exc).__name__}"
                 return False
             self._seen = draft.seen
             await self._switch(previous, draft)
+            self.last_error = None
             return True
 
     async def watch(self) -> None:

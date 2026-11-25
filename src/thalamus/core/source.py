@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import time
 from dataclasses import dataclass, field
-from typing import Protocol, runtime_checkable
+from typing import Literal, Protocol, runtime_checkable
 
 from thalamus.core.capability import Capability
 from thalamus.core.envelope import Trust
@@ -49,6 +49,26 @@ class SmokeResult:
     warnings: list[str] = field(default_factory=list)
 
 
+@dataclass(frozen=True)
+class SourceStatus:
+    """How a running source is doing, for the app's sources page. `detail` is shown there: no secrets."""
+
+    state: Literal["ready", "warming", "error"]
+    detail: str | None = None
+
+
+async def source_status(source: Source) -> SourceStatus:
+    """`source.status()` if the source has one, else ready. Never raises: a failing status() is an error named by
+    its type only (its message may hold a value)."""
+    status = getattr(source, "status", None)
+    if status is None:
+        return SourceStatus("ready")
+    try:
+        return await status()
+    except Exception as exc:
+        return SourceStatus("error", type(exc).__name__)
+
+
 @runtime_checkable
 class Source(Protocol):
     """Contract for a memory source. Rules the interface and the CLI rely on:
@@ -64,6 +84,7 @@ class Source(Protocol):
       failures are reported as `SmokeResult(ok=False, ...)`.
     - `stop()` returns only when the instance no longer touches its data: a new instance of the same name may
       start on the same folder right after (spec §5.7).
+    - Optional, outside the protocol: `async status() -> SourceStatus` for the app (see `source_status`).
     """
 
     name: str

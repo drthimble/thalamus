@@ -198,7 +198,11 @@ def _check_source(name: str, section: Any) -> None:
         raise ConfigError(f"{where}: missing 'bank'")
 
 
-def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = None) -> AppConfig:
+def load_config(
+    path: str | Path | None = None, env: Mapping[str, str] | None = None, *, clients: bool = True
+) -> AppConfig:
+    """`clients=False` (`thalamus app`, whose users live in its database): `[clients]` is neither checked nor read,
+    `AppConfig.clients` is empty."""
     env = os.environ if env is None else env
     path = Path(path or env.get("THALAMUS_CONFIG") or "thalamus.toml").resolve()
     try:
@@ -220,11 +224,12 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
         if not valid_name(name):
             raise ConfigError(f"invalid source name {name!r}: {NAME_RULE}")
         _check_source(name, section)
-    clients = {}
-    for name, section in _table(raw.get("clients", {}), "[clients]").items():
+    client_configs = {}
+    raw_clients = _table(raw.get("clients", {}), "[clients]") if clients else {}
+    for name, section in raw_clients.items():
         if not valid_name(name):
             raise ConfigError(f"invalid client name {name!r}: {NAME_RULE}")
-        clients[name] = parse_section(ClientConfig, section, f"client {name!r}")
+        client_configs[name] = parse_section(ClientConfig, section, f"client {name!r}")
     semantic, search_all = raw.get("semantic"), raw.get("search_all")
     for name, value in (("semantic", semantic), ("search_all", search_all)):
         if value is not None:
@@ -236,7 +241,7 @@ def load_config(path: str | Path | None = None, env: Mapping[str, str] | None = 
         include=include,
         connections=connections,
         sources=sources,
-        clients=clients,
+        clients=client_configs,
         data_dir=data_dir,
         semantic=semantic,
         search_all=search_all,
