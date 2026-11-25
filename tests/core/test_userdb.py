@@ -175,6 +175,7 @@ def test_delete_group_keeps_users(new):
         lambda db, bad: db.save_group(Group(bad)),
         lambda db, bad: db.save_group(Group("team", Rights(read=(bad,)))),
         lambda db, bad: db.add_token("anna", bad, "other", None),
+        lambda db, bad: db.add_token(bad, "laptop", "other", None),
     ],
 )
 @pytest.mark.parametrize("bad", ["Anna", "Pasted Tok3n"])
@@ -205,6 +206,13 @@ def test_last_used_written_at_most_once_a_minute(seeded):
     now[0] += 1
     access.verify(token)
     assert db.tokens()[0].last_used == "2027-01-15T08:01:00+00:00"
+
+
+def test_unparsable_last_used_is_due(seeded):
+    token = seeded.add_token("anna", "laptop", "other", None)
+    seeded.touch(hash_token(token), "not a time")
+    assert DbAccess(seeded, clock=lambda: 1_800_000_000.0).verify(token).token == "laptop"
+    assert seeded.tokens()[0].last_used == "2027-01-15T08:00:00+00:00"
 
 
 def test_touch(seeded):

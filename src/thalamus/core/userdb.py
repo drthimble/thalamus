@@ -115,6 +115,16 @@ def _rights(read: str, write: str, max_trust: str | None) -> Rights:
     )
 
 
+def _due(last_used: str | None, now: float) -> bool:
+    """Whether `last_used` is to be written again; a value that is no ISO time (`touch` takes any string) is due."""
+    if last_used is None:
+        return True
+    try:
+        return now - datetime.fromisoformat(last_used).timestamp() >= TOUCH_EVERY
+    except ValueError:
+        return True
+
+
 def _token_row(row: sqlite3.Row) -> TokenRow:
     return TokenRow(row["user"], row["name"], row["kind"], row["wait"], row["created"], row["last_used"])
 
@@ -235,6 +245,7 @@ class UserDb:
 
     def add_token(self, user: str, name: str, kind: Kind, wait: float | None) -> str:
         """A new token for the user. Returns the token; only its hash is stored."""
+        _check_name(user, "user")  # before naming it in a message: it may come from a form field
         _check_name(name, "token")
         if kind not in get_args(Kind):
             raise DbError(f"token kind must be one of {list(get_args(Kind))}")
@@ -301,7 +312,7 @@ class DbAccess(AccessStore):
             return None
         row, bundles = found
         now = self._clock()
-        if row.last_used is None or now - datetime.fromisoformat(row.last_used).timestamp() >= TOUCH_EVERY:
+        if _due(row.last_used, now):
             self._db.touch(digest, iso(now))
         return Principal(user=row.user, token=row.name, wait=row.wait, bundles=bundles)
 
