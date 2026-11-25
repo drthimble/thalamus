@@ -9,8 +9,8 @@
 # This example is for `thalamus serve` in the container (host 0.0.0.0, port 8000, /run/secrets). `thalamus app`
 # creates its own thalamus.toml in its instance folder with `port = 8700` and passes over [clients.*]: its users,
 # rights and tokens live in its database.
-# Every commented-out `# key = value` line here is valid once the `# [table]` line above it is enabled too: remove
-# the "# " to use it.
+# Every commented-out `# key = value` line here is valid once the `# [table]` line above it (if any) is enabled too:
+# remove the "# " to use it.
 
 # Spine's file: each of its [wikis.*] and each Hindsight bank of its [sinks.*] becomes a source of its own, named
 # like the wiki or the first sink naming the bank, trust conversational, read only. `~` and paths relative to this
