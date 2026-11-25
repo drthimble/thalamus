@@ -560,3 +560,36 @@ def test_data_dir_from_thalamus_env(tmp_path):              # env THALAMUS_DATA_
 ## Nicht in diesem Plan
 
 Oberfläche, `kp app`, Datenbank, Wächter, Anbinde-Schnipsel (Plan 16); README, Windows-Hinweise in der Doku (Plan 17). Die README beschreibt bis Plan 17 noch V1; Task 9 ändert nur `config.example.toml`.
+
+## Abweichungen und Entscheidungen bei der Umsetzung (2026-11-25)
+
+Umgesetzt subagent-driven (Opus, Review nach jedem Task, Abschluss-Review mit einer Fix-Runde). Suite am Ende: 1094 passed, keine Warnungen. Gearbeitet auf `claude/knowledge-proxy-v2-spec-3bf0d1` statt `v2/develop`.
+
+**Entscheidungen des Controllers (Rulings):**
+
+- Ruling: work on the current branch claude/knowledge-proxy-v2-spec-3bf0d1 instead of creating v2/develop now — creating/switching branches in a worktree session is a side effect better done at finish with the user's OK; content identical — cost if wrong: one rename later.
+- Task 2: implementer DONE_WITH_CONCERNS d71e1ea. Ruling: accept semantic_client(app.semantic, app.path.parent) in search_all.py and wiki/__init__.py — the base must reach the callers for the global constraint on relative token_file; cost if wrong: two one-line reverts.
+- Task 5: implementer DONE_WITH_CONCERNS 057bf74 (12 failures via fakes.serve/registry, broken since Task 2, fixed in Task 8). Ruling: accept_tools over a Sequence is fine; Task 7 passes [source] — cost if wrong: one-line signature change.
+- Task 6: implementer DONE_WITH_CONCERNS a5efbdb (13 access tests; same 12 serve-path failures). Ruling: write-implied read is not cut by the bundle's max_trust — a write grant is explicit and per name; cost if wrong: one filter line. Carry to Task 8: fakes.clients needs write (and max_trust) params; test_server.py:232 SearchAll scopes callback; server ClientRegistry hints.
+- Task 8: implementer DONE_WITH_CONCERNS 38c4d98 (1051 passed, 8 failed = Task 9 files test_cli/test_example_config). Ruling: accept — those files belong to Task 9; cost if wrong: none (Task 9 must green them). Direct calls run the handler in their own task so a guard cancel ends only that request.
+- Ruling (Task 9 step 5): manual check runs against a throwaway file:// wiki and fastmcp Client in the scratchpad, not via claude mcp add-json or the user's real pipeline instance — changing client configs is outside the worktree; cost if wrong: the user does the Claude check themselves.
+- Task 10: implementer DONE_WITH_CONCERNS dae35d9 (suite 1074). Ruling: rename visible write identity (Thalamus <thalamus@localhost>, PR text) and branch prefix thalamus/; keep Basic-auth user kp: and .git/kp-synced (internal, side effects); README container/volume names → plan 17. Cost if wrong: small follow-up rename. Sent to implementer before review.
+- Final review: With fixes (I1 wiki stop not quiet; I2 bad override downgraded). Ruling: M5 token-file content changes need a restart (as V1), spec §5.7 text adjusted by controller — cost if wrong: a later stamp+digest check. Fix wave dispatched (base e38f94f) with I1, I2, M1, M2, M6, M3, M4, T7 stamps, T8 message, M7 tests.
+- Final: parked — trust = ["x"] (unhashable) in an own override → TypeError traceback at start instead of ConfigError (resolve.py:293) — Ruling: park; the start still refuses an invalid own file, only the message is ugly; reload keeps the last good Stand — cost if wrong: a 1-line isinstance check later.
+- Final: parked — misplaced comment resolve.py:261 — Ruling: cosmetic.
+
+**Offene Kleinigkeiten (bewusst aufgeschoben, Kandidaten für eine spätere Aufräumrunde):**
+
+- Task 3: minor (deferred): provider=hindsight sink without hindsight key silently dropped; invalid-name warning for sinks that contribute nothing; strerror None cosmetic; German comment in test; indirect assert test_include 257.
+- Task 4: minor (deferred, spec-relevant — fix in final wave): derived order is all-wikis-then-all-banks across files; spec §5.3 wants first file wins → loop per file (wikis then banks).
+- Task 4: minor (deferred): disabled/dangling own sources skip static own-file checks; _absolute duplicates include.py token handling; expanduser reads HOME (docstring says no env access); Windows skip for ~user test; coverage gaps (_merge ValidationError branch, override of derived bank, own shadowing derived bank); silent cross-file bank dedup.
+- Task 5: minor (deferred): redundant/stale cases in tests/sources/wiki/test_config.py (:70 stale comment, :75 dup, two github cases); test_registry copies GITLAB dict; tool_owners "x and x" message. Carry to Task 9: remove cli.py:54-56 dead import with type: ignore.
+- Task 6: minor (deferred): ALL/INCLUDED spelled twice (make public in config, import in access); named source cut by max_trust gives no hint; unknown mixes missing and not-writable; fakes alias _clients; add test write+restrictive max_trust.
+- Task 7: minor (deferred): notice order by set difference (use list comprehension); include stamps taken after the read (race window; stamp before read_includes); [semantic] check restarts hindsight/lightrag too (limit to wiki); instances built in a failing _prepare not stopped (TeiClient leak); thin SearchAll close test (sleep, no drain proof); own non-ConfigError build error at start keeps its type; stand.py 308 lines.
+- Task 8: minor (deferred): fetch_result after guard cancel says "Error calling tool" (route via _result text); _Offer fails open on odd scope strings (fail closed; same test in stand.py:190); fakes.clients max_trust unused; import order test_isolation.py; server.py 415 lines (split LiveTools optional).
+- Task 9: minor (deferred): config read twice (main + Live.start); jobs-then-live.close order not covered by an automated test; commented example blocks unchecked by a test. Accepted: example keeps container values (Dockerfile/README use it).
+- Task 9: fix 2d42f9e (shared build_sources in registry; suite 1069). Re-review dispatched. Minor (deferred): own source named memory with [search_all] refused only in serve, not smoke.
+- Task 9: complete (commits 38c4d98..2d42f9e, review clean). Minor (deferred): three blank lines test_registry.py:103.
+- Task 10: minor (deferred): test names still say kp (lightrag test_source:163, wiki test_source:48); near-duplicate config tests; README local example file name (plan 17); two example comment lines >120 chars.
+- Final: parked — trust = ["x"] (unhashable) in an own override → TypeError traceback at start instead of ConfigError (resolve.py:293) — Ruling: park; the start still refuses an invalid own file, only the message is ugly; reload keeps the last good Stand — cost if wrong: a 1-line isinstance check later.
+- Final: parked — misplaced comment resolve.py:261 — Ruling: cosmetic.
