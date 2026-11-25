@@ -31,6 +31,49 @@ unset = "nicht gesetzt"
 # Die vier Seiten; ihre Köpfe.
 [sources]
 title = "Quellen"
+own_file = "eigene Datei"
+# Eine eingebundene Quelle, die die eigene Datei überschreibt ([sources.<name>] ohne Verbindung).
+overridden = "überschrieben"
+warnings = "Warnungen"
+notices = "Hinweise"
+
+# Warum das letzte Neuladen die Datei nicht übernommen hat (live.last_error): nach dem Speichern
+# auf dieser Seite oder nach einer Änderung von Hand.
+[sources.last_error]
+saved = "Gespeichert, aber nicht übernommen"
+broken = "Datei fehlerhaft, der letzte gute Stand bleibt"
+
+[sources.list]
+title = "Quellen"
+none = "Noch keine Quellen."
+name = "Name"
+kind = "Art"
+origin = "Herkunft"
+trust = "Trust"
+state = "Zustand"
+purpose = "Zweck und Werkzeuge"
+
+[sources.state]
+ready = "bereit"
+warming = "wärmt auf"
+error = "Fehler"
+
+# Warum eine Quelle nicht im Stand ist: enabled = false, oder (eine Warnung oben sagt, warum)
+# ihre Verbindung fehlt oder sie ließ sich nicht bauen.
+[sources.reason]
+disabled = "abgeschaltet"
+inactive = "inaktiv"
+
+[sources.connections]
+title = "Verbindungen"
+none = "Noch keine Verbindungen."
+settings = "Einstellungen"
+
+# [server], [semantic], [search_all]: nur angezeigt.
+[sources.settings]
+title = "Einstellungen der Datei"
+help = "Nur zur Ansicht: diese ändert man von Hand in der Datei."
+unset = "nicht gesetzt"
 
 [tokens]
 title = "Zugänge"

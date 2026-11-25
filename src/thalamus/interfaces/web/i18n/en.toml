@@ -32,6 +32,49 @@ unset = "not set"
 # The four pages; their heads.
 [sources]
 title = "Sources"
+own_file = "own file"
+# An included source the own file overrides ([sources.<name>] without a connection).
+overridden = "overridden"
+warnings = "Warnings"
+notices = "Notices"
+
+# Why the last reload did not take the file (live.last_error): after a save on this page, or a
+# change by hand.
+[sources.last_error]
+saved = "Saved, but not applied"
+broken = "The file has an error; the last good state stays"
+
+[sources.list]
+title = "Sources"
+none = "No sources yet."
+name = "Name"
+kind = "Kind"
+origin = "Origin"
+trust = "Trust"
+state = "State"
+purpose = "Purpose and tools"
+
+[sources.state]
+ready = "ready"
+warming = "warming up"
+error = "error"
+
+# Why a source is not in the live state: enabled = false, or (a warning above says why) its
+# connection is missing or it could not be built.
+[sources.reason]
+disabled = "disabled"
+inactive = "inactive"
+
+[sources.connections]
+title = "Connections"
+none = "No connections yet."
+settings = "Settings"
+
+# [server], [semantic], [search_all]: shown only.
+[sources.settings]
+title = "Settings of the file"
+help = "Shown only: these are changed by hand in the file."
+unset = "not set"
 
 [tokens]
 title = "Access"
