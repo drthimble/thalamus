@@ -651,3 +651,57 @@ Behoben in diesem Plan: `ALL`/`INCLUDED` doppelt geschrieben (Task 3). Die übri
 ## Nicht in diesem Plan
 
 README, `config.example.toml`, Windows-Hinweise in der Doku (Plan 17). Login, Container mit Oberfläche, OAuth (Spec §5.14). Die Karte „Agenten-Zugang“ in Spine (Pipeline-Repo).
+
+## Abweichungen und Entscheidungen bei der Umsetzung (2026-11-25)
+
+Umgesetzt subagent-driven (alle Subagenten Opus, Review nach jedem Task, Abschluss-Review mit einer Fix-Runde).
+Suite am Ende: 1323 passed, keine Warnungen. Branch `v2/plan-16-app` aus `v2/develop` (`a8b3e22`).
+
+**Abnahme (Task 13), Wegwerf-Instanz im Scratchpad, Port 8799, `file://`-Wiki:** `thalamus app --config … --no-browser`
+startet, `--url` liefert die Start-URL (Exit 0); alle vier Seiten im Browser-Fenster der App, Deutsch und Englisch;
+„Erweitert“ `pull_ttl = "1s"` gespeichert (Stand sofort neu, Quelle wärmt auf) und per „Zurücksetzen“ wieder aus der
+TOML entfernt; Token „Claude Code“ angelegt, Schnipsel wie §5.12; fastmcp-Client listet und ruft `demo_wiki_search`;
+`@all` beim Nutzer abgehakt → derselbe Token sieht sofort keine Werkzeuge mehr; Log-Seite zeigt den Aufruf;
+`--quit` beendet (Exit 0), danach `--url` Exit 1; weder Start-Schlüssel noch Token in `logs/thalamus.log` oder
+`data/logs/calls.jsonl`. Kein Eingriff in die Claude-Configs des Nutzers. Beobachtet: die Log-Tabelle scrollt bei
+schmalem Fenster seitlich.
+
+**Entscheidungen des Controllers (Rulings):**
+
+- Task 6 ändert das in Task 5 leer angelegte `interfaces/web/__init__.py` (nur Wortlaut der Dateiliste).
+- Das Test-Fixture `make_web(toml=, files=, builders=, mcp=)` nimmt eigene TOML und eingebundene Dateien (Tasks 8–11).
+- tomlkit im Lock 0.15.2 statt 0.15.3 (einen Tag alt), Untergrenze `>=0.13`: nur Versionen, die mindestens zwei
+  Wochen alt sind.
+- `WikiSource.status()` liest das letzte fertige Prüfergebnis und startet keine Prüfung (der Plan sagte
+  `check.current()`; das konnte auf einer gestoppten Instanz eine Prüfung starten und Seiten warten lassen).
+- `max_trust` in der Datenbank als Trust-Wert wie in der TOML (`"conversational"`).
+- `add_token` prüft den Nutzernamen, bevor er in einer Meldung steht; ein unlesbares `last_used` gilt als fällig.
+- Oberfläche: strenger Modus für fehlende Texte in Tests; nur `lifespan` und `/mcp` gehen ungeprüft am Wächter
+  vorbei (Websockets sonst 1008); auch eine 500 trägt `NO_FRAMING`.
+- `thalamus app` hört auf SIGHUP wie Spine; Text bei belegtem Port exakt `port N is taken; change [server] port in …`;
+  `Instance.secret_path`; `access_log=False` (sonst stünde `/start?key=…` im Log).
+- Aus dem Review von Task 8 in Task 9 übernommen: Zugangsdaten in `*_url`-Werten werden auf der Seite entfernt.
+- Formular-Hilfen (`Form`, `Refusal`, `Refused`, `translated`) in `web/forms.py`; Seitenmodule importieren einander
+  nicht. Die Formulare der Quellen liegen in `sources_edit.py` (eigene `routes`).
+- Rechte-Makros in `_forms.html` statt `_ui.html` (sonst zirkulärer Import; Spine macht es ebenso).
+- Abschluss-Review: Rechte-Warnungen stehen nicht mehr im Stand, die Seite „Quellen“ bildet sie beim Anzeigen
+  (Speichern auf „Nutzer & Gruppen“ lädt den Stand nicht neu); Hinweise sind strukturiert (`Notice`) und
+  erscheinen auf Deutsch und Englisch, im Log englisch (vorher deutscher Text auch auf der englischen Seite).
+- Abschluss-Review, außerdem behoben: Löschen einer Verbindung, über die eine eingebundene Bank läuft, wird
+  abgelehnt; Hinweise zu `[server] host` und „Beenden“; Instanz-Dateien in `.gitignore`; Log-Seite liest im Thread
+  und zeigt ein unlesbares Log als Hinweis; Kleinigkeiten in Tests und Texten.
+
+**Offene Kleinigkeiten (bewusst aufgeschoben, Kandidaten für eine Aufräumrunde):**
+
+- Oberfläche: kein eigenes Seiten-Layout für 404/400 (Starlette-Text); „Zurücksetzen“ zeigt kein `last_error`;
+  `/.well-known/…` bekommt die Sperrseite statt 404; Löschen ohne Rückfrage; Duplikate zwischen Seitenmodulen
+  (`_found`, Formular-Dict, Cookie-Setzen, Art-Namen, Zeitformat, Trust-Liste); `tokens.py` heißt nicht `access.py`;
+  `sources_edit.py` knapp 600 Zeilen; Makro `boxes` kennt Schlüssel der Nutzer-Seite; Löschen eines fehlenden
+  Eintrags meldet „gelöscht“; Log: Job-Ende nicht mit seinem Abholschein verbunden, ganze Datei je Aktualisieren.
+- Rechte-Warnungen und Hinweise nennen nur Nutzer mit Token (über `principals()`), keine Gruppen (§5.7-Beispiel).
+- Start: `--include` wird mit `--quit`/`--url` still übergangen; SIGHUP während `Live.start` nicht abgefangen;
+  fehlende Tests (Sperre ohne Antwort, `--quit`-Zeitlimit über `main`, `StartError`, Token-Log über `main`).
+- Kern: `show()` formatiert Dauern ab 1e6 s wissenschaftlich; `ignore = []` aus dem Formular nicht erreichbar;
+  Inline-Tabelle im Pfad gibt einen rohen `ValueError` (als Ablehnung abgefangen); `synchronous=NORMAL` für WAL;
+  `holder()` lädt alle Nutzer je Anfrage (lokal unkritisch); kein ruff im Projekt.
+- Tests: einige schwache Asserts und kleine Lücken (siehe Reviews; u. a. Windows-Skip für den `~`-Test).
