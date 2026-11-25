@@ -68,7 +68,7 @@ async def test_forge_answer_goes_to_the_log_on_one_line(caplog):
 
 
 def unusable(error: str) -> list[str]:
-    return [f"forge API not usable ({error}); check forge.api_url and the token"]
+    return [f"forge API not usable ({error}); check the wiki connection's forge and web_url, and the token"]
 
 
 NO_PUSH = ["the token's user cannot push to the repository"]

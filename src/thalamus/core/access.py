@@ -42,7 +42,7 @@ class SourceInfo:
 
     trust: Trust
     included: bool  # derived from an included file: part of `@included`
-    writable: bool  # offers a tool with scope `<name>:write`
+    writable: bool  # offers a tool that needs the right to write (`<name>:write`)
 
 
 @dataclass(frozen=True)

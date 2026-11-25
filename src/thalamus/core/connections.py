@@ -82,7 +82,7 @@ class WikiConnection(StrictModel):
     def _cloneable(cls, value: str) -> str:
         # Checked before no_credentials, so an scp-style SSH address gets the message that says why.
         if not _REPO_URL.fullmatch(value):
-            raise ValueError("repo_url must be an http(s):// or file:// address: the proxy clones over http(s) only")
+            raise ValueError("repo_url must be an http(s):// or file:// address: Thalamus clones over http(s) only")
         return no_credentials(value)
 
     @model_validator(mode="after")

@@ -16,6 +16,8 @@ class Capability:
 
     name: str  # full tool name, e.g. "hindsight_recall"
     description: str  # tool-specific text; the interface prepends the source purpose
-    scope: str  # "<source>:read" or "<source>:write", e.g. "hindsight:read"; "" for memory_search_all
+    # the right a call needs: "<source>:read" or "<source>:write"; "" for memory_search_all
+    # (it checks each source's right)
+    scope: str
     handler: Handler
     timeout: float  # seconds; the interface ends a call after it (a ticket keeps waiting for a slow one)

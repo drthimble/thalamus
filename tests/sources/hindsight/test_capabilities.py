@@ -269,7 +269,8 @@ async def test_recall_warns_when_hindsight_cut_the_sources(hindsight_server):
     env = await tools(url)["recall"].handler(query="q", sources=True)
     assert [w.code for w in env.warnings] == ["truncated"]
     message = env.warnings[0].message
-    assert "proxy setting sources_max_tokens=4096" in message  # not a tool parameter
+    assert "setting sources_max_tokens=4096" in message  # not a tool parameter
+    assert "proxy" not in message
     assert "narrower query or a smaller max_tokens" in message  # what the agent itself can do
 
 

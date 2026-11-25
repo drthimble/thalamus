@@ -70,7 +70,7 @@ def test_wiki_connection_defaults():
 
 
 def test_wiki_connection_rejects_ssh_repo_url():
-    with pytest.raises(ValidationError, match="http"):
+    with pytest.raises(ValidationError, match="Thalamus clones over http"):
         WikiConnection(web_url="https://git.x/a/b", repo_url="git@git.x:a/b.git", forge="forgejo")
 
 

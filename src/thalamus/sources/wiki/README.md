@@ -178,7 +178,7 @@ last run.
   wiki-schema.toml); not caused by this call", without server paths. Any other exception is logged with its
   traceback and reported as "unexpected error, see the server log", with no new run until the next HEAD. Without
   `wiki-schema.toml` the wiki is not checked and gets no notice.
-- `managed_by` set and a write `mode` → warning `MANAGED` on `wiki-schema.toml`: "managed by spine: the proxy does
+- `managed_by` set and a write `mode` → warning `MANAGED` on `wiki-schema.toml`: "managed by spine: Thalamus does
   not write here; set mode = "read"". The server still starts; the write tools refuse every call.
 - The write clone never feeds the check: after a `direct_write` the read mirror is due at once, and the next read
   starts the run for the new commit.
@@ -201,7 +201,7 @@ per wiki (`asyncio.Lock`), shielded like the sync. Per call:
 2. `ensure()` (fetch, `reset --hard origin/<branch>`). If the read mirror stands on another commit than
    `origin/<branch>`, it is due at once: an agent told to read the pages again sees what this write saw. Then `clean -fdx`
    and load `wiki-schema.toml`: missing or invalid → refused; `managed_by = "spine"` → "<name> is managed by spine;
-   the proxy does not write to it" (per write, as a pull may bring the marker; the write tools stay registered).
+   Thalamus does not write to it" (per write, as a pull may bring the marker; the write tools stay registered).
 3. With `base`: refuse if a touched path (`path`, `to`) differs between `base` and `origin/<branch>`.
 4. `apply_changes`: in order, refuses paths not in normalized form, ignored paths (source `ignore` plus
    `wiki-schema.toml` `ignore`), symlinks on the way and
@@ -223,7 +223,7 @@ per wiki (`asyncio.Lock`), shielded like the sync. Per call:
    push `HEAD:refs/heads/<that branch>`. If git reports a failure, `ls-remote` looks again: a branch at
    exactly the new commit counts as pushed (its pull request still gets opened); otherwise "nothing was
    written" (with "(write permission or branch protection?)" when there is no branch); no answer → "branch
-   … may exist, look before calling again". Then `forge.open_pr` (body: "Proposed by client `<user>` through
+   … may exist, look before calling again". Then `forge.open_pr` (body: "Proposed by user `<user>` through
    Thalamus.", changed pages in a code block, validator warnings in a code block with up to 50 lines and
    "… and N more", then the agent's description). If that fails, the error names the
    pushed branch and asks the agent to tell the user to open the pull request by hand.

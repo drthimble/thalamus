@@ -81,7 +81,7 @@ class WikiCheck:
             issues = validate_repo(root)
             managed_by = load_schema(schema).managed_by
             if managed_by and self.mode != "read":  # writes are refused at runtime, the setting is wrong
-                message = f'managed by {managed_by}: the proxy does not write here; set mode = "read"'
+                message = f'managed by {managed_by}: Thalamus does not write here; set mode = "read"'
                 issues.insert(0, Issue("MANAGED", "warning", SCHEMA_FILE, 1, message))
             return CheckResult(head, issues)
         except ValidateError as exc:

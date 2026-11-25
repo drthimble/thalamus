@@ -176,7 +176,7 @@ class HindsightTools:
                 extra.append(
                     Notice(
                         "truncated",
-                        f"Hindsight cut the source facts (proxy setting sources_max_tokens={cfg.sources_max_tokens}): "
+                        f"Hindsight cut the source facts (setting sources_max_tokens={cfg.sources_max_tokens}): "
                         "not every id in sources has an item; a narrower query or a smaller max_tokens leaves room "
                         "for more",
                     )
