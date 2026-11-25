@@ -4,6 +4,7 @@ import logging
 import pytest
 from fakes import WhoAmISource
 
+from thalamus.core import stand as stand_module
 from thalamus.core.access import TomlClients, hash_token
 from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
@@ -373,6 +374,21 @@ async def test_reload_finishes_when_its_caller_is_cancelled(files, fake, started
 async def test_watch_picks_up_change(files, started):
     live = await started(files[0], watch=True, interval=0.02)
     files[1].write_text(wiki_block("team") + wiki_block("x"), encoding="utf-8")
+    await until(lambda: "x" in live.current.sources)
+
+
+async def test_include_finished_after_its_read_is_reloaded(files, started, monkeypatch):
+    read_includes = stand_module.read_includes
+
+    def read_then_finish(config, previous):  # Spine finishes the file right after the proxy read it
+        found = read_includes(config, previous)
+        files[1].write_text(wiki_block("team") + wiki_block("x"), encoding="utf-8")
+        monkeypatch.setattr(stand_module, "read_includes", read_includes)
+        return found
+
+    monkeypatch.setattr(stand_module, "read_includes", read_then_finish)
+    live = await started(files[0], watch=True, interval=0.01)
+    assert list(live.current.sources) == ["alpha", "team"]
     await until(lambda: "x" in live.current.sources)
 
 

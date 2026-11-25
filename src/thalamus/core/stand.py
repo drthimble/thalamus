@@ -51,6 +51,7 @@ class _Draft:
     access: AccessStore
     guards: dict[str, Guard]  # the guard of each instance in stand
     new: list[Source]  # the instances built for stand, not started yet
+    seen: dict[Path, Stamp]  # the stamps of the own file and of stand's included files, taken before reading them
 
 
 def _stamp(path: Path) -> Stamp:
@@ -126,9 +127,8 @@ class Live:
         """Load, build and start. An error of the own file is a ConfigError, as at any start; a missing or broken
         included file is a warning."""
         live = cls(path, access, env, builders, interval)
-        seen = live._stamps(())  # before reading: a change while reading is seen in the next round
-        draft = await live._prepare(None)
-        live._seen = live._stamps(draft.stand.config.include, seen)
+        draft = await live._prepare(None, live._stamps(()))
+        live._seen = draft.seen
         await live._switch(None, draft)
         return live
 
@@ -137,10 +137,12 @@ class Live:
         known = known or {}
         return {path: known[path] if path in known else _stamp(path) for path in (self.path, *include)}
 
-    async def _prepare(self, previous: Stand | None) -> _Draft:
+    async def _prepare(self, previous: Stand | None, seen: Mapping[Path, Stamp]) -> _Draft:
         """The next Stand, with its new instances built but not started; changes nothing. ConfigError: an error of
-        the own file."""
+        the own file. `seen`: stamps taken before reading; a file not in it is stamped before it is read, so a
+        change while reading is seen in the next round."""
         config = load_config(self.path, self._env)
+        stamps = self._stamps(config.include, seen)
         included, warnings = read_includes(config, previous.included if previous else {})
         resolved = resolve(config, included)
         warnings += resolved.warnings
@@ -185,7 +187,7 @@ class Live:
         unknown = _unknown_rights(access, info)
         if unknown:  # `access` saw the Stand before these warnings; nothing else differs
             stand = replace(stand, warnings=stand.warnings + tuple(unknown))
-        return _Draft(stand, access, guards, new)
+        return _Draft(stand, access, guards, new, stamps)
 
     def _reusable(self, previous: Stand, spec: SourceSpec, config: AppConfig) -> bool:
         """The previous instance of the spec's name serves it unchanged. Beside the spec, a builder reads `[semantic]`
@@ -258,14 +260,14 @@ class Live:
             seen = self._stamps(previous.config.include)  # stored even if this fails: no warning every round
             self._seen = seen
             try:
-                draft = await self._prepare(previous)
+                draft = await self._prepare(previous, seen)
             except ConfigError as exc:
                 log.warning("config %s: %s; keeping the last good state", self.path, exc)
                 return False
             except Exception:
                 log.exception("config %s: reading failed; keeping the last good state", self.path)
                 return False
-            self._seen = self._stamps(draft.stand.config.include, seen)
+            self._seen = draft.seen
             await self._switch(previous, draft)
             return True
 
