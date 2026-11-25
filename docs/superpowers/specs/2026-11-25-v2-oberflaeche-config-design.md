@@ -349,7 +349,9 @@ der Werkzeuge, die Werkzeuglisten und die Anleitung sind für beide Betriebsarte
   Datei. Ohne neue Abhängigkeit, auf allen Systemen gleich. Speichert die Oberfläche die eigene Datei, baut sie den
   neuen Stand sofort, ohne auf die Prüfung zu warten. Ein Knopf „Neu einlesen“ ist nicht nötig.
 - **Umschalten:** Der neue Stand vergleicht jede Quelle mit der gleichnamigen des alten anhand ihrer wirksamen
-  Einstellungen samt aufgelöster Verbindung und aufgelöstem Token. Gleiche Quellen werden übernommen, ohne Neustart,
+  Einstellungen samt aufgelöster Verbindung und Token-Angabe (`token_file`-Pfad bzw. `token_env`-Name). Ein neuer
+  Token-**Inhalt** unter demselben Pfad wirkt wie in V1 erst nach einem Neustart (Claude, Abschluss-Review 2026-11-25:
+  Token-Dateien werden nicht beobachtet). Gleiche Quellen werden übernommen, ohne Neustart,
   ohne neues Klonen oder Indizieren. Entfernte und geänderte Quellen laufen zuerst aus: Neue Aufrufe auf sie
   bekommen kurz „wird umgestellt, gleich nochmal versuchen“, laufende (auch Abholschein-Jobs und Teile von
   `memory_search_all`) enden normal, spätestens nach dem Zeitlimit ihrer Werkzeuge werden sie abgebrochen. Erst dann
