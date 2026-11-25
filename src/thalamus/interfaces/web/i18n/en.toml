@@ -40,6 +40,12 @@ notices = "Notices"
 # Back from a form whose save the reload took.
 saved = "Saved and applied."
 
+# A source a reload removed: its origin follows in brackets, then the users whose rights
+# name it.
+[sources.notice]
+removed = "{name} removed"
+granted = "granted to {users}"
+
 # Why the last reload did not take the file (live.last_error): after a save on this page, or a
 # change by hand.
 [sources.last_error]

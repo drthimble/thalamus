@@ -22,7 +22,7 @@ from thalamus.core.config import ENV_NAME, AppConfig, source_kind
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
 from thalamus.core.envelope import Trust
 from thalamus.core.source import SourceStatus, source_status
-from thalamus.core.stand import Live, Stand
+from thalamus.core.stand import Live, Stand, rights_warnings
 from thalamus.interfaces.web.fields import flatten
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import web_state
@@ -173,7 +173,7 @@ async def page(request: Request) -> Response:
         sources=await source_rows(live),
         connections=connection_rows(stand),
         settings=file_settings(stand.config),
-        warnings=stand.warnings,
+        warnings=[*stand.warnings, *rights_warnings(live.access, stand.info)],  # rights change without a reload
         notices=live.notices[::-1],
         last_error=live.last_error,
         saved=request.query_params.get("saved") == "1",  # back from a form's save: did the reload take it?

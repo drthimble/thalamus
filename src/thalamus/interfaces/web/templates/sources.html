@@ -1,5 +1,6 @@
 {# The page Sources (web.sources): above, what went wrong (the last error of a reload, the live
-   state's warnings, the notices, newest first); then the cards Sources (the table: name, kind,
+   state's warnings with those of the rights as they are now, the notices of removed sources,
+   newest first); then the cards Sources (the table: name, kind,
    origin, trust, state with its detail, purpose folded when long, tools), Connections and the
    file's own settings ([server], [semantic], [search_all]), shown only: they are changed by hand.
    A token is never shown, only whether it is set and from which environment variable. Each own
@@ -52,7 +53,7 @@
 {% elif saved %}{{ note("ok", t("sources.saved")) }}
 {% endif %}
 {% if warnings %}{% call note("warn", t("sources.warnings")) %}<ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
-{% if notices %}{% call note("info", t("sources.notices")) %}<ul>{% for notice in notices %}<li>{{ notice }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
+{% if notices %}{% call note("info", t("sources.notices")) %}<ul>{% for notice in notices %}<li data-notice="{{ notice.name }}">{{ t("sources.notice.removed", name=notice.name) }} ({{ origin_name(notice.origin) }}){% if notice.users %}, {{ t("sources.notice.granted", users=notice.users|join(", ")) }}{% endif %}</li>{% endfor %}</ul>{% endcall %}{% endif %}
 
 {% call card(t("sources.list.title"), card="sources", id="sources") %}
 {% if sources %}

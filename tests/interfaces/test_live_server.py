@@ -13,7 +13,7 @@ from thalamus.core.access import Principal, Rights, TomlClients, hash_token
 from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.observability import CallLog
-from thalamus.core.stand import Live
+from thalamus.core.stand import Live, rights_warnings
 from thalamus.interfaces.mcp.server import build_server
 
 WAIT = 0.1  # `wait` of the client desktop: a held call gets a ticket
@@ -249,7 +249,7 @@ async def test_job_cancelled_by_its_guard_says_so_on_fetch(config, running, buil
 async def test_right_on_missing_source_is_harmless(config, running):
     clients = {"hermes": (["ghost", "alpha"], None)}
     live, mcp = await running(config({"alpha": "Alpha."}, clients))
-    assert any("ghost" in warning for warning in live.current.warnings)
+    assert any("ghost" in warning for warning in rights_warnings(live.access, live.current.info))
     async with asgi_client(mcp, auth="tok-hermes") as client:
         assert names(await client.list_tools()) == ["alpha_whoami"]
         result = await client.call_tool("alpha_whoami", {"text": "x"})

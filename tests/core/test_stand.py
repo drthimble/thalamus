@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from pathlib import Path
 
 import pytest
 from fakes import WhoAmISource
@@ -10,7 +11,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Envelope, Item, Trust
 from thalamus.core.source import SourceError, cancel
-from thalamus.core.stand import Live
+from thalamus.core.stand import Live, Notice, rights_warnings
 
 HERMES = hash_token("tok-hermes")
 LAPTOP = hash_token("tok-laptop")
@@ -167,17 +168,24 @@ async def test_removed_source_is_stopped_and_noticed(files, fake, started, caplo
     with caplog.at_level(logging.WARNING):
         assert await live.reload() is True
     assert "team" not in live.current.sources and team.stopped
-    notice = f"team entfällt ({files[1]}), freigegeben für hermes"  # laptop reads it only through @all
+    notice = Notice("team", files[1], ("hermes",))  # laptop reads it only through @all
     assert live.notices == [notice]
-    assert notice in caplog.text
-    assert any("hermes" in w and "team" in w for w in live.current.warnings)  # its right names a missing source
+    assert f"team removed ({files[1]}), granted to hermes" in caplog.text
+    assert live.current.warnings == ()  # rights warnings are not part of a Stand: the app changes rights without one
+    assert any("hermes" in w and "team" in w for w in rights_warnings(live.access, live.current.info))
+    assert "rights of 'hermes' name sources that are missing or not writable: team" in caplog.text
+
+
+def test_notice_reads_in_english():
+    assert str(Notice("team", Path("/x/spine.toml"), ("a", "b"))) == "team removed (/x/spine.toml), granted to a, b"
+    assert str(Notice("alpha", None, ())) == "alpha removed (own file)"
 
 
 async def test_removed_own_source_is_noticed(files, started):
     live = await started(files[0])
     files[0].write_text(own_file().replace('[sources.alpha]\nwiki = "facts"', '[sources.beta]\nwiki = "facts"'))
     assert await live.reload() is True
-    assert live.notices == ["alpha entfällt (own file), freigegeben für hermes"]
+    assert live.notices == [Notice("alpha", None, ("hermes",))]
 
 
 async def test_changed_source_drains_first(files, fake, started):

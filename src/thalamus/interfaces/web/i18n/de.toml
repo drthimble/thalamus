@@ -39,6 +39,12 @@ notices = "Hinweise"
 # Zurück von einem Formular, dessen Speichern das Neuladen übernommen hat.
 saved = "Gespeichert und übernommen."
 
+# Eine Quelle, die ein Neuladen entfernt hat: ihre Herkunft folgt in Klammern, dann die
+# Nutzer, deren Rechte sie nennen.
+[sources.notice]
+removed = "{name} entfällt"
+granted = "freigegeben für {users}"
+
 # Warum das letzte Neuladen die Datei nicht übernommen hat (live.last_error): nach dem Speichern
 # auf dieser Seite oder nach einer Änderung von Hand.
 [sources.last_error]

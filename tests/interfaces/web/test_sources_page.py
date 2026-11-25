@@ -5,8 +5,10 @@ import re
 
 from fakes import FakeSource
 
+from thalamus.core.access import Rights
 from thalamus.core.envelope import Trust
 from thalamus.core.source import SourceStatus
+from thalamus.core.userdb import User
 from thalamus.interfaces.web.sources import ConnectionRow, connection_rows, source_rows
 
 TOML = """\
@@ -84,8 +86,24 @@ async def test_warnings_notices_and_last_error(make_web, login):
     assert not await state.live.reload()
     page = (await client.get("/sources")).text
     assert state.live.last_error and "The file has an error; the last good state stays" in page
-    assert page.index("facts_wiki entfällt") < page.index("other entfällt")  # newest first
+    assert page.index("facts_wiki removed (own file)") < page.index("other removed (own file)")  # newest first
+    german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    assert "facts_wiki entfällt (eigene Datei)" in german
     assert "no connection [wikis.nope]" in page  # the warnings of the last good state
+
+
+async def test_notice_names_origin_and_users(make_web, login):
+    state, client = await make_web(toml=WITH_SPINE, files={"spine.toml": SPINE})
+    await login(client, state)
+    state.db.save_user(User("anna", rights=Rights(read=("team",))))
+    state.db.add_token("anna", "laptop", "claude_code", None)
+    (state.instance.config_path.parent / "spine.toml").write_text("", encoding="utf-8")
+    assert await state.live.reload()
+    spine = '<span title="{}">spine.toml</span>'.format(state.live.current.config.include[0])
+    english = (await client.get("/sources")).text
+    assert f"team removed ({spine}), granted to anna</li>" in english
+    german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    assert f"team entfällt ({spine}), freigegeben für anna</li>" in german
 
 
 async def test_disabled_source_listed_inactive(make_web, login):

@@ -9,7 +9,7 @@ import asyncio
 import logging
 import os
 from collections.abc import Callable, Collection, Coroutine, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
@@ -45,6 +45,20 @@ class Stand:
         return [(name, source.trust, source.purpose) for name, source in self.sources.items() if name in readable]
 
 
+@dataclass(frozen=True)
+class Notice:
+    """A source a reload removed: where it came from and the users whose rights name it. The log reads it in English
+    (str); the app's pages render the fields in their language."""
+
+    name: str
+    origin: Path | None  # the included file it derived from; None = the own file
+    users: tuple[str, ...]  # whose rights name it itself (not through @all or @included), in store order
+
+    def __str__(self) -> str:
+        text = f"{self.name} removed ({self.origin or 'own file'})"
+        return text + f", granted to {', '.join(self.users)}" if self.users else text
+
+
 @dataclass
 class _Draft:
     stand: Stand
@@ -66,9 +80,9 @@ def _deadline(source: Source) -> float:
     return max((cap.timeout for cap in source.capabilities()), default=0.0) + GRACE
 
 
-def _unknown_rights(access: AccessStore, info: Mapping[str, SourceInfo]) -> list[str]:
+def rights_warnings(access: AccessStore, info: Mapping[str, SourceInfo]) -> list[str]:
     """A warning per user whose rights name sources the Stand lacks: never an error (§5.5), the right works again
-    once the source is back."""
+    once the source is back. Not part of a Stand: the app changes rights without a reload, so its pages ask anew."""
     unknown: dict[str, set[str]] = {}
     for principal in access.principals():
         names = resolve_rights(principal.bundles, info).unknown
@@ -105,8 +119,9 @@ class Live:
     ):
         self.path = Path(path).resolve()
         self.interval = interval
-        self.notices: list[str] = []  # since the start, newest last
+        self.notices: list[Notice] = []  # since the start, newest last
         self.last_error: str | None = None  # why the last reload() failed; None after one that worked
+        self._rights: list[str] = []  # the rights warnings at the last switch: a new one is logged once
         self._clients = clients  # False: `[clients]` is skipped (`thalamus app`, see load_config)
         self._access = access
         self._env = env
@@ -188,9 +203,6 @@ class Live:
             if search_all is not None:
                 await search_all.close()
             raise
-        unknown = _unknown_rights(access, info)
-        if unknown:  # `access` saw the Stand before these warnings; nothing else differs
-            stand = replace(stand, warnings=stand.warnings + tuple(unknown))
         return _Draft(stand, access, guards, new, stamps)
 
     def _reusable(self, previous: Stand, spec: SourceSpec, config: AppConfig) -> bool:
@@ -238,15 +250,17 @@ class Live:
         for warning in stand.warnings:
             if previous is None or warning not in previous.warnings:
                 log.warning("%s", warning)
+        rights = rights_warnings(draft.access, stand.info)
+        for warning in rights:
+            if warning not in self._rights:
+                log.warning("%s", warning)
+        self._rights = rights
         if previous is None:
             return
         if previous.search_all is not None:
             self._later(self._close_search_all(previous.search_all))
         for name in previous.sources.keys() - stand.sources.keys():
-            notice = f"{name} entfällt ({previous.specs[name].origin or 'own file'})"
-            users = _named_by(name, draft.access)
-            if users:
-                notice += f", freigegeben für {', '.join(users)}"
+            notice = Notice(name, previous.specs[name].origin, tuple(_named_by(name, draft.access)))
             self.notices.append(notice)
             log.warning("%s", notice)
 

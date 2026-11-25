@@ -2,6 +2,7 @@
 and own rights; a group's rights), "New user" and "New group" below. The rights offer `@all`, `@included` and the
 sources of the live state; saved names without a source stay ticked and marked until they are unticked (§5.5)."""
 
+import re
 from html.parser import HTMLParser
 
 from fakes import FakeSource
@@ -30,6 +31,9 @@ wiki = "w"
 purpose = "Notes."
 trust = "conversational"
 """
+
+# A ticked box, its trust hint (if any) and its mark: (value, mark).
+MARK = re.compile(r'value="(\w+)" checked> \1(?:\s*<span class="hint">\w+</span>)?\s*<span[^>]*data-mark="(\w+)"')
 
 
 class Writable(FakeSource):
@@ -170,7 +174,9 @@ async def test_unknown_right_marked_and_kept(make_web, login, post):
     state, client = await _open(make_web, login)
     state.db.save_user(User("anna", rights=Rights(read=("team_old",), write=("notes", "gone"))))
     page = (await client.get("/users")).text
-    assert "team_old" in page and "unknown" in page
+    marks = re.findall(MARK, page)
+    assert ("team_old", "unknown") in marks and ("gone", "unknown") in marks
+    assert ("notes", "not_writable") in marks  # a saved write on a source without a write tool
     r = await post(client, "/users/user", form_of(page, "user-anna"))  # sent unchanged
     assert r.status_code == 303
     assert state.db.user("anna").rights == Rights(read=("team_old",), write=("notes", "gone"))
@@ -256,3 +262,15 @@ async def test_page_in_german(make_web, login):
     _, client = await _open(make_web, login)
     page = (await client.get("/users", headers={"Accept-Language": "de"})).text
     assert "Neuer Nutzer" in page and "Neue Gruppe" in page
+
+
+async def test_rights_warning_follows_saved_rights(make_web, login, post):
+    state, client = await _open(make_web, login)
+    state.db.save_user(User("anna", rights=Rights(read=("notes", "ghost"))))
+    state.db.add_token("anna", "laptop", "claude_code", None)  # rights warnings concern the token holders
+    warning = "rights of &#39;anna&#39; name sources that are missing or not writable: ghost"
+    assert warning in (await client.get("/sources")).text  # no reload: the page asks the rights as they are now
+    form = form_of((await client.get("/users")).text, "user-anna") | {"read": ["notes"]}
+    assert (await post(client, "/users/user", form)).status_code == 303
+    assert state.db.user("anna").rights == Rights(read=("notes",))
+    assert "ghost" not in (await client.get("/sources")).text
