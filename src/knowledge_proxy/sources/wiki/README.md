@@ -182,7 +182,7 @@ last run.
 `WikiMirror` with TTL 0 and a `Git` runner whose commits are by `knowledge-proxy`), one write at a time
 per wiki (`asyncio.Lock`), shielded like the sync. Per call:
 
-1. Check the input without git: client identity (`core.auth.CLIENT`); `title`/`message` one line of at
+1. Check the input without git: client identity (`core.access.CLIENT`); `title`/`message` one line of at
    most 200 characters without control or format characters (Unicode Cc, Cf, Cs, Zl, Zp, e.g. NUL, soft
    hyphen, zero-width joiner, bidi marks; a no-break space is fine); `description` at most 10,000 characters
    without NUL; `max_changes`; page paths as for `read` (`page_path`, normalized; an error names

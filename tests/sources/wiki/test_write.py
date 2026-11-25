@@ -12,7 +12,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.utilities.tests import asgi_client
 from pydantic import ValidationError
 
-from knowledge_proxy.core.auth import CLIENT
+from knowledge_proxy.core.access import CLIENT
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki import build
 from knowledge_proxy.sources.wiki import write as write_module

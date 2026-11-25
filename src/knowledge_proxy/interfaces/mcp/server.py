@@ -19,7 +19,7 @@ from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp.tools import ToolResult
 
 from knowledge_proxy import __version__
-from knowledge_proxy.core.auth import CLIENT, ClientRegistry
+from knowledge_proxy.core.access import CLIENT
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import ServerConfig
 from knowledge_proxy.core.envelope import Trust

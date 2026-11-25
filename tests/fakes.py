@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastmcp import FastMCP
 
-from knowledge_proxy.core.auth import CLIENT, ClientRegistry, hash_token
+from knowledge_proxy.core.access import CLIENT, TomlClients, hash_token
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ClientConfig, ServerConfig
 from knowledge_proxy.core.connections import CONNECTION_KINDS
@@ -30,24 +30,27 @@ def app(data_dir: Path, sources: dict | None = None, **settings) -> AppConfig:
     )
 
 
-def registry(clients: dict[str, list[str]], waits: dict[str, float] | None = None) -> ClientRegistry:
-    """`clients`: name -> scopes. Each client's token is `tok-<name>`, its `wait` the one in `waits` (else none)."""
+def clients(clients: dict[str, list[str]], waits: dict[str, float] | None = None) -> TomlClients:
+    """`clients`: name -> its `read`. Each client's token is `tok-<name>`, its `wait` the one in `waits` (else none)."""
     waits = waits or {}
-    return ClientRegistry(
+    return TomlClients(
         {
-            name: ClientConfig(token_sha256=hash_token(f"tok-{name}"), scopes=scopes, wait=waits.get(name))
-            for name, scopes in clients.items()
+            name: ClientConfig(token_sha256=hash_token(f"tok-{name}"), read=read, wait=waits.get(name))
+            for name, read in clients.items()
         }
     )
+
+
+_clients = clients  # serve's parameter shadows the name
 
 
 def serve(
     sources: list[Source], log: Path | CallLog, clients: dict[str, list[str]], waits=None, **settings
 ) -> FastMCP:
-    """`sources` over MCP for `clients` (see `registry`), calls logged to `log` (a path or a CallLog); `settings`
+    """`sources` over MCP for `clients` (see `clients`), calls logged to `log` (a path or a CallLog); `settings`
     (config, search_all) go to build_server."""
     call_log = log if isinstance(log, CallLog) else CallLog(log)
-    return build_server(sources, registry(clients, waits), call_log, **settings)
+    return build_server(sources, _clients(clients, waits), call_log, **settings)  # Task 8 rebuilds the server
 
 
 class FakeSource:

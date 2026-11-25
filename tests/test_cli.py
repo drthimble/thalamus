@@ -8,7 +8,7 @@ from fastmcp import FastMCP
 
 from knowledge_proxy.cli import cmd_smoke, cmd_upstream, main
 from knowledge_proxy.core import registry
-from knowledge_proxy.core.auth import hash_token
+from knowledge_proxy.core.access import hash_token
 from knowledge_proxy.core.source import SmokeResult
 
 

@@ -10,13 +10,12 @@ import itertools
 import logging
 import re
 import time
-from collections.abc import Callable
 from dataclasses import dataclass, replace
 from typing import Annotated, Protocol, runtime_checkable
 
 from pydantic import Field
 
-from knowledge_proxy.core.auth import CLIENT
+from knowledge_proxy.core.access import GRANT
 from knowledge_proxy.core.capability import Capability
 from knowledge_proxy.core.config import AppConfig, ConfigError, PositiveDuration, StrictModel, parse_section
 from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
@@ -139,25 +138,22 @@ class SearchAll:
         config: SearchAllConfig,
         sources: list[Searchable],
         tei: TeiClient,
-        scopes: Callable[[str | None], frozenset[str]],
     ):
         self.config = config
         self.purpose = config.purpose
         self.sources = sorted(sources, key=lambda s: s.trust.rank)  # stable: config order within a rank
         self.tei = tei
-        self._scopes = scopes  # client name -> its scopes (ClientRegistry.scopes_for)
 
     async def close(self) -> None:
         await self.tei.close()
 
     def _chosen(self, max_trust: int) -> list[Searchable]:
-        client = CLIENT.get()
-        if client is None:
+        grant = GRANT.get()  # the interface sets it per call, like CLIENT
+        if grant is None:
             raise SourceError(f"{TOOL} needs a client identity")
-        scopes = self._scopes(client)
-        chosen = [s for s in self.sources if f"{s.name}:read" in scopes and s.trust.rank <= max_trust]
+        chosen = [s for s in self.sources if s.name in grant.read and s.trust.rank <= max_trust]
         if not chosen:
-            raise SourceError("no sources to search (check max_trust and this client's scopes)")
+            raise SourceError("no sources to search (check max_trust and your rights)")
         return chosen
 
     def _hit(self, name: str, envelope: Envelope, item: Item) -> _Hit:
@@ -299,9 +295,7 @@ class SearchAll:
         )
 
 
-def build_search_all(
-    app: AppConfig, sources: list[Source], scopes: Callable[[str | None], frozenset[str]]
-) -> SearchAll | None:
+def build_search_all(app: AppConfig, sources: list[Source]) -> SearchAll | None:
     """memory_search_all over the sources that implement `Searchable`; None without `[search_all]`."""
     if app.search_all is None:
         return None
@@ -311,4 +305,4 @@ def build_search_all(
     if any(source.name == NAME for source in sources):
         raise ConfigError(f"no source may be named {NAME!r} with [search_all]: tool {TOOL} and scope {SCOPE}")
     searchable = [source for source in sources if isinstance(source, Searchable)]
-    return SearchAll(config, searchable, semantic_client(app.semantic, app.path.parent), scopes)
+    return SearchAll(config, searchable, semantic_client(app.semantic, app.path.parent))

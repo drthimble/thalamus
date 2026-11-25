@@ -19,7 +19,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, model_validator
 
-from knowledge_proxy.core.auth import CLIENT
+from knowledge_proxy.core.access import CLIENT
 from knowledge_proxy.core.envelope import Envelope, Item
 from knowledge_proxy.core.source import SourceError
 from knowledge_proxy.sources.wiki.config import WikiConfig

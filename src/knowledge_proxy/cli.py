@@ -9,7 +9,7 @@ import signal
 import sys
 from pathlib import Path
 
-from knowledge_proxy.core.auth import ClientRegistry, new_token
+from knowledge_proxy.core.access import new_token
 from knowledge_proxy.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
 from knowledge_proxy.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
 from knowledge_proxy.core.observability import CallLog

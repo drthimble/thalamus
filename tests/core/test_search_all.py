@@ -8,11 +8,10 @@ import pytest
 from fake_tei import FakeTei, count_matches
 from fakes import FakeSource, HitSource, app
 
-from knowledge_proxy.core.auth import CLIENT
+from knowledge_proxy.core.access import GRANT, Grant
 from knowledge_proxy.core.config import ConfigError
 from knowledge_proxy.core.envelope import Item, Notice, Trust
 from knowledge_proxy.core.search_all import (
-    SCOPE,
     TOOL,
     SearchAll,
     SearchAllConfig,
@@ -28,7 +27,7 @@ from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
 from knowledge_proxy.core.source import SourceError
 
 
-SCOPES = {"laptop": frozenset({"alpha:read", "beta:read", "gamma:read", SCOPE}), "hermes": frozenset({"alpha:read"})}
+READS = {"laptop": {"alpha", "beta", "gamma"}, "hermes": {"alpha"}}  # the sources each client may read
 
 
 @pytest.fixture
@@ -48,7 +47,7 @@ async def make(reranker):
         tei = TeiClient(semantic, transport=httpx2.MockTransport(reranker.handler))
         made.append(tei)
         settings = SearchAllConfig(**{"purpose": "Everything.", **config})
-        return SearchAll(settings, list(sources), tei, lambda client: SCOPES.get(client, frozenset()))
+        return SearchAll(settings, list(sources), tei)
 
     yield build
     for tei in made:
@@ -56,11 +55,13 @@ async def make(reranker):
 
 
 async def run(search_all, query="apple tree", client="laptop", **kwargs):
-    token = CLIENT.set(client)
+    """Searches with the rights of `client` in READS (none for an unknown one); `client=None`: no rights at all."""
+    grant = None if client is None else Grant(frozenset(READS.get(client, ())), frozenset(), frozenset())
+    token = GRANT.set(grant)
     try:
         return await search_all.search(query, **kwargs)
     finally:
-        CLIENT.reset(token)
+        GRANT.reset(token)
 
 
 def texts(envelope):
@@ -127,8 +128,8 @@ async def test_max_trust_leaves_out_less_trustworthy_sources(make):
     ("client", "max_trust", "message"),
     [
         (None, 4, "memory_search_all needs a client identity"),
-        ("nobody", 4, "no sources to search (check max_trust and this client's scopes)"),
-        ("laptop", 1, "no sources to search (check max_trust and this client's scopes)"),
+        ("nobody", 4, "no sources to search (check max_trust and your rights)"),
+        ("laptop", 1, "no sources to search (check max_trust and your rights)"),
     ],
 )
 async def test_nothing_to_search_is_an_error(make, client, max_trust, message):
@@ -432,9 +433,9 @@ SEMANTIC = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
 
 async def test_build_search_all_takes_the_searchable_sources(tmp_path):
     no_section = app(tmp_path, semantic=SEMANTIC)
-    assert build_search_all(no_section, [HitSource("alpha")], SCOPES.get) is None  # no [search_all]
+    assert build_search_all(no_section, [HitSource("alpha")]) is None  # no [search_all]
     with_section = app(tmp_path, semantic=SEMANTIC, search_all={"purpose": "All."})
-    built = build_search_all(with_section, [HitSource("alpha"), FakeSource("beta")], SCOPES.get)
+    built = build_search_all(with_section, [HitSource("alpha"), FakeSource("beta")])
     assert [s.name for s in built.sources] == ["alpha"]  # FakeSource has no search_hits
     config = built.config
     assert (built.purpose, config.timeout, config.rerank_timeout, config.rerank_texts, config.source_min_score) == (
@@ -462,5 +463,5 @@ async def test_build_search_all_takes_the_searchable_sources(tmp_path):
 def test_build_search_all_rejects(tmp_path, section, semantic, names, needle):
     config = app(tmp_path, semantic=semantic, search_all=section)
     with pytest.raises(ConfigError) as exc:
-        build_search_all(config, [HitSource(n) for n in names], SCOPES.get)
+        build_search_all(config, [HitSource(n) for n in names])
     assert needle in str(exc.value)
