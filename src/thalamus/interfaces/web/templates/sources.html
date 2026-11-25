@@ -2,7 +2,11 @@
    state's warnings, the notices, newest first); then the cards Sources (the table: name, kind,
    origin, trust, state with its detail, purpose folded when long, tools), Connections and the
    file's own settings ([server], [semantic], [search_all]), shown only: they are changed by hand.
-   A token is never shown, only whether it is set and from which environment variable. #}
+   A token is never shown, only whether it is set and from which environment variable. Each own
+   source and connection links to its form, each included source to its override
+   (web.sources_edit), and each card to the forms that add one; a row's anchor (source-<name>,
+   connection-<kind>-<name>) is where a save returns to (?saved=1: the page says whether the
+   reload took the file). #}
 {% extends "base.html" %}
 {% from "_ui.html" import page_head, note, card %}
 {% block title %}{{ t("sources.title") }}{% endblock %}
@@ -27,6 +31,11 @@
 {%- endmacro %}
 
 {# A purpose: a long one shows its start, the whole text folds out below it. #}
+{# The links that add a source or a connection of each kind (`table`: the connection's kind). #}
+{% macro adds(label, path, table) -%}
+<div class="row"><div class="d">{{ label }} {% for kind, name in (("wiki", "Wiki"), ("hindsight", "Hindsight"), ("lightrag", "LightRAG")) %}<a href="{{ path }}?kind={{ ('wikis' if kind == 'wiki' else kind) if table else kind }}">{{ name }}</a>{% if not loop.last %} · {% endif %}{% endfor %}</div></div>
+{%- endmacro %}
+
 {% macro purpose(text) -%}
 {% if text|length > 100 %}<details class="purpose"><summary>{{ text|truncate(100, true, "…", 0) }}</summary>{{ text }}</details>{% else %}{{ text }}{% endif %}
 {%- endmacro %}
@@ -40,6 +49,7 @@
 {% block main %}
 {% if last_error %}
 {% if saved %}{{ note("warn", t("sources.last_error.saved"), last_error) }}{% else %}{{ note("warn", t("sources.last_error.broken"), last_error) }}{% endif %}
+{% elif saved %}{{ note("ok", t("sources.saved")) }}
 {% endif %}
 {% if warnings %}{% call note("warn", t("sources.warnings")) %}<ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
 {% if notices %}{% call note("info", t("sources.notices")) %}<ul>{% for notice in notices %}<li>{{ notice }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
@@ -50,8 +60,10 @@
   <thead><tr><th>{{ t("sources.list.name") }}</th><th class="minor">{{ t("sources.list.kind") }}</th><th class="minor">{{ t("sources.list.origin") }}</th><th>{{ t("sources.list.trust") }}</th><th>{{ t("sources.list.state") }}</th><th>{{ t("sources.list.purpose") }}</th></tr></thead>
   <tbody>
   {% for row in sources %}
-  <tr data-source="{{ row.name }}">
-    <td><b>{{ row.name }}</b>{% if row.overridden %}<span class="chip" data-chip>{{ t("sources.overridden") }}</span>{% endif %}</td>
+  <tr data-source="{{ row.name }}" id="source-{{ row.name }}">
+    <td><b>{{ row.name }}</b>{% if row.overridden %}<span class="chip" data-chip>{{ t("sources.overridden") }}</span>{% endif %}
+      {%- if row.origin or row.overridden %}<a class="act" href="/sources/override/{{ row.name }}">{{ t("sources.edit.override_link") }}</a>
+      {%- else %}<a class="act" href="/sources/source/{{ row.name }}">{{ t("sources.edit.edit") }}</a>{% endif %}</td>
     <td class="minor">{{ kind_name(row.kind) }}</td>
     <td class="minor">{{ origin_name(row.origin) }}</td>
     <td>{{ row.trust.value if row.trust else "–" }}</td>
@@ -64,6 +76,7 @@
 {% else %}
 <div class="help"><p>{{ t("sources.list.none") }}</p></div>
 {% endif %}
+{{ adds(t("sources.edit.new_source"), "/sources/source/new", false) }}
 {% endcall %}
 
 {% call card(t("sources.connections.title"), card="connections", id="connections") %}
@@ -72,8 +85,8 @@
   <thead><tr><th>{{ t("sources.list.name") }}</th><th class="minor">{{ t("sources.list.kind") }}</th><th class="minor">{{ t("sources.list.origin") }}</th><th>{{ t("sources.connections.settings") }}</th></tr></thead>
   <tbody>
   {% for connection in connections %}
-  <tr data-connection="{{ connection.kind }}.{{ connection.name }}">
-    <td><b>{{ connection.name }}</b></td>
+  <tr data-connection="{{ connection.kind }}.{{ connection.name }}"{% if not connection.origin %} id="connection-{{ connection.kind }}-{{ connection.name }}"{% endif %}>
+    <td><b>{{ connection.name }}</b>{% if not connection.origin %}<a class="act" href="/sources/connection/{{ connection.kind }}/{{ connection.name }}">{{ t("sources.edit.edit") }}</a>{% endif %}</td>
     <td class="minor">{{ kind_name(connection.kind) }}</td>
     <td class="minor">{{ origin_name(connection.origin) }}</td>
     <td class="title">{% for key, value in connection.settings.items() %}{{ setting(key, value) }}{% if not loop.last %} · {% endif %}{% endfor %}{% if "token" not in connection.settings %} · token: {{ t("forms.secret.unset") }}{% endif %}</td>
@@ -84,6 +97,7 @@
 {% else %}
 <div class="help"><p>{{ t("sources.connections.none") }}</p></div>
 {% endif %}
+{{ adds(t("sources.edit.new_connection"), "/sources/connection/new", true) }}
 {% endcall %}
 
 {% call card(t("sources.settings.title"), card="settings", id="settings") %}

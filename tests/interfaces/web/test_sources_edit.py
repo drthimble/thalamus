@@ -1,0 +1,275 @@
+"""The page "Sources" (edit): the forms of own connections, own sources (with the generated "Advanced" part) and
+overrides of included sources. A save writes the own file (comments kept, only after the probe), reloads the live
+state and returns to the page; a refusal shows the form again with the inputs and the message, the file untouched.
+A pasted token goes to secrets/ and is never shown again."""
+
+import os
+import stat
+import tomllib
+
+from fakes import FakeSource
+
+from thalamus.core.config import optional_secret
+from thalamus.core.envelope import Trust
+
+TOML = """\
+# The proxy's own file: a comment that every save keeps.
+[server]
+port = 8700
+
+[wikis.w]
+web_url = "https://g.x/a/w"
+repo_url = "https://g.x/a/w.git"
+forge = "forgejo"
+
+[hindsight.mini]
+url = "http://h:8888"
+
+[sources.facts_wiki]
+wiki = "w"
+purpose = "Facts."
+
+[sources.hs]
+hindsight = "mini"
+bank = "knowledge"
+purpose = "Memory."  # the purpose of hs
+"""
+SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nrepo_url = "https://g.x/a/team.git"\nforge = "forgejo"\n'
+WITH_SPINE = 'include = ["spine.toml"]\n\n' + TOML
+NEW_WIKI = {
+    "new": "1",
+    "name": "team2",
+    "web_url": "https://g.x/a/team2",
+    "repo_url": "https://g.x/a/team2.git",
+    "forge": "forgejo",
+    "branch": "",
+    "description": "",
+    "token_mode": "none",
+}
+HS = {"connection": "mini", "bank": "knowledge", "purpose": "Memory.", "trust": "", "enabled": "true"}
+
+
+def _builders():
+    """Fake builders that take the section's trust (else curated) and purpose, as the real ones do."""
+
+    def build(name, section, app):
+        return FakeSource(name, trust=Trust(section.get("trust", "curated")), purpose=section["purpose"])
+
+    return {"wiki": build, "hindsight": build, "lightrag": build}
+
+
+def _doc(state) -> dict:
+    return tomllib.loads(state.instance.config_path.read_text(encoding="utf-8"))
+
+
+async def _open(make_web, login, toml=TOML, **kwargs):
+    kwargs.setdefault("builders", _builders())
+    state, client = await make_web(toml=toml, **kwargs)
+    await login(client, state)
+    return state, client, state.instance.config_path
+
+
+async def test_create_connection_and_source(make_web, login, post):
+    state, client, _ = await _open(make_web, login)
+    form = await client.get("/sources/connection/new?kind=wikis")
+    assert form.status_code == 200 and 'name="web_url"' in form.text
+    assert 'action="/sources/connection/wikis/new"' in form.text
+    r = await post(client, "/sources/connection/wikis/new", NEW_WIKI)
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#connection-wikis-team2"
+    page = await client.get("/sources/source/new?kind=wiki")
+    assert page.status_code == 200 and '<option value="team2"' in page.text and 'name="adv.pull_ttl"' in page.text
+    source = {"new": "1", "kind": "wiki", "name": "team2_wiki", "connection": "team2", "purpose": "Team wiki."}
+    r = await post(client, "/sources/source/new", {**source, "trust": "", "enabled": "true", "mode": "read"})
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-team2_wiki"
+    doc = _doc(state)
+    team2 = {"web_url": "https://g.x/a/team2", "repo_url": "https://g.x/a/team2.git", "forge": "forgejo"}
+    assert doc["wikis"]["team2"] == team2
+    assert doc["sources"]["team2_wiki"] == {"wiki": "team2", "purpose": "Team wiki."}
+    assert "team2_wiki" in state.live.current.sources
+    page = (await client.get("/sources?saved=1")).text
+    assert "Saved and applied" in page and 'id="source-team2_wiki"' in page and 'id="connection-wikis-team2"' in page
+
+
+async def test_comment_in_file_survives_save(make_web, login, post):
+    state, client, path = await _open(make_web, login)
+    r = await post(client, "/sources/source/hs", {**HS, "trust": "selected"})
+    assert r.status_code == 303
+    text = path.read_text(encoding="utf-8")
+    assert "# The proxy's own file: a comment that every save keeps." in text
+    assert 'purpose = "Memory."  # the purpose of hs' in text and _doc(state)["sources"]["hs"]["trust"] == "selected"
+    assert state.live.current.sources["hs"].trust is Trust.SELECTED
+
+
+async def test_invalid_value_shows_error_and_writes_nothing(make_web, login, post):
+    state, client, path = await _open(make_web, login)
+    before = path.read_bytes()
+    r = await post(client, "/sources/source/hs", {**HS, "adv.timeout": "abc"})
+    assert r.status_code == 400 and "timeout" in r.text and 'value="abc"' in r.text and path.read_bytes() == before
+    assert 'aria-invalid="true"' in r.text and "expected a duration" in r.text
+
+
+async def test_probe_refusal_shows_message_and_inputs(make_web, login, post):
+    state, client, path = await _open(make_web, login)
+    before = path.read_bytes()
+    r = await post(client, "/sources/connection/wikis/new", {**NEW_WIKI, "web_url": "https://g.x/only-owner"})
+    assert r.status_code == 400 and path.read_bytes() == before
+    assert "web_url must be the repository" in r.text and 'value="https://g.x/a/team2.git"' in r.text
+    assert "errors.pydantic.dev" not in r.text
+    r = await post(client, "/sources/connection/wikis/new", {**NEW_WIKI, "name": "Team"})
+    assert r.status_code == 400 and 'aria-invalid="true"' in r.text and path.read_bytes() == before
+    german = await post(
+        client, "/sources/connection/wikis/new", {**NEW_WIKI, "name": "Team"}, headers={"Accept-Language": "de"}
+    )
+    assert "Wähle einen Namen" in german.text  # a refusal speaks the request's language
+    r = await post(client, "/sources/connection/wikis/new", {**NEW_WIKI, "name": "w"})
+    assert r.status_code == 400 and "already" in r.text and path.read_bytes() == before
+
+
+async def test_valid_but_harsh_value_is_written(make_web, login, post):
+    state, client, path = await _open(make_web, login)
+    r = await post(client, "/sources/source/hs", {**HS, "adv.timeout": "1s", "adv.explore.timeout": "90s"})
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-hs"
+    hs = _doc(state)["sources"]["hs"]
+    assert hs["timeout"] == "1s" and "explore" not in hs  # 90s is the default: no key
+
+
+async def test_pasted_token_goes_to_secrets(make_web, login, post):
+    state, client, path = await _open(make_web, login)
+    pasted = {"token_mode": "paste", "token_value": "tok-xyz"}
+    r = await post(client, "/sources/connection/wikis/new", {**NEW_WIKI, **pasted})
+    assert r.status_code == 303 and "tok-xyz" not in r.text
+    secret = path.parent / "secrets" / "wikis-team2-token"
+    assert secret.read_text(encoding="ascii") == "tok-xyz"
+    if os.name != "nt":
+        assert stat.S_IMODE(secret.stat().st_mode) == 0o600
+    assert _doc(state)["wikis"]["team2"]["token_file"] == "secrets/wikis-team2-token"
+    form = (await client.get("/sources/connection/wikis/team2")).text
+    page = (await client.get("/sources")).text
+    assert "tok-xyz" not in form and "tok-xyz" not in page and 'value="keep" selected' in form
+    # A refused form with a pasted token never shows it again either.
+    pasted = {"token_mode": "paste", "token_value": "tok-abc", "adv.timeout": "x"}
+    r = await post(client, "/sources/source/hs", {**HS, **pasted})
+    assert r.status_code == 400 and "tok-abc" not in r.text
+
+
+async def test_token_from_environment_and_none(make_web, login, post):
+    state, client, path = await _open(make_web, login)
+    r = await post(client, "/sources/source/hs", {**HS, "token_mode": "env", "token_env": "HS_TOKEN"})
+    assert r.status_code == 303 and _doc(state)["sources"]["hs"]["token_env"] == "HS_TOKEN"
+    before = path.read_bytes()
+    r = await post(client, "/sources/source/hs", {**HS, "token_mode": "env", "token_env": "not a name!"})
+    assert r.status_code == 400 and "not a name!" not in r.text and path.read_bytes() == before
+    r = await post(client, "/sources/source/hs", {**HS, "token_mode": "keep"})
+    assert r.status_code == 303 and _doc(state)["sources"]["hs"]["token_env"] == "HS_TOKEN"
+    r = await post(client, "/sources/source/hs", {**HS, "token_mode": "none"})
+    assert r.status_code == 303 and "token_env" not in _doc(state)["sources"]["hs"]
+
+
+async def test_override_included_source(make_web, login, post):
+    state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
+    spine = (path.parent / "spine.toml").read_bytes()
+    default = state.live.current.sources["team"].purpose
+    form = await client.get("/sources/override/team")
+    assert form.status_code == 200 and "Default (conversational)" in form.text
+    data = {"trust": "curated", "purpose": default, "enabled": "true", "token_mode": "none"}
+    r = await post(client, "/sources/override/team", data)
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-team"
+    assert _doc(state)["sources"]["team"] == {"trust": "curated"}  # the default purpose is left out
+    assert (path.parent / "spine.toml").read_bytes() == spine
+    assert state.live.current.sources["team"].trust is Trust.CURATED
+    assert (await client.get("/sources/override/facts_wiki")).status_code == 404
+
+
+async def test_disable_and_reenable_included_source(make_web, login, post):
+    state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
+    data = {"trust": "", "purpose": "", "token_mode": "none"}
+    r = await post(client, "/sources/override/team", {**data, "enabled": "false"})
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"enabled": False}
+    assert "team" not in state.live.current.sources
+    assert (await client.get("/sources/override/team")).status_code == 200  # disabled, still editable
+    r = await post(client, "/sources/override/team", {**data, "enabled": "true"})
+    assert r.status_code == 303 and "team" not in _doc(state)["sources"]  # an empty override is gone
+    assert "team" in state.live.current.sources
+
+
+async def test_reset_advanced_field_removes_key(make_web, login, post):
+    toml = TOML + 'timeout = "5s"\n\n[sources.hs.explore]\ntimeout = "30s"\n'
+    state, client, path = await _open(make_web, login, toml=toml)
+    form = (await client.get("/sources/source/hs")).text
+    assert 'name="reset" value="explore.timeout"' in form and 'value="30s"' in form and "Default: 1m" in form
+    r = await post(client, "/sources/source/hs", {"reset": "explore.timeout"})
+    assert r.status_code == 303 and r.headers["location"] == "/sources/source/hs#advanced"
+    hs = _doc(state)["sources"]["hs"]
+    assert "explore" not in hs and hs["timeout"] == "5s" and hs["purpose"] == "Memory."
+    r = await post(client, "/sources/source/hs", {"reset": "purpose"})
+    assert r.status_code == 400
+
+
+async def test_delete_own_source(make_web, login, post):
+    state, client, path = await _open(make_web, login)
+    r = await post(client, "/sources/source/facts_wiki/delete")
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#sources"
+    assert "facts_wiki" not in _doc(state)["sources"] and "facts_wiki" not in state.live.current.sources
+    assert (await client.get("/sources/source/facts_wiki")).status_code == 404
+
+
+async def test_delete_connection(make_web, login, post):
+    state, client, path = await _open(make_web, login)
+    before = path.read_bytes()
+    r = await post(client, "/sources/connection/hindsight/mini/delete")
+    assert r.status_code == 400 and "still use this connection: hs" in r.text and path.read_bytes() == before
+    await post(client, "/sources/source/hs/delete")
+    r = await post(client, "/sources/connection/hindsight/mini/delete")
+    assert r.status_code == 303 and "mini" not in _doc(state).get("hindsight", {})
+
+
+async def test_save_that_fails_reload_shows_last_error(make_web, login, post, monkeypatch):
+    monkeypatch.delenv("UNSET_VAR", raising=False)
+
+    def build(name, section, app):  # reads the token as the real builders do
+        optional_secret(section, "token", f"source {name!r}")
+        return FakeSource(name, purpose=section["purpose"])
+
+    builders = {"wiki": build, "hindsight": build, "lightrag": build}
+    state, client, path = await _open(make_web, login, builders=builders)
+    data = {"connection": "w", "purpose": "Facts.", "trust": "", "enabled": "true", "mode": "pr_only"}
+    r = await post(client, "/sources/source/facts_wiki", {**data, "token_mode": "env", "token_env": "UNSET_VAR"})
+    assert r.status_code == 303 and _doc(state)["sources"]["facts_wiki"]["mode"] == "pr_only"
+    assert state.live.last_error and "UNSET_VAR" in state.live.last_error
+    page = (await client.get(r.headers["location"])).text
+    assert "Saved, but not applied" in page and "UNSET_VAR" in page
+
+
+async def test_post_without_session_changes_nothing(make_web, post):
+    state, client = await make_web(toml=TOML)
+    path = state.instance.config_path
+    before = path.read_bytes()
+    r = await post(client, "/sources/source/hs", {**HS, "trust": "curated"})
+    assert r.status_code == 401 and path.read_bytes() == before
+    r = await post(client, "/sources/source/hs/delete")
+    assert r.status_code == 401 and path.read_bytes() == before
+
+
+async def test_unknown_forms_are_404(make_web, login):
+    state, client, _ = await _open(make_web, login)
+    for url in (
+        "/sources/connection/new?kind=nope",
+        "/sources/connection/wikis/nope",
+        "/sources/source/new?kind=nope",
+        "/sources/source/nope",
+    ):
+        assert (await client.get(url)).status_code == 404, url
+
+
+async def test_source_form_shows_advanced_part_and_links(make_web, login):
+    state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
+    form = (await client.get("/sources/source/hs")).text
+    assert '<select name="adv.explore.prefer_observations"' in form and "Default: true" in form
+    assert 'placeholder="1m"' in form and "Time limit of a reflect." in form and "Default (conversational)" in form
+    assert 'action="/sources/source/hs/delete"' in form
+    german = (await client.get("/sources/source/hs", headers={"Accept-Language": "de"})).text
+    assert "Erweitert" in german and "Vorgabe: 1m" in german
+    page = (await client.get("/sources")).text
+    assert 'href="/sources/source/hs"' in page and 'href="/sources/override/team"' in page
+    assert 'href="/sources/connection/hindsight/mini"' in page and 'href="/sources/connection/new?kind=wikis"' in page
+    assert 'href="/sources/connection/wikis/team"' not in page  # an included connection has no form

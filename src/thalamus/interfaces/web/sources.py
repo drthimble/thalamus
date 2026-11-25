@@ -1,13 +1,14 @@
-"""The page "Sources" (GET /sources): the sources of the live state and their connections. Filled in by plan 16,
-tasks 8 and 9.
+"""The page "Sources" (GET /sources): the sources of the live state and their connections, with links to the forms
+of sources_edit (plan 16, task 9), which return here with `?saved=1`.
 
 As Spine's queries/: the page's data comes from functions without a request (source_rows, connection_rows,
 file_settings); the route only renders. No token value ever reaches the page: a token is "set", "env:<NAME>" or
-absent."""
+absent. A URL is shown without its userinfo: `[semantic]` is not checked when the file loads."""
 
 from __future__ import annotations
 
 import asyncio
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -27,6 +28,9 @@ from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import web_state
 
 FILE_SECTIONS = ("server", "semantic", "search_all")  # shown, never edited here: they are changed by hand
+# The userinfo of a URL: whatever stands between "scheme://" (git and curl also read "scheme:///") and the last "@"
+# before the path.
+_USERINFO = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*://+)[^/?#]*@")
 
 
 @dataclass(frozen=True)
@@ -121,11 +125,19 @@ def _shown(value: Any) -> str:
     return str(value)
 
 
+def _no_userinfo(url: str) -> str:
+    """`url` without credentials: https://user:pw@host/x -> https://host/x."""
+    return _USERINFO.sub(r"\1", url)
+
+
 def _settings(section: Mapping[str, Any]) -> dict[str, str]:
-    """A section, flat, as the page shows it: a `<x>token_env`/`<x>token_file` pair becomes one `<x>token`."""
+    """A section, flat, as the page shows it: a `<x>token_env`/`<x>token_file` pair becomes one `<x>token`, a URL
+    (a key `url` or `<x>_url`) loses its userinfo."""
     shown: dict[str, str] = {}
     for key, value in flatten(section).items():
-        if not key.endswith(("token_env", "token_file")):
+        if key.rsplit(".", 1)[-1] == "url" or key.endswith("_url"):
+            shown[key] = _no_userinfo(_shown(value))
+        elif not key.endswith(("token_env", "token_file")):
             shown[key] = _shown(value)
         elif value:
             shown[key.rsplit("_", 1)[0]] = _token(value, key)
@@ -164,7 +176,7 @@ async def page(request: Request) -> Response:
         warnings=stand.warnings,
         notices=live.notices[::-1],
         last_error=live.last_error,
-        saved=False,
+        saved=request.query_params.get("saved") == "1",  # back from a form's save: did the reload take it?
     )
 
 

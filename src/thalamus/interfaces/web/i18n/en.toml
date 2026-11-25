@@ -37,6 +37,8 @@ own_file = "own file"
 overridden = "overridden"
 warnings = "Warnings"
 notices = "Notices"
+# Back from a form whose save the reload took.
+saved = "Saved and applied."
 
 # Why the last reload did not take the file (live.last_error): after a save on this page, or a
 # change by hand.
@@ -75,6 +77,85 @@ settings = "Settings"
 title = "Settings of the file"
 help = "Shown only: these are changed by hand in the file."
 unset = "not set"
+
+# The forms of own connections, own sources and overrides (source_form.html, _source_forms.html).
+[sources.edit]
+edit = "Edit"
+override_link = "Override"
+new_source = "New source:"
+new_connection = "New connection:"
+add_connection = "Add a connection"
+save = "Save"
+delete = "Delete"
+name = "Name"
+name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. It cannot be changed later."
+trust = "Trust"
+trust_default = "Default ({trust})"
+default = "Default"
+enabled = "Active"
+yes = "yes"
+no = "no"
+purpose = "Purpose"
+purpose_help = "For agents: what the source holds and when to use it. Written in English."
+advanced = "Advanced"
+changed = "changed"
+reset = "Reset"
+default_is = "Default: {value}"
+
+[sources.edit.connection]
+title = "Connection {name}"
+new = "New connection ({kind})"
+web_url = "Web address of the repository"
+repo_url = "Clone address"
+forge = "Forge"
+branch = "Branch"
+description = "Description"
+url = "Address"
+
+[sources.edit.source]
+title = "Source {name}"
+new = "New source ({kind})"
+connection = "Connection"
+no_connection = "There is no connection of this kind yet."
+bank = "Bank"
+workspace = "Workspace"
+mode = "Write mode"
+mode_default = "read (default)"
+
+[sources.edit.override]
+title = "Override of {name}"
+purpose_help = "For agents. Left as the included file has it, nothing is written."
+help = "What equals the included file's value is left out of the own file; an override with nothing left is removed."
+
+# The token: how the form sets it. Never shown again once saved.
+[sources.edit.token]
+label = "Token: {state}"
+keep = "Keep"
+paste = "Paste a token"
+env = "From an environment variable"
+none = "None"
+value = "Pasted token"
+variable = "Environment variable"
+help = "A pasted token is stored in secrets/ beside the file and never shown again."
+source_help = "A pasted token is stored in secrets/ beside the file and never shown again. Without a token of its own, the source uses its connection's."
+
+# Why a form was not saved; none repeats a value.
+[sources.edit.errors]
+name = "Choose a name of lowercase letters, digits and _, starting with a letter, at most 40 characters."
+connection_exists = "A connection of this kind and name exists already."
+source_exists = "A source of this name exists already."
+gone = "The file has changed: this entry is no longer as the form shows it. Open the page again."
+connection_missing = "Choose a connection."
+bank_missing = "Name the Hindsight bank."
+purpose_missing = "Describe the purpose of the source."
+token_empty = "Paste the token, or choose another way to set it."
+token_printable = "The pasted token must be printable ASCII (a line break or BOM in it?)."
+token_env = "That is not the name of an environment variable."
+token_mode = "Choose how the token is set."
+advanced = "Some advanced values are invalid; see the marked fields."
+not_written = "The file could not be written: {reason}"
+connection_used = "Sources still use this connection: {names}"
+reset_unknown = "There is no such advanced setting."
 
 [tokens]
 title = "Access"

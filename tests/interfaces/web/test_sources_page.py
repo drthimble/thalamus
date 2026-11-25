@@ -35,7 +35,7 @@ class Broken(FakeSource):
 
 def _row(page: str, name: str) -> str:
     """The table row of the source `name` on the page."""
-    match = re.search(rf'<tr data-source="{name}">(.*?)</tr>', page, re.DOTALL)
+    match = re.search(rf'<tr data-source="{name}"[^>]*>(.*?)</tr>', page, re.DOTALL)
     assert match, name
     return match.group(1)
 
@@ -65,7 +65,7 @@ async def test_state_and_detail_shown(make_web, login):
     await login(client, state)
     assert (await source_rows(state.live))[0].status == SourceStatus("error", "check: 2 errors")
     row = _row((await client.get("/sources")).text, "facts_wiki")
-    assert "check: 2 errors" in row and "error" in row
+    assert "check: 2 errors" in row and '<span class="chip red" data-chip>error</span>' in row
 
 
 async def test_warnings_notices_and_last_error(make_web, login):
@@ -117,7 +117,7 @@ async def test_server_sections_read_only(make_web, login):
     state, client = await make_web(toml=TOML.replace("port = 8700", "port = 8700\nmax_jobs = 25"))
     await login(client, state)
     page = (await client.get("/sources")).text
-    assert "8700" in page and "max_jobs" in page and "25" in page and "[server]" in page
+    assert "port = 8700" in page and "max_jobs = 25" in page and "[server]" in page
     assert "[semantic]" in page and "[search_all]" in page
     assert 'name="port"' not in page and "<input" not in page.split("<main", 1)[1]
 
@@ -144,3 +144,11 @@ async def test_connection_token_never_shown(make_web, login):
     page = (await client.get("/sources")).text
     assert "s3cret" not in page and "t0psecret" not in page and "tok.txt" not in page
     assert "set (environment variable MINI_TOKEN)" in page and "https://g.x/a/team.git" in page
+
+
+async def test_url_credentials_never_shown(make_web, login):
+    semantic = '\n[semantic]\nbase_url = "https://someone:s3cr3tpw@emb.x/v1"\nmodel = "m"\n'
+    state, client = await make_web(toml=TOML + semantic)
+    await login(client, state)
+    page = (await client.get("/sources")).text
+    assert "base_url = https://emb.x/v1" in page and "s3cr3tpw" not in page and "someone" not in page

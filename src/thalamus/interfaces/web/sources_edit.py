@@ -1,0 +1,631 @@
+"""The forms of the page "Sources" (plan 16, task 9): own connections, own sources with their generated "Advanced"
+part (fields.advanced_fields) and overrides of included sources. Each form is a page of its own; the page Sources
+links to them.
+
+A save changes only the own file (state.instance.config_path, never an included one), under state.edit_lock: the
+change is applied to the file read afresh, probe-loaded against the live state's included files, written atomically
+(ConfigEditor), and the live state reloads; then back to the page Sources at the entry's anchor (`?saved=1`: the page
+says whether the reload took it). A refusal shows the form again with status 400, the inputs and the message, and
+the file stays as it was. A key whose value equals the default is left out of the file, so the default applies.
+
+Tokens: `token_mode` keeps the token, takes a pasted one, names an environment variable or sets none. A pasted token
+goes to `secrets/<table>-<name>-token` (write_secret) once the probe has accepted the draft, right before the file is
+replaced; it never appears in a response, and a refused form is shown without it. A token file stays when the mode
+changes: no secret is deleted without need.
+
+As on the page itself, a form's data comes from a function without a request (connection_page, source_page,
+override_page); the routes check, save and render."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping
+import dataclasses
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import tomlkit
+from pydantic_core import PydanticUndefined
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+from starlette.responses import RedirectResponse, Response
+from starlette.routing import Route
+
+from thalamus.core.config import ENV_NAME, source_kind, valid_name
+from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
+from thalamus.core.envelope import Trust
+from thalamus.core.registry import source_models
+from thalamus.core.resolve import resolve
+from thalamus.core.stand import Stand
+from thalamus.core.toml_edit import ConfigEditor, probe_config, remove_table, set_table, write_secret
+from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
+from thalamus.interfaces.web.language import current_language
+from thalamus.interfaces.web.render import render, text
+from thalamus.interfaces.web.state import WebState, web_state
+
+AT = "edit"  # the place of a form page's message: one form per page
+NEW = "new"  # the last part of the address a new entry's form posts to (with the field `new`)
+TABLE = {key: table for table, key in SOURCE_KEY.items()}  # source kind -> its connections' table
+KIND_LABELS = {"wiki": "Wiki", "wikis": "Wiki", "hindsight": "Hindsight", "lightrag": "LightRAG"}
+# The fields of each connection's form, in its model's order: all but the token pair.
+CONNECTION_FIELDS = {
+    kind: tuple(key for key in model.model_fields if key not in ("token_env", "token_file"))
+    for kind, model in CONNECTION_KINDS.items()
+}
+FORGES = ("forgejo", "gitlab")
+WRITE_MODES = ("pr_only", "direct_write")  # a wiki's modes beside the default "read"
+TOKEN_KEYS = ("token_env", "token_file")
+
+
+@dataclass(frozen=True)
+class Refusal:
+    """Why a form was not saved: `message`, a key of the catalogs with `params` (_page makes its text in the
+    request's language), or with `core` a message of the core, shown as it is; the field it is about ("" for none)
+    and the errors of the "Advanced" fields by key. Never holds a value of the form."""
+
+    message: str
+    field: str = ""
+    errors: Mapping[str, str] = dataclasses.field(default_factory=dict)
+    params: Mapping[str, Any] = dataclasses.field(default_factory=dict)
+    core: bool = False
+    at: str = AT
+
+
+class Refused(Exception):
+    def __init__(self, key: str, field: str = "", errors: Mapping[str, str] | None = None, **params: Any) -> None:
+        super().__init__(key)
+        self.refusal = Refusal(key, field, errors or {}, params)
+
+
+@dataclass
+class Form:
+    """The values a form shows (the entry as it is, or a refused form's inputs) and its refusal; `form[name]` is
+    the value of the field `name`, "" if it has none (_forms.html)."""
+
+    values: dict[str, str]
+    refusal: Refusal | None = None
+    at: str = AT
+
+    def __getitem__(self, name: str) -> str:
+        return self.values.get(name, "")
+
+
+@dataclass
+class _Secret:
+    """A pasted token, written by the probe once the draft is accepted."""
+
+    file_name: str
+    value: str
+
+
+@dataclass
+class _Pending:
+    secret: _Secret | None = None
+
+
+def _text(value: Any) -> str:
+    return "" if value is None else str(value)
+
+
+def _token_state(table: Mapping[str, Any]) -> dict[str, Any]:
+    """What a form shows of a token (secret_state in _forms.html): its environment variable or whether it is set.
+    A `token_env` that is no variable name may be the token itself: it counts as set, never shown."""
+    env = table.get("token_env")
+    if isinstance(env, str) and ENV_NAME.fullmatch(env):
+        return {"key_env": env, "key_set": True}
+    return {"key_env": "", "key_set": bool(env or table.get("token_file"))}
+
+
+def _token_values(table: Mapping[str, Any]) -> dict[str, str]:
+    state = _token_state(table)
+    return {"token_mode": "keep" if state["key_set"] else "none", "token_env": state["key_env"]}
+
+
+def _token(form: Mapping[str, str], current: Mapping[str, Any], table: str, name: str, pending: _Pending) -> dict:
+    """The token keys of the form's `token_mode`: `current`'s (keep), a pasted token's file (pending: the probe
+    writes it), an environment variable, or none. The messages never repeat a value."""
+    mode = form.get("token_mode") or "none"
+    if mode == "keep":
+        return {key: current[key] for key in TOKEN_KEYS if current.get(key)}
+    if mode == "paste":
+        value = form.get("token_value", "").strip()
+        if not value:
+            raise Refused("sources.edit.errors.token_empty", "token_value")
+        if not (value.isascii() and value.isprintable()):
+            raise Refused("sources.edit.errors.token_printable", "token_value")
+        pending.secret = _Secret(f"{table}-{name}-token", value)
+        return {"token_file": f"secrets/{pending.secret.file_name}"}
+    if mode == "env":
+        if not ENV_NAME.fullmatch(form.get("token_env", "").strip()):
+            raise Refused("sources.edit.errors.token_env", "token_env")
+        return {"token_env": form["token_env"].strip()}
+    if mode == "none":
+        return {}
+    raise Refused("sources.edit.errors.token_mode", "token_mode")
+
+
+def _inputs(form: Mapping[str, str]) -> dict[str, str]:
+    """A refused form's inputs to fill in again: never the pasted token, nor a `token_env` that is no variable name
+    (it may be the token)."""
+    inputs = {key: value for key, value in form.items() if key != "token_value"}
+    if not ENV_NAME.fullmatch(inputs.get("token_env", "").strip()):
+        inputs["token_env"] = ""
+    return inputs
+
+
+def _current(doc: Mapping[str, Any], *keys: str) -> dict[str, Any] | None:
+    """The table at `keys` of the file, as plain values; None if there is none."""
+    item: Any = doc
+    for key in keys:
+        if not isinstance(item, Mapping) or key not in item:
+            return None
+        item = item[key]
+    if not isinstance(item, Mapping):
+        return None
+    return item.unwrap() if hasattr(item, "unwrap") else dict(item)
+
+
+def _reason(exc: Exception) -> str:
+    """The message of a refused change, without pydantic's links."""
+    return "\n".join(line for line in str(exc).splitlines() if "errors.pydantic.dev" not in line)
+
+
+def _model_default(kind: str, key: str) -> Any:
+    return source_models()[kind].model_fields[key].default
+
+
+# --- the data of the form pages (no request; the template makes the texts) ---
+
+
+def connection_page(stand: Stand, kind: str, name: str | None) -> dict[str, Any] | None:
+    """The form of the own connection [kind.name], or of a new one (name None); None if there is no such
+    connection in the own file or no such kind."""
+    if kind not in CONNECTION_KINDS:
+        return None
+    table: Mapping[str, Any] = {}
+    if name is not None:
+        table = stand.config.connections.get(kind, {}).get(name)  # type: ignore[assignment]
+        if table is None:
+            return None
+    values = {key: _text(table.get(key)) for key in CONNECTION_FIELDS[kind]}
+    if name is None and "forge" in values:
+        values["forge"] = FORGES[0]
+    return {
+        "what": "connection",
+        "kind": kind,
+        "label": KIND_LABELS[kind],
+        "name": name,
+        "action": f"/sources/connection/{kind}/{name or NEW}",
+        "delete": f"/sources/connection/{kind}/{name}/delete" if name else None,
+        "fields": CONNECTION_FIELDS[kind],
+        "forges": [(forge, forge) for forge in FORGES],
+        "token": _token_state(table),
+        "values": {"name": name or "", **values, **_token_values(table)},
+    }
+
+
+def _connection_choices(stand: Stand, kind: str, current: str) -> list[tuple[str, str]]:
+    """The connections of a source of `kind`: the own ones, then those of the included files (the file named), and
+    `current` if it is none of them (its connection is gone: kept, the page warns)."""
+    table = TABLE[kind]
+    choices = [(name, name) for name in stand.config.connections.get(table, {})]
+    for path, inc in stand.included.items():
+        choices += [(name, f"{name} ({path.name})") for name in inc.connections.get(table, {})]
+    seen: set[str] = set()
+    unique = [(value, text) for value, text in choices if not (value in seen or seen.add(value))]
+    if current and current not in seen:
+        unique.append((current, current))
+    return unique
+
+
+def _advanced(kind: str, section: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """The "Advanced" rows of a source of `kind` (field, its default as shown, the choices of a select after "the
+    default", whether the file sets it) and the form values `adv.<key>` of what the file sets."""
+    flat = flatten(section)
+    rows, values = [], {}
+    for f in advanced_fields(kind):
+        choices = ("true", "false") if f.kind == "bool" else f.choices
+        rows.append({"field": f, "default": show(f, f.default), "choices": choices, "changed": f.key in flat})
+        if f.key in flat:
+            values[PREFIX + f.key] = show(f, flat[f.key])
+    return rows, values
+
+
+def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict[str, Any] | None:
+    """The form of the own source `name` (one with a connection key), or of a new source of `kind` (name None);
+    None if there is none."""
+    section: Mapping[str, Any] = {}
+    if name is not None:
+        section = stand.config.sources.get(name)  # type: ignore[assignment]
+        table = source_kind(section) if section is not None else None
+        if table is None:
+            return None
+        kind = SOURCE_KEY[table]
+    if kind not in TABLE:
+        return None
+    trust = section.get("trust")
+    values = {
+        "name": name or "",
+        "kind": kind,
+        "connection": _text(section.get(kind)),
+        "bank": _text(section.get("bank")),
+        "workspace": _text(section.get("workspace")),
+        "purpose": _text(section.get("purpose")),
+        "trust": trust if isinstance(trust, str) else "",
+        "enabled": "false" if section.get("enabled") is False else "true",
+        "mode": _text(section.get("mode")),
+    }
+    choices = _connection_choices(stand, kind, values["connection"])
+    if not values["connection"] and choices:
+        values["connection"] = choices[0][0]
+    advanced, adv_values = _advanced(kind, section)
+    return {
+        "what": "source",
+        "kind": kind,
+        "label": KIND_LABELS[kind],
+        "name": name,
+        "action": f"/sources/source/{name or NEW}",
+        "delete": f"/sources/source/{name}/delete" if name else None,
+        "connections": choices,
+        "default_trust": _model_default(kind, "trust").value,
+        "trusts": [trust.value for trust in Trust],
+        "modes": WRITE_MODES,
+        "advanced": advanced,
+        "token": _token_state(section),
+        "values": {**values, **adv_values, **_token_values(section)},
+    }
+
+
+def _included_section(stand: Stand, name: str) -> dict[str, Any] | None:
+    """The section the included files yield for `name` without the own file's override; None if none does."""
+    sources = {key: raw for key, raw in stand.config.sources.items() if key != name}
+    resolved = resolve(replace(stand.config, sources=sources), list(stand.included.values()))
+    return next((spec.section for spec in resolved.specs if spec.name == name and spec.origin is not None), None)
+
+
+def override_page(stand: Stand, name: str) -> dict[str, Any] | None:
+    """The form of the override of the included source `name`: one an included file yields, or an override in the
+    own file (its source may be gone); None otherwise."""
+    section = stand.config.sources.get(name)
+    if section is not None and source_kind(section) is not None:
+        return None  # an own source
+    included = _included_section(stand, name)
+    if section is None and included is None:
+        return None
+    section = section or {}
+    default_trust = _text((included or {}).get("trust"))
+    default_purpose = _text((included or {}).get("purpose"))
+    trust = section.get("trust")
+    values = {
+        "trust": trust if isinstance(trust, str) else "",
+        "purpose": _text(section.get("purpose")) or default_purpose,
+        "enabled": "false" if section.get("enabled") is False else "true",
+    }
+    return {
+        "what": "override",
+        "kind": "",
+        "name": name,
+        "action": f"/sources/override/{name}",
+        "delete": f"/sources/override/{name}/delete" if name in stand.config.sources else None,
+        "default_trust": default_trust,
+        "trusts": [trust.value for trust in Trust],
+        "defaults": {"trust": default_trust, "purpose": default_purpose},
+        "token": _token_state(section),
+        "values": {**values, **_token_values(section)},
+    }
+
+
+# --- saving ---
+
+
+def _probe(state: WebState, pending: _Pending) -> Callable[[Path], None]:
+    """Probe-load a draft against the live state's included files; once it passes, write a pending pasted token."""
+    included = list(state.live.current.included.values())
+
+    def probe(draft: Path) -> None:
+        probe_config(draft, included)
+        if pending.secret is not None:
+            write_secret(state.instance.config_path, pending.secret.file_name, pending.secret.value)
+
+    return probe
+
+
+async def _save(
+    request: Request,
+    change: Callable[[tomlkit.TOMLDocument], None],
+    pending: _Pending,
+    location: str,
+    refused: Callable[[Refusal], Response],
+) -> Response:
+    """Apply `change` to the own file and reload the live state, then 303 to `location`; a refusal (of the form,
+    the probe or the file system) is `refused`'s page and leaves the file as it was."""
+    state = web_state(request)
+    async with state.edit_lock:
+        editor = ConfigEditor(state.instance.config_path, _probe(state, pending))
+        try:
+            editor.update(change)
+        except Refused as exc:
+            return refused(exc.refusal)
+        except ValueError as exc:  # a ConfigError of the probe, or a table set_table cannot change
+            return refused(Refusal(_reason(exc), core=True))
+        except OSError as exc:
+            reason = exc.strerror or type(exc).__name__
+            return refused(Refusal("sources.edit.errors.not_written", params={"reason": reason}))
+        await state.live.reload()
+    return RedirectResponse(location, status_code=303)
+
+
+async def _form(request: Request) -> dict[str, str]:
+    return {key: value for key, value in (await request.form()).items() if isinstance(value, str)}
+
+
+def _page(request: Request, page: dict[str, Any], refusal: Refusal | None = None, inputs=None) -> Response:
+    """A form page; refused, with status 400, the inputs filled in again and the message in the request's
+    language."""
+    values = {**page["values"], **(_inputs(inputs) if inputs is not None else {})}
+    if refusal is not None and not refusal.core:
+        refusal = replace(refusal, message=text(current_language(request), refusal.message, **refusal.params))
+    form = Form(values, refusal)
+    status = 200 if refusal is None else 400
+    return render(request, "source_form.html", status=status, nav="sources", form=form, page=page)
+
+
+def _found(page: dict[str, Any] | None) -> dict[str, Any]:
+    if page is None:
+        raise HTTPException(404)
+    return page
+
+
+def _new_name(form: Mapping[str, str]) -> str:
+    name = form.get("name", "").strip()
+    if not valid_name(name):
+        raise Refused("sources.edit.errors.name", "name")
+    return name
+
+
+# --- connections ---
+
+
+async def connection_form(request: Request) -> Response:
+    stand = web_state(request).live.current
+    params = request.path_params
+    if "name" in params:
+        return _page(request, _found(connection_page(stand, params["kind"], params["name"])))
+    return _page(request, _found(connection_page(stand, request.query_params.get("kind", ""), None)))
+
+
+def _connection_values(kind: str, form: Mapping[str, str]) -> dict[str, Any]:
+    """The connection's keys of the form: an empty value or the default is left out."""
+    model = CONNECTION_KINDS[kind]
+    values = {}
+    for key in CONNECTION_FIELDS[kind]:
+        value = form.get(key, "").strip()
+        default = model.model_fields[key].default
+        if value and (default is PydanticUndefined or value != default):
+            values[key] = value
+    return values
+
+
+async def save_connection(request: Request) -> Response:
+    stand = web_state(request).live.current
+    kind, path_name = request.path_params["kind"], request.path_params["name"]
+    form = await _form(request)
+    new = form.get("new") == "1"
+    page = _found(connection_page(stand, kind, None if new else path_name))
+
+    def refused(refusal: Refusal) -> Response:
+        return _page(request, page, refusal, form)
+
+    try:
+        name = _new_name(form) if new else path_name
+    except Refused as exc:
+        return refused(exc.refusal)
+    values = _connection_values(kind, form)
+    pending = _Pending()
+
+    def change(doc: tomlkit.TOMLDocument) -> None:
+        current = _current(doc, kind, name)
+        if new and current is not None:
+            raise Refused("sources.edit.errors.connection_exists", "name")
+        if not new and current is None:
+            raise Refused("sources.edit.errors.gone")
+        set_table(doc, [kind, name], values | _token(form, current or {}, kind, name, pending))
+
+    return await _save(request, change, pending, f"/sources?saved=1#connection-{kind}-{name}", refused)
+
+
+async def delete_connection(request: Request) -> Response:
+    stand = web_state(request).live.current
+    kind, name = request.path_params["kind"], request.path_params["name"]
+    page = _found(connection_page(stand, kind, name))
+
+    def change(doc: tomlkit.TOMLDocument) -> None:
+        sources = _current(doc, "sources") or {}
+        users = [key for key, raw in sources.items() if isinstance(raw, Mapping) and raw.get(SOURCE_KEY[kind]) == name]
+        if users:
+            raise Refused("sources.edit.errors.connection_used", names=", ".join(users))
+        remove_table(doc, [kind, name])
+
+    return await _save(request, change, _Pending(), "/sources?saved=1#connections", lambda r: _page(request, page, r))
+
+
+# --- own sources ---
+
+
+async def source_form(request: Request) -> Response:
+    """The form of a source; /sources/source/new?kind=<kind> that of a new one (a source named "new" is edited at
+    its address without `kind`)."""
+    stand = web_state(request).live.current
+    name = request.path_params["name"]
+    if name == NEW and "kind" in request.query_params:
+        return _page(request, _found(source_page(stand, None, request.query_params["kind"])))
+    return _page(request, _found(source_page(stand, name)))
+
+
+def _source_values(kind: str, form: Mapping[str, str], advanced: Mapping[str, Any]) -> dict[str, Any]:
+    """The source's keys of the form, the connection first; what equals the default is left out."""
+    connection = form.get("connection", "").strip()
+    if not connection:
+        raise Refused("sources.edit.errors.connection_missing", "connection")
+    values: dict[str, Any] = {kind: connection}
+    if kind == "hindsight":
+        bank = form.get("bank", "").strip()
+        if not bank:
+            raise Refused("sources.edit.errors.bank_missing", "bank")
+        values["bank"] = bank
+    if kind == "lightrag" and form.get("workspace", "").strip():
+        values["workspace"] = form["workspace"].strip()
+    purpose = form.get("purpose", "").strip()
+    if not purpose:
+        raise Refused("sources.edit.errors.purpose_missing", "purpose")
+    values["purpose"] = purpose
+    trust = form.get("trust", "")
+    if trust and trust != _model_default(kind, "trust").value:
+        values["trust"] = trust
+    if form.get("enabled") == "false":
+        values["enabled"] = False
+    mode = form.get("mode", "")
+    if kind == "wiki" and mode and mode != _model_default(kind, "mode"):
+        values["mode"] = mode
+    return values | nest(advanced)
+
+
+async def save_source(request: Request) -> Response:
+    stand = web_state(request).live.current
+    path_name = request.path_params["name"]
+    form = await _form(request)
+    new = form.get("new") == "1"
+    page = _found(source_page(stand, None, form.get("kind", "")) if new else source_page(stand, path_name))
+    kind = page["kind"]
+
+    def refused(refusal: Refusal) -> Response:
+        return _page(request, page, refusal, form)
+
+    if "reset" in form and not new:
+        return await _reset(request, path_name, kind, form["reset"], refused)
+    advanced, errors = read_form(advanced_fields(kind), form)
+    try:
+        if errors:
+            raise Refused("sources.edit.errors.advanced", errors=errors)
+        name = _new_name(form) if new else path_name
+        values = _source_values(kind, form, advanced)
+    except Refused as exc:
+        return refused(exc.refusal)
+    pending = _Pending()
+
+    def change(doc: tomlkit.TOMLDocument) -> None:
+        current = _current(doc, "sources", name)
+        if new and current is not None:
+            raise Refused("sources.edit.errors.source_exists", "name")
+        if not new and (current is None or source_kind(current) != TABLE[kind]):
+            raise Refused("sources.edit.errors.gone")
+        token = _token(form, current or {}, "sources", name, pending)
+        set_table(doc, ["sources", name], _before_tables(values | token))
+
+    return await _save(request, change, pending, f"/sources?saved=1#source-{name}", refused)
+
+
+def _before_tables(values: Mapping[str, Any]) -> dict[str, Any]:
+    """`values` with its plain keys before its tables, as TOML writes a new table's keys."""
+    return {k: v for k, v in values.items() if not isinstance(v, Mapping)} | {
+        k: v for k, v in values.items() if isinstance(v, Mapping)
+    }
+
+
+async def _reset(request: Request, name: str, kind: str, key: str, refused: Callable[[Refusal], Response]) -> Response:
+    """Remove the "Advanced" key `key` of the source `name`; nothing else of the form is saved."""
+    fields: dict[str, FormField] = {f.key: f for f in advanced_fields(kind)}
+    if key not in fields:
+        return refused(Refusal("sources.edit.errors.reset_unknown"))
+
+    def change(doc: tomlkit.TOMLDocument) -> None:
+        current = _current(doc, "sources", name)
+        if current is None or source_kind(current) != TABLE[kind]:
+            raise Refused("sources.edit.errors.gone")
+        flat = flatten(current)
+        flat.pop(key, None)
+        set_table(doc, ["sources", name], nest(flat))
+
+    return await _save(request, change, _Pending(), f"/sources/source/{name}#advanced", refused)
+
+
+async def delete_source(request: Request) -> Response:
+    stand = web_state(request).live.current
+    name = request.path_params["name"]
+    page = _found(source_page(stand, name))
+
+    def change(doc: tomlkit.TOMLDocument) -> None:
+        current = _current(doc, "sources", name)
+        if current is None or source_kind(current) is None:
+            raise Refused("sources.edit.errors.gone")
+        remove_table(doc, ["sources", name])
+
+    return await _save(request, change, _Pending(), "/sources?saved=1#sources", lambda r: _page(request, page, r))
+
+
+# --- overrides of included sources ---
+
+
+async def override_form(request: Request) -> Response:
+    return _page(request, _found(override_page(web_state(request).live.current, request.path_params["name"])))
+
+
+async def save_override(request: Request) -> Response:
+    stand = web_state(request).live.current
+    name = request.path_params["name"]
+    page = _found(override_page(stand, name))
+    form = await _form(request)
+    defaults = page["defaults"]
+    values: dict[str, Any] = {}
+    trust, purpose = form.get("trust", ""), form.get("purpose", "").strip()
+    if trust and trust != defaults["trust"]:
+        values["trust"] = trust
+    if purpose and purpose != defaults["purpose"]:
+        values["purpose"] = purpose
+    if form.get("enabled") == "false":
+        values["enabled"] = False
+    pending = _Pending()
+
+    def change(doc: tomlkit.TOMLDocument) -> None:
+        current = _current(doc, "sources", name)
+        if current is not None and source_kind(current) is not None:
+            raise Refused("sources.edit.errors.gone")
+        override = values | _token(form, current or {}, "sources", name, pending)
+        if override:
+            set_table(doc, ["sources", name], override)
+        else:
+            remove_table(doc, ["sources", name])
+
+    return await _save(
+        request, change, pending, f"/sources?saved=1#source-{name}", lambda r: _page(request, page, r, form)
+    )
+
+
+async def delete_override(request: Request) -> Response:
+    stand = web_state(request).live.current
+    name = request.path_params["name"]
+    page = _found(override_page(stand, name))
+
+    def change(doc: tomlkit.TOMLDocument) -> None:
+        current = _current(doc, "sources", name)
+        if current is not None and source_kind(current) is not None:
+            raise Refused("sources.edit.errors.gone")
+        remove_table(doc, ["sources", name])
+
+    return await _save(
+        request, change, _Pending(), f"/sources?saved=1#source-{name}", lambda r: _page(request, page, r)
+    )
+
+
+routes = [
+    Route("/sources/connection/new", connection_form),
+    Route("/sources/connection/{kind}/{name}", connection_form),
+    Route("/sources/connection/{kind}/{name}", save_connection, methods=["POST"]),
+    Route("/sources/connection/{kind}/{name}/delete", delete_connection, methods=["POST"]),
+    Route("/sources/source/{name}", source_form),
+    Route("/sources/source/{name}", save_source, methods=["POST"]),
+    Route("/sources/source/{name}/delete", delete_source, methods=["POST"]),
+    Route("/sources/override/{name}", override_form),
+    Route("/sources/override/{name}", save_override, methods=["POST"]),
+    Route("/sources/override/{name}/delete", delete_override, methods=["POST"]),
+]

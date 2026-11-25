@@ -36,6 +36,8 @@ own_file = "eigene Datei"
 overridden = "überschrieben"
 warnings = "Warnungen"
 notices = "Hinweise"
+# Zurück von einem Formular, dessen Speichern das Neuladen übernommen hat.
+saved = "Gespeichert und übernommen."
 
 # Warum das letzte Neuladen die Datei nicht übernommen hat (live.last_error): nach dem Speichern
 # auf dieser Seite oder nach einer Änderung von Hand.
@@ -74,6 +76,86 @@ settings = "Einstellungen"
 title = "Einstellungen der Datei"
 help = "Nur zur Ansicht: diese ändert man von Hand in der Datei."
 unset = "nicht gesetzt"
+
+# Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (source_form.html,
+# _source_forms.html).
+[sources.edit]
+edit = "Bearbeiten"
+override_link = "Überschreiben"
+new_source = "Neue Quelle:"
+new_connection = "Neue Verbindung:"
+add_connection = "Verbindung anlegen"
+save = "Speichern"
+delete = "Löschen"
+name = "Name"
+name_help = "Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe; höchstens 40 Zeichen. Später nicht änderbar."
+trust = "Vertrauen"
+trust_default = "Vorgabe ({trust})"
+default = "Vorgabe"
+enabled = "Aktiv"
+yes = "ja"
+no = "nein"
+purpose = "Zweck"
+purpose_help = "Für Agenten: was die Quelle enthält und wann man sie nutzt. Auf Englisch."
+advanced = "Erweitert"
+changed = "geändert"
+reset = "Zurücksetzen"
+default_is = "Vorgabe: {value}"
+
+[sources.edit.connection]
+title = "Verbindung {name}"
+new = "Neue Verbindung ({kind})"
+web_url = "Webadresse des Repositorys"
+repo_url = "Klon-Adresse"
+forge = "Forge"
+branch = "Branch"
+description = "Beschreibung"
+url = "Adresse"
+
+[sources.edit.source]
+title = "Quelle {name}"
+new = "Neue Quelle ({kind})"
+connection = "Verbindung"
+no_connection = "Es gibt noch keine Verbindung dieser Art."
+bank = "Bank"
+workspace = "Workspace"
+mode = "Schreibmodus"
+mode_default = "read (Vorgabe)"
+
+[sources.edit.override]
+title = "Überschreibung von {name}"
+purpose_help = "Für Agenten. So belassen, wie die eingebundene Datei ihn hat, wird nichts geschrieben."
+help = "Was dem Wert der eingebundenen Datei entspricht, fehlt in der eigenen Datei; eine Überschreibung ohne Inhalt wird entfernt."
+
+# Das Token: wie das Formular es setzt. Nach dem Speichern nie wieder angezeigt.
+[sources.edit.token]
+label = "Token: {state}"
+keep = "Behalten"
+paste = "Token einfügen"
+env = "Aus einer Umgebungsvariable"
+none = "Keins"
+value = "Eingefügtes Token"
+variable = "Umgebungsvariable"
+help = "Ein eingefügtes Token liegt danach in secrets/ neben der Datei und wird nie wieder angezeigt."
+source_help = "Ein eingefügtes Token liegt danach in secrets/ neben der Datei und wird nie wieder angezeigt. Ohne eigenes Token nimmt die Quelle das ihrer Verbindung."
+
+# Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
+[sources.edit.errors]
+name = "Wähle einen Namen aus Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe, höchstens 40 Zeichen."
+connection_exists = "Eine Verbindung dieser Art und dieses Namens gibt es schon."
+source_exists = "Eine Quelle dieses Namens gibt es schon."
+gone = "Die Datei hat sich geändert: dieser Eintrag ist nicht mehr so, wie das Formular ihn zeigt. Öffne die Seite neu."
+connection_missing = "Wähle eine Verbindung."
+bank_missing = "Nenne die Hindsight-Bank."
+purpose_missing = "Beschreibe den Zweck der Quelle."
+token_empty = "Füge das Token ein oder wähle einen anderen Weg."
+token_printable = "Das eingefügte Token muss druckbares ASCII sein (ein Zeilenumbruch oder BOM darin?)."
+token_env = "Das ist kein Name einer Umgebungsvariable."
+token_mode = "Wähle, wie das Token gesetzt wird."
+advanced = "Einige erweiterte Werte sind ungültig; siehe die markierten Felder."
+not_written = "Die Datei ließ sich nicht schreiben: {reason}"
+connection_used = "Quellen nutzen diese Verbindung noch: {names}"
+reset_unknown = "Diese erweiterte Einstellung gibt es nicht."
 
 [tokens]
 title = "Zugänge"

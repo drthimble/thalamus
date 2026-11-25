@@ -1,0 +1,126 @@
+{# The fields of the forms of Sources (web.sources_edit), after Spine's _settings_sinks.html: an
+   own connection (connection_fields), an own source with its "Advanced" part (source_fields) and
+   the override of an included source (override_fields). `form` holds the values and the refusal
+   (_forms.html), `page` the rest (sources_edit.connection_page, source_page, override_page). A
+   select whose first choice is "the default" (value "") leaves the key out of the file. A token
+   is never shown: the field says only whether it is set, and a pasted one is never filled in
+   again. #}
+{% from "_forms.html" import text_field, select_field, secret_state, marked %}
+
+{# The page's title: what it edits, or what it adds. #}
+{% macro title(page) -%}
+{% if page.what == "connection" %}{% if page.name %}{{ t("sources.edit.connection.title", name=page.name) }}{% else %}{{ t("sources.edit.connection.new", kind=page.label) }}{% endif %}
+{%- elif page.what == "source" %}{% if page.name %}{{ t("sources.edit.source.title", name=page.name) }}{% else %}{{ t("sources.edit.source.new", kind=page.label) }}{% endif %}
+{%- else %}{{ t("sources.edit.override.title", name=page.name) }}{% endif %}
+{%- endmacro %}
+
+{# A select whose first choice, "" (the key left out), names the default `default`; then `values`. #}
+{% macro default_select(form, label, name, default, values) -%}
+    <label class="field">{{ label }}
+      <select name="{{ name }}"{{ marked(form, name) }}><option value=""{% if not form[name] %} selected{% endif %}>{{ default }}</option>{% for value in values %}<option value="{{ value }}"{% if value == form[name] %} selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+    </label>
+{%- endmacro %}
+
+{# A new entry's name (with the field `new`, which makes the save add it); an entry's own name is
+   in the address and stays. #}
+{% macro name_field(form, page) -%}
+{% if not page.name %}
+    <input type="hidden" name="new" value="1">
+    {{ text_field(form, t("sources.edit.name"), "name", also="name-help") }}
+    <span class="hint wide" id="name-help">{{ t("sources.edit.name_help") }}</span>
+{% endif %}
+{%- endmacro %}
+
+{% macro trust_field(form, page) -%}
+{% set default = t("sources.edit.trust_default", trust=page.default_trust) if page.default_trust else t("sources.edit.default") %}
+{{ default_select(form, t("sources.edit.trust"), "trust", default, page.trusts) }}
+{%- endmacro %}
+
+{% macro enabled_field(form) -%}
+{{ select_field(form, t("sources.edit.enabled"), "enabled", [("true", t("sources.edit.yes")), ("false", t("sources.edit.no"))]) }}
+{%- endmacro %}
+
+{% macro purpose_field(form, help) -%}
+    <label class="field wide">{{ t("sources.edit.purpose") }}
+      <textarea name="purpose" rows="3"{{ marked(form, "purpose", "purpose-help") }}>{{ form["purpose"] }}</textarea>
+    </label>
+    <span class="hint wide" id="purpose-help">{{ help }}</span>
+{%- endmacro %}
+
+{# The token: keep it (while one is set), paste one (to secrets/), name an environment variable, or
+   none. The field never shows the token. #}
+{% macro token_fields(form, page, help) -%}
+{% set keep = [("keep", t("sources.edit.token.keep"))] if page.token.key_set else [] %}
+{% set modes = keep + [("paste", t("sources.edit.token.paste")), ("env", t("sources.edit.token.env")), ("none", t("sources.edit.token.none"))] %}
+{{ select_field(form, t("sources.edit.token.label", state=secret_state(page.token)), "token_mode", modes, also="token-help") }}
+    <label class="field">{{ t("sources.edit.token.value") }}
+      <input type="password" name="token_value" autocomplete="new-password"{{ marked(form, "token_value", "token-help") }}>
+    </label>
+{{ text_field(form, t("sources.edit.token.variable"), "token_env", "MY_TOKEN", also="token-help") }}
+    <span class="hint wide" id="token-help">{{ help }}</span>
+{%- endmacro %}
+
+{# The fields of an own connection: those of its model, the token last. #}
+{% macro connection_fields(form, page) -%}
+{{ name_field(form, page) }}
+{% for key in page.fields %}
+{% if key == "forge" %}{{ select_field(form, t("sources.edit.connection.forge"), "forge", page.forges) }}
+{% elif key == "branch" %}{{ text_field(form, t("sources.edit.connection.branch"), "branch", "main") }}
+{% else %}{% set label = "sources.edit.connection." ~ key %}{{ text_field(form, t(label), key, cls="grow") }}{% endif %}
+{% endfor %}
+{{ token_fields(form, page, t("sources.edit.token.help")) }}
+{%- endmacro %}
+
+{# The "Advanced" part of a source: a field per key of its model outside the core form, with its
+   default, the mark "changed" while the file sets it, its help, its error, and "Reset", which
+   sends only the form "reset" (attribute form): it removes that key and saves nothing else. A
+   field with a value or an error opens the part. #}
+{% macro advanced(form, page) -%}
+{% set errors = form.refusal.errors if form.refusal else {} %}
+<details class="advanced" id="advanced"{% if errors or page.advanced|selectattr("changed")|list %} open{% endif %}>
+  <summary>{{ t("sources.edit.advanced") }}</summary>
+  <fieldset>
+  {% for row in page.advanced %}{% set f = row.field %}{% set name = "adv." ~ f.key %}{% set id = "adv-" ~ f.key %}
+  {% set attrs %} id="{{ id }}" aria-describedby="{{ id }}-help{% if errors[f.key] %} {{ id }}-error{% endif %}"{% if errors[f.key] %} aria-invalid="true"{% endif %}{% endset %}
+  <div class="field grow" data-field="{{ f.key }}">
+    <label for="{{ id }}">{{ f.key }}{% if row.changed %} <span class="chip" data-chip>{{ t("sources.edit.changed") }}</span>{% endif %}</label>
+    {% if row.choices %}<select name="{{ name }}"{{ attrs }}><option value="">{{ t("sources.edit.default_is", value=row.default) }}</option>{% for choice in row.choices %}<option value="{{ choice }}"{% if choice == form[name] %} selected{% endif %}>{{ choice }}</option>{% endfor %}</select>
+    {% elif f.kind == "lines" %}<textarea name="{{ name }}" rows="3" placeholder="{{ row.default }}"{{ attrs }}>{{ form[name] }}</textarea>
+    {% else %}<input type="text" name="{{ name }}" value="{{ form[name] }}" placeholder="{{ row.default }}"{{ attrs }}>{% endif %}
+    <span class="hint" id="{{ id }}-help">{{ t("sources.edit.default_is", value=row.default) }}{% if f.help %} · {{ f.help }}{% endif %}</span>
+    {% if errors[f.key] %}<span class="hint error" id="{{ id }}-error">{{ errors[f.key] }}</span>{% endif %}
+    {% if row.changed and page.name %}<button class="btn plain small" type="submit" form="reset" name="reset" value="{{ f.key }}">{{ t("sources.edit.reset") }}</button>{% endif %}
+  </div>
+  {% endfor %}
+  </fieldset>
+</details>
+{%- endmacro %}
+
+{# The fields of an own source: its connection (own and included ones of its kind), the bank or the
+   workspace, trust, active, a wiki's write mode, the purpose, the token, then "Advanced". #}
+{% macro source_fields(form, page) -%}
+{{ name_field(form, page) }}
+    <input type="hidden" name="kind" value="{{ page.kind }}">
+{{ select_field(form, t("sources.edit.source.connection"), "connection", page.connections) }}
+{% if not page.connections %}
+    <span class="hint wide">{{ t("sources.edit.source.no_connection") }} <a href="/sources/connection/new?kind={{ 'wikis' if page.kind == 'wiki' else page.kind }}">{{ t("sources.edit.add_connection") }}</a></span>
+{% endif %}
+{% if page.kind == "hindsight" %}{{ text_field(form, t("sources.edit.source.bank"), "bank") }}{% endif %}
+{% if page.kind == "lightrag" %}{{ text_field(form, t("sources.edit.source.workspace"), "workspace") }}{% endif %}
+{{ trust_field(form, page) }}
+{{ enabled_field(form) }}
+{% if page.kind == "wiki" %}{{ default_select(form, t("sources.edit.source.mode"), "mode", t("sources.edit.source.mode_default"), page.modes) }}{% endif %}
+{{ purpose_field(form, t("sources.edit.purpose_help")) }}
+{{ token_fields(form, page, t("sources.edit.token.source_help")) }}
+{{ advanced(form, page) }}
+{%- endmacro %}
+
+{# The fields of an override: trust, active, purpose and token; what equals the included file's
+   value is left out, an empty override removed. #}
+{% macro override_fields(form, page) -%}
+{{ trust_field(form, page) }}
+{{ enabled_field(form) }}
+{{ purpose_field(form, t("sources.edit.override.purpose_help")) }}
+{{ token_fields(form, page, t("sources.edit.token.source_help")) }}
+    <span class="hint wide">{{ t("sources.edit.override.help") }}</span>
+{%- endmacro %}

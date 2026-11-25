@@ -141,6 +141,11 @@ input[type=number]{width:90px}
 .hint.check{padding-bottom:7px}
 /* A hint on a line of its own in a form, right after the field it is about. */
 .hint.wide{flex:1 1 100%}
+.hint.error{color:var(--red)}
+/* The "Advanced" part of a source's form: a line of its own, its fields wrapping. */
+details.advanced{flex:1 1 100%}
+details.advanced>summary{padding:4px 0 10px;font-size:12px;color:var(--muted);cursor:pointer}
+details.advanced .field .chip{margin-left:4px}
 .help{padding:0 16px 14px;font-size:12.5px;color:var(--muted)}
 .help p{margin:8px 0 0;overflow-wrap:anywhere}
 .help.plain{padding:0}
@@ -179,6 +184,7 @@ table.list td{padding:8px 10px;border-top:1px solid var(--line2);vertical-align:
 table.list th:first-child,table.list td:first-child{padding-left:16px;width:1%}
 table.list td.title{width:100%;min-width:12em;overflow-wrap:anywhere}
 table.list td.title .sub{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
+table.list td .act{display:block;margin-top:2px;font-size:12px}   /* a row's link to its form */
 table.list td:not(.title):not(:first-child){white-space:nowrap;color:var(--muted)}
 
 /* --- a page without the sidebar: the locked page, the refused request ------------------------ */
