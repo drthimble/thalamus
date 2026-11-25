@@ -405,6 +405,10 @@ Texte in `i18n/{de,en}.toml` wie in der App.
      Feldname, Typ, Vorgabe und eine kurze Hilfe aus dem Modell. So bleibt die Seite ohne Zusatzarbeit vollständig,
      wenn eine Quelle einen Schlüssel bekommt. Ein Feld, das der Vorgabe entspricht, wird nicht in die TOML
      geschrieben (die Datei bleibt kurz).
+   - **Vorgaben sichtbar (Nutzer):** Jedes Feld zeigt seine Vorgabe („Vorgabe: 5m“), ein geänderter Wert ist als
+     solcher markiert und lässt sich mit einem Klick auf die Vorgabe zurücksetzen (der Schlüssel verschwindet dann aus
+     der TOML). Gerade lokal soll man Werte bewusst verstellen können, auch so, dass eine Quelle nicht mehr
+     funktioniert (etwa ein Zeitlimit von 1 s); abgelehnt wird nur, was das Modell als ungültig ablehnt.
    - **Upstream-Tokens eingeben (Claude, wie die App):** Ein Feld nimmt das Token entgegen, der Proxy schreibt es nach
      `secrets/<name>-token` (`0600`) und setzt `token_file`. Alternativ lässt sich ein `token_env` angeben. Ein
      gespeichertes Token zeigt die Oberfläche nie wieder an, nur „gesetzt“.
