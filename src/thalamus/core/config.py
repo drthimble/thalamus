@@ -124,7 +124,7 @@ class ClientConfig(StrictModel):
 
 @dataclass(frozen=True)
 class AppConfig:
-    path: Path  # the proxy's own config file, absolute; relative paths in it count from its directory
+    path: Path  # Thalamus's own config file, absolute; relative paths in it count from its directory
     server: ServerConfig
     include: tuple[Path, ...]  # included files (Spine's spine.toml), absolute
     connections: dict[str, dict[str, dict[str, Any]]]  # kind ("wikis", "hindsight", "lightrag") -> name -> raw table

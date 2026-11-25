@@ -136,8 +136,9 @@ async def serve(
     interval: float = 2.0,
 ) -> None:
     """Run the MCP server on the live state of `path` in this event loop until cancelled or shut down. A change of the
-    own or an included file takes effect without a restart; `[server]` only at the next start. `host` and `port`
-    override `[server]`. ConfigError: the own file is in error at start, or the call log has no place."""
+    own or an included file, or of a token file, takes effect without a restart; `[server]` only at the next start.
+    `host` and `port` override `[server]`. ConfigError: the own file is in error at start, or the call log has no
+    place."""
     from thalamus.interfaces.mcp.server import build_server
 
     live = await Live.start(

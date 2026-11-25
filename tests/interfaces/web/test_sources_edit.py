@@ -176,10 +176,12 @@ async def test_token_pasted_again_takes_effect_at_once(make_web, login, post):
 
     builders = {"wiki": build, "hindsight": build, "lightrag": build}
     state, client, path = await _open(make_web, login, builders=builders)
-    for token in ("tok-first", "tok-again"):  # same length: only the stamp tells them apart
-        before = len(built)
-        r = await post(client, "/sources/source/hs", {**HS, "token_mode": "paste", "token_value": token})
-        assert r.status_code == 303
+    first = await post(client, "/sources/source/hs", {**HS, "token_mode": "paste", "token_value": "tok-first"})
+    assert first.status_code == 303
+    before = len(built)
+    # same length: only the stamp tells them apart
+    again = await post(client, "/sources/source/hs", {**HS, "token_mode": "paste", "token_value": "tok-again"})
+    assert again.status_code == 303
     assert read[-1] == "tok-again"
     assert built[before:] == ["hs"]  # the second paste rebuilds only the source that reads the token
 

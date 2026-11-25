@@ -22,7 +22,10 @@ class ExploreConfig(StrictModel):
         True, description="Leave out world facts that an observation already restates."
     )
     timeout: PositiveDuration = Field(
-        90.0, description="Time limit of the orienting reflect of an explore; its follow-up recalls use timeout."
+        90.0,
+        description=(
+            "Time limit of the orienting reflect of an explore; its follow-up recalls use the source's timeout."
+        ),
     )
 
 

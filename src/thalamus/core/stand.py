@@ -2,7 +2,7 @@
 the own or an included file makes a new one, as does a change of a token file: a builder reads its token at build
 time, so a rotated token rebuilds the sources that use it. Unchanged sources carry over as they are; changed and
 removed ones drain behind their guard and stop before the new instances start and the new Stand is published.
-Whatever goes wrong, the last good Stand stays: only an error of the own file at start stops the proxy."""
+Whatever goes wrong, the last good Stand stays: only an error of the own file at start stops Thalamus."""
 
 from __future__ import annotations
 
@@ -28,7 +28,9 @@ from thalamus.core.source import Source
 log = logging.getLogger(__name__)
 
 GRACE = 2.0  # seconds a draining instance gets beyond the time limit of its slowest tool
-Stamp = tuple[int, int, int] | None  # (st_mtime_ns, st_size, st_ino) of a file; None: missing or unreadable
+# (st_mtime_ns, st_size, st_ino, st_ctime_ns) of a file; None: missing or unreadable. The change time shows a
+# chmod or chown: a token file made readable.
+Stamp = tuple[int, int, int, int] | None
 
 
 @dataclass(frozen=True, eq=False)  # compared and hashed by identity: the server caches its tools per Stand
@@ -79,18 +81,19 @@ class _Draft:
 def _stamp(path: Path) -> Stamp:
     try:
         stat = os.stat(path)
-    except OSError:
+    except (OSError, ValueError):  # ValueError: a NUL byte in the path
         return None
-    return stat.st_mtime_ns, stat.st_size, stat.st_ino
+    return stat.st_mtime_ns, stat.st_size, stat.st_ino, stat.st_ctime_ns
 
 
 def token_files(spec: SourceSpec, config: AppConfig) -> tuple[Path, ...]:
-    """The token files a builder of `spec` reads: the section's token_file (absolute, from resolve), then the
-    `[semantic]` ones, relative to the own file's directory as semantic_client reads them."""
+    """The token files watched for `spec`: its own token_file (absolute, from resolve), then `[semantic]`'s, relative
+    to the own file's directory as semantic_client reads them; those count for every source, as any `[semantic]`
+    change does. A value that is not a non-empty string is left to semantic_client to report."""
     paths = [Path(spec.section["token_file"])] if spec.section.get("token_file") else []
     semantic = config.semantic or {}
     keys = ("embed_token_file", "rerank_token_file")
-    paths += [config.path.parent / semantic[key] for key in keys if semantic.get(key)]
+    paths += [config.path.parent / value for key in keys if isinstance(value := semantic.get(key), str) and value]
     return tuple(dict.fromkeys(paths))
 
 
@@ -282,6 +285,8 @@ class Live:
         self._rights = rights
         if previous is None:
             return
+        if draft.new:  # names only, in source order
+            log.info("reloaded: rebuilt %s", ", ".join(source.name for source in draft.new))
         if previous.search_all is not None:
             self._later(self._close_search_all(previous.search_all))
         for name in previous.sources.keys() - stand.sources.keys():
@@ -319,8 +324,8 @@ class Live:
 
     async def watch(self) -> None:
         """Every `interval` seconds, reload if the own file, an included file or a token file changed (modification
-        time, size and inode: an atomic replace of a same-length token shows in the inode). Runs until cancelled; a
-        failing round is logged."""
+        time, size, inode and change time: an atomic replace of a same-length token shows in the inode, a chmod in
+        the change time). Runs until cancelled; a failing round is logged."""
         while True:
             await asyncio.sleep(self.interval)
             try:

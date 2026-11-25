@@ -1,5 +1,5 @@
 """Connection sections `[wikis.*]`, `[hindsight.*]`, `[lightrag.*]` (spec §5.2): where a source's data lives and
-how the proxy reaches it. A wiki connection names its forge and its web page; the forge API address and the
+how Thalamus reaches it. A wiki connection names its forge and its web page; the forge API address and the
 prefix of page links are derived from `web_url` by Spine's rules (spine/wiki/forge.py), so both tools read one
 `[wikis.<name>]` block the same way."""
 
@@ -68,7 +68,7 @@ class WikiConnection(StrictModel):
     """`[wikis.<name>]`: a wiki repository on a forge."""
 
     web_url: str  # the repository's page on the forge; API address and page links derive from it
-    repo_url: str  # what the proxy clones; file:// for tests
+    repo_url: str  # what Thalamus clones; file:// for tests
     forge: Literal["forgejo", "gitlab"]
     branch: str = Field("main", pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$")
     token_env: str | None = Field(None, min_length=1)  # optional: a public repo needs no token

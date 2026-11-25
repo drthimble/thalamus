@@ -456,7 +456,7 @@ async def test_watch_picks_up_change(files, started):
 
 
 def rotate(path, value):
-    """Replace `path` atomically under its old modification time, as a secret manager may: only the inode tells."""
+    """Replace `path` atomically under its old modification time, as a secret manager may."""
     mtime = path.stat().st_mtime_ns
     temp = path.with_name(path.name + ".new")
     temp.write_text(value, encoding="utf-8")
@@ -493,6 +493,26 @@ async def test_same_length_token_replaced_atomically_rebuilds(tmp_path, fake, st
     await started(own, watch=True, interval=0.02)
     rotate(token, "tok-new")
     await until(lambda: fake.tokens["alpha"] == ["tok-old", "tok-new"])
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="chmod 0 does not block reading here")
+async def test_token_file_made_readable_builds_the_source(files, fake, started):
+    files[1].write_text(wiki_block("team", token_file="team-token"), encoding="utf-8")
+    secret(files[1].parent / "team-token", "tok-team").chmod(0o000)
+    live = await started(files[0], watch=True, interval=0.02)
+    assert "team" not in live.current.sources
+    (files[1].parent / "team-token").chmod(0o600)  # changes only the change time
+    await until(lambda: "team" in live.current.sources)
+    assert fake.tokens["team"] == ["tok-team"]
+
+
+async def test_reload_logs_the_sources_built_anew(files, started, caplog):
+    live = await started(files[0])
+    with caplog.at_level(logging.INFO, logger="thalamus.core.stand"):
+        assert await live.reload()  # nothing changed: everything carries over, no line
+        files[1].write_text(wiki_block("team", branch="dev") + wiki_block("x"), encoding="utf-8")
+        assert await live.reload()
+    assert [r.getMessage() for r in caplog.records if r.levelno == logging.INFO] == ["reloaded: rebuilt team, x"]
 
 
 async def test_unchanged_token_file_reuses_the_source(tmp_path, fake, started):
@@ -545,10 +565,26 @@ async def test_rotated_semantic_token_rebuilds(tmp_path, fake, started):
     assert fake.built.count("alpha") == 2
 
 
+async def test_token_file_with_a_nul_byte_skips_only_its_source(files, fake, started):
+    files[1].write_text(wiki_block("team") + 'token_file = "a\\u0000b"\n', encoding="utf-8")
+    live = await started(files[0])
+    assert list(live.current.sources) == ["alpha"]
+    assert any("source 'team'" in w for w in live.current.warnings)
+    assert await live.reload()
+
+
+async def test_non_string_semantic_token_file_is_a_semantic_error(files, started):
+    search = '\n[semantic]\nembed_url = "http://tei/v1/embeddings"\nembed_token_file = 5\n'
+    search += 'rerank_url = "http://tei/v1/rerank"\n\n[search_all]\npurpose = "Everything."\n'
+    files[0].write_text(own_file(extra=search), encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"^\[semantic\]"):
+        await started(files[0])
+
+
 async def test_include_finished_after_its_read_is_reloaded(files, started, monkeypatch):
     read_includes = stand_module.read_includes
 
-    def read_then_finish(config, previous):  # Spine finishes the file right after the proxy read it
+    def read_then_finish(config, previous):  # Spine finishes the file right after Thalamus read it
         found = read_includes(config, previous)
         files[1].write_text(wiki_block("team") + wiki_block("x"), encoding="utf-8")
         monkeypatch.setattr(stand_module, "read_includes", read_includes)

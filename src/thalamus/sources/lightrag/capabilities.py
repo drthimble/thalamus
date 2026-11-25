@@ -26,7 +26,7 @@ USED_BY: dict[str, tuple[str, ...]] = {SEARCH: ("search",), ASK: ("ask",), DOCUM
 Mode = Literal["local", "global", "hybrid", "naive", "mix"]  # no "bypass": it only relays to the LLM
 SEP = "<SEP>"  # LightRAG's separator inside merged graph values
 MIN_QUERY = 3  # LightRAG refuses shorter queries
-CHARS_PER_TOKEN = 4  # the proxy's own size cap of a search result: 4 characters of content per token
+CHARS_PER_TOKEN = 4  # Thalamus's own size cap of a search result: 4 characters of content per token
 PAGE_SIZE = 200  # LightRAG's largest page of /documents/paginated
 _DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 

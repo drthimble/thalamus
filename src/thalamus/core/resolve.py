@@ -3,8 +3,8 @@ section, the input of its builder, with the connection's settings already merged
 beat included ones of the same name; each included wiki and Hindsight bank becomes a source of its own, labelled by
 a purpose template, unless the own file overrides or disables it.
 
-Only errors of the own file stop the proxy (ConfigError). Whatever comes from an included file, or names something
-an included file has stopped providing, is a warning: Spine may change its file at any time, and the proxy keeps
+Only errors of the own file stop Thalamus (ConfigError). Whatever comes from an included file, or names something
+an included file has stopped providing, is a warning: Spine may change its file at any time, and Thalamus keeps
 running with the rest. Warnings name blocks, keys and names, never a value: a value may be a token or a URL."""
 
 from __future__ import annotations

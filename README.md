@@ -226,9 +226,9 @@ everyone who may read at least one source gets `memory_search_all` over exactly 
 
 ## Live changes
 
-Every 2 s Thalamus compares the modification time, size and inode of its own file, of every included file and of
-every token file a source reads; on a change it builds a new state. A save on the page Sources builds it at once.
-This holds in both modes, under `serve` for `[clients.*]` too.
+Every 2 s Thalamus compares the modification time, size, inode and change time of its own file, of every included
+file and of every token file a source reads; on a change it builds a new state. A save on the page Sources builds it
+at once. This holds in both modes, under `serve` for `[clients.*]` too.
 
 - Unchanged sources carry over as they are: no restart, no new clone, no new index; a change of `[semantic]` counts
   as a change of every source.
@@ -240,10 +240,11 @@ This holds in both modes, under `serve` for `[clients.*]` too.
 - A removed source becomes a notice (`team_homelab removed (…/spine.toml), granted to hermes`) on the page Sources
   and in the log.
 - New content in a token file (same path, also a token pasted anew on the page Sources, also a key rotated under
-  `/run/secrets`) rebuilds the sources that read it, within the 2 s round; a token file of `[semantic]` counts as a
-  change of `[semantic]`. Write a token file by temp file and rename (atomic): a file written in place may be read
-  half written in one round (an own source then keeps its last good state, a derived source is briefly skipped), and
-  the next round takes the finished file.
+  `/run/secrets`) is picked up within the 2 s round and rebuilds the sources that read it; a token file of
+  `[semantic]` counts as a change of `[semantic]`. Write a token file by temp file and rename: a file written in place
+  may be read half written in one round, and the next round takes the finished file. In a container, mount the
+  secrets folder, not single files: a single-file bind mount pins the old inode, so a rotation by rename stays
+  invisible inside.
 - Exceptions: `[server]` takes effect at the next start; so does a token from an environment variable (`*_env`).
 
 ## Connecting clients
@@ -562,7 +563,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
   `[clients.<client>]`; revoke by deleting the block. Both take effect when the file is saved (see "Live changes").
   Under `app`: make a new token on the page Access and delete the old one there; a deleted token is refused from the
   next request on.
-- **Upstream tokens.** New content in the same token file takes effect within 2 s (see "Live changes"); a token from
+- **Upstream tokens.** New content in the same token file is picked up within 2 s (see "Live changes"); a token from
   an environment variable at the next start.
 - **Call log.** `logs/calls.jsonl` in the data directory: `$THALAMUS_DATA_DIR/logs/calls.jsonl` under `serve`,
   `<instance>/data/logs/calls.jsonl` under `app` (its page Log shows the latest calls). Mode 0600, rotates at 10 MB,
