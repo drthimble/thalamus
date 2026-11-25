@@ -17,6 +17,7 @@ from thalamus.core.source import Source, SourceError
 
 RECANCEL = 1.0  # seconds between cancellations of the tasks still running after the deadline
 
+
 class Guard:
     """Counts the tasks working on one instance. A task counts from entering `use()` until it leaves it, so a job
     task or a search task that a caller stopped waiting for still counts until it really ends."""
