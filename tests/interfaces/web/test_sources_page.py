@@ -164,7 +164,8 @@ async def test_server_sections_read_only(make_web, login):
     assert "log_queries aus" in _chips(_row(german, "server", "data-section"))
     for section in ("semantic", "search_all", "server"):
         assert f'<section class="card" id="settings-{section}"' in page
-    assert 'name="port"' not in page and "<input" not in page.split("<main", 1)[1]
+    main = page.split("<main", 1)[1]  # no field but the `back` of the "Check" buttons
+    assert 'name="port"' not in page and main.count("<input") == main.count('<input type="hidden" name="back"')
 
 
 async def test_connection_token_never_shown(make_web, login):

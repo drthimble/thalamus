@@ -2,15 +2,18 @@
    part, or the override of an included source (_source_forms.html). Its message stands above the
    form (form_note at "edit"); "Delete" is a form of its own in the head. The "Reset" buttons of the
    advanced fields belong to the empty form "reset" (attribute form), so Enter in a field still
-   saves the whole form. #}
+   saves the whole form. An active source has "Check" in the head (`checkable`); the panel of the
+   last check (_check.html) stands under it. #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, card %}
+{% from "_ui.html" import page_head, card, check_button %}
+{% from "_check.html" import check_panel %}
 {% from "_forms.html" import form_note %}
 {% from "_source_forms.html" import title, connection_fields, source_fields, override_fields %}
 {% block title %}{{ title(page) }}{% endblock %}
 {% block head %}{% call page_head(title(page), crumbs=[(t("sources.title"), "/sources")]) %}
+{%- if checkable %}{{ check_button("/check/source/" ~ page.name, here) }}{% endif %}
 {%- if page.delete %}<form method="post" action="{{ page.delete }}"><button class="btn plain small" type="submit">{{ t("sources.edit.delete") }}</button></form>{% endif %}
-{%- endcall %}{% endblock %}
+{%- endcall %}{{ check_panel(check) }}{% endblock %}
 
 {% block main %}
 {% call card(none, card="edit", id="edit") %}

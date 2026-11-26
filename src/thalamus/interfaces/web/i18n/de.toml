@@ -442,6 +442,21 @@ no_match = "Kein Aufruf passt zum Filter."
 unreadable = "Das Log der Aufrufe ist nicht lesbar; prüfe die Rechte von logs/calls.jsonl."
 listed = "Die neuesten {shown} von {matched} passenden Aufrufen."
 
+# „Prüfen“ auf der Seite Quellen und in ihren Formularen, und das Panel der Prüfung (_check.html):
+# der Kopf mit dem, was geprüft wird, dem Zustand und der Startzeit, darunter die Ausgabe.
+[check]
+button = "Prüfen"
+button_title = "Probiert die Einstellung jetzt im laufenden Thalamus aus; das Ergebnis steht oben auf der Seite."
+title = "Prüfen: {what}"
+started = "gestartet {time}"
+output = "Ausgabe"
+
+[check.state]
+running = "läuft"
+ok = "bestanden"
+warn = "bestanden mit Warnungen"
+fail = "fehlgeschlagen"
+
 # Eine Anfrage, die der Wächter oder die Start-URL abgelehnt hat (forbidden.html).
 [forbidden]
 title = "Abgelehnt"

@@ -9,11 +9,14 @@
    purpose, folded when long, and its tools; a connection's address). A state that went wrong is
    a red chip. A token is never shown, only where it comes from. A row's anchor (source-<name>,
    connection-<kind>-<name>) is where a save returns to (?saved=1: the page says whether the
-   reload took the file), a file card's is settings-<section>. #}
+   reload took the file), a file card's is settings-<section>. An active source's row and the
+   card of [semantic], once set up, have "Check"; the panel of the last check (_check.html) stands
+   under the head. #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, note, card, more %}
+{% from "_ui.html" import page_head, note, card, more, check_button %}
+{% from "_check.html" import check_panel %}
 {% block title %}{{ t("sources.title") }}{% endblock %}
-{% block head %}{{ page_head(t("sources.title")) }}{% endblock %}
+{% block head %}{{ page_head(t("sources.title")) }}{{ check_panel(check) }}{% endblock %}
 
 {% macro kind_name(kind) -%}
 {% if kind in ("wiki", "wikis") %}Wiki{% elif kind == "hindsight" %}Hindsight{% elif kind == "lightrag" %}LightRAG{% else %}–{% endif %}
@@ -79,7 +82,7 @@
     <div class="t"><code>[{{ section.name }}]</code>{% if not section.present %}<span class="chip" data-chip>{{ t("sources.settings.unset") }}</span>{% endif %}</div>
     {% if section.values %}<div class="d list">{% for key, value in section.values.items() %}{{ setting(key, value) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
   </div>
-  <div class="acts"><a class="btn plain small" href="/settings/{{ section.name }}">{% if section.present %}{{ t("sources.settings.change") }}{% else %}{{ t("sources.settings.set_up") }}{% endif %}</a></div>
+  <div class="acts">{% if section.name == "semantic" and section.present %}{{ check_button("/check/semantic", here) }}{% endif %}<a class="btn plain small" href="/settings/{{ section.name }}">{% if section.present %}{{ t("sources.settings.change") }}{% else %}{{ t("sources.settings.set_up") }}{% endif %}</a></div>
 </div>
 <div class="help" data-help><p>{{ help }}</p></div>
 {% endcall %}
@@ -116,6 +119,9 @@
       {{- token_chip(row.token) }}</div>
     <div class="d list">{{ purpose(row.purpose) }}{% if row.tools %}<span class="sub">{{ row.tools|join(", ") }}</span>{% endif %}</div>
   </div>
+  {%- if row.active %}
+  <div class="acts">{{ check_button("/check/source/" ~ row.name, here) }}</div>
+  {%- endif %}
 </div>
 {% else %}
 <div class="row"><div class="d">{{ t("sources.list.none") }}</div></div>

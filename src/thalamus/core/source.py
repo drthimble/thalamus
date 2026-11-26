@@ -50,6 +50,18 @@ class SmokeResult:
     warnings: list[str] = field(default_factory=list)
 
 
+def smoke_status(result: SmokeResult) -> Literal["OK", "WARN", "FAIL"]:
+    """A smoke result in one word: FAIL, WARN (ok with warnings) or OK."""
+    return "FAIL" if not result.ok else "WARN" if result.warnings else "OK"
+
+
+def smoke_lines(result: SmokeResult) -> list[str]:
+    """A smoke result as `thalamus smoke` prints it and the app's check shows it: a line that starts with its
+    smoke_status, then one line per warning."""
+    line = f"{smoke_status(result):<4} {result.source:<16} {result.latency_ms:>6} ms  {result.detail}"
+    return [line, *(f"     ! {warning}" for warning in result.warnings)]
+
+
 @dataclass(frozen=True)
 class SourceStatus:
     """How a running source is doing, for the app's sources page. `detail` is shown there: no secrets. `since` (UTC)

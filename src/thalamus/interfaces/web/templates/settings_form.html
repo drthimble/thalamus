@@ -3,15 +3,18 @@
    message above the form (form_note at "edit"); the help (semantic: the APIs the two endpoints
    speak); then the parts in model order: a field_row per key (its help the model's description,
    its default the placeholder) and, where a token's keys are, its widget (token_fields with its
-   prefix), never the token itself. #}
+   prefix), never the token itself. [semantic], once set up, has "Check" in the head; the panel of
+   the last check (_check.html) stands under it. #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, card %}
+{% from "_ui.html" import page_head, card, check_button %}
+{% from "_check.html" import check_panel %}
 {% from "_forms.html" import form_note %}
 {% from "_source_forms.html" import field_row, token_fields %}
 {% block title %}{{ t(page.title) }}{% endblock %}
 {% block head %}{% call page_head(t(page.title), crumbs=[(t("sources.title"), "/sources")]) %}
+{%- if page.section == "semantic" and page.delete %}{{ check_button("/check/semantic", here) }}{% endif %}
 {%- if page.delete %}<form method="post" action="{{ page.delete }}"><button class="btn plain small" type="submit">{{ t("settings.remove") }}</button></form>{% endif %}
-{%- endcall %}{% endblock %}
+{%- endcall %}{{ check_panel(check) }}{% endblock %}
 
 {% block main %}
 {% call card(none, card="edit", id="edit") %}

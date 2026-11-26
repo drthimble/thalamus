@@ -90,7 +90,8 @@ def _page(request: Request, page: dict[str, Any], refusal: Refusal | None = None
     values = {**page["values"], **(_inputs(inputs, page["tokens"]) if inputs is not None else {})}
     form = Form(values, translated(request, refusal))
     status = 200 if refusal is None else 400
-    return render(request, "settings_form.html", status=status, nav="sources", form=form, page=page)
+    check = web_state(request).check
+    return render(request, "settings_form.html", status=status, nav="sources", form=form, page=page, check=check)
 
 
 def _location(section: str) -> str:

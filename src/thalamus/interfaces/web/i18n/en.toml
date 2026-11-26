@@ -441,6 +441,21 @@ no_match = "No call matches the filter."
 unreadable = "The call log cannot be read; check the permissions of logs/calls.jsonl."
 listed = "The newest {shown} of {matched} matching calls."
 
+# "Check" on the page Sources and its forms, and the panel of the check (_check.html): the head
+# with what is checked, the state and the time it started, the output below.
+[check]
+button = "Check"
+button_title = "Tries the setting now in the running Thalamus; the result appears at the top of the page."
+title = "Check: {what}"
+started = "started {time}"
+output = "Output"
+
+[check.state]
+running = "running"
+ok = "passed"
+warn = "passed with warnings"
+fail = "failed"
+
 # A request the guard or the start URL refused (forbidden.html).
 [forbidden]
 title = "Refused"

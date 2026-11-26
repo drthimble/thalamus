@@ -61,3 +61,9 @@
 {% macro copy_button(target, small=true) -%}
 <button class="btn plain{% if small %} small{% endif %}" type="button" data-copy="{{ target }}" data-copy-label="{{ t('ui.copy') }}" data-copied-label="{{ t('ui.copied') }}">{{ t("ui.copy") }}</button>
 {%- endmacro %}
+
+{# "Check" (web.check): runs the check of `action` (a POST), which returns to `back`, the page
+   the button is on; the panel under its head shows the output. #}
+{% macro check_button(action, back) -%}
+<form method="post" action="{{ action }}"><input type="hidden" name="back" value="{{ back }}"><button class="btn plain" type="submit" title="{{ t('check.button_title') }}">{{ t("check.button") }}</button></form>
+{%- endmacro %}

@@ -349,7 +349,18 @@ def _page(request: Request, page: dict[str, Any], refusal: Refusal | None = None
     values = {**page["values"], **(_inputs(inputs) if inputs is not None else {})}
     form = Form(values, translated(request, refusal))
     status = 200 if refusal is None else 400
-    return render(request, "source_form.html", status=status, nav="sources", form=form, page=page)
+    state = web_state(request)
+    checkable = page["what"] != "connection" and page["name"] in state.live.current.sources
+    return render(
+        request,
+        "source_form.html",
+        status=status,
+        nav="sources",
+        form=form,
+        page=page,
+        checkable=checkable,
+        check=state.check,
+    )
 
 
 def _found(page: dict[str, Any] | None) -> dict[str, Any]:

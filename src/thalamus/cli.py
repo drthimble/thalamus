@@ -17,7 +17,7 @@ from thalamus.core.drift import HasContract, compare, diff_markdown, load_lock, 
 from thalamus.core.observability import CallLog
 from thalamus.core.registry import SourceBuilder, build_sources
 from thalamus.core.resolve import read_includes, resolve
-from thalamus.core.source import SmokeResult, Source, describe
+from thalamus.core.source import SmokeResult, Source, describe, smoke_lines, smoke_status
 from thalamus.core.stand import Live
 
 log = logging.getLogger(__name__)
@@ -196,15 +196,9 @@ async def cmd_smoke(sources: list[Source]) -> int:
             result = await source.smoke()
         except Exception as exc:  # smoke() must not raise; report it as a failure anyway
             result = SmokeResult(source.name, False, f"smoke raised {describe(exc)}")
-        if not result.ok:
-            status, failed = "FAIL", True
-        elif result.warnings:
-            status, warned = "WARN", True
-        else:
-            status = "OK"
-        print(f"{status:<4} {result.source:<16} {result.latency_ms:>6} ms  {result.detail}")
-        for warning in result.warnings:
-            print(f"     ! {warning}")
+        status = smoke_status(result)
+        failed, warned = failed or status == "FAIL", warned or status == "WARN"
+        print("\n".join(smoke_lines(result)))
     return 1 if failed else 2 if warned else 0
 
 

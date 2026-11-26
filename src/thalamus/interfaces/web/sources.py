@@ -202,7 +202,8 @@ def file_settings(config: AppConfig) -> dict[str, FileSection]:
 
 
 async def page(request: Request) -> Response:
-    live = web_state(request).live
+    state = web_state(request)
+    live = state.live
     stand = live.current  # the state source_rows reads too: it takes live.current before its first await
     return render(
         request,
@@ -215,6 +216,7 @@ async def page(request: Request) -> Response:
         notices=live.notices[::-1],
         last_error=live.last_error,
         saved=request.query_params.get("saved") == "1",  # back from a form's save: did the reload take it?
+        check=state.check,
     )
 
 

@@ -1,7 +1,7 @@
 import ast
 from pathlib import Path
 
-from thalamus.core.privacy import HIDDEN, detail, exc_info, log_queries, set_log_queries
+from thalamus.core.privacy import HIDDEN, checking, detail, exc_info, log_queries, set_log_queries
 
 SRC = Path(__file__).parents[2] / "src" / "thalamus"
 LEVELS = {"debug", "info", "warning", "error", "exception", "critical"}
@@ -33,6 +33,17 @@ def test_exc_info_only_with_the_switch():
     assert exc_info(exc) is None
     set_log_queries(True)
     assert exc_info(exc) is exc
+
+
+def test_check_passes_text_without_the_switch():
+    """The app's check sends only fixed probe texts: its foreign texts pass, the switch stays off."""
+    exc = ValueError("q")
+    token = checking.set(True)
+    try:
+        assert detail(exc) == "q" and exc_info(exc) is exc and not log_queries()
+    finally:
+        checking.reset(token)
+    assert detail(exc) == HIDDEN and exc_info(exc) is None
 
 
 def _raw(arg: ast.expr) -> bool:

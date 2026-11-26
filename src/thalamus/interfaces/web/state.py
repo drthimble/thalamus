@@ -1,5 +1,6 @@
 """What the routes of one app share (Spine's AppState): its instance, the secret and the cookie value of this start,
-its port, the live state, the user database, the call log, how it quits and the lock of every edit. build_app keeps
+its port, the live state, the user database, the call log, how it quits, the lock of every edit and the last check
+(check.py). build_app keeps
 one WebState in `app.state.web`; a route reads it through web_state(request), so the routes are plain functions of
 their modules, not closures of a factory."""
 
@@ -9,12 +10,16 @@ import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from starlette.requests import Request
 
 from thalamus.app.instance import Instance
 from thalamus.core.stand import Live
 from thalamus.core.userdb import UserDb
+
+if TYPE_CHECKING:
+    from thalamus.interfaces.web.check import Check
 
 
 @dataclass
@@ -28,6 +33,7 @@ class WebState:
     call_log: Path
     shutdown: Callable[[], None]  # runs once the page of POST /quit has gone out
     edit_lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one change of the TOML or the database at a time
+    check: Check | None = None  # the running check or the last one; None until the first
 
 
 def web_state(request: Request) -> WebState:
