@@ -4,7 +4,8 @@ lang>), where the switchers return to (`here`), whether the sidebar is folded (`
 names (`language_names`), whether the sidebar shows "Spine" (`spine_nav`: the config includes a spine.toml), the
 page the navigation marks (`nav`, None unless the route names one) and the release the sidebar names
 (`version_release`: _release()). The filter `local_time` writes a moment as Spine's does ("26 November 2026, 21:03",
-format.time, in the page's language), `since` the start of a state ("not reachable since …", "3× since …").
+format.time, in the page's language), `since` the start of a state ("not reachable since …", "3× since …"),
+`code_spans` a model's field help with its `code` as <code>.
 
 t() is a global of the environment, so imported macros have it without `with context`; it reads the language of the
 template being rendered, which render() sets for that call (rendering is synchronous, so no other request's
@@ -13,6 +14,7 @@ rendering comes between)."""
 from __future__ import annotations
 
 import logging
+import re
 from collections.abc import Mapping
 from contextvars import ContextVar
 from datetime import datetime
@@ -77,6 +79,15 @@ def local_time(moment: datetime | str, seconds: bool = False) -> str:
     return texts.t("format.time", day=local.day, month=month, year=local.year, hhmm=hhmm)
 
 
+_CODE_SPAN = re.compile(r"`([^`\n]+)`")
+
+
+def code_spans(text: str) -> Markup:
+    """`text` escaped, each `x` in backticks as <code>x</code>: a model's field description (the help of its field)
+    marks code as Markdown does, the pages as <code>."""
+    return Markup(_CODE_SPAN.sub(r"<code>\1</code>", str(escape(text))))
+
+
 def since(moment: datetime) -> str:
     """`moment` in local time for "since …": the time alone today, on another day with the date (local_time)."""
     local = moment.astimezone()
@@ -87,6 +98,7 @@ def since(moment: datetime) -> str:
 env = Environment(loader=PackageLoader("thalamus.interfaces.web"), autoescape=True)
 env.globals["t"] = t
 env.filters["local_time"] = local_time
+env.filters["code_spans"] = code_spans
 env.filters["since"] = since
 env.globals["language_names"] = LANGUAGE_NAMES
 

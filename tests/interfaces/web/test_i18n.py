@@ -153,3 +153,9 @@ def test_catalogs_have_the_same_lists():
     assert catalog("en").list("format.months")[0] == "January"
     with pytest.raises(MissingKey):
         catalog("en").list("format.time")  # a text, no list
+
+
+def test_code_spans_escape_and_mark_code():
+    shown = render_module.code_spans("Sent as `model` <b>, `a<b>` and a lone ` tick")
+    assert shown == "Sent as <code>model</code> &lt;b&gt;, <code>a&lt;b&gt;</code> and a lone ` tick"
+    assert isinstance(shown, Markup)

@@ -111,7 +111,7 @@
     {% if row.choices %}<select name="{{ name }}"{{ attrs }}><option value="">{{ t("sources.edit.default_is", value=row.default) }}</option>{% for choice in row.choices %}<option value="{{ choice }}"{% if choice == form[name] %} selected{% endif %}>{{ choice }}</option>{% endfor %}</select>
     {% elif f.kind == "lines" or f.key == "purpose" %}<textarea name="{{ name }}" rows="3" placeholder="{{ row.default }}"{{ attrs }}>{{ form[name] }}</textarea>
     {% else %}<input type="text" name="{{ name }}" value="{{ form[name] }}" placeholder="{{ row.default }}"{{ attrs }}>{% endif %}
-    <span class="hint" id="{{ id }}-help">{% if row.default %}{{ t("sources.edit.default_is", value=row.default) }}{% if f.help %} · {% endif %}{% endif %}{{ f.help }}</span>
+    <span class="hint" id="{{ id }}-help">{% if row.default %}{{ t("sources.edit.default_is", value=row.default) }}{% if f.help %} · {% endif %}{% endif %}{{ f.help|code_spans }}</span>
     {% if errors[f.key] %}<span class="hint error" id="{{ id }}-error">{{ errors[f.key] }}</span>{% endif %}
     {% if reset and row.changed %}<button class="btn plain small" type="submit" form="reset" name="reset" value="{{ f.key }}">{{ t("sources.edit.reset") }}</button>{% endif %}
   </div>
