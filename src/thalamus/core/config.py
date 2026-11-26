@@ -189,8 +189,6 @@ def _check_source(name: str, section: Any) -> None:
 
     where = f"source {name!r}"
     section = _table(section, where)
-    if "type" in section:
-        raise ConfigError(f"{where}: 'type' is gone; name the connection with one of {sorted(SOURCE_KEY.values())}")
     keys = [key for key in SOURCE_KEY.values() if key in section]
     if len(keys) > 1:
         raise ConfigError(f"{where}: name exactly one connection, not {keys}")
