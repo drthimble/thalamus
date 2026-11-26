@@ -57,15 +57,17 @@
 {# The token `<prefix>token` (its state page[prefix ~ "token"], sources_edit._token_state): keep it
    (while one is set), a local one pasted (to secrets/), an environment variable, or none; each way
    has its help line beside the field, `help` (if any) follows. The label says when the effective
-   token comes through the connection. The field never shows the token. #}
-{% macro token_fields(form, page, help, prefix="") -%}
+   token comes through the connection, and with `of` whose token it is (a table with two). The
+   field never shows the token. #}
+{% macro token_fields(form, page, help, prefix="", of="") -%}
 {% set token = page[prefix ~ "token"] %}
 {% set ids = {"paste": prefix ~ "token-help-paste", "env": prefix ~ "token-help-env", "help": prefix ~ "token-help"} %}
 {% set all = ids.paste ~ " " ~ ids.env ~ (" " ~ ids.help if help else "") %}
 {% set keep = [("keep", t("sources.edit.token.keep"))] if token.key_set else [] %}
 {% set modes = keep + [("paste", t("sources.edit.token.paste")), ("env", t("sources.edit.token.env")), ("none", t("sources.edit.token.none"))] %}
 {% set state = t("sources.edit.token.via_connection") if token.via_connection else secret_state(token) %}
-{{ select_field(form, t("sources.edit.token.label", state=state), prefix ~ "token_mode", modes, also=all) }}
+{% set label = t("sources.edit.token.label_of", of=of, state=state) if of else t("sources.edit.token.label", state=state) %}
+{{ select_field(form, label, prefix ~ "token_mode", modes, also=all) }}
     <label class="field">{{ t("sources.edit.token.value") }}
       <input type="password" name="{{ prefix }}token_value" autocomplete="new-password"{{ marked(form, prefix ~ "token_value", ids.paste) }}>
     </label>
@@ -86,26 +88,33 @@
 {{ token_fields(form, page, "") }}
 {%- endmacro %}
 
-{# The "Advanced" part of a source: a field per key of its model outside the core form, with its
-   default, the mark "changed" while the file sets it, its help, its error, and "Reset", which
-   sends only the form "reset" (attribute form): it removes that key and saves nothing else. A
-   field with a value or an error opens the part. #}
+{# A field of a model (sources_edit._advanced's row): its key, the mark "changed" while the file
+   sets it, its default as the placeholder, its help (the model's description), its error, and with
+   `reset` "Reset", which sends only the form "reset" (attribute form): it removes that key and
+   saves nothing else. A required field has no default. #}
+{% macro field_row(form, row, errors, reset=false) -%}
+  {% set f = row.field %}{% set name = "adv." ~ f.key %}{% set id = "adv-" ~ f.key %}
+  {% set attrs %} id="{{ id }}" aria-describedby="{{ id }}-help{% if errors[f.key] %} {{ id }}-error{% endif %}"{% if errors[f.key] %} aria-invalid="true"{% endif %}{% if f.required %} required{% endif %}{% endset %}
+  <div class="field grow" data-field="{{ f.key }}">
+    <label for="{{ id }}">{{ f.key }}{% if row.changed %} <span class="chip" data-chip>{{ t("sources.edit.changed") }}</span>{% endif %}</label>
+    {% if row.choices %}<select name="{{ name }}"{{ attrs }}><option value="">{{ t("sources.edit.default_is", value=row.default) }}</option>{% for choice in row.choices %}<option value="{{ choice }}"{% if choice == form[name] %} selected{% endif %}>{{ choice }}</option>{% endfor %}</select>
+    {% elif f.kind == "lines" or f.key == "purpose" %}<textarea name="{{ name }}" rows="3" placeholder="{{ row.default }}"{{ attrs }}>{{ form[name] }}</textarea>
+    {% else %}<input type="text" name="{{ name }}" value="{{ form[name] }}" placeholder="{{ row.default }}"{{ attrs }}>{% endif %}
+    <span class="hint" id="{{ id }}-help">{% if row.default %}{{ t("sources.edit.default_is", value=row.default) }}{% if f.help %} · {% endif %}{% endif %}{{ f.help }}</span>
+    {% if errors[f.key] %}<span class="hint error" id="{{ id }}-error">{{ errors[f.key] }}</span>{% endif %}
+    {% if reset and row.changed %}<button class="btn plain small" type="submit" form="reset" name="reset" value="{{ f.key }}">{{ t("sources.edit.reset") }}</button>{% endif %}
+  </div>
+{%- endmacro %}
+
+{# The "Advanced" part of a source: a field_row per key of its model outside the core form, with
+   "Reset" on an existing source. A field with a value or an error opens the part. #}
 {% macro advanced(form, page) -%}
 {% set errors = form.refusal.errors if form.refusal else {} %}
 <details class="advanced" id="advanced"{% if errors or page.advanced|selectattr("changed")|list %} open{% endif %}>
   <summary>{{ t("sources.edit.advanced") }}</summary>
   <fieldset>
-  {% for row in page.advanced %}{% set f = row.field %}{% set name = "adv." ~ f.key %}{% set id = "adv-" ~ f.key %}
-  {% set attrs %} id="{{ id }}" aria-describedby="{{ id }}-help{% if errors[f.key] %} {{ id }}-error{% endif %}"{% if errors[f.key] %} aria-invalid="true"{% endif %}{% endset %}
-  <div class="field grow" data-field="{{ f.key }}">
-    <label for="{{ id }}">{{ f.key }}{% if row.changed %} <span class="chip" data-chip>{{ t("sources.edit.changed") }}</span>{% endif %}</label>
-    {% if row.choices %}<select name="{{ name }}"{{ attrs }}><option value="">{{ t("sources.edit.default_is", value=row.default) }}</option>{% for choice in row.choices %}<option value="{{ choice }}"{% if choice == form[name] %} selected{% endif %}>{{ choice }}</option>{% endfor %}</select>
-    {% elif f.kind == "lines" %}<textarea name="{{ name }}" rows="3" placeholder="{{ row.default }}"{{ attrs }}>{{ form[name] }}</textarea>
-    {% else %}<input type="text" name="{{ name }}" value="{{ form[name] }}" placeholder="{{ row.default }}"{{ attrs }}>{% endif %}
-    <span class="hint" id="{{ id }}-help">{{ t("sources.edit.default_is", value=row.default) }}{% if f.help %} · {{ f.help }}{% endif %}</span>
-    {% if errors[f.key] %}<span class="hint error" id="{{ id }}-error">{{ errors[f.key] }}</span>{% endif %}
-    {% if row.changed and page.name %}<button class="btn plain small" type="submit" form="reset" name="reset" value="{{ f.key }}">{{ t("sources.edit.reset") }}</button>{% endif %}
-  </div>
+  {% for row in page.advanced %}
+{{ field_row(form, row, errors, reset=page.name) }}
   {% endfor %}
   </fieldset>
 </details>

@@ -170,6 +170,7 @@ help = "Was dem Wert der eingebundenen Datei entspricht, fehlt in der eigenen Da
 # Das Token: wie das Formular es setzt. Nach dem Speichern nie wieder angezeigt.
 [sources.edit.token]
 label = "Token: {state}"
+label_of = "Token für {of}: {state}"
 keep = "Behalten"
 paste = "Lokales Token"
 env = "Aus Umgebungsvariable (Server)"
@@ -198,6 +199,26 @@ advanced = "Einige erweiterte Werte sind ungültig; siehe die markierten Felder.
 not_written = "Die Datei ließ sich nicht schreiben: {reason}"
 connection_used = "Quellen nutzen diese Verbindung noch: {names}"
 reset_unknown = "Diese erweiterte Einstellung gibt es nicht."
+
+# Die Formulare von [semantic] und [search_all] (settings_form.html); ihre Titel sind die der
+# Karten auf der Seite Quellen, die Hilfe der Felder die Beschreibung im Modell (Englisch).
+[settings]
+remove = "Entfernen"
+fields_help = "Leer gelassen gilt die Vorgabe (grau im Feld); nur was davon abweicht, steht in der Datei."
+
+[settings.semantic]
+help = "Embeddings und ein Reranker: die Suche der Wikis nach Bedeutung und die gemeinsame Rangfolge von memory_search_all. Beide Endpunkte sprechen verbreitete HTTP-APIs:"
+embed_html = '<strong>Embeddings</strong>: die OpenAI-kompatible Embeddings-API. <code>embed_url</code> ist der volle Endpunkt, etwa <code>…/v1/embeddings</code> (TEI, LiteLLM). Anfrage <code>{{"model"?, "input": [...]}}</code>, Antwort <code>data[].embedding</code> mit <code>index</code>.'
+rerank_html = '<strong>Reranker</strong>: die Cohere/Jina-Rerank-API. <code>rerank_url</code> ist der volle Endpunkt, etwa <code>…/v1/rerank</code> (llama-server, LiteLLM/vLLM). Anfrage <code>{{"model"?, "query", "documents": [...]}}</code>, Antwort <code>results[].index</code> und <code>relevance_score</code>.'
+
+[settings.search_all]
+help_html = "Das Werkzeug <code>memory_search_all</code>: eine Suche über alle Quellen, die ein Client lesen darf, die Treffer gemeinsam gereiht, für Agenten, wenn unklar ist, welche Quelle die Antwort kennt. <code>purpose</code> ist seine Tool-Beschreibung und Anleitung, von Hand gepflegt wie der Zweck einer Quelle, auf Englisch. Es braucht <code>[semantic]</code>: dessen Reranker reiht die Treffer."
+
+# Warum ein solches Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
+[settings.errors]
+fields = "Einige Werte sind ungültig; siehe die markierten Felder."
+required = "Pflichtfeld: ohne Wert geht es nicht."
+search_all_needs_semantic = "[search_all] braucht [semantic]: entferne zuerst [search_all]."
 
 [tokens]
 title = "Zugänge"

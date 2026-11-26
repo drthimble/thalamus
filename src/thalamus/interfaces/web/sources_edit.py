@@ -18,7 +18,8 @@ The override form shows what the included file yields as placeholders and "as in
 stays out of the own file.
 
 As on the page itself, a form's data comes from a function without a request (connection_page, source_page,
-override_page); the routes check, save and render."""
+override_page); the routes check, save and render. The forms of `[semantic]` and `[search_all]` (settings_edit)
+use the same helpers."""
 
 from __future__ import annotations
 
@@ -44,7 +45,7 @@ from thalamus.core.toml_edit import ConfigEditor, probe_config, remove_table, se
 from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
 from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.sources import _source_token
+from thalamus.interfaces.web.sources import source_token
 from thalamus.interfaces.web.state import WebState, web_state
 
 NEW = "new"  # the last part of the address a new entry's form posts to (with the field `new`)
@@ -194,14 +195,16 @@ def _connection_choices(stand: Stand, kind: str, current: str) -> list[tuple[str
     return unique
 
 
-def _advanced(kind: str, section: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, str]]:
-    """The "Advanced" rows of a source of `kind` (field, its default as shown, the choices of a select after "the
-    default", whether the file sets it) and the form values `adv.<key>` of what the file sets."""
+def _advanced(fields: list[FormField], section: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """The rows of `fields` (field, its default as shown, the choices of a select after "the default", whether the
+    file sets it: never said of a required field, which it always sets) and the form values `adv.<key>` of what
+    `section` sets: a source's "Advanced" part, or a section of its own (settings_edit)."""
     flat = flatten(section)
     rows, values = [], {}
-    for f in advanced_fields(kind):
+    for f in fields:
         choices = ("true", "false") if f.kind == "bool" else f.choices
-        rows.append({"field": f, "default": show(f, f.default), "choices": choices, "changed": f.key in flat})
+        changed = f.key in flat and not f.required
+        rows.append({"field": f, "default": show(f, f.default), "choices": choices, "changed": changed})
         if f.key in flat:
             values[PREFIX + f.key] = show(f, flat[f.key])
     return rows, values
@@ -234,7 +237,7 @@ def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict
     choices = _connection_choices(stand, kind, values["connection"])
     if not values["connection"] and choices:
         values["connection"] = choices[0][0]
-    advanced, adv_values = _advanced(kind, section)
+    advanced, adv_values = _advanced(advanced_fields(kind), section)
     return {
         "what": "source",
         "kind": kind,
@@ -280,7 +283,7 @@ def override_page(stand: Stand, name: str) -> dict[str, Any] | None:
         "purpose": _text(section.get("purpose")),
         "enabled": "false" if enabled is False else "true" if enabled is True else "",
     }
-    via_connection = spec is not None and _source_token(section, spec) == "connection"
+    via_connection = spec is not None and source_token(section, spec) == "connection"
     return {
         "what": "override",
         "kind": "",

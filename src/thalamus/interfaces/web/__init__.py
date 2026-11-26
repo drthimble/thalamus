@@ -3,9 +3,10 @@ in the look and structure of Spine's app (knowledge-pipeline, spine_app/web).
 
 Each page has a module with its routes (`routes`, the counterpart of a Spine blueprint): `session` (the start URL,
 the health check, quitting), `language` (the switcher), `sidebar` (folding it), `sources`, `tokens`, `users` and
-`log`; `sources_edit` holds the forms of the page Sources. Their routes are plain functions that read what the app
-shares from its WebState (`state`); `render` renders a template with the texts of the request's language, `security`
-holds the guard, `fields` the "Advanced" part of a source form."""
+`log`; `sources_edit` holds the forms of the page Sources, `settings_edit` those of its `[semantic]` and
+`[search_all]`. Their routes are plain functions that read what the app shares from its WebState (`state`); `render`
+renders a template with the texts of the request's language, `security` holds the guard, `fields` the generated
+fields of a form ("Advanced", `[semantic]`, `[search_all]`)."""
 
 from __future__ import annotations
 
@@ -14,11 +15,11 @@ from starlette.middleware import Middleware
 from starlette.routing import Mount
 from starlette.staticfiles import StaticFiles
 
-from thalamus.interfaces.web import language, log, session, sidebar, sources, sources_edit, tokens, users
+from thalamus.interfaces.web import language, log, session, settings_edit, sidebar, sources, sources_edit, tokens, users
 from thalamus.interfaces.web.security import WebGuard
 from thalamus.interfaces.web.state import WebState
 
-PAGE_MODULES = (session, language, sidebar, sources, sources_edit, tokens, users, log)
+PAGE_MODULES = (session, language, sidebar, sources, sources_edit, settings_edit, tokens, users, log)
 
 
 def build_app(state: WebState, mcp_app: Starlette | None = None) -> Starlette:

@@ -74,7 +74,7 @@ def _trust(value: Any) -> Trust | None:
     return Trust(value) if value in {trust.value for trust in Trust} else None
 
 
-def _source_token(own: Mapping[str, Any] | None, spec: SourceSpec) -> str:
+def source_token(own: Mapping[str, Any] | None, spec: SourceSpec) -> str:
     """Where an active source's token comes from: its own section (an override's too) or its connection."""
     own = own or {}
     env = own.get("token_env")
@@ -114,7 +114,7 @@ async def source_rows(live: Live) -> list[SourceRow]:
             active=True,
             reason=None,
             overridden=stand.specs[name].origin is not None and name in sections,
-            token=_source_token(sections.get(name), stand.specs[name]),
+            token=source_token(sections.get(name), stand.specs[name]),
         )
         for (name, source), status in zip(stand.sources.items(), statuses, strict=True)
     ]

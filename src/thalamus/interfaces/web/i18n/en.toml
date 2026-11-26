@@ -170,6 +170,7 @@ help = "What equals the included file's value is left out of the own file; an ov
 # The token: how the form sets it. Never shown again once saved.
 [sources.edit.token]
 label = "Token: {state}"
+label_of = "Token for {of}: {state}"
 keep = "Keep"
 paste = "Local token"
 env = "From an environment variable (server)"
@@ -198,6 +199,26 @@ advanced = "Some advanced values are invalid; see the marked fields."
 not_written = "The file could not be written: {reason}"
 connection_used = "Sources still use this connection: {names}"
 reset_unknown = "There is no such advanced setting."
+
+# The forms of [semantic] and [search_all] (settings_form.html); their titles are those of the
+# cards on the page Sources, the fields' help the model's description.
+[settings]
+remove = "Remove"
+fields_help = "Left empty, the default applies (grey in the field); only what differs from it is written to the file."
+
+[settings.semantic]
+help = "Embeddings and a reranker: the wikis' search by meaning and the common ranking of memory_search_all. Both endpoints speak common HTTP APIs:"
+embed_html = '<strong>Embeddings</strong>: the OpenAI-compatible Embeddings API. <code>embed_url</code> is the full endpoint, e.g. <code>…/v1/embeddings</code> (TEI, LiteLLM). Request <code>{{"model"?, "input": [...]}}</code>, response <code>data[].embedding</code> with <code>index</code>.'
+rerank_html = '<strong>Reranker</strong>: the Cohere/Jina Rerank API. <code>rerank_url</code> is the full endpoint, e.g. <code>…/v1/rerank</code> (llama-server, LiteLLM/vLLM). Request <code>{{"model"?, "query", "documents": [...]}}</code>, response <code>results[].index</code> and <code>relevance_score</code>.'
+
+[settings.search_all]
+help_html = "The tool <code>memory_search_all</code>: one search across every source a client may read, the hits ranked together, for agents when it is unclear which source knows the answer. <code>purpose</code> is its tool description and instructions, hand-curated like a source's purpose, in English. It needs <code>[semantic]</code>: its reranker ranks the hits."
+
+# Why such a form was not saved; no message repeats a value.
+[settings.errors]
+fields = "Some values are invalid; see the marked fields."
+required = "Required: it cannot be left empty."
+search_all_needs_semantic = "[search_all] needs [semantic]: remove [search_all] first."
 
 [tokens]
 title = "Access"

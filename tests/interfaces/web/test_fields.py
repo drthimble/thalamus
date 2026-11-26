@@ -1,8 +1,22 @@
 import pytest
 
 from thalamus.core.config import StrictModel
+from thalamus.core.search_all import SearchAllConfig
+from thalamus.core.semantic import SemanticConfig
 from thalamus.interfaces.web import fields as fields_module
-from thalamus.interfaces.web.fields import CORE_KEYS, FormField, advanced_fields, flatten, nest, read_form, show
+from thalamus.interfaces.web.fields import (
+    CORE_KEYS,
+    REQUIRED,
+    FormField,
+    advanced_fields,
+    flatten,
+    nest,
+    read_form,
+    section_fields,
+    show,
+)
+
+TOKEN_KEYS = {f"{p}token_{part}" for p in ("embed_", "rerank_") for part in ("env", "file")}
 
 
 def test_wiki_advanced_fields():
@@ -86,7 +100,7 @@ def test_show():
 def test_new_field_types_are_caught(monkeypatch):
     class Odd(StrictModel):
         purpose: str
-        ratio: float = 0.5
+        ratio: set[str] = set()
 
     monkeypatch.setitem(fields_module.CORE_KEYS, "odd", {"purpose"})
     monkeypatch.setattr(fields_module, "source_models", lambda: {"odd": Odd})
@@ -103,3 +117,25 @@ def test_a_hand_made_field_reads_by_its_kind():
 def test_nest_and_flatten():
     assert nest({"explore.timeout": "2m", "timeout": "1m"}) == {"explore": {"timeout": "2m"}, "timeout": "1m"}
     assert flatten(nest({"explore.timeout": "2m"})) == {"explore.timeout": "2m"}
+
+
+def test_section_fields_cover_semantic_and_search_all():
+    semantic = {f.key: f for f in section_fields(SemanticConfig, TOKEN_KEYS)}
+    assert list(semantic) == [key for key in SemanticConfig.model_fields if key not in TOKEN_KEYS]
+    assert semantic["embed_url"].required and semantic["rerank_url"].required
+    assert not semantic["embed_model"].required and semantic["embed_model"].kind == "text"  # str | None as str
+    assert semantic["query_timeout"].kind == "duration" and semantic["batch_size"].kind == "int"
+    search_all = {f.key: f for f in section_fields(SearchAllConfig, set())}
+    assert list(search_all) == list(SearchAllConfig.model_fields)
+    assert search_all["source_min_score"].kind == "float" and search_all["source_min_score"].default is None
+    assert search_all["purpose"].required
+    assert all(f.help for f in [*semantic.values(), *search_all.values()])
+
+
+def test_read_form_required_and_float():
+    fields = section_fields(SearchAllConfig, set())
+    values, errors = read_form(fields, {"adv.source_min_score": "0.25"})
+    assert values == {"source_min_score": 0.25} and errors == {"purpose": REQUIRED}
+    values, errors = read_form(fields, {"adv.purpose": "All.", "adv.source_min_score": "high"})
+    assert values == {"purpose": "All."} and set(errors) == {"source_min_score"}
+    assert read_form(fields, {"adv.purpose": "All.", "adv.source_min_score": ""}) == ({"purpose": "All."}, {})

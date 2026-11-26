@@ -1,20 +1,24 @@
 """The folded "Advanced" part of a source form, generated from the source's config model: every field the core form
-or the connection does not set, with its kind, default and help text. A key a model gains appears on its own; a field
-type the form cannot show raises TypeError (a test builds every form)."""
+or the connection does not set, with its kind, default and help text; the forms of `[semantic]` and `[search_all]`
+(section_fields) the same way from theirs. A key a model gains appears on its own; a field type the form cannot show
+raises TypeError (a test builds every form)."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
+from types import NoneType, UnionType
 from typing import Annotated, Any, Literal, get_args, get_origin
 
 from pydantic import BaseModel, BeforeValidator, TypeAdapter, ValidationError
+from pydantic_core import PydanticUndefined
 
 from thalamus.core.config import Duration, parse_duration
 from thalamus.core.registry import source_models
 
-Kind = Literal["text", "int", "duration", "bool", "choice", "lines"]
+Kind = Literal["text", "int", "float", "duration", "bool", "choice", "lines"]
 PREFIX = "adv."  # form names: adv.<key>
+REQUIRED = "required"  # read_form's error of a required field left empty; the page says it in its language
 
 # Fields the core form or the connection sets, per source kind; the rest is "Advanced".
 CORE_KEYS: dict[str, set[str]] = {
@@ -23,7 +27,9 @@ CORE_KEYS: dict[str, set[str]] = {
     "lightrag": {"purpose", "url", "token_env", "token_file", "workspace", "trust"},
 }
 
-_BASE: dict[str, Any] = {"text": str, "int": int, "duration": Duration, "bool": bool, "lines": list[str]}
+_BASE: dict[str, Any] = {
+    "text": str, "int": int, "float": float, "duration": Duration, "bool": bool, "lines": list[str]
+}
 _HINTS = {  # error texts of the kinds whose own validators may quote the input
     "duration": "expected a duration such as 250ms, 30s, 5m or 1h",
 }
@@ -36,6 +42,7 @@ class FormField:
     default: Any
     choices: tuple[str, ...]
     help: str
+    required: bool = False  # the model has no default: an empty field is an error
     # The model field's type with its constraints; None (a hand-made field) checks the kind only.
     adapter: TypeAdapter[Any] | None = field(default=None, repr=False, compare=False)
 
@@ -44,6 +51,12 @@ def advanced_fields(kind: str) -> list[FormField]:
     """Every field of the source kind's model outside CORE_KEYS, in model order; a nested model becomes its fields
     with the prefix `<name>.`."""
     return _fields(source_models()[kind], CORE_KEYS[kind], "")
+
+
+def section_fields(model: type[BaseModel], skip: set[str]) -> list[FormField]:
+    """Every field of `model` outside `skip`, in model order, as advanced_fields makes them: the form of a section of
+    its own (`[semantic]`, `[search_all]`)."""
+    return _fields(model, skip, "")
 
 
 def _fields(model: type[BaseModel], skip: set[str], prefix: str) -> list[FormField]:
@@ -56,12 +69,22 @@ def _fields(model: type[BaseModel], skip: set[str], prefix: str) -> list[FormFie
             found += _fields(annotation, set(), f"{prefix}{name}.")
             continue
         key = f"{prefix}{name}"
-        kind = _kind(key, annotation, info.metadata)
-        choices = tuple(str(choice) for choice in get_args(annotation)) if kind == "choice" else ()
+        shown = _optional(annotation)
+        kind = _kind(key, shown, info.metadata)
+        choices = tuple(str(choice) for choice in get_args(shown)) if kind == "choice" else ()
         adapter = TypeAdapter(Annotated[(annotation, *info.metadata)]) if info.metadata else TypeAdapter(annotation)
-        default = info.get_default(call_default_factory=True)
-        found.append(FormField(key, kind, default, choices, info.description or "", adapter))
+        required = info.default is PydanticUndefined and info.default_factory is None
+        default = None if required else info.get_default(call_default_factory=True)
+        found.append(FormField(key, kind, default, choices, info.description or "", required, adapter))
     return found
+
+
+def _optional(annotation: Any) -> Any:
+    """`X | None` as `X`: the form leaves the key out while the field is empty."""
+    args = get_args(annotation)
+    if get_origin(annotation) is UnionType and len(args) == 2 and NoneType in args:
+        return next(arg for arg in args if arg is not NoneType)
+    return annotation
 
 
 def _kind(key: str, annotation: Any, metadata: Sequence[Any]) -> Kind:
@@ -73,6 +96,8 @@ def _kind(key: str, annotation: Any, metadata: Sequence[Any]) -> Kind:
         return "choice"
     if annotation is int:
         return "int"
+    if annotation is float:
+        return "float"
     if annotation == list[str]:
         return "lines"
     if annotation is str:
@@ -106,8 +131,8 @@ def _duration(seconds: float) -> str:
 
 def read_form(fields: Sequence[FormField], form: Mapping[str, str]) -> tuple[dict[str, Any], dict[str, str]]:
     """The values of the form names `adv.<key>`, flat, and the errors per key. An empty value or one equal to the
-    default is left out (the default applies); a duration stays the typed text. Error texts never repeat the value:
-    it could be a pasted secret."""
+    default is left out (the default applies); an empty required field is the error REQUIRED; a duration stays the
+    typed text. Error texts never repeat the value: it could be a pasted secret."""
     values: dict[str, Any] = {}
     errors: dict[str, str] = {}
     for f in fields:
@@ -117,6 +142,8 @@ def read_form(fields: Sequence[FormField], form: Mapping[str, str]) -> tuple[dic
         else:
             typed = raw.strip()
         if not typed:
+            if f.required:
+                errors[f.key] = REQUIRED
             continue
         adapter = f.adapter or TypeAdapter(Literal[f.choices] if f.kind == "choice" else _BASE[f.kind])
         try:

@@ -158,3 +158,21 @@ def test_write_secret_refuses_empty(tmp_path):
 def test_write_secret_refuses_a_path_as_name(tmp_path, name):
     with pytest.raises(ValueError):
         write_secret(tmp_path / "t.toml", name, "tok")
+
+
+SEMANTIC = '[semantic]\nembed_url = "http://e:1/v1/embeddings"\nrerank_url = "http://r:1/v1/rerank"\n'
+
+
+def test_probe_rejects_invalid_semantic(tmp_path):
+    probe(write(tmp_path, SEMANTIC))
+    with pytest.raises(ConfigError, match=r"\[semantic\]"):
+        probe(write(tmp_path, SEMANTIC.replace("http://e:1/v1/embeddings", "ftp://x")))
+
+
+def test_probe_rejects_search_all_without_semantic(tmp_path):
+    search_all = '[search_all]\npurpose = "All."\n'
+    probe(write(tmp_path, SEMANTIC + search_all))
+    with pytest.raises(ConfigError, match=r"\[search_all\] needs \[semantic\]"):
+        probe(write(tmp_path, search_all))
+    with pytest.raises(ConfigError, match=r"\[search_all\]"):
+        probe(write(tmp_path, SEMANTIC + '[search_all]\npurpose = ""\n'))
