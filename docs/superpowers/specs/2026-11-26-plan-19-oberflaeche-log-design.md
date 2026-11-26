@@ -115,6 +115,8 @@ Server              [Port 8700] [Name thalamus] … (nur Anzeige, von Hand in de
     **neu** Fehlermeldung (auf 200 Zeichen gekürzt), Anzahl Treffer, Warnungs-Codes, `stale`, Dauer, Job-Code.
     Job-Endzeilen ebenso. Die Meldung ist Thalamus' eigene und nur die eines `SourceError` (sie enthält per Vertrag
     keine Werte, z. B. `hindsight recall failed (upstream error)`); bei jeder anderen Ausnahme nur die Klasse.
+    **Geändert durch Ruling D (Plan):** Die Meldung eines `SourceError` steht nur mit Schalter im Log, ohne nur die
+    Fehlerklasse: Sie kann Argumente zitieren (Seitenpfade).
   - **KISS: im Zweifel weniger loggen, nichts umbauen** **(Nutzer)**. Keine Bereinigung von Texten (verworfen: Werte
     der Argumente samt JSON-/URL-Kodierung im Text ersetzen — fehleranfällig, gekürzte oder umformulierte Echos
     rutschen durch). Stattdessen: Was einen Wert enthalten kann, kommt ohne Schalter nicht ins Log. Ein Helfer
