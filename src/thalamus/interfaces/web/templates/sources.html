@@ -94,7 +94,7 @@
 {%- endmacro %}
 
 {# The card of [semantic] or [search_all] (a FileSection): "not set up", or its settings, and the
-   link to its form. #}
+   link to its form; its help below, unless its form is open (the form has a help of its own). #}
 {% macro file_card(section, title, help) -%}
 {% call card(title, card=section.name, id="settings-" ~ section.name) %}
 <div class="row" data-section="{{ section.name }}">
@@ -104,8 +104,8 @@
   </div>
   <div class="acts">{% if section.name == "semantic" and section.present %}{{ check_button("/check/semantic", tab_urls[tab]) }}{% endif %}<a class="btn plain" href="/sources/search?open=settings-{{ section.name }}#settings-{{ section.name }}">{% if section.present %}{{ t("sources.settings.change") }}{% else %}{{ t("sources.settings.set_up") }}{% endif %}</a></div>
 </div>
-{% if open and open.at == "settings-" ~ section.name %}{{ edit_block(open, "/sources/search#settings-" ~ section.name) }}{% endif %}
-<div class="help" data-help><p>{{ help }}</p></div>
+{% if open and open.at == "settings-" ~ section.name %}{{ edit_block(open, "/sources/search#settings-" ~ section.name) }}
+{%- else %}<div class="help" data-help><p>{{ help }}</p></div>{% endif %}
 {% endcall %}
 {%- endmacro %}
 
