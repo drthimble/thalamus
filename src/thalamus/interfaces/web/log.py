@@ -183,8 +183,6 @@ def tiles(statuses: list[SourceStatus], switched_at: datetime, logs: Logs) -> Ti
 # --- the routes ---
 
 
-
-
 async def page(request: Request) -> Response:
     state = web_state(request)
     live = state.live
