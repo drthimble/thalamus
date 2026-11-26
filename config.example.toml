@@ -5,7 +5,8 @@
 # The data directory (call log, wiki clones, embedding caches) comes from $THALAMUS_DATA_DIR (default ./data).
 # Names (connections, sources, clients) are [a-z][a-z0-9_]{0,39}; a source's name prefixes its tools.
 # `thalamus serve` takes over every change of this file and of the included ones while it runs, without a restart,
-# and so does new content in a token file; only [server] and tokens from environment variables need one.
+# and so does new content in a token file; only [server] (except log_queries) and tokens from environment variables
+# need one.
 # This example is for `thalamus serve` in the container (host 0.0.0.0, port 8000, /run/secrets). `thalamus app`
 # creates its own thalamus.toml in its instance folder with `port = 8700` and passes over [clients.*]: its users,
 # rights and tokens live in its database.
@@ -21,6 +22,7 @@
 # name = "thalamus"          # the MCP server name clients see
 host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs
 port = 8000
+# log_queries = false   # true: the call log keeps who asked what (user, token name, arguments); takes effect at once
 # Slow tools: a client with `wait` gets a job ticket instead of a timeout (README: Clients and slow tools).
 job_ttl = "1h"          # a finished result stays fetchable this long
 max_running_jobs = 3    # calls running at once per client with `wait`; more fail until one has ended

@@ -683,6 +683,23 @@ Spine-App, Exit 0; läuft keine, Exit 1 ohne Ausgabe. Thalamus liest nie Spines 
    Doku, damit die Doku zuletzt alles beschreibt.
 6. **Eine Durchsicht als Test** (`test_no_log_call_passes_foreign_text_raw`) hält neue Log-Stellen ehrlich; erlaubte
    Ausnahmen stehen begründet im Test.
+7. **Ruling A — Tests mit Schalter und Live**: Sie setzen `[server] log_queries = true` in der Config (Live.start setzt
+   das Global aus der Config); ein bloßes `set_log_queries(True)` nur in Tests ohne Live.
+8. **Ruling B — Pfad von `thalamus.log`**: `LOG_NAME` liegt in `app/instance.py`, damit Launcher und Seite Log ihn
+   ohne Importzyklus teilen.
+9. **Ruling C — Anker der Einstellungskarten**: `settings-semantic`, `settings-search_all`, `settings-server`; nach dem
+   Speichern leitet `/settings/<section>` auf `/sources?saved=1#settings-<section>` um.
+10. **Ruling D — `message` im Call-Log nur mit Schalter**: Ohne `log_queries` steht nur die Fehlerklasse (`error`) da,
+    weil der Text eines `SourceError` Argumente zitieren kann (Seitenpfade); weicht von Spec §3.2 („message immer“) ab.
+11. **Ruling E — Rechte-Warnungen bleiben ungekürzt**: Warnungen, die Nutzer oder Clients aus der Config nennen,
+    beschreiben die Konfiguration, nicht die Nutzung; sie gehen auch ohne Schalter ins App-Log.
+12. **Ruling F — unlesbares Contract-Lock**: Ein `ConfigError` aus `check()` zeigt ebenfalls „nicht erreichbar seit …“
+    mit dem Detail `ConfigError`; das Prüf-Panel erklärt es.
+13. **Ruling G — kein „geändert“-Chip an den Kernfeldern des Override-Formulars**: Eigener Wert im Feld gegenüber
+    geerbtem grauem Platzhalter zeigt den Unterschied schon; „Erweitert“ behält seinen Chip.
+14. **Ruling H — Reihenfolge 9 → 11 → 10**: Die Doku kommt zuletzt und beschreibt auch den Menüpunkt „Spine“.
+15. **Ruling I — die Ausgabe des Prüf-Panels bleibt offen**: Der 1-s-Poll klappt die Ausgabe nicht mehr zu (wie in
+    Spines `app.js`), damit man sie während der Prüfung lesen kann.
 
 ## Folgepunkte (nicht in diesem Plan)
 
@@ -694,4 +711,41 @@ Spine-App, Exit 0; läuft keine, Exit 1 ohne Ausgabe. Thalamus liest nie Spines 
 
 ## Abnahme
 
-(Nach Task 10 ausfüllen.)
+2026-11-26, Wegwerf-Instanz im Scratchpad (`plan19-accept/thalamus.toml`, Port 8799), gestartet mit
+`thalamus app --config … --no-browser`, Cookie über die Start-URL (`key=…`), geprüft per curl/HTTP; am Ende
+`thalamus app --config … --quit` (Exit 0). Quellen: `local_wiki` (Wiki über `file://`, erreichbar),
+`gone_memory` (Hindsight auf `127.0.0.1:1`, unerreichbar), `echo_books` (LightRAG gegen einen kleinen Echo-Server,
+der auf alles HTTP 500 mit dem Anfragetext antwortet), `[semantic]` auf `127.0.0.1:1`. Die laufenden Instanzen des
+Nutzers (8700, 47117) blieben unberührt.
+
+- **`/sources`**: drei Zeilen mit Chips (`ready`, zweimal `not reachable since 14:04`, Trust, `no token`), Hilfe und
+  „More“ unter jeder Karte, Karten `[semantic]` (Check, Change), `[search_all]` (`not set up`, Set up), `[server]`
+  (`log_queries off`). Alle 18 Links der Seite antworten 200. Das Quellenformular bietet „Local token“, „From an
+  environment variable (server)“ und „None“ mit je einem Hilfetext.
+- **„Check“**: `local_wiki` → „passed with warnings“, Panel mit `WARN local_wiki … search ok (1 hits)` und der
+  ungekürzten Zeile `tei embed failed: ExceptionGroup: ExceptionGroup('unhandled errors …', [ConnectError(…)])`;
+  `gone_memory` → „failed“, `FAIL gone_memory … RuntimeError: Client failed to connect: All connection attempts
+  failed`; `[semantic]` → „failed“, je eine Zeile für embeddings und reranker. In `logs/thalamus.log` stehen die
+  Zeilen der Prüfungen ungekürzt, dieselbe Zeile außerhalb einer Prüfung mit `(hidden: [server] log_queries is off)`.
+- **`/settings/semantic`**: Hilfe mit beiden API-Formaten (Embeddings: OpenAI-kompatibel, Rerank: Cohere/Jina),
+  Feldhilfen mit Defaults. `adv.query_timeout=soon` → HTTP 400, „Some values are invalid; see the marked fields.“,
+  am Feld `aria-invalid="true"` und „expected a duration such as 250ms, 30s, 5m or 1h“; die Datei blieb unverändert.
+- **Tool-Aufruf ohne Schalter**: Token über die Seite Access (`/access/new`, Art „other“), dann per MCP
+  `local_wiki_search` (ok) und `echo_books_search` (Fehler; der Echo-Server spiegelt die Frage in seinem 500-Text)
+  mit `query = "zebra4711 …"`. `grep zebra4711` findet nichts in `data/logs/calls.jsonl` und `logs/thalamus.log`
+  (auch nichts sonst unter `data/` und `logs/`). Die Zeilen in `calls.jsonl`: `ts`, `tool`, `source`, `outcome`,
+  `items`, `warnings`, `stale`, `ms` bzw. `error: "SourceError"` ohne `message`; im App-Log `lightrag search answered
+  HTTP 500: (hidden: [server] log_queries is off)`.
+- **`/log` ohne Schalter**: Kacheln (Sources 3: „1 ready · 2 unreachable“, „loaded 2026-11-26 14:04“; Problems 13:
+  „1 error · 12 warnings“; Calls today 2, „yesterday: 0“), Probleme gebündelt („2× since 14:04“), Menge nach Tag,
+  Tool und Quelle. Kein Banner, keine Aufrufliste, `/log/rows` → 404.
+- **`/log` mit Schalter**: `log_queries = true` in die Datei geschrieben, nach 4 s neu geladen, derselbe Prozess:
+  Banner „Queries are logged ([server] log_queries).“ und die Karte „Calls“ mit Filtern, `/log/rows` → 200. Ein
+  Aufruf mit Schalter schreibt `user`, `token`, `args` und beim Fehler `message`. Schalter wieder aus: Banner und
+  Liste weg, `/log/rows` → 404, Nutzer- und Token-Name nicht mehr auf der Seite.
+- **Befund**: Die Liste „Problems (24 h)“ zeigt das App-Log, wie es geschrieben wurde (`log_view.problems`: „the app
+  log's texts stay“). Eine App-Log-Zeile aus der Zeit mit Schalter (hier die gespiegelte Frage im 500-Text von
+  `echo_books`) steht nach dem Ausschalten noch bis zu 24 h auf der Seite. Im README unter „App log“ beschrieben;
+  ob die Seite solche Zeilen ohne Schalter ausblenden soll, entscheidet der Controller.
+- **Offen**: Sichtprüfung im Browser (Layout, Chips, Panel, Banner) macht der Controller im Anschluss.
+
