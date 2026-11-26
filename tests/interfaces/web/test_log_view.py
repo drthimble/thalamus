@@ -116,3 +116,16 @@ def test_read_app_log_oldest_first_across_rotation(tmp_path):
     path.with_name("thalamus.log.1").write_text("one\ntwo\n", encoding="utf-8")
     path.write_text("three\n", encoding="utf-8")
     assert read_app_log(path) == ["one", "two", "three"]
+
+
+def test_problems_without_messages_bundle_calls_by_where_and_kind():
+    calls = [
+        {"ts": _ts(_local(8, 0)), "tool": "hindsight_recall", "source": "hindsight", "outcome": "error",
+         "error": "SourceError", "message": "upstream answered 502"},
+        {"ts": _ts(_local(8, 30)), "tool": "hindsight_recall", "source": "hindsight", "outcome": "error",
+         "error": "SourceError", "message": "upstream answered 503"},
+    ]
+    lines = [f"2026-11-26 07:00:19,419 {DRIFT}"]
+    call, log_line = problems(calls, lines, NOW, messages=False)
+    assert (call.where, call.count, call.text) == ("hindsight", 2, "")
+    assert log_line.text == "test_install: drift check failed: RuntimeError"

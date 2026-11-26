@@ -3,8 +3,8 @@ calls.jsonl, warnings and errors from the app log thalamus.log), bundled and new
 the last 7 days, per day, tool and source.
 
 Pure functions over what read_all and read_app_log read; the routes call them in a thread. A call's user, token and
-arguments are never copied into what they return; a failed call's `message` becomes the problem's text, which the page
-shows only with [server] log_queries."""
+arguments are never copied into what they return. A failed call's `message` becomes the problem's text only with
+messages=True (the page passes [server] log_queries); without it calls bundle by where and kind alone."""
 
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ class Problem:
     count: int
     where: str  # the source or, without one, the tool (calls.jsonl); else the logger's name without "thalamus."
     kind: str  # the failure's class (calls.jsonl) or "WARNING"/"ERROR"/"CRITICAL"
-    text: str  # the call's message ("" without one) or the first line of the log record
+    text: str  # the call's message ("" without one or without messages) or the first line of the log record
     ms: int | None  # duration (calls only; of the latest when bundled)
 
 
@@ -58,7 +58,8 @@ def _call_time(entry: Mapping[str, Any]) -> datetime | None:
         return None
 
 
-def _call_events(calls: Iterable[Mapping[str, Any]]) -> Iterable[_Event]:
+def _call_events(calls: Iterable[Mapping[str, Any]], messages: bool) -> Iterable[_Event]:
+    """The failed calls; without `messages` a call's message is left out, so calls bundle by where and kind alone."""
     for entry in calls:
         at = _call_time(entry)
         if at is None or entry.get("outcome") != "error":
@@ -68,7 +69,7 @@ def _call_events(calls: Iterable[Mapping[str, Any]]) -> Iterable[_Event]:
             at=at,
             where=str(entry.get("source") or entry.get("tool") or ""),
             kind=str(entry.get("error") or ""),
-            text=str(entry.get("message") or ""),
+            text=str(entry.get("message") or "") if messages else "",
             ms=ms if isinstance(ms, int) else None,
         )
 
@@ -86,12 +87,15 @@ def _log_events(lines: Iterable[str]) -> Iterable[_Event]:
         yield _Event(at=at, where=name, kind=match[2], text=match[4], ms=None)
 
 
-def problems(calls: list[dict], log_lines: list[str], now: datetime, hours: int = 24) -> list[Problem]:
+def problems(
+    calls: list[dict], log_lines: list[str], now: datetime, hours: int = 24, *, messages: bool = True
+) -> list[Problem]:
     """The failed calls and the app log's warnings and errors of the last `hours` before `now`, bundled: the same
-    where, kind and text make one Problem with its count, first and last time. Newest first."""
+    where, kind and text make one Problem with its count, first and last time. Newest first. Without `messages`
+    ([server] log_queries off) the calls' messages are left out before bundling; the app log's texts stay."""
     since = now.astimezone() - timedelta(hours=hours)
     bundles: dict[tuple[str, str, str], list[_Event]] = {}
-    for event in (*_call_events(calls), *_log_events(log_lines)):
+    for event in (*_call_events(calls, messages), *_log_events(log_lines)):
         if event.at >= since:
             bundles.setdefault((event.where, event.kind, event.text), []).append(event)
     found = []
