@@ -1,16 +1,91 @@
-{# The page Log (web.log): the filters (GET /log: a user, a tool, an outcome among those of the
-   entries read, each "any" by default), "Filter", "Reset" while one is chosen, and "Refresh",
-   which fetches the rows alone with the filters as they are set (GET /log/rows, htmx) into the
-   table's body; the table: time, user, token, tool, arguments, outcome, items and duration of
-   the latest calls, newest first (_log_rows.html). #}
+{# The page Log (web.log), top to bottom: a sentence of help; with [server] log_queries (`queries`)
+   a note that queries are logged; three tiles as Spine's overview (`tiles`: the sources by state
+   and the last switch, the problems of 24 h, the calls today and yesterday); the live state's
+   warnings as on /sources; a note per log that cannot be read; the card Problems (`problems`:
+   time of the latest, where, kind (an error's in red), text, how often since when, duration); the
+   card Amount (`amount`: per day, tool and source, calls and errors); with `queries` only, the
+   card Calls: the filters (GET /log: a user, a tool, an outcome among those of the entries read,
+   each "any" by default), "Filter", "Reset" while one is chosen, and "Refresh", which fetches the
+   rows alone with the filters as they are set (GET /log/rows, htmx) into the table's body; the
+   table: time, user, token, tool, arguments, outcome, items and duration of the latest calls,
+   newest first (_log_rows.html). #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, card %}
+{% from "_ui.html" import page_head, note, card %}
 {% block title %}{{ t("log.title") }}{% endblock %}
 {% block head %}{{ page_head(t("log.title")) }}{% endblock %}
 
+{# A table of the amount: a name per row (a day, a tool, a source; `attr` its data attribute), its
+   calls and errors (in red when there are any). #}
+{% macro amount_table(head, rows, attr) -%}
+<div class="table-wrap"><table class="list">
+  <thead><tr><th>{{ head }}</th><th>{{ t("log.amount.calls") }}</th><th class="title">{{ t("log.amount.errors") }}</th></tr></thead>
+  <tbody>
+  {% for name, calls, errors in rows %}
+  <tr data-{{ attr }}="{{ name }}"><td><b>{{ name }}</b></td><td>{{ calls }}</td><td class="title">{% if errors %}<span class="chip red" data-chip>{{ errors }}</span>{% else %}0{% endif %}</td></tr>
+  {% else %}
+  <tr><td class="title" colspan="3">{{ t("log.amount.none") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{%- endmacro %}
+
 {% block main %}
 <div class="help plain"><p>{{ t("log.help") }}</p></div>
-<form class="filter" id="log-filter" method="get" action="/log"><fieldset>
+{% if queries %}{{ note("warn", text=t("log.queries_on_html")) }}{% endif %}
+
+<div class="stats">
+  <div class="stat" data-tile="sources">
+    <div class="k">{{ t("log.tiles.sources") }}</div>
+    <div class="v" data-count="sources">{{ tiles.sources.values()|sum }}</div>
+    {% set sep = joiner(" · ") %}
+    {% if tiles.sources.values()|sum %}<div class="s">{% for state, n in tiles.sources.items() if n %}{{ sep() }}{% set key = "log.tiles.state." ~ state %}<span{% if state in ("error", "unreachable") %} class="err"{% endif %} data-count="{{ state }}">{{ t(key, count=n) }}</span>{% endfor %}</div>{% endif %}
+    <div class="s">{{ t("log.tiles.switched", time=tiles.switched_at.strftime("%Y-%m-%d %H:%M")) }}</div>
+  </div>
+  <div class="stat" data-tile="problems">
+    <div class="k">{{ t("log.tiles.problems") }}</div>
+    <div class="v" data-count="problems">{{ tiles.errors + tiles.warnings }}</div>
+    <div class="s"><span{% if tiles.errors %} class="err"{% endif %} data-count="errors">{{ t("log.tiles.errors", count=tiles.errors) }}</span> · <span data-count="warnings">{{ t("log.tiles.warnings", count=tiles.warnings) }}</span></div>
+  </div>
+  <div class="stat" data-tile="calls">
+    <div class="k">{{ t("log.tiles.calls") }}</div>
+    <div class="v" data-count="today">{{ tiles.today }}</div>
+    <div class="s" data-count="yesterday">{{ t("log.tiles.yesterday", n=tiles.yesterday) }}</div>
+  </div>
+</div>
+
+{% if warnings %}{% call note("warn", t("log.warnings")) %}<ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
+{% if calls_unreadable %}{{ note("warn", text=t("log.list.unreadable")) }}{% endif %}
+{% if app_unreadable %}{{ note("warn", text=t("log.app_unreadable")) }}{% endif %}
+
+{% call card(t("log.problems.title"), card="problems", id="problems") %}
+<div class="table-wrap"><table class="list">
+  <thead><tr><th>{{ t("log.list.time") }}</th><th>{{ t("log.problems.where") }}</th><th>{{ t("log.problems.kind") }}</th><th class="title">{{ t("log.problems.text") }}</th><th>{{ t("log.list.ms") }}</th></tr></thead>
+  <tbody>
+  {% for problem in problems %}
+  <tr data-problem>
+    <td>{{ problem.last.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+    <td><span class="chip" data-chip>{{ problem.where }}</span></td>
+    <td><span class="chip{% if problem.kind != 'WARNING' %} red{% endif %}" data-chip>{{ problem.kind }}</span></td>
+    <td class="title">{{ problem.text }}{% if problem.count > 1 %}<span class="sub">{{ t("log.problems.repeated", n=problem.count, time=problem.first.strftime("%H:%M")) }}</span>{% endif %}</td>
+    <td>{% if problem.ms is not none %}{{ t("log.list.duration", ms=problem.ms) }}{% endif %}</td>
+  </tr>
+  {% else %}
+  <tr><td class="title" colspan="5">{{ t("log.problems.none") }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% endcall %}
+
+{% call card(t("log.amount.title"), card="amount", id="amount") %}
+{{ amount_table(t("log.amount.day"), amount.days|reverse, "day") }}
+{{ amount_table(t("log.amount.tool"), amount.tools, "tool") }}
+{{ amount_table(t("log.amount.source"), amount.sources, "source") }}
+{% endcall %}
+
+{% if queries %}
+{% call card(t("log.calls.title"), card="log", id="log") %}
+<div class="help"><p>{{ t("log.calls.help") }}</p></div>
+<div class="row"><form class="filter" id="log-filter" method="get" action="/log"><fieldset>
   {% for name, values in view.options.items() %}
   {% set label = "log.filter." ~ name %}
   <label class="field">{{ t(label) }}
@@ -23,8 +98,7 @@
   <button class="btn plain" type="submit">{{ t("log.filter.apply") }}</button>
   {% if view.chosen.values()|select|list %}<a class="btn plain" href="/log">{{ t("log.filter.reset") }}</a>{% endif %}
   <button class="btn primary" type="button" hx-get="/log/rows" hx-include="#log-filter" hx-target="#log-rows">{{ t("log.refresh") }}</button>
-</fieldset></form>
-{% call card(none, card="log", id="log") %}
+</fieldset></form></div>
 <div class="table-wrap"><table class="list">
   <thead><tr><th>{{ t("log.list.time") }}</th><th>{{ t("log.list.user") }}</th><th class="minor">{{ t("log.list.token") }}</th><th>{{ t("log.list.tool") }}</th><th class="title">{{ t("log.list.args") }}</th><th>{{ t("log.list.outcome") }}</th><th>{{ t("log.list.items") }}</th><th>{{ t("log.list.ms") }}</th></tr></thead>
   <tbody id="log-rows">
@@ -32,4 +106,5 @@
   </tbody>
 </table></div>
 {% endcall %}
+{% endif %}
 {% endblock %}

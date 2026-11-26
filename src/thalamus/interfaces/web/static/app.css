@@ -174,9 +174,19 @@ details.edit.add>summary{padding-top:10px}
 .help details.more{margin-top:8px}
 .help details.more>summary{width:max-content;max-width:100%;font-size:12px;color:var(--link);cursor:pointer}
 
+/* --- tiles (Spine's overview): three in a row above the cards; a number each, lines below it --- */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:24px}
+.stat{background:var(--soft);border:1px solid var(--line2);border-radius:12px;padding:14px 16px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{display:block;font-size:26px;font-weight:600;letter-spacing:-.02em;margin-top:2px}
+.stat .s{font-size:12px;color:var(--faint)}
+.stat .err{color:var(--red);overflow-wrap:anywhere}
+.stats>*{min-width:0}
+
 /* --- tables (Spine's table of chats): the sources, the tokens, the log. The filter above the
    list. The main cell (title) keeps a readable width; minor columns go on a narrow window. */
 form.filter{margin:14px 0 20px}
+.row form.filter{margin:0;flex:1}   /* the filter in its card's row (the log's calls) */
 .table-wrap{overflow-x:auto;position:relative}   /* holds the .sr of its head */
 table.list{width:100%;border-collapse:collapse;font-size:13px}
 table.list th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:6px 10px;border-top:1px solid var(--line2)}
@@ -196,6 +206,7 @@ table.list td:not(.title):not(:first-child){white-space:nowrap;color:var(--muted
 /* --- narrow windows ---------------------------------------------------------------------------- */
 @media (max-width:1020px){
   .window{grid-template-columns:200px 1fr}
+  .stats{grid-template-columns:repeat(2,1fr)}
 }
 /* Narrow: the sidebar becomes a bar on top, so "Quit" stays at hand; a table shows its main
    columns, not its minor ones. */
@@ -210,6 +221,7 @@ table.list td:not(.title):not(:first-child){white-space:nowrap;color:var(--muted
   .main{padding:20px 16px}
   .top{flex-direction:column;align-items:flex-start}
   .tools{align-items:flex-start;text-align:left}
+  .stats{grid-template-columns:1fr}
   table.list .minor{display:none}
   .card-tools{position:static;padding:0 16px 8px}
   .row:has(>.acts){flex-wrap:wrap}             /* a row's buttons below it */

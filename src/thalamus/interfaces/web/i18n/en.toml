@@ -293,8 +293,69 @@ max_trust = "Choose a trust level or no limit."
 
 [log]
 title = "Log"
-help = "The latest tool calls of the MCP server, newest first: who called which tool with which arguments, how it ended, how many items it returned and how long it took. The log holds no results. Refresh loads the rows anew with the filters as they are set."
+help = "How Thalamus is doing: the state of the sources, the problems of the last 24 hours and how many calls went through. Without [server] log_queries the page shows nothing about who asked what."
+# With [server] log_queries on: the call log holds users, tokens and arguments.
+queries_on_html = "Queries are logged (<code>[server] log_queries</code>)."
 refresh = "Refresh"
+warnings = "Warnings"
+# The app log is there but reading it failed (permissions, not a file).
+app_unreadable = "The app log cannot be read; check the permissions of logs/thalamus.log."
+
+# The three tiles: the sources by state and the last switch (the start or the last reload that
+# worked), the problems of the last 24 hours, the calls today and yesterday.
+[log.tiles]
+sources = "Sources"
+switched = "loaded {time}"
+problems = "Problems (24 h)"
+calls = "Calls today"
+yesterday = "yesterday: {n}"
+
+[log.tiles.errors]
+one = "{count} error"
+other = "{count} errors"
+
+[log.tiles.warnings]
+one = "{count} warning"
+other = "{count} warnings"
+
+[log.tiles.state.ready]
+one = "{count} ready"
+other = "{count} ready"
+
+[log.tiles.state.warming]
+one = "{count} warming up"
+other = "{count} warming up"
+
+[log.tiles.state.error]
+one = "{count} with an error"
+other = "{count} with errors"
+
+[log.tiles.state.unreachable]
+one = "{count} unreachable"
+other = "{count} unreachable"
+
+# Failed calls and the app log's warnings and errors of the last 24 hours; the same ones bundled.
+[log.problems]
+title = "Problems (24 h)"
+where = "Where"
+kind = "Kind"
+text = "Message"
+repeated = "{n}× since {time}"
+none = "No problems in the last 24 hours."
+
+[log.amount]
+title = "Amount (7 days)"
+day = "Day"
+tool = "Tool"
+source = "Source"
+calls = "Calls"
+errors = "Errors"
+none = "No calls in the last 7 days."
+
+# The latest calls, only with [server] log_queries.
+[log.calls]
+title = "Calls"
+help = "The latest tool calls of the MCP server, newest first: who called which tool with which arguments, how it ended, how many items it returned and how long it took. The log holds no results. Refresh loads the rows anew with the filters as they are set."
 
 [log.filter]
 user = "User"

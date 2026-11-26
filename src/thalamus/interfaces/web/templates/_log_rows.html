@@ -1,8 +1,8 @@
-{# The rows of the table on the page Log (log.html), also alone for htmx's "Refresh" (GET
-   /log/rows): a call each (`view.rows`: web.log.CallRow), newest first; an outcome with a text
-   (`outcomes`) in words, a failure with its class name; the arguments as JSON text, cut short.
-   Without a row one says why: the log cannot be read, no call yet, or none matches the filters. More matching calls than
-   rows: the last row says how many. #}
+{# The rows of the table of calls on the page Log (log.html; only with [server] log_queries),
+   also alone for htmx's "Refresh" (GET /log/rows): a call each (`view.rows`: web.log.CallRow),
+   newest first; an outcome with a text (`outcomes`) in words, a failure with its class name; the
+   arguments as JSON text, cut short. Without a row one says why: the log cannot be read, no call
+   yet, or none matches the filters. More matching calls than rows: the last row says how many. #}
 {% for row in view.rows %}
 <tr data-call>
   <td>{{ row.time }}</td>

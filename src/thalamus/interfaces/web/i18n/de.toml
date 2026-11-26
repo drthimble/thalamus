@@ -293,8 +293,70 @@ max_trust = "Wähle eine Trust-Stufe oder „ohne“."
 
 [log]
 title = "Log"
-help = "Die letzten Werkzeugaufrufe des MCP-Servers, neueste zuerst: wer welches Werkzeug mit welchen Argumenten aufgerufen hat, wie es ausging, wie viele Einträge es lieferte und wie lange es dauerte. Ergebnisse stehen nicht im Log. „Aktualisieren“ lädt die Zeilen neu, mit den Filtern, wie sie gerade eingestellt sind."
+help = "Wie es Thalamus geht: der Zustand der Quellen, die Probleme der letzten 24 Stunden und wie viele Aufrufe durchgingen. Ohne [server] log_queries zeigt die Seite nichts darüber, wer was gefragt hat."
+# Mit [server] log_queries: Das Aufruf-Log hält Nutzer, Tokens und Argumente.
+queries_on_html = "Fragen werden mitgeschrieben (<code>[server] log_queries</code>)."
 refresh = "Aktualisieren"
+warnings = "Warnungen"
+# Das Log der App ist da, aber nicht lesbar (Rechte, keine Datei).
+app_unreadable = "Das Log der App ist nicht lesbar; prüfe die Rechte von logs/thalamus.log."
+
+# Die drei Kacheln: die Quellen nach Zustand und der letzte Wechsel (der Start oder das letzte
+# Neuladen, das geklappt hat), die Probleme der letzten 24 Stunden, die Aufrufe heute und gestern.
+[log.tiles]
+sources = "Quellen"
+switched = "geladen {time}"
+problems = "Probleme (24 h)"
+calls = "Aufrufe heute"
+yesterday = "gestern: {n}"
+
+[log.tiles.errors]
+one = "{count} Fehler"
+other = "{count} Fehler"
+
+[log.tiles.warnings]
+one = "{count} Warnung"
+other = "{count} Warnungen"
+
+[log.tiles.state.ready]
+one = "{count} bereit"
+other = "{count} bereit"
+
+[log.tiles.state.warming]
+one = "{count} wärmt auf"
+other = "{count} wärmen auf"
+
+[log.tiles.state.error]
+one = "{count} mit Fehler"
+other = "{count} mit Fehler"
+
+[log.tiles.state.unreachable]
+one = "{count} nicht erreichbar"
+other = "{count} nicht erreichbar"
+
+# Fehlgeschlagene Aufrufe und die Warnungen und Fehler des App-Logs der letzten 24 Stunden; gleiche
+# gebündelt.
+[log.problems]
+title = "Probleme (24 h)"
+where = "Wo"
+kind = "Art"
+text = "Meldung"
+repeated = "{n}× seit {time}"
+none = "Keine Probleme in den letzten 24 Stunden."
+
+[log.amount]
+title = "Menge (7 Tage)"
+day = "Tag"
+tool = "Werkzeug"
+source = "Quelle"
+calls = "Aufrufe"
+errors = "Fehler"
+none = "Keine Aufrufe in den letzten 7 Tagen."
+
+# Die letzten Aufrufe, nur mit [server] log_queries.
+[log.calls]
+title = "Aufrufe"
+help = "Die letzten Werkzeugaufrufe des MCP-Servers, neueste zuerst: wer welches Werkzeug mit welchen Argumenten aufgerufen hat, wie es ausging, wie viele Einträge es lieferte und wie lange es dauerte. Ergebnisse stehen nicht im Log. „Aktualisieren“ lädt die Zeilen neu, mit den Filtern, wie sie gerade eingestellt sind."
 
 [log.filter]
 user = "Nutzer"
