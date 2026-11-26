@@ -700,8 +700,33 @@ Spine-App, Exit 0; läuft keine, Exit 1 ohne Ausgabe. Thalamus liest nie Spines 
 14. **Ruling H — Reihenfolge 9 → 11 → 10**: Die Doku kommt zuletzt und beschreibt auch den Menüpunkt „Spine“.
 15. **Ruling I — die Ausgabe des Prüf-Panels bleibt offen**: Der 1-s-Poll klappt die Ausgabe nicht mehr zu (wie in
     Spines `app.js`), damit man sie während der Prüfung lesen kann.
+16. **Ruling J — App-Log-Zeilen auf `/log`**: Zeilen, die mit Schalter (oder vor dem Update) geschrieben wurden,
+    bleiben bis zu 24 h mit ihrem Text sichtbar (bekannte Grenze aus §3.2); der Hilfesatz der Seite sagt das jetzt.
+    Alle App-Log-Texte auszublenden hätte „was ist schiefgegangen“ entwertet.
+17. **Ruling K — eine Hilfezeile unter jedem Feld**: Aus der Spec (§3.1), im Plan vergessen, im Gesamt-Review
+    gefunden und in der Fix-Welle gebaut (Verbindungs-, Quellen- und Override-Formular), weil genau das die Kritik des
+    Nutzers war („weniger Erklärungen“).
+18. **Ruling L — CLI-Befehle ohne Live zeigen fremde Texte**: `thalamus smoke`, `upstream`, `validate` schicken nur
+    feste Probetexte; sie schalten fremde Texte für ihre eigene Ausgabe an, damit niemand für eine Diagnose
+    `log_queries` am laufenden Server einschalten muss. `serve` und `app` setzen den Schalter nur aus der Config.
+
+## Ausführung
+
+Subagent-getrieben (alle Opus), Review nach jeder Aufgabe, Gesamt-Review und eine Fix-Welle (20 Punkte, Re-Review
+ohne offene Befunde). Suite am Ende: 1451 passed, keine Warnungen. Sichtprüfung im Browser-Pane auf einer
+Wegwerf-Instanz mit der `spine.toml` des Nutzers (Port 8798): `/sources` mit Chips und Prüf-Panel („recall ok (74
+results)“ für `test_install`), `/log` mit Kacheln, Override-Formular mit Hilfezeilen und „set through the
+connection“.
 
 ## Folgepunkte (nicht in diesem Plan)
+
+- `spine-app --url` liegt im Repo `knowledge-pipeline` auf Branch `claude/spine-app-url-c00e00` (c91e648), nicht
+  gemerged; der Menüpunkt „Spine“ braucht eine Spine-Version damit.
+- Vorschlag aus der Netzwerk-Session: Hinweis unter „nicht erreichbar seit …“ auf macOS bei LAN-Adresse und
+  Verbindungsfehler („Lokales Netzwerk“ für `python3.14` erlauben; tritt nach jedem uv-Python-Upgrade wieder auf).
+- Kleinere Reste aus den Reviews (z. B. `test_serve_leaves_the_switch_to_the_config` kann den Fehler, den sein Name
+  nennt, nicht fangen; zweite ungebremste Poll-Schleife in `tests/interfaces/test_server.py` ~422; Spines
+  `pressOnRunOut` nicht übernommen; ein Check läuft beim Beenden weiter).
 
 - Drift-Warnung `test_install`: Thalamus (von Spine gestartet, uv-Python `cpython-3.14.10`) erreicht
   `192.0.2.10:30007` nicht, die Shell schon. Vermutung: macOS-Recht „Lokales Netzwerk“ fehlt für dieses Python
@@ -747,5 +772,5 @@ Nutzers (8700, 47117) blieben unberührt.
   log's texts stay“). Eine App-Log-Zeile aus der Zeit mit Schalter (hier die gespiegelte Frage im 500-Text von
   `echo_books`) steht nach dem Ausschalten noch bis zu 24 h auf der Seite. Im README unter „App log“ beschrieben;
   ob die Seite solche Zeilen ohne Schalter ausblenden soll, entscheidet der Controller.
-- **Offen**: Sichtprüfung im Browser (Layout, Chips, Panel, Banner) macht der Controller im Anschluss.
+- **Sichtprüfung**: im Anschluss vom Controller gemacht (siehe „Ausführung“); der Befund oben ist Ruling J.
 
