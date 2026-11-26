@@ -144,7 +144,8 @@ async def test_sidebar_names_the_release_only(web, login, monkeypatch):
 async def test_each_page_has_its_head(web, login):
     state, client = web
     await login(client, state)
-    for path, title in (("/sources", "Sources"), ("/access", "Access"), ("/users", "Users &amp; groups"),
-                        ("/log", "Log")):
+    for path, title, tab in (("/sources", "Sources", "Sources · "), ("/sources/connections", "Sources", "Connections · "),
+                             ("/access", "Access", ""), ("/users", "Users &amp; groups", "Users · "),
+                             ("/users/groups", "Users &amp; groups", "Groups · "), ("/log", "Log", "")):
         r = await client.get(path)
-        assert r.status_code == 200 and f"<h2>{title}</h2>" in r.text and f"<title>{title} · Thalamus" in r.text
+        assert r.status_code == 200 and f"<h2>{title}</h2>" in r.text and f"<title>{tab}{title} · Thalamus" in r.text

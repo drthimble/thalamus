@@ -358,16 +358,19 @@ tokens = "Tokens"
 members = "Mitglieder"
 writes = "Schreibt"
 none = "Kein Nutzer passt zum Filter."
+no_users = "Noch keine Nutzer."
 no_groups = "Noch keine Gruppen."
 
 [users.filter]
 label = "Nutzer filtern"
 placeholder = "Name, E-Mail oder Gruppe"
 button = "Filtern"
+reset = "Ohne Filter"
 
 [users.user]
 title = "Nutzer {name}"
 new = "Neuer Nutzer"
+add = "Nutzer hinzufügen"
 email = "E-Mail"
 admin = "Admin"
 admin_help = "Lokal ohne Wirkung; gedacht für Thalamus im Container."
@@ -379,6 +382,8 @@ delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab sein
 [users.group]
 title = "Gruppe {name}"
 new = "Neue Gruppe"
+add = "Gruppe hinzufügen"
+
 delete = "Gruppe löschen"
 delete_help = "Ihre Nutzer bleiben; sie verlieren die Rechte der Gruppe."
 

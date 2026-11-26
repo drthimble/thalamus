@@ -358,16 +358,19 @@ tokens = "Tokens"
 members = "Members"
 writes = "Writes"
 none = "No user matches the filter."
+no_users = "No users yet."
 no_groups = "No groups yet."
 
 [users.filter]
 label = "Filter users"
 placeholder = "Name, email or group"
 button = "Filter"
+reset = "No filter"
 
 [users.user]
 title = "User {name}"
 new = "New user"
+add = "Add user"
 email = "Email"
 admin = "Admin"
 admin_help = "No effect locally; meant for running Thalamus in a container."
@@ -379,6 +382,8 @@ delete_help = "Its tokens go with it: a client that uses one is refused from its
 [users.group]
 title = "Group {name}"
 new = "New group"
+add = "Add group"
+
 delete = "Delete group"
 delete_help = "Its users stay; they lose the group's rights."
 

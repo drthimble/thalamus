@@ -17,7 +17,7 @@
 {% from "_ui.html" import page_head, note, card, more, check_button, tabs, kind_adds %}
 {% from "_source_forms.html" import edit_block %}
 {% from "_check.html" import check_panel %}
-{% block title %}{{ t("sources.title") }}{% endblock %}
+{% block title %}{% set tab_key = "sources.tabs." ~ tab %}{{ t(tab_key) }} · {{ t("sources.title") }}{% endblock %}
 {% block head %}
 {{ page_head(t("sources.title")) }}
 {#- The tab bar's chips: per tab its broken states with their sources, e.g. "error (facts_wiki, team)". #}

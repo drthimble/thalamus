@@ -261,8 +261,8 @@ async def test_delete_user_with_its_tokens(make_web, login, post):
 async def test_page_in_german(make_web, login):
     _, client = await _open(make_web, login)
     page = (await client.get("/users", headers={"Accept-Language": "de"})).text
-    assert "Neuer Nutzer" in page and "Liest" in page
-    assert "Neue Gruppe" in (await client.get("/users/groups", headers={"Accept-Language": "de"})).text
+    assert "Nutzer hinzufügen" in page and "Liest" in page
+    assert "Gruppe hinzufügen" in (await client.get("/users/groups", headers={"Accept-Language": "de"})).text
 
 
 async def test_rights_warning_follows_saved_rights(make_web, login, post):
