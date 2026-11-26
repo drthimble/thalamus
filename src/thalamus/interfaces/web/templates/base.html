@@ -25,7 +25,7 @@
   <aside class="side">
     <div class="brand">
       <img class="logo" src="/static/thalamus-logo.svg" alt="">
-      <div class="label"><b>Thalamus</b><small>{{ t("base.local") }}</small>{% if version_release %}<small title="{{ t('base.version_hint', release=version_release, build=version_build) if version_build else t('base.version_source_hint', release=version_release) }}">{{ t("base.version", release=version_release, build=version_build) if version_build else version_release }}</small>{% endif %}</div>
+      <div class="label"><b>Thalamus</b><small>{{ t("base.local") }}</small>{% if version_release %}<small title="{{ t('base.version_hint', release=version_release) }}">{{ version_release }}</small>{% endif %}</div>
       {% set fold_label = t("base.unfold") if folded else t("base.fold") %}
       <form class="side-fold" method="post" action="/sidebar">
         <input type="hidden" name="next" value="{{ here }}">

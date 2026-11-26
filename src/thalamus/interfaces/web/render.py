@@ -1,8 +1,8 @@
 """The templates and texts of a page: one Jinja environment over the package's templates/, and render(), which gives
 a template what every page needs (Spine's context processors): t(), the request's language (`lang`, for <html
 lang>), where the switchers return to (`here`), whether the sidebar is folded (`folded`), the languages by their own
-names (`language_names`), the page the navigation marks (`nav`, None unless the route names one) and the version
-the sidebar names (`version_release`, `version_build`: _version()).
+names (`language_names`), the page the navigation marks (`nav`, None unless the route names one) and the release
+the sidebar names (`version_release`: _release()).
 
 t() is a global of the environment, so imported macros have it without `with context`; it reads the language of the
 template being rendered, which render() sets for that call (rendering is synchronous, so no other request's
@@ -67,13 +67,13 @@ def _here(request: Request) -> str:
     return request.url.path if request.method == "GET" else "/"
 
 
-def _version() -> tuple[str | None, str | None]:
-    """The release of Thalamus and the build of the Dr.Thimble package it came from (None when started from the
-    source code), read from thalamus.__version__ at each page; both None for a Thalamus that is not installed, so the
-    sidebar shows no number it cannot explain."""
+def _release() -> str | None:
+    """The release of Thalamus, read from thalamus.__version__ at each page, without the build of the Dr.Thimble
+    package it came from (Spine's card Instance names that); None for a Thalamus that is not installed, so the sidebar
+    shows no number it cannot explain."""
     if thalamus.__version__ == thalamus.UNKNOWN_VERSION:
-        return None, None
-    return thalamus.split_version(thalamus.__version__)
+        return None
+    return thalamus.split_version(thalamus.__version__)[0]
 
 
 def render(
@@ -81,14 +81,12 @@ def render(
 ) -> HTMLResponse:
     """`template` rendered for `request` with `context`, as an HTML response with `status` and `headers`."""
     lang = current_language(request)
-    release, build = _version()
     values = {
         "lang": lang,
         "here": _here(request),
         "folded": is_folded(request),
         "nav": None,
-        "version_release": release,
-        "version_build": build,
+        "version_release": _release(),
         **context,
     }
     token = _language.set(lang)
