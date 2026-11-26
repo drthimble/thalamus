@@ -2,8 +2,9 @@
 of sources_edit (plan 16, task 9), which return here with `?saved=1`.
 
 As Spine's queries/: the page's data comes from functions without a request (source_rows, connection_rows,
-file_settings); the route only renders. No token value ever reaches the page: only where a token comes from (set,
-from an environment variable, through the connection, none). A URL is shown without its userinfo: `[semantic]` is not
+file_settings); the route only renders. No token value ever reaches the page: only where a token comes from, in one
+set of words for sources and connections: "set" (a token of its own), "env:<NAME>" (an environment variable),
+"connection" (a source's connection's), "none". A URL is shown without its userinfo: `[semantic]` is not
 checked when the file loads."""
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from thalamus.core.config import ENV_NAME, AppConfig, source_kind
-from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
+from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY, WikiConnection
 from thalamus.core.envelope import Trust
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.source import SourceStatus, source_status
@@ -29,7 +30,9 @@ from thalamus.interfaces.web.fields import flatten
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import web_state
 
-FILE_SECTIONS = ("server", "semantic", "search_all")  # shown, never edited here: they are changed by hand
+# The file's own sections: [semantic] and [search_all] have forms (settings_edit), [server] is changed by hand.
+FILE_SECTIONS = ("server", "semantic", "search_all")
+FORGE_NAMES = {"forgejo": "Forgejo", "gitlab": "GitLab"}  # a forge as the pages name it
 _TOKEN_KEYS = ("token_env", "token_file")
 # The userinfo of a URL: whatever stands between "scheme://" (git and curl also read "scheme:///") and the last "@"
 # before the path.
@@ -48,7 +51,7 @@ class SourceRow:
     active: bool  # in the live state
     reason: Literal["disabled", "inactive"] | None  # why not: `enabled = false`, else a warning above says why
     overridden: bool  # an included source the own file overrides
-    # Where its token comes from: "own" (its own section sets one), "env:<NAME>" (its own section names the
+    # Where its token comes from: "set" (its own section sets one), "env:<NAME>" (its own section names the
     # variable), "connection" (it uses its connection's), "none"; "" for an inactive row.
     token: str = ""
 
@@ -59,7 +62,10 @@ class ConnectionRow:
     name: str
     origin: Path | None  # the included file; None = the own file
     address: str  # web_url or url, without userinfo
-    chips: list[str]  # the forge, the branch, then the other settings as `key = value` (no address, no token)
+    clone: str  # a wiki's repo_url without userinfo; "" for another kind
+    description: str  # a wiki's description; "" without one
+    forge: str  # a wiki's forge by its name (FORGE_NAMES); "" for another kind
+    branch: str  # a wiki's branch, the default if the file sets none; "" for another kind
     token: str  # "set", "env:<NAME>" or "none": never its value
 
 
@@ -74,14 +80,19 @@ def _trust(value: Any) -> Trust | None:
     return Trust(value) if value in {trust.value for trust in Trust} else None
 
 
+def env_name(value: Any) -> str | None:
+    """The environment variable a `token_env` names; None if it names none: then it may be the token itself, which
+    counts as set and is never shown."""
+    return value if isinstance(value, str) and ENV_NAME.fullmatch(value) else None
+
+
 def source_token(own: Mapping[str, Any] | None, spec: SourceSpec) -> str:
     """Where an active source's token comes from: its own section (an override's too) or its connection."""
     own = own or {}
-    env = own.get("token_env")
-    if isinstance(env, str) and ENV_NAME.fullmatch(env):
-        return f"env:{env}"
-    if env or own.get("token_file"):  # a token_env that is no variable name may be the token itself
-        return "own"
+    if name := env_name(own.get("token_env")):
+        return f"env:{name}"
+    if own.get("token_env") or own.get("token_file"):
+        return "set"
     return "connection" if any(spec.section.get(key) for key in _TOKEN_KEYS) else "none"
 
 
@@ -136,8 +147,8 @@ async def source_rows(live: Live) -> list[SourceRow]:
 def _token(value: Any, key: str) -> str:
     """What the page shows of the token setting `key` (`…_env` or `…_file`): never its value, which may be the
     secret itself (a token pasted into `token_env`)."""
-    if key.endswith("_env") and isinstance(value, str) and ENV_NAME.fullmatch(value):
-        return f"env:{value}"
+    if key.endswith("_env") and (name := env_name(value)):
+        return f"env:{name}"
     return "set"
 
 
@@ -172,14 +183,22 @@ def _settings(section: Mapping[str, Any]) -> dict[str, str]:
 
 
 def _connection(kind: str, name: str, origin: Path | None, table: Mapping[str, Any]) -> ConnectionRow:
-    """A connection's row: its address on a line of its own, the forge and the branch as they are, the rest as
-    `key = value`."""
+    """A connection's row: its address (a wiki's clone address goes into its title, its description beside it), a
+    wiki's forge and branch, where its token comes from."""
     shown = _settings(table)
-    address = shown.pop("web_url", None) or shown.pop("url", "")
-    token = shown.pop("token", "none")
-    chips = [shown.pop(key) for key in ("forge", "branch") if key in shown]
-    chips += [f"{key} = {value}" for key, value in shown.items()]
-    return ConnectionRow(kind, name, origin, address, chips, token)
+    wiki = kind == "wikis"
+    forge = shown.get("forge", "")
+    return ConnectionRow(
+        kind,
+        name,
+        origin,
+        address=shown.get("web_url") or shown.get("url", ""),
+        clone=shown.get("repo_url", ""),
+        description=shown.get("description", ""),
+        forge=FORGE_NAMES.get(forge, forge),
+        branch=shown.get("branch", WikiConnection.model_fields["branch"].default) if wiki else "",
+        token=shown.get("token", "none"),
+    )
 
 
 def connection_rows(stand: Stand) -> list[ConnectionRow]:

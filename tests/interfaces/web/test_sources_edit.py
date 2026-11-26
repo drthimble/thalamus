@@ -77,6 +77,7 @@ async def test_create_connection_and_source(make_web, login, post):
     form = await client.get("/sources/connection/new?kind=wikis")
     assert form.status_code == 200 and 'name="web_url"' in form.text
     assert 'action="/sources/connection/wikis/new"' in form.text
+    assert '<option value="forgejo" selected>Forgejo</option><option value="gitlab">GitLab</option>' in form.text
     r = await post(client, "/sources/connection/wikis/new", NEW_WIKI)
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#connection-wikis-team2"
     page = await client.get("/sources/source/new?kind=wiki")

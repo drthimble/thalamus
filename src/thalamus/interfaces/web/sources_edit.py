@@ -35,7 +35,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from thalamus.core.config import ENV_NAME, source_kind, valid_name
+from thalamus.core.config import source_kind, valid_name
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
 from thalamus.core.envelope import Trust
 from thalamus.core.registry import source_models
@@ -45,7 +45,7 @@ from thalamus.core.toml_edit import ConfigEditor, probe_config, remove_table, se
 from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
 from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.sources import source_token
+from thalamus.interfaces.web.sources import FORGE_NAMES, env_name, source_token
 from thalamus.interfaces.web.state import WebState, web_state
 
 NEW = "new"  # the last part of the address a new entry's form posts to (with the field `new`)
@@ -83,8 +83,8 @@ def _token_state(table: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
     whether it is set. A `token_env` that is no variable name may be the token itself: it counts as set, never
     shown."""
     env = table.get(f"{prefix}token_env")
-    if isinstance(env, str) and ENV_NAME.fullmatch(env):
-        return {"key_env": env, "key_set": True}
+    if name := env_name(env):
+        return {"key_env": name, "key_set": True}
     return {"key_env": "", "key_set": bool(env or table.get(f"{prefix}token_file"))}
 
 
@@ -113,7 +113,7 @@ def _token(
         pending.secrets.append(secret)
         return {file_key: f"secrets/{secret.file_name}"}
     if mode == "env":
-        if not ENV_NAME.fullmatch(form.get(env_key, "").strip()):
+        if not env_name(form.get(env_key, "").strip()):
             raise Refused("sources.edit.errors.token_env", env_key)
         return {env_key: form[env_key].strip()}
     if mode == "none":
@@ -126,7 +126,7 @@ def _inputs(form: Mapping[str, str], prefixes: tuple[str, ...] = ("",)) -> dict[
     (it may be the token); `prefixes` those of the form's tokens."""
     inputs = {key: value for key, value in form.items() if key not in {f"{p}token_value" for p in prefixes}}
     for prefix in prefixes:
-        if not ENV_NAME.fullmatch(inputs.get(f"{prefix}token_env", "").strip()):
+        if not env_name(inputs.get(f"{prefix}token_env", "").strip()):
             inputs[f"{prefix}token_env"] = ""
     return inputs
 
@@ -176,7 +176,7 @@ def connection_page(stand: Stand, kind: str, name: str | None) -> dict[str, Any]
         "action": f"/sources/connection/{kind}/{name or NEW}",
         "delete": f"/sources/connection/{kind}/{name}/delete" if name else None,
         "fields": CONNECTION_FIELDS[kind],
-        "forges": [(forge, forge) for forge in FORGES],
+        "forges": [(forge, FORGE_NAMES[forge]) for forge in FORGES],
         "example": URL_EXAMPLES.get(kind, ""),
         "token": _token_state(table),
         "values": {"name": name or "", **values, **_token_values(table)},

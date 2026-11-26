@@ -91,9 +91,9 @@ none = "kein Token"
 title = "Verbindungen"
 none = "Noch keine Verbindungen."
 help = "Eine Verbindung sagt, wo ein Dienst ist und wie Thalamus sich dort anmeldet; Quellen nennen sie. Die Verbindungen einer eingebundenen Datei haben hier kein Formular."
-more = "Eine Wiki-Verbindung nennt ihr Repository (die gezeigte Adresse und die Clone-Adresse), ihre Forge und ihren Branch; Hindsight und LightRAG nur ihre Adresse. Ihr Token gilt für jede Quelle, die sie nutzt und kein eigenes setzt."
+more = "Eine Wiki-Verbindung nennt ihr Repository (die gezeigte Adresse; die Klon-Adresse erscheint, wenn der Mauszeiger darauf ruht), ihre Forge und ihren Branch; Hindsight und LightRAG nur ihre Adresse. Ihr Token gilt für jede Quelle, die sie nutzt und kein eigenes setzt."
 
-# [semantic], [search_all] und [server]: nur angezeigt; die ersten beiden bekommen eigene Formulare.
+# [semantic], [search_all] und [server]: ihre Karten; die ersten beiden haben Formulare, [server] ändert man von Hand.
 [sources.settings]
 unset = "nicht eingerichtet"
 set_up = "Einrichten"

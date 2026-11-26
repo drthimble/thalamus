@@ -179,15 +179,14 @@ async def test_connection_token_never_shown(make_web, login):
     await login(client, state)
     rows = connection_rows(state.live.current)
     assert [(row.kind, row.name) for row in rows] == [("wikis", "w"), ("hindsight", "mini"), ("wikis", "team")]
-    assert rows[0] == ConnectionRow(
-        "wikis", "w", None, address="https://g.x/a/w", chips=["forgejo", "repo_url = https://g.x/a/w.git"], token="set"
-    )
-    assert rows[1].token == "env:MINI_TOKEN" and rows[1].address == "http://h:8888" and rows[1].chips == []
+    wiki = {"address": "https://g.x/a/w", "clone": "https://g.x/a/w.git", "forge": "Forgejo", "branch": "main"}
+    assert rows[0] == ConnectionRow("wikis", "w", None, **wiki, description="", token="set")
+    assert rows[1] == ConnectionRow("hindsight", "mini", None, "http://h:8888", "", "", "", "", "env:MINI_TOKEN")
     assert rows[2].token == "set" and rows[2].origin is not None and rows[2].origin.name == "spine.toml"
     page = (await client.get("/sources")).text
     assert "s3cret" not in page and "t0psecret" not in page and "tok.txt" not in page
     assert "token from $MINI_TOKEN" in _chips(_row(page, "hindsight.mini", "data-connection"))
-    assert "repo_url = https://g.x/a/team.git" in _chips(_row(page, "wikis.team", "data-connection"))
+    assert "Clone address: https://g.x/a/team.git" in _row(page, "wikis.team", "data-connection")
 
 
 async def test_url_credentials_never_shown(make_web, login):
@@ -222,7 +221,7 @@ async def test_source_token_states(make_web, login, monkeypatch):
     state, client = await make_web(toml=TOML + own + env, files={"mine.txt": "m1"})
     await login(client, state)
     rows = {row.name: row.token for row in await source_rows(state.live)}
-    assert rows == {"facts_wiki": "none", "mine": "own", "env": "env:ENV_TOKEN"}
+    assert rows == {"facts_wiki": "none", "mine": "set", "env": "env:ENV_TOKEN"}
     page = (await client.get("/sources")).text
     assert "token set" in _chips(_row(page, "mine")) and "token from $ENV_TOKEN" in _chips(_row(page, "env"))
 
@@ -240,12 +239,14 @@ async def test_unreachable_chip(make_web, login):
 
 async def test_connection_row_shows_address_and_token_state(make_web, login):
     # A URL with userinfo is refused when the file loads; the page drops it anyway (test_url_credentials_never_shown).
-    toml = TOML.replace('forge = "forgejo"', 'forge = "forgejo"\ntoken_file = "t.txt"')
+    extra = 'forge = "gitlab"\nbranch = "wiki"\ndescription = "Team notes."\ntoken_file = "t.txt"'
+    toml = TOML.replace('forge = "forgejo"', extra)
     state, client = await make_web(toml=toml, files={"t.txt": "tok-value"})
     await login(client, state)
     row = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "wikis.w", "data-connection")
-    assert '<div class="d">https://g.x/a/w</div>' in row
-    assert _chips(row) == ["Wiki", "forgejo", "repo_url = https://g.x/a/w.git", "Token gesetzt"]
+    title = "https://g.x/a/w&#10;Klon-Adresse: https://g.x/a/w.git"
+    assert f'<div class="d"><span title="{title}">https://g.x/a/w</span> · Team notes.</div>' in row
+    assert _chips(row) == ["Wiki", "GitLab", "wiki", "Token gesetzt"]  # no `key = value`
     assert '<a href="/sources/connection/wikis/w">w</a>' in row and "tok-value" not in row
 
 

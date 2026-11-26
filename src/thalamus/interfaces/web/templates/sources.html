@@ -6,7 +6,8 @@
    by hand; host says that only `thalamus serve` uses it), each with a help of its own.
    A row: the name, a link to its form (an own source or connection its own, an included source
    its override; an included connection has none), its chips, and one line below it (a source's
-   purpose, folded when long, and its tools; a connection's address). A state that went wrong is
+   purpose, folded when long, and its tools; a connection's address, the whole of it and a wiki's
+   clone address in its title, and a wiki's description). A state that went wrong is
    a red chip. A token is never shown, only where it comes from. A row's anchor (source-<name>,
    connection-<kind>-<name>) is where a save returns to (?saved=1: the page says whether the
    reload took the file), a file card's is settings-<section>. An active source's row and the
@@ -52,7 +53,7 @@
 {% macro token_chip(token) -%}
 {% if token %}<span class="chip" data-chip>
 {%- if token.startswith("env:") %}{{ t("sources.token.env", name=token[4:]) }}
-{%- elif token in ("own", "set") %}{{ t("sources.token.set") }}
+{%- elif token == "set" %}{{ t("sources.token.set") }}
 {%- elif token == "connection" %}{{ t("sources.token.connection") }}
 {%- else %}{{ t("sources.token.none") }}{% endif %}</span>{% endif %}
 {%- endmacro %}
@@ -139,10 +140,11 @@
   <div class="grow">
     <div class="t">{% if connection.origin %}{{ connection.name }}{% else %}<a href="/sources/connection/{{ connection.kind }}/{{ connection.name }}">{{ connection.name }}</a>{% endif %}
       {%- if connection.kind %}<span class="chip" data-chip>{{ kind_name(connection.kind) }}</span>{% endif %}
-      {%- for text in connection.chips %}{{ chip(text) }}{% endfor %}
+      {%- if connection.forge %}<span class="chip" data-chip>{{ connection.forge }}</span>{% endif %}
+      {%- if connection.branch %}{{ chip(connection.branch) }}{% endif %}
       {{- origin_chip(connection.origin) }}
       {{- token_chip(connection.token) }}</div>
-    <div class="d">{{ connection.address }}</div>
+    <div class="d"><span title="{{ connection.address }}{% if connection.clone %}&#10;{{ t('sources.edit.connection.repo_url') }}: {{ connection.clone }}{% endif %}">{{ connection.address }}</span>{% if connection.description %} · {{ connection.description }}{% endif %}</div>
   </div>
 </div>
 {% else %}

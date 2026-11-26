@@ -3,6 +3,8 @@ sources) for the page "Log"."""
 
 from datetime import date, datetime, timedelta, timezone
 
+import pytest
+
 from thalamus.core.observability import read_all
 from thalamus.interfaces.web.log_view import amount, problems, read_app_log
 
@@ -29,7 +31,7 @@ def test_problems_bundle_repeats_and_skip_tracebacks():
         f"2026-11-26 08:01:19,419 {DRIFT}",
         "Traceback (most recent call last):",
     ]
-    found = problems([], lines, NOW)
+    found = problems([], lines, NOW, messages=False)
     assert len(found) == 1
     problem = found[0]
     assert problem.count == 3
@@ -48,7 +50,7 @@ def test_problems_merge_calls_and_log():
         {"ts": _ts(_local(8, 40)), "tool": "facts_wiki_search", "source": "facts_wiki", "outcome": "ok", "ms": 7},
     ]
     lines = [f"2026-11-26 07:00:19,419 {DRIFT}"]
-    found = problems(calls, lines, NOW)
+    found = problems(calls, lines, NOW, messages=True)
     assert [p.where for p in found] == ["hindsight", "core.drift"]
     call = found[0]
     assert (call.kind, call.text, call.ms, call.count) == ("SourceError", "upstream answered 502", 1200, 1)
@@ -62,7 +64,7 @@ def test_problems_bundle_calls_without_a_message_and_keep_the_last_ms():
         {"ts": _ts(_local(8, 30)), "tool": "memory_search_all", "source": None, "outcome": "error",
          "error": "TimeoutError", "ms": 300},
     ]
-    [problem] = problems(calls, [], NOW)
+    [problem] = problems(calls, [], NOW, messages=True)
     assert (problem.where, problem.kind, problem.text) == ("memory_search_all", "TimeoutError", "")
     assert (problem.count, problem.ms) == (2, 300)
     assert (problem.first, problem.last) == (_local(8, 0), _local(8, 30))
@@ -80,7 +82,7 @@ def test_problems_only_last_24_hours():
         "2026-11-25 07:59:00,000 ERROR thalamus.core.drift: too old",
         "2026-11-25 09:30:00,000 ERROR thalamus.core.drift: recent",
     ]
-    found = problems(calls, lines, NOW)
+    found = problems(calls, lines, NOW, messages=True)
     assert [(p.where, p.text) for p in found] == [("stories", ""), ("core.drift", "recent")]
 
 
@@ -108,7 +110,7 @@ def test_amount_counts_days_tools_sources():
 def test_missing_files_give_empty_view(tmp_path):
     assert read_all(tmp_path / "calls.jsonl") == []
     assert read_app_log(tmp_path / "thalamus.log") == []
-    assert problems([], [], NOW) == []
+    assert problems([], [], NOW, messages=False) == []
 
 
 def test_read_app_log_oldest_first_across_rotation(tmp_path):
@@ -129,3 +131,8 @@ def test_problems_without_messages_bundle_calls_by_where_and_kind():
     call, log_line = problems(calls, lines, NOW, messages=False)
     assert (call.where, call.count, call.text) == ("hindsight", 2, "")
     assert log_line.text == "test_install: drift check failed: RuntimeError"
+
+
+def test_problems_needs_the_switch_said():
+    with pytest.raises(TypeError):
+        problems([], [], NOW)  # type: ignore[call-arg]

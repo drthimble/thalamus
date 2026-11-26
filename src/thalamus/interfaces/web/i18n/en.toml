@@ -92,9 +92,9 @@ none = "no token"
 title = "Connections"
 none = "No connections yet."
 help = "A connection says where a service is and how Thalamus signs in to it; sources name it. The connections of an included file have no form here."
-more = "A wiki connection names its repository (the address shown and the clone address), its forge and its branch; Hindsight and LightRAG only their address. Its token counts for every source that uses it and sets none of its own."
+more = "A wiki connection names its repository (the address shown; the clone address appears when the pointer rests on it), its forge and its branch; Hindsight and LightRAG only their address. Its token counts for every source that uses it and sets none of its own."
 
-# [semantic], [search_all] and [server]: shown only; the first two get forms of their own.
+# [semantic], [search_all] and [server]: their cards; the first two have forms, [server] is changed by hand.
 [sources.settings]
 unset = "not set up"
 set_up = "Set up"

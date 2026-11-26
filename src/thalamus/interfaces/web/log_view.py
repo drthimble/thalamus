@@ -88,11 +88,12 @@ def _log_events(lines: Iterable[str]) -> Iterable[_Event]:
 
 
 def problems(
-    calls: list[dict], log_lines: list[str], now: datetime, hours: int = 24, *, messages: bool = True
+    calls: list[dict], log_lines: list[str], now: datetime, hours: int = 24, *, messages: bool
 ) -> list[Problem]:
     """The failed calls and the app log's warnings and errors of the last `hours` before `now`, bundled: the same
     where, kind and text make one Problem with its count, first and last time. Newest first. Without `messages`
-    ([server] log_queries off) the calls' messages are left out before bundling; the app log's texts stay."""
+    ([server] log_queries off) the calls' messages are left out before bundling; the app log's texts stay. The caller
+    must say which (no default), so a new caller cannot show messages by mistake."""
     since = now.astimezone() - timedelta(hours=hours)
     bundles: dict[tuple[str, str, str], list[_Event]] = {}
     for event in (*_call_events(calls, messages), *_log_events(log_lines)):
