@@ -68,3 +68,23 @@ def read_recent(path: Path, limit: int = 500) -> list[dict[str, Any]]:
                 if len(entries) >= limit:
                     break
     return entries
+
+
+def read_all(path: Path) -> list[dict[str, Any]]:
+    """Every entry of the call log at `path`, oldest first: from `<name>.1`, the newest rotated one (no older one is
+    read), then from the file. A line that is not a JSON object is skipped and a missing file gives nothing, as in
+    read_recent; another OSError (a file that is there and cannot be read) is raised."""
+    entries: list[dict[str, Any]] = []
+    for file in (path.with_name(f"{path.name}.1"), path):
+        try:
+            text = file.read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            continue
+        for line in text.split("\n"):  # not splitlines(): it also splits on other separators
+            try:
+                entry = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(entry, dict):
+                entries.append(entry)
+    return entries
