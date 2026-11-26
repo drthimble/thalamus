@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from fakes import FakeSource
 
+from thalamus.core import lan
 from thalamus.core.access import Rights
 from thalamus.core.envelope import Trust
 from thalamus.core.source import SourceStatus
@@ -240,6 +241,27 @@ async def test_unreachable_chip(make_web, login, monkeypatch):
     monkeypatch.setattr(Unreachable, "since", today)  # today: the time alone
     english = _row((await client.get("/sources")).text, "facts_wiki")
     assert f"not reachable since {today:%H:%M}<" in english
+
+
+class LocalNetwork(Unreachable):
+    """Unreachable at a local address with a connect error, on macOS: the Local Network permission may block it."""
+
+    async def status(self) -> SourceStatus:
+        return SourceStatus("unreachable", "ConnectError", self.since, local_network=True)
+
+
+async def test_local_network_hint(make_web, login):
+    builders = {kind: lambda name, section, app: LocalNetwork(name) for kind in ("wiki", "hindsight", "lightrag")}
+    state, client = await make_web(builders=builders)
+    await login(client, state)
+    german = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "facts_wiki")
+    assert "Lokales Netzwerk" in german and "data-hint=\"local-network\"" in german
+    assert lan.interpreter() in german
+    english = _row((await client.get("/sources")).text, "facts_wiki")
+    assert "Local Network" in english
+    plain = await make_web(builders={k: lambda n, s, a: Unreachable(n) for k in ("wiki", "hindsight", "lightrag")})
+    await login(plain[1], plain[0])
+    assert "local-network" not in _row((await plain[1].get("/sources")).text, "facts_wiki")
 
 
 async def test_connection_row_shows_address_and_token_state(make_web, login):

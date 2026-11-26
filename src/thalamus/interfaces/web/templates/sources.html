@@ -119,6 +119,9 @@
       {%- if row.trust %}<span class="chip" data-chip>{{ row.trust.value }}</span>{% endif %}
       {{- token_chip(row.token) }}</div>
     <div class="d list">{{ purpose(row.purpose) }}{% if row.tools %}<span class="sub">{{ row.tools|join(", ") }}</span>{% endif %}</div>
+    {%- if row.status and row.status.local_network %}
+    <div class="d list" data-hint="local-network">{{ t("sources.state.local_network", name=interpreter) }}</div>
+    {%- endif %}
   </div>
   {%- if row.active %}
   <div class="acts">{{ check_button("/check/source/" ~ row.name, here) }}</div>

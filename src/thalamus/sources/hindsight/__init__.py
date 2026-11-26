@@ -28,7 +28,7 @@ class HindsightSource:
         self.trust = config.trust
         self.purpose = config.purpose
         self.used_by = {up: [f"{name}_{suffix}" for suffix in tools] for up, tools in USED_BY.items()}
-        self.drift = DriftWatch(self, config.drift_check_interval)
+        self.drift = DriftWatch(self, config.drift_check_interval, config.url)
         self._tools = HindsightTools(name, config, upstream, self.drift.notices)
 
     def capabilities(self) -> list[Capability]:

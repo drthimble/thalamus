@@ -306,3 +306,37 @@ async def test_unreachable_since_first_failure(tmp_path):
     source.result = LOCK
     await watch.check()
     assert (watch.failing_since, watch.failure) == (None, None)
+
+
+async def test_local_network_hint_on_macos(tmp_path, monkeypatch, caplog):
+    refused = RuntimeError("Client failed to connect")
+    refused.__cause__ = ConnectionRefusedError()
+    source = Contracted(tmp_path, contract=refused)
+    monkeypatch.setattr(drift.lan.sys, "platform", "darwin")
+    watch = DriftWatch(source, interval=3600.0, url="http://192.0.2.10:30007/mcp/x/")
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            await watch.check()
+    status = watch.status()
+    assert status.state == "unreachable" and status.local_network
+    hints = [r.getMessage() for r in caplog.records if "Local Network" in r.getMessage()]
+    assert len(hints) == 1  # once per failure streak, not every minute
+    assert "up: connection to a local address failed" in hints[0] and drift.lan.interpreter() in hints[0]
+    source.result = LOCK
+    await watch.check()
+    assert not watch.status().local_network
+
+
+async def test_no_local_network_hint_elsewhere(tmp_path, monkeypatch):
+    refused = RuntimeError("down")
+    refused.__cause__ = ConnectionRefusedError()
+    monkeypatch.setattr(drift.lan.sys, "platform", "darwin")
+    for url, error in (("https://hindsight.example.org/", refused), ("http://192.168.1.2:1", RuntimeError("HTTP 500"))):
+        watch = DriftWatch(Contracted(tmp_path, contract=error), interval=3600.0, url=url)
+        with pytest.raises(RuntimeError):
+            await watch.check()
+        assert not watch.status().local_network
+    watch = DriftWatch(Contracted(tmp_path, contract=refused), interval=3600.0)  # no url known
+    with pytest.raises(RuntimeError):
+        await watch.check()
+    assert not watch.status().local_network
