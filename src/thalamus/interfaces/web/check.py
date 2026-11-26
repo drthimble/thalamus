@@ -148,7 +148,7 @@ def start(state: WebState, title: str, work: Callable[[], Awaitable[list[str]]])
 
 
 async def _back(request: Request) -> str:
-    """The page the button was on (the form's `back`): a tab of Sources, else /sources."""
+    """The tab the button was on (the form's `back`), else /sources."""
     target = local_target(str((await request.form()).get("back", "")))
     return target if target.startswith(BACK) else "/sources"
 

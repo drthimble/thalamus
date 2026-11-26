@@ -59,7 +59,7 @@ def test_derived_wiki(tmp_path):
         "forge": {"type": "forgejo", "api_url": "https://g.x/api/v1/repos/a/team"},
         "token_file": "/s/team",
     }
-    assert resolved.included_names == frozenset({"team"}) and resolved.warnings == ()
+    assert resolved.specs[0].origin == inc.path and resolved.warnings == ()
 
 
 def test_purpose_without_description(tmp_path):
@@ -130,7 +130,6 @@ def test_own_source_wins(tmp_path):
     resolved = resolve(cfg, [spine(tmp_path, wikis={"team": wiki("team")})])
     spec, = resolved.specs
     assert (spec.kind, spec.origin) == ("lightrag", None)
-    assert resolved.included_names == frozenset()
     assert any("team" in w and "own file" in w for w in resolved.warnings)
 
 
@@ -153,7 +152,7 @@ def test_disabled(tmp_path):
                          "[sources.stories]\nlightrag=\"books\"\npurpose=\"P.\"\nenabled=false\n"
                          "[sources.team]\nenabled=false\n")
     resolved = resolve(cfg, [spine(tmp_path, wikis={"team": wiki("team")})])
-    assert resolved.specs == () and resolved.included_names == frozenset()
+    assert resolved.specs == ()
 
 
 def test_enabled_is_never_in_the_section(tmp_path):
@@ -236,7 +235,9 @@ def test_invalid_own_connection_is_an_error(tmp_path):
 
 
 def test_own_connection_with_repo_url_is_an_error(tmp_path):
-    cfg = load(tmp_path, '[wikis.facts]\nweb_url="https://g.x/a/facts"\nrepo_url="https://g.x/a/facts.git"\nforge="forgejo"\n')
+    cfg = load(
+        tmp_path, '[wikis.facts]\nweb_url="https://g.x/a/facts"\nrepo_url="https://g.x/a/facts.git"\nforge="forgejo"\n'
+    )
     with pytest.raises(ConfigError, match="repo_url"):
         resolve(cfg, [])
 

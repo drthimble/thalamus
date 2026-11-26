@@ -2,10 +2,10 @@
 (Claude Code, Claude Desktop, Hermes Agent, another) whose "Create" opens the form that makes one inline
 (GET /access?add=<kind>: user, name and `wait`, each with its default).
 
-A new token is shown once, on top of the page that answers its form (POST /access/new, `Cache-Control: no-store`),
-with the snippets that connect the client (snippets); the page lists only user, name, kind, `wait` and its times. The token is never
-logged, never in a URL and never stored: the database holds its SHA-256 (UserDb.add_token). Deleting a token (POST
-/access/<user>/<name>/delete) locks it out: the MCP server checks the database on every request, so the client is
+A new token is shown once, on top of the page that answers its form (POST /access/new, `Cache-Control: no-store`), with
+the snippets that connect the client (snippets); the page lists only user, name, kind, `wait` and its times. The token
+is never logged, never in a URL and never stored: the database holds its SHA-256 (UserDb.add_token). Deleting a token
+(POST /access/<user>/<name>/delete) locks it out: the MCP server checks the database on every request, so the client is
 refused from its next one. A refused form comes back with status 400, its inputs and the message.
 
 As on the other pages, the data comes from functions without a request (token_rows, new_form); the routes check,

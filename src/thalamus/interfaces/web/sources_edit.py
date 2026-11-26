@@ -2,11 +2,12 @@
 generated "Advanced" part (fields.advanced_fields) and overrides of included sources. A form opens in its tab of the
 page (sources_page.open_form, `?add=`/`?open=`); its POST routes are here.
 
-A save changes only the own file (state.instance.config_path, never an included one), under state.edit_lock: the
-change is applied to the file read afresh, probe-loaded against the live state's included files, written atomically
+A save changes only the own file (state.instance.config_path, never an included one), under state.edit_lock: the change
+is applied to the file read afresh, probe-loaded against the live state's included files, written atomically
 (ConfigEditor), and the live state reloads; then back to the entry's tab at its anchor (`?saved=1`: the page says
-whether the reload took it). A refusal shows the tab again with that form open (sources_render.render_tab), status
-400, the inputs and the message, and the file stays as it was. A key whose value equals the default is left out of the file, so the default applies.
+whether the reload took it). A refusal shows the tab again with that form open (sources_render.render_tab), status 400,
+the inputs and the message, and the file stays as it was. A key whose value equals the default is left out of the file,
+so the default applies.
 
 Tokens: `token_mode` keeps the token, takes a pasted one, names an environment variable or sets none. A pasted token
 goes to `secrets/<table>-<name>-token` (write_secret) once the probe has accepted the draft, right before the file is

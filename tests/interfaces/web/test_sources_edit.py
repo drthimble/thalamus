@@ -353,7 +353,8 @@ async def test_token_texts(make_web, login):
     assert "Ohne eigenes Token nimmt die Quelle das ihrer Verbindung." in german
     english = (await client.get("/sources?open=source-hs")).text
     assert ">Local token</option>" in english and ">From an environment variable (server)</option>" in english
-    connection = (await client.get("/sources/connections?open=connection-hindsight-mini", headers={"Accept-Language": "de"})).text
+    de = {"Accept-Language": "de"}
+    connection = (await client.get("/sources/connections?open=connection-hindsight-mini", headers=de)).text
     assert "Für die App auf diesem Rechner." in connection and "Ohne eigenes Token" not in connection
 
 
@@ -454,7 +455,9 @@ async def test_open_unknown_entry_shows_tab(make_web, login):
 async def test_refused_new_source_renders_tab_with_open_form(make_web, login, post):
     state, client, path = await _open(make_web, login)
     before = path.read_bytes()
-    source = {"new": "1", "kind": "wiki", "name": "", "connection": "w", "purpose": "P.", "trust": "", "enabled": "true"}
+    source = {
+        "new": "1", "kind": "wiki", "name": "", "connection": "w", "purpose": "P.", "trust": "", "enabled": "true"
+    }
     r = await post(client, "/sources/source/new", source)
     assert r.status_code == 400 and path.read_bytes() == before
     assert _post_forms(r.text) == ["/sources/source/new"] and 'role="alert"' in r.text
@@ -488,7 +491,9 @@ async def test_refused_form_posts_to_its_place(make_web, login, post):
     """A refused POST answers with the whole tab: the form's action carries its anchor, so the browser shows the form
     and its message, not the top of a long list."""
     state, client, _ = await _open(make_web, login)
-    source = {"new": "1", "kind": "wiki", "name": "", "connection": "w", "purpose": "P.", "trust": "", "enabled": "true"}
+    source = {
+        "new": "1", "kind": "wiki", "name": "", "connection": "w", "purpose": "P.", "trust": "", "enabled": "true"
+    }
     r = await post(client, "/sources/source/new", source)
     assert 'action="/sources/source/new#new-source"' in r.text
     page = (await client.get("/sources?open=source-hs")).text

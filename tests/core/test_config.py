@@ -441,7 +441,9 @@ def test_section_secret_errors_start_with_the_section(monkeypatch):
     assert section_secret({"token_env": "KP_TEST_SECTION_TOKEN"}, "token", "source 'x'") == "s3cret"
     with pytest.raises(ConfigError) as exc:
         section_secret({"token_env": "KP_TEST_SECTION_UNSET"}, "token", "source 'x'")
-    assert str(exc.value) == "source 'x': environment variable KP_TEST_SECTION_UNSET (from 'token_env') is unset or empty"
+    assert str(exc.value) == (
+        "source 'x': environment variable KP_TEST_SECTION_UNSET (from 'token_env') is unset or empty"
+    )
 
 
 def test_optional_secret_is_none_only_without_a_reference(monkeypatch):

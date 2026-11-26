@@ -1,8 +1,9 @@
 """The snippets that connect a client to Thalamus with a new token (spec §5.12), shown once beside it on the page
 Access: Claude Code's command (PowerShell on Windows), Claude Desktop's block for claude_desktop_config.json (through
 mcp-remote, which speaks stdio to Claude Desktop and HTTP to Thalamus), Hermes Agent's block for its config.yaml with
-the line for its .env that holds the token (plan 20, §5.3), and the address and header for any other client. The commands fit the system Thalamus runs on (`platform`). A snippet's label and notes are keys of the
-catalogs; the template makes their texts."""
+the line for its .env that holds the token (plan 20, §5.3), and the address and header for any other client. The
+commands fit the system Thalamus runs on (`platform`). A snippet's label and notes are keys of the catalogs; the
+template makes their texts."""
 
 from __future__ import annotations
 
@@ -20,7 +21,10 @@ DEFAULT_WAIT: dict[str, float | None] = {"claude_code": None, "claude_desktop": 
 HERMES_TIMEOUT, HERMES_CONNECT_TIMEOUT = 300, 30  # seconds, as in the user's running Hermes
 CLAUDE_CODE_TIMEOUT_MS = 600_000  # Claude Code's limit per call with add-json: 10 minutes
 _PLAIN = re.compile(r"[A-Za-z0-9_.-]+")  # a server name PowerShell takes without quotes
-_YAML_PLAIN = re.compile(r"[A-Za-z0-9_-]+")  # a server name YAML takes as a key without quotes
+# A server name YAML takes as a string key without quotes: starts with a letter (no number) and is no word that YAML
+# 1.1 reads as a boolean or null.
+_YAML_PLAIN = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
+_YAML_WORDS = frozenset({"y", "n", "yes", "no", "true", "false", "on", "off", "null"})
 
 
 @dataclass(frozen=True)
@@ -50,7 +54,8 @@ def hermes_env_name(server: str) -> str:
 
 def _hermes(name: str, url: str, token: str) -> list[Snippet]:
     env = hermes_env_name(name)
-    key = name if _YAML_PLAIN.fullmatch(name) else json.dumps(name, ensure_ascii=False)
+    plain = _YAML_PLAIN.fullmatch(name) and name.casefold() not in _YAML_WORDS
+    key = name if plain else json.dumps(name, ensure_ascii=False)
     block = "\n".join((
         "mcp_servers:",
         f"  {key}:",

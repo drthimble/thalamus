@@ -1,11 +1,12 @@
-"""The page "Users & groups" in two tabs (plan 20, §5.4): GET /users the table of users (name, email, groups, what
-they read, admin, tokens) with a filter (`?q=`), GET /users/groups the table of groups (name, members, what they
-read, what they write). At most one form is open (`?open=user-<name>`, `group-<name>`, `new-user`, `new-group`):
-under its row, or above the table for a new one, with "Cancel"; a name that names nothing opens nothing. A user has an email (optional, for a later OAuth), `admin` (no effect locally, meant for the
-container), its groups and its own rights; a group has rights. A name is fixed: renaming is deleting and creating anew.
+"""The page "Users & groups" in two tabs (plan 20, §5.4): GET /users the table of users (name, email, groups, what they
+read, admin, tokens) with a filter (`?q=`), GET /users/groups the table of groups (name, members, what they read, what
+they write). At most one form is open (`?open=user-<name>`, `group-<name>`, `new-user`, `new-group`): under its row, or
+above the table for a new one, with "Cancel"; a name that names nothing opens nothing. A user has an email (optional,
+for a later OAuth), `admin` (no effect locally, meant for the container), its groups and its own rights; a group has
+rights. A name is fixed: renaming is deleting and creating anew.
 
-The rights (rights_view) offer a box for `@all` ("All sources") and each source of the live state in `read`, one for each
-writable source in `write`, and `max_trust`. A saved name without such a source stays ticked and marked until it is
+The rights (rights_view) offer a box for `@all` ("All sources") and each source of the live state in `read`, one for
+each writable source in `write`, and `max_trust`. A saved name without such a source stays ticked and marked until it is
 unticked (spec §5.5: it works again once the source is back), so an unchanged save keeps it.
 
 "What they read" is the rights in effect: the user's own and those of its groups, resolved against the live state
@@ -101,8 +102,8 @@ class Card:
 
 @dataclass(frozen=True)
 class ReadSummary:
-    """What a user or group reads in effect: every source (`all`), else these `names`; `unknown` while its rights
-    name something that is no (writable) source."""
+    """What a user or group reads in effect: every source (`all`), else these `names`; `unknown` while a read right
+    names no source."""
 
     all: bool
     names: tuple[str, ...]
@@ -183,7 +184,8 @@ def read_summary(bundles: Sequence[Rights], info: Mapping[str, SourceInfo]) -> R
     write is no reading problem)."""
     grant = resolve_rights(bundles, info)
     unknown = any(entry != ALL and entry not in info for bundle in bundles for entry in bundle.read)
-    return ReadSummary(bool(info) and grant.read == set(info), tuple(sorted(grant.read)), unknown)
+    reads_all = grant.read == set(info) if info else any(ALL in bundle.read for bundle in bundles)
+    return ReadSummary(reads_all, tuple(sorted(grant.read)), unknown)
 
 
 def _matches(user: User, q: str) -> bool:
@@ -230,7 +232,9 @@ def group_rows(db: UserDb, info: Mapping[str, SourceInfo]) -> list[GroupRow]:
 def _user_inputs(user: User) -> Inputs:
     rights = user.rights
     email = user.email or ""
-    return Inputs("user", False, user.name, email, user.admin, user.groups, rights.read, rights.write, _max_trust(rights))
+    return Inputs(
+        "user", False, user.name, email, user.admin, user.groups, rights.read, rights.write, _max_trust(rights)
+    )
 
 
 def _group_inputs(group: Group) -> Inputs:

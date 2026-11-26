@@ -3,8 +3,9 @@ Sources, or sends the first start, which has no connection yet, to the tab Conne
 
 A tab opens at most one form, named in its address: `?add=<kind>` the form that adds an entry of that kind (on
 Connections a table, `wikis`, `hindsight`, `lightrag`; on Sources a source kind, `wiki`, `hindsight`, `lightrag`),
-`?open=<anchor>` the form of an entry (connection-<kind>-<name>, source-<name>: an own source's form, else the
-override of an included one; on Search & server settings-semantic, settings-search_all). Whatever names no entry opens nothing: the tab is shown as it is."""
+`?open=<anchor>` the form of an entry (connection-<kind>-<name>, source-<name>: an own source's form, else the override
+of an included one; on Search & server settings-semantic, settings-search_all). Whatever names no entry opens nothing:
+the tab is shown as it is."""
 
 from __future__ import annotations
 

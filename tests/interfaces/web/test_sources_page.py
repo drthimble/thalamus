@@ -198,7 +198,8 @@ async def test_url_credentials_never_shown(make_web, login):
     page = (await client.get("/sources/search")).text
     assert "base_url = https://emb.x/v1" in page and "s3cr3tpw" not in page and "someone" not in page
     semantic = _row(page, "semantic", "data-section")
-    assert _chips(semantic) == [] and '<a class="btn plain small" href="/sources/search?open=settings-semantic#settings-semantic">Change</a>' in semantic
+    change = '<a class="btn plain small" href="/sources/search?open=settings-semantic#settings-semantic">Change</a>'
+    assert _chips(semantic) == [] and change in semantic
 
 
 async def test_rows_use_chips(make_web, login):
@@ -269,10 +270,12 @@ async def test_connection_row_shows_address_and_token_state(make_web, login):
     toml = TOML.replace('forge = "forgejo"', extra)
     state, client = await make_web(toml=toml, files={"t.txt": "tok-value"})
     await login(client, state)
-    row = _row((await client.get("/sources/connections", headers={"Accept-Language": "de"})).text, "wikis.w", "data-connection")
+    page = (await client.get("/sources/connections", headers={"Accept-Language": "de"})).text
+    row = _row(page, "wikis.w", "data-connection")
     assert '<div class="d">https://g.x/a/w · Team notes.</div>' in row
     assert _chips(row) == ["Wiki", "GitLab", "wiki", "Token gesetzt"]  # no `key = value`
-    assert '<a href="/sources/connections?open=connection-wikis-w#connection-wikis-w">w</a>' in row and "tok-value" not in row
+    assert '<a href="/sources/connections?open=connection-wikis-w#connection-wikis-w">w</a>' in row
+    assert "tok-value" not in row
 
 
 async def test_page_and_cards_have_help(make_web, login):
@@ -295,7 +298,8 @@ async def test_semantic_card_unset(make_web, login):
     page = (await client.get("/sources/search", headers={"Accept-Language": "de"})).text
     semantic = _row(page, "semantic", "data-section")
     assert _chips(semantic) == ["nicht eingerichtet"]
-    assert '<a class="btn plain small" href="/sources/search?open=settings-semantic#settings-semantic">Einrichten</a>' in semantic
+    set_up = '<a class="btn plain small" href="/sources/search?open=settings-semantic#settings-semantic">Einrichten</a>'
+    assert set_up in semantic
     search_all = _row(page, "search_all", "data-section")
     assert _chips(search_all) == ["nicht eingerichtet"] and "open=settings-search_all" in search_all
 

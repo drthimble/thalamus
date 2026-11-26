@@ -39,7 +39,8 @@ class OpenForm:
 
 def attention(rows: list[SourceRow]) -> set[Tab]:
     """The tabs that need a look: Sources while an active source has an error or is unreachable."""
-    trouble = any(row.active and row.status is not None and row.status.state in ("error", "unreachable") for row in rows)
+    broken = ("error", "unreachable")
+    trouble = any(row.active and row.status is not None and row.status.state in broken for row in rows)
     return {"sources"} if trouble else set()
 
 
@@ -55,7 +56,7 @@ async def render_tab(request: Request, tab: Tab, open: OpenForm | None = None, *
         status=status,
         nav="sources",
         tab=tab,
-        tabs=TABS,
+        tab_urls=TABS,  # "Check" returns to the tab, also from a refused POST shown under its own path
         attention=attention(sources),
         open=open,
         sources=sources,

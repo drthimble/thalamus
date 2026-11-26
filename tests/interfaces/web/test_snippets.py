@@ -93,6 +93,12 @@ def test_hermes_snippet_quotes_an_odd_server_name():
     assert '  "my proxy":\n' in config.text and "${MCP_MY_PROXY_API_KEY}" in config.text
 
 
+@pytest.mark.parametrize("name", ["true", "No", "null", "on", "123", "1e3", "-1"])
+def test_hermes_snippet_quotes_a_name_yaml_reads_as_no_string(name):
+    config, _ = snippets("hermes", name=name, port=8700, token="tok")
+    assert f'  "{name}":\n' in config.text
+
+
 def test_hermes_env_name():
     assert hermes_env_name("knowledge-proxy") == "MCP_KNOWLEDGE_PROXY_API_KEY"
 

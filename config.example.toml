@@ -31,7 +31,7 @@ max_jobs = 20           # stored jobs per client; above it the oldest finished j
 # --- Connections: where the data lives. Same keys as in Spine's spine.toml (a shared contract). ---
 
 # A wiki repository on a forge. web_url is the repository's page (no '/' at the end); the forge API address and the
-# links to pages derive from it and `forge`; Thalamus clones web_url + ".git" over https.
+# links to pages derive from it and `forge`; Thalamus clones web_url + ".git" (no SSH).
 [wikis.facts]
 web_url = "https://git.example.com/tcgoellnitz/facts"
 forge = "forgejo"                              # or "gitlab" (read only: pull requests need forgejo)
