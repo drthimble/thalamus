@@ -196,7 +196,7 @@ async def test_build_sends_the_token_from_the_environment(fake_lightrag, monkeyp
 
 def test_build_rejects_an_invalid_section(tmp_path):
     with pytest.raises(ConfigError) as exc:
-        build("stories", {"url": "http://rag:9621"}, app(tmp_path, {}))
+        build("stories", {"purpose": "", "url": "http://rag:9621"}, app(tmp_path, {}))
     assert "purpose" in str(exc.value)
 
 

@@ -153,6 +153,11 @@ def _model_default(kind: str, key: str) -> Any:
     return source_models()[kind].model_fields[key].default
 
 
+def _default_purpose(kind: str, trust: str) -> str:
+    """The purpose a source of `kind` gets without one of its own; `trust` empty: the kind's default trust."""
+    return source_models()[kind].default_purpose(Trust(trust or _model_default(kind, "trust")))
+
+
 # --- the data of the form pages (no request; the template makes the texts) ---
 
 
@@ -252,6 +257,7 @@ def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict
         "delete": f"/sources/source/{name}/delete" if name else None,
         "connections": choices,
         "default_trust": _model_default(kind, "trust").value,
+        "default_purpose": _default_purpose(kind, values["trust"]),
         "trusts": [trust.value for trust in Trust],
         "modes": WRITE_MODES,
         "advanced": advanced,
@@ -467,11 +473,10 @@ def _source_values(kind: str, form: Mapping[str, str], advanced: Mapping[str, An
         values["bank"] = bank
     if kind == "lightrag" and form.get("workspace", "").strip():
         values["workspace"] = form["workspace"].strip()
-    purpose = form.get("purpose", "").strip()
-    if not purpose:
-        raise Refused("sources.edit.errors.purpose_missing", "purpose")
-    values["purpose"] = purpose
     trust = form.get("trust", "")
+    purpose = form.get("purpose", "").strip()
+    if purpose and trust in {t.value for t in Trust} | {""} and purpose != _default_purpose(kind, trust):
+        values["purpose"] = purpose  # empty or the default of the chosen trust: left out, the default applies
     if trust and trust != _model_default(kind, "trust").value:
         values["trust"] = trust
     if form.get("enabled") == "false":

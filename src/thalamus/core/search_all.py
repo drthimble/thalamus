@@ -33,6 +33,13 @@ MIN_QUERY = 3
 MAX_TITLE = 100  # characters of a hit's title put before each of its windows as context
 MIN_WORD = 4  # characters of a query word that counts when a long hit chooses its windows
 UNAVAILABLE = "reranker unavailable; hits in trust order, alternating between sources"
+# The purpose while [search_all] sets none; hand-curated, a config's own purpose replaces it.
+DEFAULT_PURPOSE = (
+    "When it is unclear which source knows the answer: one search across all memory sources you may read, hits "
+    "reranked together, each with source, trust and date. If a question clearly fits one source's purpose (the "
+    "user's books, explicitly long-term memory, a hard current fact), use that source's tools directly. Follow up "
+    "on hits with the source tools."
+)
 
 
 @runtime_checkable
@@ -50,6 +57,7 @@ class SearchAllConfig(StrictModel):
     """The optional `[search_all]` section."""
 
     purpose: str = Field(
+        DEFAULT_PURPOSE,
         min_length=1,
         description="Hand-curated like a source purpose: the tool description and instructions of memory_search_all.",
     )

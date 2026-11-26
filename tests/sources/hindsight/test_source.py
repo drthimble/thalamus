@@ -125,7 +125,7 @@ async def test_build_without_a_token_sends_none(hindsight_server, tmp_path):
 
 def test_build_rejects_invalid_section(tmp_path):
     with pytest.raises(ConfigError) as exc:
-        build("hindsight", {"url": "u", "token_env": "X"}, app(tmp_path, {}))
+        build("hindsight", {"purpose": "", "url": "u", "token_env": "X"}, app(tmp_path, {}))
     assert "purpose" in str(exc.value)
 
 

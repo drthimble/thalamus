@@ -8,9 +8,15 @@ from pydantic import Field, field_validator
 from thalamus.core.config import PositiveDuration, StrictModel, no_credentials
 from thalamus.core.envelope import Trust
 
+# The purpose of a source that sets none; hand-curated, a source's own purpose replaces it.
+DEFAULT_PURPOSE = (
+    "Stored documents to look things up in: search them for passages, ask a question answered from them, or list "
+    "what is stored."
+)
+
 
 class LightRagConfig(StrictModel):
-    purpose: str
+    purpose: str = Field(DEFAULT_PURPOSE, min_length=1)
     url: str = Field(pattern=r"^https?://")  # API base, e.g. http://lightrag:9621
     token_env: str | None = None  # X-API-Key; optional: a LightRAG without LIGHTRAG_API_KEY is open
     token_file: str | None = None
@@ -33,3 +39,8 @@ class LightRagConfig(StrictModel):
     )
 
     _url = field_validator("url")(no_credentials)
+
+    @classmethod
+    def default_purpose(cls, trust: Trust) -> str:
+        """The purpose of a source that sets none (the source form's placeholder): the same for every trust."""
+        return DEFAULT_PURPOSE

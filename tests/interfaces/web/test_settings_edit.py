@@ -129,6 +129,8 @@ async def test_search_all_needs_semantic(make_web, login, post):
     r = await post(client, "/settings/search_all", {"adv.purpose": "Search all.", "adv.rerank_texts": "32"})
     assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1#settings-search_all"
     assert _doc(path)["search_all"] == {"purpose": "Search all.", "rerank_texts": 32}
+    r = await post(client, "/settings/search_all", {"adv.purpose": ""})  # empty: the default purpose
+    assert r.status_code == 303 and _doc(path)["search_all"] == {}
 
 
 async def test_remove_semantic_refused_while_search_all(make_web, login, post):

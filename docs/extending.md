@@ -20,7 +20,8 @@ kind is hard-coded; the steps below name them. Leave `INCLUDED_KINDS` in `core/i
 kinds Spine's file can carry.
 
 1. `sources/<kind>/`:
-   - `config.py`: a `StrictModel` for the resolved section: `purpose: str`, `trust: Trust` with the kind's default,
+   - `config.py`: a `StrictModel` for the resolved section: `purpose: str` with a default and a classmethod
+     `default_purpose(trust)` returning it (the app's placeholder), `trust: Trust` with the kind's default,
      the connection's keys, both `token_env` / `token_file` (`StrictModel` forbids extras), the rest with defaults.
      A `Field(description=…)` is the help text in the app.
    - `__init__.py`: a class implementing `core.source.Source` and `build(name, section, app)`. In `build`,

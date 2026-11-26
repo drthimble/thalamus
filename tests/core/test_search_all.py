@@ -12,6 +12,7 @@ from thalamus.core.access import GRANT, Grant
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Item, Notice, Trust
 from thalamus.core.search_all import (
+    DEFAULT_PURPOSE,
     TOOL,
     SearchAll,
     SearchAllConfig,
@@ -437,6 +438,11 @@ async def test_build_search_all_takes_the_searchable_sources(tmp_path):
     with_section = app(tmp_path, semantic=SEMANTIC, search_all={"purpose": "All."})
     built = build_search_all(with_section, [HitSource("alpha"), FakeSource("beta")])
     assert [s.name for s in built.sources] == ["alpha"]  # FakeSource has no search_hits
+    await built.close()
+    built = build_search_all(app(tmp_path, semantic=SEMANTIC, search_all={}), [HitSource("alpha")])
+    assert built.purpose == DEFAULT_PURPOSE  # an empty section takes the default purpose
+    await built.close()
+    built = build_search_all(with_section, [HitSource("alpha")])
     config = built.config
     assert (built.purpose, config.timeout, config.rerank_timeout, config.rerank_texts, config.source_min_score) == (
         "All.",
@@ -453,7 +459,7 @@ async def test_build_search_all_takes_the_searchable_sources(tmp_path):
     ("section", "semantic", "names", "needle"),
     [
         ({"purpose": "All."}, None, [], "[search_all] needs [semantic] (the common reranker)"),
-        ({}, SEMANTIC, [], "[search_all]: "),  # purpose is required
+        ({"purpose": ""}, SEMANTIC, [], "[search_all]: "),  # an empty purpose is no purpose
         ({"purpose": "All.", "rerank_texts": 0}, SEMANTIC, [], "[search_all]: "),
         ({"purpose": "All.", "timeout": "0s"}, SEMANTIC, [], "[search_all]: "),
         ({"purpose": "All.", "extra": 1}, SEMANTIC, [], "[search_all]: "),

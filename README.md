@@ -197,8 +197,8 @@ Connections:
 - `[lightrag.<name>]`: `url` (the API base), a token (optional).
 
 A source `[sources.<name>]` names exactly one connection: `wiki = "<name>"`, `hindsight = "<name>"` with `bank`, or
-`lightrag = "<name>"` with an optional `workspace`. `purpose` is required: the hand-curated routing text agents
-read. `trust` defaults to `curated` for a wiki, `conversational` for Hindsight, `selected` for LightRAG. A source's
+`lightrag = "<name>"` with an optional `workspace`. `purpose` is the hand-curated routing text agents read; unset,
+the kind's default applies (a wiki's depends on its trust: curated facts, or else unreviewed notes). `trust` defaults to `curated` for a wiki, `conversational` for Hindsight, `selected` for LightRAG. A source's
 own token replaces its connection's; `enabled = false` switches it off. The other keys depend on the kind
 (`pull_ttl`, `mode`, `explore`, `timeout`, …). A source whose connection is missing is skipped with a warning.
 
@@ -408,7 +408,8 @@ With `[search_all]` (it needs `[semantic]`) everyone who may read at least one s
 "Rights"). It asks every source the caller may read (its `read` within its `max_trust`, plus its `write`) in parallel,
 reranks all hits together with the `[semantic]` reranker and shows each hit's best-matching window of `rerank_max_chars`
 with its source, trust, date and `score`. The call's own `max_trust` (1 to 5, default 4) leaves out external sources
-unless it is 5. The `purpose` in `[search_all]` tells agents when to use it: when no source clearly fits a question. The
+unless it is 5. The `purpose` in `[search_all]` tells agents when to use it: when no source clearly fits a question.
+Without one the built-in default says just that (the text in `config.example.toml`); set your own to hand-curate it. The
 tools of each source stay the way to follow up. Design: V1 spec §11a.
 
 - What each source contributes: a wiki its hybrid search (10 hits, whole sections), Hindsight `recall` with budget
