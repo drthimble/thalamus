@@ -213,7 +213,7 @@ async def test_url_credentials_never_shown(make_web, login):
     page = (await client.get("/sources/search")).text
     assert "base_url = https://emb.x/v1" in page and "s3cr3tpw" not in page and "someone" not in page
     semantic = _row(page, "semantic", "data-section")
-    change = '<a class="btn plain" href="/sources/search?open=settings-semantic#settings-semantic">Change</a>'
+    change = '<a class="btn plain" href="/sources/search?open=settings-semantic#settings-semantic">Edit</a>'
     assert _chips(semantic) == [] and change in semantic
 
 
@@ -378,7 +378,7 @@ async def test_attention_chip_on_sources_tab(make_web, login):
     tab = re.search(r'<a href="/sources">Sources(.*?)</a>', page, re.DOTALL)
     assert tab and 'class="chip red"' in tab.group(1)
     # Like Spine's: the chip names what is wrong and where; the general sentence is its title.
-    chip = re.search(r'<span class="chip red" data-chip title="needs attention">([^<]*)</span>', tab.group(1))
+    chip = re.search(r'<span class="chip red" data-chip title="Needs attention">([^<]*)</span>', tab.group(1))
     names = sorted(row.name for row in state.live.current.sources.values())
     assert chip and chip.group(1) == f"error ({', '.join(names)})"
     assert 'class="chip red"' not in re.search(r'<a href="/sources/connections"[^>]*>(.*?)</a>', page).group(1)

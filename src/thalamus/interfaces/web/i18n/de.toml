@@ -22,7 +22,7 @@ spine = "Spine"
 
 # Die Bausteine, die alle Seiten teilen (_ui.html).
 [ui]
-attention = "braucht Aufmerksamkeit"
+attention = "Braucht Aufmerksamkeit"
 cancel = "Abbrechen"
 more = "Mehr dazu"
 # Ein Kopieren-Knopf, und was er kurz sagt, sobald er kopiert hat (app.js).
@@ -120,7 +120,6 @@ more = "Eine Wiki-Verbindung nennt ihr Repository (die gezeigte Adresse; die Klo
 [sources.settings]
 unset = "nicht eingerichtet"
 set_up = "Einrichten"
-change = "Ändern"
 
 [sources.semantic]
 title = "Semantische Suche"
@@ -145,12 +144,15 @@ clients_hint = "gilt nur für thalamus serve; die Tokens der Oberfläche stehen 
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
 # _source_forms.html).
 [sources.edit]
+# „Hinzufügen“ sendet einen neuen Eintrag ab; „Quelle hinzufügen“ usw. öffnet sein Formular.
 add = "Hinzufügen"
-edit = "Bearbeiten"
+add_source = "Quelle hinzufügen"
+edit = "Ändern"
 kind = "Art"
-add_connection = "Verbindung anlegen"
+add_connection = "Verbindung hinzufügen"
 save = "Speichern"
-delete = "Löschen"
+# Eine Quelle oder Verbindung ist eine Tabelle der Datei: Sie wird daraus entfernt (wie Spines Ziele).
+delete = "Entfernen"
 name = "Name"
 name_help = "Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe; höchstens 40 Zeichen. Später nicht änderbar."
 trust = "Trust"
@@ -290,7 +292,7 @@ delete = "Löschen"
 # Das Formular, das ein Token erzeugt (tokens.html), geöffnet mit der Auswahl des Clients und „Erstellen“.
 [tokens.new]
 kind = "Client"
-add = "Erstellen"
+add = "Token hinzufügen"
 user = "Nutzer"
 name = "Name des Tokens"
 name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen; je Nutzer ein Name einmal."
@@ -352,7 +354,8 @@ name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; hö
 save = "Speichern"
 create = "Anlegen"
 
-edit = "Bearbeiten"
+edit = "Ändern"
+
 
 [users.tabs]
 label = "Bereiche der Seite Nutzer & Gruppen"

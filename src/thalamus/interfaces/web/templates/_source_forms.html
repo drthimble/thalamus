@@ -186,7 +186,7 @@
 {# The one open form of a tab (sources_render.OpenForm `open`), under its row or under the list: its message, the
    form (each action carries the anchor `open.at`, so a refused POST, which answers with the whole tab, shows the
    form and its message, not the top of the list) with "Save" and "Cancel" (`cancel`: the tab's address and anchor), the empty form "reset" of an own source's
-   "Advanced" part, and "Delete" as a form of its own. A new source of a kind without a connection shows instead
+   "Advanced" part, and "Remove" as a form of its own. A new source of a kind without a connection shows instead
    where to add one. #}
 {% macro edit_block(open, cancel) -%}
 {% set page, form = open.page, open.form %}

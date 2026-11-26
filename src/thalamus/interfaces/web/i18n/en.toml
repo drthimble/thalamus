@@ -23,7 +23,7 @@ spine = "Spine"
 
 # The building blocks every page shares (_ui.html).
 [ui]
-attention = "needs attention"
+attention = "Needs attention"
 cancel = "Cancel"
 more = "More"
 # A copy button, and what it says for a moment once it has copied (app.js).
@@ -121,7 +121,6 @@ more = "A wiki connection names its repository (the address shown; the clone add
 [sources.settings]
 unset = "not set up"
 set_up = "Set up"
-change = "Change"
 
 [sources.semantic]
 title = "Semantic search"
@@ -145,12 +144,15 @@ clients_hint = "used by thalamus serve only; the app's tokens are on Access"
 
 # The forms of own connections, own sources and overrides (sources.html, _source_forms.html).
 [sources.edit]
+# "Add": a new entry's submit; "Add source"/"Add connection": the button that opens its form.
 add = "Add"
+add_source = "Add source"
+add_connection = "Add connection"
 edit = "Edit"
 kind = "Kind"
-add_connection = "Add a connection"
 save = "Save"
-delete = "Delete"
+# A source or connection is a table of the file: it is removed from it (as Spine's sinks).
+delete = "Remove"
 name = "Name"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. It cannot be changed later."
 trust = "Trust"
@@ -290,7 +292,8 @@ delete = "Delete"
 # The form that makes a token (tokens.html), opened by the select of the client and "Create".
 [tokens.new]
 kind = "Client"
-add = "Create"
+add = "Add token"
+
 user = "User"
 name = "Name of the token"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters; one name per user."

@@ -73,7 +73,7 @@
 {% macro adds(href, table, at) -%}
 {% set choices = (("wikis" if table else "wiki", "Wiki"), ("hindsight", "Hindsight"), ("lightrag", "LightRAG")) %}
 {% set selected = open.page.kind if open and open.at == at else "" %}
-{{ kind_adds(href ~ "#" ~ at, choices, t("sources.edit.add"), t("sources.edit.kind"), selected) }}
+{{ kind_adds(href ~ "#" ~ at, choices, t("sources.edit.add_connection") if table else t("sources.edit.add_source"), t("sources.edit.kind"), selected) }}
 {% if open and open.at == at %}{{ edit_block(open, href ~ "#" ~ at) }}{% endif %}
 {%- endmacro %}
 
@@ -102,7 +102,7 @@
     <div class="t"><code>[{{ section.name }}]</code>{% if not section.present %}<span class="chip" data-chip>{{ t("sources.settings.unset") }}</span>{% endif %}</div>
     {% if section.values %}<div class="d list">{% for key, value in section.values.items() %}{{ setting(key, value) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
   </div>
-  <div class="acts">{% if section.name == "semantic" and section.present %}{{ check_button("/check/semantic", tab_urls[tab]) }}{% endif %}<a class="btn plain" href="/sources/search?open=settings-{{ section.name }}#settings-{{ section.name }}">{% if section.present %}{{ t("sources.settings.change") }}{% else %}{{ t("sources.settings.set_up") }}{% endif %}</a></div>
+  <div class="acts">{% if section.name == "semantic" and section.present %}{{ check_button("/check/semantic", tab_urls[tab]) }}{% endif %}<a class="btn plain" href="/sources/search?open=settings-{{ section.name }}#settings-{{ section.name }}">{% if section.present %}{{ t("sources.edit.edit") }}{% else %}{{ t("sources.settings.set_up") }}{% endif %}</a></div>
 </div>
 {% if open and open.at == "settings-" ~ section.name %}{{ edit_block(open, "/sources/search#settings-" ~ section.name) }}
 {%- else %}<div class="help" data-help><p>{{ help }}</p></div>{% endif %}

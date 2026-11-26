@@ -459,7 +459,7 @@ POST_FORMS = re.compile(r'<form[^>]* method="post" action="(/sources/(?:connecti
 
 
 def _post_forms(page: str) -> list[str]:
-    """The addresses of the page's save forms (not "Delete", not "Check")."""
+    """The addresses of the page's save forms (not "Remove", not "Check")."""
     return [action for action in POST_FORMS.findall(page) if not action.endswith("/delete")]
 
 

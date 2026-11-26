@@ -72,7 +72,7 @@ class Inputs:
     """A form as it was sent, unchecked: a user's or a group's (which has no email, admin and groups)."""
 
     what: What
-    new: bool  # from the form "New user"/"New group": refused if the name is taken
+    new: bool  # from the form of "Add user"/"Add group": refused if the name is taken
     name: str
     email: str = ""
     admin: bool = False

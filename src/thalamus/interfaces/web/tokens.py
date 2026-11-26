@@ -1,5 +1,5 @@
 """The page "Access" (GET /access): every user's tokens, with "Delete", and above them the select of the client
-(Claude Code, Claude Desktop, Hermes Agent, another) whose "Create" opens the form that makes one inline
+(Claude Code, Claude Desktop, Hermes Agent, another) whose "Add token" opens the form that makes one inline
 (GET /access?add=<kind>: user, name and `wait`, each with its default).
 
 A new token is shown once, on top of the page that answers its form (POST /access/new, `Cache-Control: no-store`), with
