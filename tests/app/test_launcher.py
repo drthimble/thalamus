@@ -298,6 +298,15 @@ async def test_rights_change_applies_to_next_request(tmp_path, monkeypatch):
         await stopped(instance, secret, task)
 
 
+async def test_first_user_not_named(tmp_path, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(launcher, "_os_account", lambda: "q_secret")
+    instance, secret, port, task = await started(tmp_path, log_queries=True)  # not even with the switch
+    await stopped(instance, secret, task)
+    assert "created the first user" in caplog.text
+    assert "q_secret" not in caplog.text
+
+
 async def test_token_not_logged(tmp_path, monkeypatch, caplog, capfd):
     """Neither our loggers nor the libraries' (fastmcp logs to stderr itself), nor the call log, hold the token."""
     caplog.set_level(logging.DEBUG)

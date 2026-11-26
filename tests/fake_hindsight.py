@@ -146,7 +146,7 @@ def make_fake_hindsight(
         state["observations"].append(prefer_observations)
         state["source_args"].append((include_source_facts, max_source_facts_tokens))
         if raise_recall:
-            raise RuntimeError("recall crashed: postgres://user:pw@db/hindsight")  # reaches us as is_error
+            raise RuntimeError("bad query: q_secret")  # reaches us as is_error
         if fail_recall(query) if callable(fail_recall) else fail_recall:
             return {"error": "recall exploded", "results": []}
         if not include_source_facts:  # Hindsight 1.1.0 always sends the keys, null unless asked for

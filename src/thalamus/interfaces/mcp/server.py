@@ -30,7 +30,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Trust
 from thalamus.core.observability import CallLog
-from thalamus.core.privacy import log_queries
+from thalamus.core.privacy import exc_info, log_queries
 from thalamus.core.search_all import TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
 from thalamus.core.stand import Live, Stand
@@ -92,8 +92,8 @@ def _write(log: CallLog, entry: dict) -> None:
     # A broken call log must never break or mask a tool call.
     try:
         log.write(entry)
-    except Exception:
-        logger.warning("call log write failed", exc_info=True)
+    except Exception as exc:
+        logger.warning("call log write failed: %s", type(exc).__name__, exc_info=exc_info(exc))
 
 
 def _source_of(live: Live, tool: str) -> str | None:
@@ -173,7 +173,7 @@ def _log_job(log: CallLog, live: Live, job: Job) -> None:
     elif (exc := task.exception()) is not None:
         entry.update(_failed(exc))
         if not isinstance(exc, ToolError):
-            logger.error("job %s (%s) failed", job.code, job.tool, exc_info=exc)
+            logger.error("job %s (%s) failed: %s", job.code, job.tool, type(exc).__name__, exc_info=exc_info(exc))
     else:
         entry.update(_answered(task.result()))
     entry["ms"] = int((job.finished - job.started) * 1000)

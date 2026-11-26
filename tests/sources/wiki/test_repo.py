@@ -14,6 +14,7 @@ from pathlib import Path
 
 import pytest
 
+from thalamus.core.privacy import set_log_queries
 from thalamus.sources.wiki.repo import (
     GIT_BASE_ARGS,
     Git,
@@ -148,11 +149,22 @@ async def test_git_never_searches_above_the_mirror(tmp_path):
 
 async def test_git_errors_are_generic_and_stderr_goes_to_the_log(remote, tmp_path, caplog):
     caplog.set_level(logging.WARNING)
+    set_log_queries(True)
     with pytest.raises(GitError) as exc:
         await Git(tmp_path / "home").run("rev-parse", "--verify", "no-such-ref", cwd=remote.work)
     assert str(exc.value) == "git rev-parse failed (exit 128)"
     assert "no-such-ref" not in str(exc.value)
     assert "fatal" in caplog.text
+
+
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_git_stderr_not_logged_without_switch(remote, tmp_path, caplog, on):
+    caplog.set_level(logging.WARNING)
+    set_log_queries(on)
+    with pytest.raises(GitError):
+        await Git(tmp_path / "home").run("show", "q_secret", cwd=remote.work)  # git names the revision on stderr
+    assert "git show failed (exit 128)" in caplog.text
+    assert ("q_secret" in caplog.text) is on
 
 
 async def test_timeout_kills_git_and_its_http_helper(tmp_path):

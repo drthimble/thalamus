@@ -10,6 +10,7 @@ from typing import Any
 from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, optional_secret, parse_section
 from thalamus.core.envelope import Envelope
+from thalamus.core.privacy import detail
 from thalamus.core.semantic import semantic_client
 from thalamus.core.source import SmokeResult, SourceError, SourceStatus, cancel, describe, elapsed_ms
 from thalamus.sources.wiki.capabilities import WikiTools
@@ -89,7 +90,7 @@ class WikiSource:
         try:
             await self.refresh()
         except Exception as exc:  # tools retry on their own after pull_ttl
-            log.warning("%s: warm-up failed: %r", self.name, exc)
+            log.warning("%s: warm-up failed: %s: %s", self.name, type(exc).__name__, detail(exc))
             # a SourceError's text is meant for clients; any other message may hold a value
             self._warm_error = str(exc) if isinstance(exc, SourceError) else type(exc).__name__
 

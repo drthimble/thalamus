@@ -1,6 +1,7 @@
 import httpx2
 import pytest
 
+from thalamus.core.privacy import set_log_queries
 from thalamus.core.source import SourceError
 from thalamus.sources.lightrag.upstream import LightRagUpstream, contract_from_openapi
 
@@ -61,17 +62,31 @@ async def test_failures_become_generic_source_errors(fake_lightrag, caplog, setu
 
 async def test_the_fake_refuses_body_fields_the_lock_does_not_know(fake_lightrag, caplog):
     # LightRAG ignores unknown fields; the fake refuses them, so a misspelled field name fails the tests
+    set_log_queries(True)  # the fake's answer reaches the log
     with pytest.raises(SourceError, match=r"^lightrag search failed \(upstream error\)$"):
         await upstream(fake_lightrag).request("search", "POST", "/query/data", 5.0, {"query": "q", "top_kk": 5})
     assert '"loc":["body","top_kk"],"msg":"Extra inputs are not permitted"' in caplog.text
 
 
 async def test_upstream_detail_goes_to_the_log_only(fake_lightrag, caplog):
+    set_log_queries(True)
     fake_lightrag.status["/query/data"] = 500
     with pytest.raises(SourceError) as exc:
         await upstream(fake_lightrag).request("search", "POST", "/query/data", 5.0, {"query": "q"})
     assert "10.0.0.5" not in str(exc.value)
     assert "10.0.0.5" in caplog.text
+
+
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_upstream_error_text_not_logged_without_switch(caplog, on):
+    set_log_queries(on)
+    client = LightRagUpstream(
+        "http://rag:9621", None, None, transport=httpx2.MockTransport(lambda _: httpx2.Response(500, text="q_secret"))
+    )
+    with pytest.raises(SourceError, match=r"^lightrag search failed \(upstream error\)$"):
+        await client.request("search", "POST", "/query/data", 5.0, {"query": "q"})
+    assert "lightrag search answered HTTP 500" in caplog.text
+    assert ("q_secret" in caplog.text) is on
 
 
 async def test_the_whole_call_is_bounded_by_the_timeout(fake_lightrag):

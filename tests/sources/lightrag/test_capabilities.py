@@ -124,7 +124,8 @@ async def test_search_failure_status_is_an_upstream_error(fake_lightrag, caplog)
     with pytest.raises(SourceError) as exc:
         await tools(fake_lightrag).search("Mira Holt")
     assert str(exc.value) == "lightrag search failed (upstream error)"
-    assert "10.0.0.5" in caplog.text
+    assert "lightrag search reported a failure" in caplog.text
+    assert "10.0.0.5" not in caplog.text  # LightRAG's text only with `[server] log_queries`
 
 
 @pytest.mark.parametrize("call", ["search", "ask"])

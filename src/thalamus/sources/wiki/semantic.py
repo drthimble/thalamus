@@ -16,6 +16,7 @@ import time
 from array import array
 from pathlib import Path
 
+from thalamus.core.privacy import detail, exc_info
 from thalamus.core.semantic import SemanticError, TeiClient, Vector
 from thalamus.core.source import cancel
 from thalamus.sources.wiki.index import SectionIndex
@@ -101,8 +102,8 @@ class Semantic:
             await self.fill(index)
         except SemanticError:
             pass  # logged by the client; the next kick after the interval retries
-        except Exception:
-            log.exception("embedding fill failed")
+        except Exception as exc:
+            log.error("embedding fill failed: %s", type(exc).__name__, exc_info=exc_info(exc))
 
     async def fill(self, index: SectionIndex) -> None:
         """Vectors for every section of `index`: cached ones from disk, the missing ones from TEI."""
@@ -113,7 +114,7 @@ class Semantic:
         try:
             known = self.cache.get(keys)
         except (sqlite3.Error, ValueError) as exc:  # the cache is an optimization: embed again
-            log.warning("embedding cache unreadable: %r", exc)
+            log.warning("embedding cache unreadable: %s: %s", type(exc).__name__, detail(exc))
             known = {}
         unique = dict(zip(keys, texts))  # identical texts once
         missing = [(key, text) for key, text in unique.items() if key not in known]
@@ -127,7 +128,7 @@ class Semantic:
             try:
                 self.cache.put(fresh)
             except sqlite3.Error as exc:  # keep the vectors in memory
-                log.warning("embedding cache not writable: %r", exc)
+                log.warning("embedding cache not writable: %s: %s", type(exc).__name__, detail(exc))
         if index is self._index:
             self.vectors = {i: known[key] for i, key in enumerate(keys)}
             log.info("embedded %d sections (%d new)", len(keys), len(missing))

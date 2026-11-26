@@ -22,3 +22,9 @@ def detail(text: object) -> str:
     """A foreign text (an upstream error, git output, an exception) for a log line: as it is with the switch on,
     else HIDDEN."""
     return str(text) if _on else HIDDEN
+
+
+def exc_info(exc: BaseException) -> BaseException | None:
+    """`exc_info` for a log call: the exception (traceback and text) with the switch on, else None; the line itself
+    names the class."""
+    return exc if _on else None

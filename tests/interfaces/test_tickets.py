@@ -55,7 +55,7 @@ class SlowSource(FakeSource):
 
         async def bug(text: str, seconds: float = 0.0, hold: bool = False) -> Envelope:
             await self.take(seconds, hold)
-            raise RuntimeError("secret-detail")
+            raise RuntimeError("q_secret")
 
         async def stubborn(text: str, seconds: float = 0.0) -> Envelope:
             try:
@@ -249,10 +249,22 @@ async def test_background_errors_read_like_direct_errors(log_path, caplog):
         direct = [await client.call_tool(tool, {"text": "x"}, raise_on_error=False) for tool in tools]
     assert [r.content[0].text for r in fetched] == [r.content[0].text for r in direct]
     assert fetched[0].content[0].text == "upstream down"
-    assert "secret-detail" not in fetched[1].content[0].text
-    assert "secret-detail" in caplog.text  # the details are in the log
+    assert "q_secret" not in fetched[1].content[0].text
     ends = [line for line in log_lines(log_path) if "job" in line and line["outcome"] == "error"]
     assert [(e["tool"], e["error"]) for e in ends] == [("alpha_fail", "SourceError"), ("alpha_bug", "RuntimeError")]
+
+
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_job_failure_logs_class_only(log_path, caplog, on):
+    source = SlowSource()
+    async with connected(log_path, "tok-desktop", source, log_queries=on) as client:  # Live sets the switch
+        code = await ticket(client, "alpha_bug")
+        source.release.set()
+        await fetch(client, code)
+    [record] = [r for r in caplog.records if r.name == "thalamus.interfaces.mcp.server"]
+    assert record.getMessage() == f"job {code} (alpha_bug) failed: RuntimeError"
+    assert (record.exc_info is not None) is on  # the traceback and its text only with `[server] log_queries`
+    assert ("q_secret" in caplog.text) is on
 
 
 async def test_tool_limit_applies_in_the_background(log_path):

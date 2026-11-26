@@ -13,6 +13,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Notice
+from thalamus.core.privacy import detail
 from thalamus.core.source import cancel
 
 log = logging.getLogger(__name__)
@@ -99,7 +100,7 @@ class DriftWatch:
                 await self.check()
                 delay = self._interval
             except Exception as exc:
-                log.warning("%s: drift check failed: %r", self._source.name, exc)
+                log.warning("%s: drift check failed: %s: %s", self._source.name, type(exc).__name__, detail(exc))
                 delay = min(RETRY_AFTER_FAILURE, self._interval)
             await asyncio.sleep(delay)
 

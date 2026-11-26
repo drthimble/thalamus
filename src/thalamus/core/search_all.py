@@ -20,6 +20,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, ConfigError, PositiveDuration, StrictModel, parse_section
 from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.core.guard import Guard
+from thalamus.core.privacy import exc_info
 from thalamus.core.semantic import SemanticError, TeiClient, semantic_client
 from thalamus.core.source import Source, SourceError, elapsed_ms
 
@@ -201,7 +202,7 @@ class SearchAll:
                 if isinstance(exc, SourceError):  # its text is meant for clients
                     message = f"{name}: {exc}"
                 else:  # masked like an unexpected tool error; the details go to the log
-                    log.warning("%s: source %s failed", TOOL, name, exc_info=exc)
+                    log.warning("%s: source %s failed: %s", TOOL, name, type(exc).__name__, exc_info=exc_info(exc))
                     message = f"{name}: failed"
                 warnings.append(Notice("source_failed", message))
                 report.append(f"{name} failed")

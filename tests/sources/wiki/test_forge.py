@@ -4,6 +4,7 @@ import logging
 import httpx2
 import pytest
 
+from thalamus.core.privacy import set_log_queries
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.forge import FORGES, ForgejoForge
 
@@ -58,13 +59,16 @@ async def test_open_pr_failures_are_generic_and_never_follow_redirects(response,
     assert TOKEN not in caplog.text
 
 
-async def test_forge_answer_goes_to_the_log_on_one_line(caplog):
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_forge_answer_goes_to_the_log_on_one_line(caplog, on):
     caplog.set_level(logging.INFO)
+    set_log_queries(on)
     f, _ = forge(httpx2.Response(500, text="first line\nsecond line"))
     with pytest.raises(SourceError) as exc:
         await f.open_pr("thalamus/laptop/x", "main", "t", "b")
     assert str(exc.value) == "opening the pull request failed"
-    assert "first line second line" in caplog.text
+    assert "failed: HTTP 500" in caplog.text
+    assert ("first line second line" in caplog.text) is on  # the forge's answer only with `[server] log_queries`
 
 
 def unusable(error: str) -> list[str]:

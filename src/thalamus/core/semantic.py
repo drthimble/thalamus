@@ -17,6 +17,7 @@ import httpx2
 from pydantic import Field, field_validator
 
 from thalamus.core.config import PositiveDuration, StrictModel, no_credentials, optional_secret, parse_section
+from thalamus.core.privacy import detail
 
 log = logging.getLogger(__name__)
 
@@ -171,7 +172,8 @@ class TeiClient:
             async with asyncio.timeout(timeout), asyncio.TaskGroup() as group:
                 tasks = [group.create_task(post(batch)) for batch in batches]
         except Exception as exc:
-            log.warning("tei %s failed: %r", endpoint, exc)
+            # repr: a TaskGroup's ExceptionGroup names its causes only there
+            log.warning("tei %s failed: %s: %s", endpoint, type(exc).__name__, detail(repr(exc)))
             raise SemanticError(f"tei {endpoint} failed") from exc
         return [value for task in tasks for value in task.result()]
 

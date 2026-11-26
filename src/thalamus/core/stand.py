@@ -19,7 +19,7 @@ from thalamus.core.config import AppConfig, ConfigError, load_config
 from thalamus.core.envelope import Trust
 from thalamus.core.guard import Guard, guarded
 from thalamus.core.include import Included
-from thalamus.core.privacy import set_log_queries
+from thalamus.core.privacy import exc_info, set_log_queries
 from thalamus.core.registry import SourceBuilder, build_sources
 from thalamus.core.resolve import SourceSpec, read_includes, resolve
 from thalamus.core.search_all import TOOL as SEARCH_ALL_TOOL
@@ -245,15 +245,15 @@ class Live:
         await guard.close(_deadline(source))
         try:
             await source.stop()
-        except Exception:
-            log.warning("stopping source %s failed", source.name, exc_info=True)
+        except Exception as exc:
+            log.warning("stopping source %s failed: %s", source.name, type(exc).__name__, exc_info=exc_info(exc))
 
     async def _close_search_all(self, search_all: SearchAll) -> None:
         try:
             await search_all.guard.close(search_all.capability().timeout + GRACE)
             await search_all.close()
-        except Exception:
-            log.warning("closing %s failed", SEARCH_ALL_TOOL, exc_info=True)
+        except Exception as exc:
+            log.warning("closing %s failed: %s", SEARCH_ALL_TOOL, type(exc).__name__, exc_info=exc_info(exc))
 
     def _later(self, coro: Coroutine[Any, Any, Any]) -> asyncio.Task:
         """A background task that close() waits for (asyncio keeps only weak references to tasks)."""
@@ -275,8 +275,8 @@ class Live:
         for source in draft.new:
             try:
                 await source.start()
-            except Exception:  # start() only spawns work; its tools report what is wrong
-                log.error("starting source %s failed", source.name, exc_info=True)
+            except Exception as exc:  # start() only spawns work; its tools report what is wrong
+                log.error("starting source %s failed: %s", source.name, type(exc).__name__, exc_info=exc_info(exc))
         self.current, self._guards = stand, draft.guards
         for warning in stand.warnings:
             if previous is None or warning not in previous.warnings:
@@ -317,7 +317,12 @@ class Live:
                 self.last_error = str(exc)
                 return False
             except Exception as exc:  # its message may hold a value: name only the type, log the rest
-                log.exception("config %s: reading failed; keeping the last good state", self.path)
+                log.error(
+                    "config %s: reading failed: %s; keeping the last good state",
+                    self.path,
+                    type(exc).__name__,
+                    exc_info=exc_info(exc),
+                )
                 self.last_error = f"reading failed: {type(exc).__name__}"
                 return False
             self._seen = draft.stand.stamps
@@ -334,8 +339,8 @@ class Live:
             try:
                 if self._stamps(self.current.watched()) != self._seen:
                     await self.reload()
-            except Exception:
-                log.exception("watching config %s failed", self.path)
+            except Exception as exc:
+                log.error("watching config %s failed: %s", self.path, type(exc).__name__, exc_info=exc_info(exc))
 
     async def close(self) -> None:
         """Drain and stop every instance and memory_search_all; a reload running now ends first, none starts after."""

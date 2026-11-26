@@ -161,6 +161,7 @@ async def serve(
             port=config.server.port if port is None else port,
             path="/mcp",
             show_banner=False,
+            uvicorn_config={"access_log": False},  # a request line names the client's address and the path
         )
     finally:  # the server has closed its jobs in its lifespan; now the sources
         watch.cancel()

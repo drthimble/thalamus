@@ -290,14 +290,15 @@ class BadStopSource(FakeSource):
         raise RuntimeError("cannot stop")
 
 
-async def test_a_failed_stop_is_logged_and_the_other_sources_still_stop(log_path, caplog):
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_a_failed_stop_is_logged_and_the_other_sources_still_stop(log_path, caplog, on):
     bad, good = BadStopSource("alpha"), FakeSource("beta")
-    async with server([bad, good], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([bad, good], log_path, log_queries=on) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         await client.list_tools()
     assert good.stopped  # the shutdown went on after alpha's stop failed, and did not raise
     [record] = [r for r in caplog.records if r.name == "thalamus.core.stand"]
-    assert (record.levelname, record.getMessage()) == ("WARNING", "stopping source alpha failed")
-    assert str(record.exc_info[1]) == "cannot stop"
+    assert (record.levelname, record.getMessage()) == ("WARNING", "stopping source alpha failed: RuntimeError")
+    assert (str(record.exc_info[1]) if record.exc_info else None) == ("cannot stop" if on else None)
 
 
 async def test_unexpected_errors_are_masked(log_path):
