@@ -44,7 +44,6 @@ from thalamus.core.stand import Stand
 from thalamus.core.toml_edit import ConfigEditor, probe_config, remove_table, set_table, write_secret
 from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
-from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.sources import FORGE_NAMES, env_name, source_token
 from thalamus.interfaces.web.sources_render import OpenForm, Tab, render_tab
 from thalamus.interfaces.web.state import WebState, web_state
@@ -346,35 +345,6 @@ async def _save(
 
 async def _form(request: Request) -> dict[str, str]:
     return {key: value for key, value in (await request.form()).items() if isinstance(value, str)}
-
-
-def _page(
-    request: Request,
-    page: dict[str, Any],
-    refusal: Refusal | None = None,
-    inputs: Mapping[str, str] | None = None,
-    *,
-    template: str = "settings_form.html",
-    prefixes: tuple[str, ...] = ("",),
-) -> Response:
-    """A form page, of Sources or (`template` settings_form.html) of settings_edit; refused, with status 400, the
-    inputs filled in again (never a pasted token of `prefixes`) and the message in the request's language. An active
-    source or override can be checked from its form."""
-    values = {**page["values"], **(_inputs(inputs, prefixes) if inputs is not None else {})}
-    form = Form(values, translated(request, refusal))
-    status = 200 if refusal is None else 400
-    state = web_state(request)
-    checkable = page.get("what") in ("source", "override") and page["name"] in state.live.current.sources
-    return render(
-        request,
-        template,
-        status=status,
-        nav="sources",
-        form=form,
-        page=page,
-        checkable=checkable,
-        check=state.check,
-    )
 
 
 async def _refused(

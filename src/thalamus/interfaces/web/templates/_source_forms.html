@@ -161,6 +161,28 @@
     <span class="hint wide">{{ t("sources.edit.override.help") }}</span>
 {%- endmacro %}
 
+{# The fields of [semantic] or [search_all] (settings_edit.settings_page): the help (semantic: the APIs the two
+   endpoints speak), then the parts in model order: a field_row per key (its help the model's description, its
+   default the placeholder) and, where a token's keys are, its widget (token_fields with its prefix). #}
+{% macro settings_fields(form, page) -%}
+<div class="help wide" data-help>
+{% if page.section == "semantic" %}
+  <p>{{ t("settings.semantic.help") }}</p>
+  <p>{{ t("settings.semantic.embed_html") }}</p>
+  <p>{{ t("settings.semantic.rerank_html") }}</p>
+{% else %}
+  <p>{{ t("settings.search_all.help_html") }}</p>
+{% endif %}
+  <p>{{ t("settings.fields_help") }}</p>
+</div>
+{% set errors = form.refusal.errors if form.refusal else {} %}
+{% for part in page.parts %}
+{% if part.token is defined %}{% set url = part.token ~ "url" %}{{ token_fields(form, page, page.token_help[part.token], prefix=part.token, of=url) }}
+{% else %}{{ field_row(form, part.row, errors) }}
+{% endif %}
+{% endfor %}
+{%- endmacro %}
+
 {# The one open form of a tab (sources_render.OpenForm `open`), under its row or under the list: its message, the
    form with "Save" and "Cancel" (`cancel`: the tab's address and anchor), the empty form "reset" of an own source's
    "Advanced" part, and "Delete" as a form of its own. A new source of a kind without a connection shows instead
@@ -173,12 +195,12 @@
 <div class="row"><div class="d list">{{ t("sources.edit.source.no_connection") }} <a href="/sources/connections?add={{ 'wikis' if page.kind == 'wiki' else page.kind }}#new-connection">{{ t("sources.edit.add_connection") }}</a></div><div class="acts">{{ cancel_link(cancel) }}</div></div>
 {% else %}
 <form class="row form" method="post" action="{{ page.action }}"><fieldset>
-{% if page.what == "connection" %}{{ connection_fields(form, page) }}{% elif page.what == "source" %}{{ source_fields(form, page) }}{% else %}{{ override_fields(form, page) }}{% endif %}
-    <button class="btn primary" type="submit">{% if page.name %}{{ t("sources.edit.save") }}{% else %}{{ t("sources.edit.add") }}{% endif %}</button>
+{% if page.what == "connection" %}{{ connection_fields(form, page) }}{% elif page.what == "source" %}{{ source_fields(form, page) }}{% elif page.what == "settings" %}{{ settings_fields(form, page) }}{% else %}{{ override_fields(form, page) }}{% endif %}
+    <button class="btn primary" type="submit">{% if page.name or page.what == "settings" %}{{ t("sources.edit.save") }}{% else %}{{ t("sources.edit.add") }}{% endif %}</button>
     {{ cancel_link(cancel) }}
 </fieldset></form>
 {% if page.what == "source" and page.name %}<form id="reset" method="post" action="{{ page.action }}"></form>{% endif %}
-{% if page.delete %}<form class="row form" method="post" action="{{ page.delete }}"><fieldset><button class="btn plain small" type="submit">{{ t("sources.edit.delete") }}</button></fieldset></form>{% endif %}
+{% if page.delete %}<form class="row form" method="post" action="{{ page.delete }}"><fieldset><button class="btn plain small" type="submit">{{ t("settings.remove") if page.what == "settings" else t("sources.edit.delete") }}</button></fieldset></form>{% endif %}
 {% endif %}
 </div>
 {%- endmacro %}

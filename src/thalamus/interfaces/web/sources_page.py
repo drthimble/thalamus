@@ -4,7 +4,7 @@ Sources, or sends the first start, which has no connection yet, to the tab Conne
 A tab opens at most one form, named in its address: `?add=<kind>` the form that adds an entry of that kind (on
 Connections a table, `wikis`, `hindsight`, `lightrag`; on Sources a source kind, `wiki`, `hindsight`, `lightrag`),
 `?open=<anchor>` the form of an entry (connection-<kind>-<name>, source-<name>: an own source's form, else the
-override of an included one). Whatever names no entry opens nothing: the tab is shown as it is."""
+override of an included one; on Search & server settings-semantic, settings-search_all). Whatever names no entry opens nothing: the tab is shown as it is."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ from starlette.routing import Route
 
 from thalamus.core.stand import Stand
 from thalamus.interfaces.web.forms import Form
+from thalamus.interfaces.web.settings_edit import settings_page
 from thalamus.interfaces.web.sources import connection_rows
 from thalamus.interfaces.web.sources_edit import TABLE, connection_page, override_page, source_page
 from thalamus.interfaces.web.sources_render import TABS, OpenForm, Tab, render_tab
@@ -38,6 +39,8 @@ def open_form(stand: Stand, tab: Tab, query: Mapping[str, str]) -> OpenForm | No
         elif at.startswith("source-"):
             name = at.removeprefix("source-")
             page = source_page(stand, name) or override_page(stand, name)
+    elif tab == "search" and at.startswith("settings-"):
+        page = settings_page(stand, at.removeprefix("settings-"))
     if page is None:
         return None
     return OpenForm(at, page, Form(page["values"], at=at))

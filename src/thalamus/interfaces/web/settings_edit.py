@@ -1,11 +1,13 @@
-"""The forms of `[semantic]` and `[search_all]` (plan 19, task 8), linked from their cards on the page Sources. Each
+"""The forms of `[semantic]` and `[search_all]` (plan 19, task 8), open in their cards on the tab Search & server of
+the page Sources (plan 20: sources_page.open_form, `?open=settings-<section>`); their POST routes are here. Each
 field comes from the section's model (fields.section_fields): its help is the model's description, its default the
 placeholder; a required one left empty is refused. The token pairs of `[semantic]` (`embed_`, `rerank_`) are the
 token widgets of the source forms with their prefix; a pasted token goes to `secrets/semantic-<prefix>token`.
 
 A save works as on the source forms (sources_edit._save): the own file only, probe-loaded (probe_config checks both
 sections, and that `[search_all]` has `[semantic]`), what equals the default left out, then back to the section's
-card on the page Sources; a refusal shows the form again with status 400 and the inputs, never a pasted token.
+card on the tab Search & server; a refusal shows that tab with the form open, status 400 and the inputs, never a
+pasted token.
 Removing `[semantic]` while `[search_all]` is there is refused: it needs `[semantic]`'s reranker."""
 
 from __future__ import annotations
@@ -32,8 +34,8 @@ from thalamus.interfaces.web.sources_edit import (
     _current,
     _form,
     _found,
-    _page,
     _Pending,
+    _refused,
     _save,
     _token,
     _token_state,
@@ -69,6 +71,7 @@ def settings_page(stand: Stand, section: str) -> dict[str, Any] | None:
         if key in widgets or key in by_key
     ]
     page: dict[str, Any] = {
+        "what": "settings",
         "section": section,
         "title": f"sources.{section}.title",
         "action": f"/settings/{section}",
@@ -84,20 +87,16 @@ def settings_page(stand: Stand, section: str) -> dict[str, Any] | None:
     return page
 
 
-def _settings(
-    request: Request, page: dict[str, Any], refusal: Refusal | None = None, inputs: Mapping[str, str] | None = None
+async def _settings(
+    request: Request, page: dict[str, Any], refusal: Refusal, inputs: Mapping[str, str] | None = None
 ) -> Response:
-    """The form page (sources_edit._page); refused, never a pasted token of the section's prefixes."""
-    return _page(request, page, refusal, inputs, template="settings_form.html", prefixes=page["tokens"])
+    """The tab Search & server with this form open, refused; never a pasted token of the section's prefixes."""
+    at = f"settings-{page['section']}"
+    return await _refused(request, "search", at, page, refusal, inputs, prefixes=page["tokens"])
 
 
 def _location(section: str) -> str:
-    return f"/sources?saved=1#settings-{section}"
-
-
-async def settings_form(request: Request) -> Response:
-    stand = web_state(request).live.current
-    return _settings(request, _found(settings_page(stand, request.path_params["section"])))
+    return f"/sources/search?saved=1#settings-{section}"
 
 
 async def save_settings(request: Request) -> Response:
@@ -108,7 +107,7 @@ async def save_settings(request: Request) -> Response:
     form = await _form(request)
 
     async def refused(refusal: Refusal) -> Response:
-        return _settings(request, page, refusal, form)
+        return await _settings(request, page, refusal, form)
 
     values, errors = read_form(section_fields(model, _token_keys(tokens)), form)
     if errors:
@@ -138,13 +137,12 @@ async def delete_settings(request: Request) -> Response:
         remove_table(doc, [section])
 
     async def refused(refusal: Refusal) -> Response:
-        return _settings(request, page, refusal)
+        return await _settings(request, page, refusal)
 
     return await _save(request, change, _Pending(), _location(section), refused)
 
 
 routes = [
-    Route("/settings/{section}", settings_form),
     Route("/settings/{section}", save_settings, methods=["POST"]),
     Route("/settings/{section}/delete", delete_settings, methods=["POST"]),
 ]
