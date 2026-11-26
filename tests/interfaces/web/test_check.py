@@ -270,3 +270,11 @@ async def test_panel_has_the_hooks_of_app_js(make_web, login, post):
     assert 'hx-get="/check"' in running
     release.set()
     await _finished(state, client)
+
+
+async def test_check_on_a_refused_form_returns_to_its_tab(make_web, login, post):
+    """A refused POST shows the tab under the POST's path: "Check" there still goes back to the tab."""
+    state, client = await _open(make_web, login, TOML + SEMANTIC)
+    r = await post(client, "/settings/semantic", {"adv.embed_url": "", "embed_token_mode": "none"})
+    assert r.status_code == 400
+    assert 'action="/check/semantic"><input type="hidden" name="back" value="/sources/search">' in r.text

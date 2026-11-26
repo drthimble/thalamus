@@ -190,7 +190,7 @@ trust = "selected"
 Connections:
 
 - `[wikis.<name>]`: `web_url` (the repository's page on the forge; the API address, the page links and the clone
-  address `<web_url>.git` derive from it, cloned over https), `forge` (`forgejo` or `gitlab`),
+  address `<web_url>.git` derive from it, no SSH), `forge` (`forgejo` or `gitlab`),
   `branch` (default `main`), a token (optional for a public repository), `description` (optional).
 - `[hindsight.<name>]`: `url` (the server; each source's MCP address `<url>/mcp/<bank>/` is derived), a token
   (optional).

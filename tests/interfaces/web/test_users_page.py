@@ -12,7 +12,7 @@ from thalamus.core.access import Rights, SourceInfo
 from thalamus.core.capability import Capability
 from thalamus.core.envelope import Trust
 from thalamus.core.userdb import Group, User
-from thalamus.interfaces.web.users import rights_view
+from thalamus.interfaces.web.users import read_summary, rights_view
 
 TOML = """\
 [server]
@@ -310,6 +310,7 @@ async def test_filter_by_group(make_web, login):
     page = (await client.get("/users?q=OPS")).text
     assert 'data-user="anna"' in page and 'data-user="bert"' not in page and 'data-user="me"' not in page
     assert 'name="q" value="OPS"' in page
+    assert 'hx-push-url="true"' in page  # the live filter keeps its address: a reload shows the same rows
 
 
 async def test_open_unknown_user_shows_tab(make_web, login):
@@ -380,3 +381,9 @@ async def test_reads_column_ignores_write_problems(make_web, login):
     state.db.save_group(Group("team", Rights(read=("alpha",), write=("notes",))))  # notes cannot be written
     row = _tr((await client.get("/users/groups")).text, "data-group", "team")
     assert _cells(row)[2] == "1"  # what it reads is fine: no "unknown" under Reads
+
+
+def test_read_summary_all_without_sources():
+    """At the first start there is no source yet: @all still reads "all", not "0"."""
+    assert read_summary([Rights(read=("@all",))], {}).all
+    assert not read_summary([Rights()], {}).all

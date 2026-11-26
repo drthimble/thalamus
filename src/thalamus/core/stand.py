@@ -65,7 +65,7 @@ class Notice:
 
     name: str
     origin: Path | None  # the included file it derived from; None = the own file
-    users: tuple[str, ...]  # whose rights name it itself (not through @all or @included), in store order
+    users: tuple[str, ...]  # whose rights name it itself (not through @all), in store order
 
     def __str__(self) -> str:
         text = f"{self.name} removed ({self.origin or 'own file'})"
@@ -118,7 +118,7 @@ def rights_warnings(access: AccessStore, info: Mapping[str, SourceInfo]) -> list
 
 
 def _named_by(name: str, access: AccessStore) -> list[str]:
-    """The users whose rights name `name` itself (not through @all or @included), in store order."""
+    """The users whose rights name `name` itself (not through @all), in store order."""
     users = [p.user for p in access.principals() if any(name in b.read or name in b.write for b in p.bundles)]
     return list(dict.fromkeys(users))
 

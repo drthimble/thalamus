@@ -112,7 +112,8 @@ async def test_help_names_api_formats(make_web, login):
         page = (await client.get(f"/sources/search?open=settings-semantic", headers={"Accept-Language": language})).text
         for text in ("/v1/embeddings", "data[].embedding", "/v1/rerank", "relevance_score"):
             assert text in page, (language, text)
-        page = (await client.get(f"/sources/search?open=settings-search_all", headers={"Accept-Language": language})).text
+        lang = {"Accept-Language": language}
+        page = (await client.get("/sources/search?open=settings-search_all", headers=lang)).text
         assert "memory_search_all" in page and "[semantic]" in page
     page = (await client.get(f"/sources/search?open=settings-semantic")).text
     assert "API key of the embedding server" in page  # a field's help is its model description

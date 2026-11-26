@@ -65,7 +65,6 @@ class SourceSpec:
 class Resolved:
     specs: tuple[SourceSpec, ...]  # own sources in file order, then derived ones (per file: wikis, then banks)
     warnings: tuple[str, ...]  # the included files' own warnings first
-    included_names: frozenset[str]  # the names of the derived sources among specs (`@included`)
 
 
 def _absolute(value: Any, base: Path, where: str) -> str:
@@ -251,8 +250,7 @@ def resolve(config: AppConfig, included: Sequence[Included]) -> Resolved:
     for name in overrides:
         warn.append(f"source {name!r}: override without a source: no included source has that name")
     found = tuple(spec for spec in specs if spec is not None)
-    names = frozenset(spec.name for spec in found if spec.origin is not None)
-    return Resolved(found, tuple(warn), names)
+    return Resolved(found, tuple(warn))
 
 
 def read_includes(config: AppConfig, previous: Mapping[Path, Included]) -> tuple[list[Included], list[str]]:
