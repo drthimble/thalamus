@@ -18,7 +18,16 @@
 {% from "_source_forms.html" import edit_block %}
 {% from "_check.html" import check_panel %}
 {% block title %}{{ t("sources.title") }}{% endblock %}
-{% block head %}{{ page_head(t("sources.title")) }}{{ check_panel(check) }}{% endblock %}
+{% block head %}
+{{ page_head(t("sources.title")) }}
+{#- The tab bar's chips: per tab its broken states with their sources, e.g. "error (facts_wiki, team)". #}
+{% set chips, chip_keys = {}, {"error": "sources.tabs.error", "unreachable": "sources.tabs.unreachable"} %}
+{%- for key, found in attention.items() %}{% set parts = [] %}
+{%- for state, names in found %}{% set _ = parts.append(t(chip_keys[state], names=names|join(", "))) %}{% endfor %}
+{%- set _ = chips.update({key: parts|join(", ")}) %}{% endfor %}
+{{ tabs([("connections", t("sources.tabs.connections"), "/sources/connections"), ("sources", t("sources.tabs.sources"), "/sources"), ("search", t("sources.tabs.search"), "/sources/search")], tab, chips, t("sources.tabs.label")) }}
+{{ check_panel(check) }}
+{% endblock %}
 
 {% macro kind_name(kind) -%}
 {% if kind in ("wiki", "wikis") %}Wiki{% elif kind == "hindsight" %}Hindsight{% elif kind == "lightrag" %}LightRAG{% else %}–{% endif %}
@@ -108,8 +117,6 @@
 {% if warnings %}{% call note("warn", t("sources.warnings")) %}<ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
 {% if notices %}{% call note("info", t("sources.notices")) %}<ul>{% for notice in notices %}<li data-notice="{{ notice.name }}">{{ t("sources.notice.removed", name=notice.name) }} ({{ origin_name(notice.origin) }}){% if notice.users %}, {{ t("sources.notice.granted", users=notice.users|join(", ")) }}{% endif %}</li>{% endfor %}</ul>{% endcall %}{% endif %}
 
-{% set items = [("connections", t("sources.tabs.connections"), "/sources/connections"), ("sources", t("sources.tabs.sources"), "/sources"), ("search", t("sources.tabs.search"), "/sources/search")] %}
-{{ tabs(items, tab, attention, t("sources.tabs.label")) }}
 <div class="stack">
 <div class="help plain" data-help>
   <p>{{ t("sources.help") }}</p>

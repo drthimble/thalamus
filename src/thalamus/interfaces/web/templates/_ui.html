@@ -28,12 +28,13 @@
 </div>
 {%- endmacro %}
 
-{# The tab bar under a page's head (Spine's settings.html): plain links, `items` a list of (key, title, href), the
-   one of `current` marked (aria-current), each key in `attention` with the red chip "needs attention". #}
-{% macro tabs(items, current, attention=(), label=none) -%}
+{# The tab bar right under a page's title, in its head (Spine's settings.html): plain links, `items` a list of (key,
+   title, href), the one of `current` marked (aria-current); a key in `attention` gets a red chip with its text (what
+   is wrong and where), "needs attention" its title. #}
+{% macro tabs(items, current, attention={}, label=none) -%}
 <div class="tabs" role="navigation"{% if label %} aria-label="{{ label }}"{% endif %}>
   {%- for key, title, href in items %}
-  <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ title }}{% if key in attention %}<span class="chip red" data-chip>{{ t("ui.attention") }}</span>{% endif %}</a>
+  <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ title }}{% if attention[key] %}<span class="chip red" data-chip title="{{ t('ui.attention') }}">{{ attention[key] }}</span>{% endif %}</a>
   {%- endfor %}
 </div>
 {%- endmacro %}

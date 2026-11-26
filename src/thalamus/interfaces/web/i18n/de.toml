@@ -53,6 +53,9 @@ label = "Bereiche der Seite Quellen"
 connections = "Verbindungen"
 sources = "Quellen"
 search = "Suche & Server"
+# Der rote Chip am Tab: was nicht geht und bei welchen Quellen (`names`), wie Spines Chips.
+error = "Fehler ({names})"
+unreachable = "nicht erreichbar ({names})"
 
 [sources.more]
 includes = "Eine eingebundene Datei (include = [...], etwa Spines spine.toml) bringt eigene Verbindungen und Quellen mit; die eigene Datei ändert sie nicht. Ihre Quellen und Verbindungen tragen ihren Namen."

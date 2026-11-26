@@ -8,7 +8,10 @@
 {% from "_ui.html" import page_head, note, tabs, cancel_link %}
 {% from "_forms.html" import form_note, text_field, boxes, rights_fields %}
 {% block title %}{{ t("users.title") }}{% endblock %}
-{% block head %}{{ page_head(t("users.title")) }}{% endblock %}
+{% block head %}
+{{ page_head(t("users.title")) }}
+{{ tabs([("users", t("users.tabs.users"), "/users"), ("groups", t("users.tabs.groups"), "/users/groups")], tab, {}, t("users.tabs.label")) }}
+{% endblock %}
 
 {# Back to the tab, the filter kept, at `at`. #}
 {% macro back(at) -%}
@@ -76,7 +79,6 @@
 
 {% block main %}
 {% if saved %}{{ note("ok", t("users.saved")) }}{% elif deleted %}{{ note("ok", t("users.deleted")) }}{% endif %}
-{{ tabs([("users", t("users.tabs.users"), "/users"), ("groups", t("users.tabs.groups"), "/users/groups")], tab, (), t("users.tabs.label")) }}
 <div class="help"><p>{{ t("users.help") }}</p></div>
 <section class="card" data-card="{{ tab }}">
 {% if tab == "users" %}

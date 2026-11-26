@@ -387,3 +387,9 @@ def test_read_summary_all_without_sources():
     """At the first start there is no source yet: @all still reads "all", not "0"."""
     assert read_summary([Rights(read=("@all",))], {}).all
     assert not read_summary([Rights()], {}).all
+
+
+async def test_tabs_stand_under_the_title_above_notes(make_web, login):
+    state, client = await _open(make_web, login)
+    page = (await client.get("/users?saved=1")).text
+    assert page.index('class="tabs"') < page.index('role="status"')
