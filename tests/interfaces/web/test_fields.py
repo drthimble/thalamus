@@ -1,7 +1,7 @@
 import pytest
 
 from thalamus.core.config import StrictModel
-from thalamus.core.search_all import SearchAllConfig
+from thalamus.core.search_all import DEFAULT_PURPOSE, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
 from thalamus.interfaces.web import fields as fields_module
 from thalamus.interfaces.web.fields import (
@@ -128,14 +128,17 @@ def test_section_fields_cover_semantic_and_search_all():
     search_all = {f.key: f for f in section_fields(SearchAllConfig, set())}
     assert list(search_all) == list(SearchAllConfig.model_fields)
     assert search_all["source_min_score"].kind == "float" and search_all["source_min_score"].default is None
-    assert search_all["purpose"].required
+    assert not search_all["purpose"].required and search_all["purpose"].default == DEFAULT_PURPOSE
     assert all(f.help for f in [*semantic.values(), *search_all.values()])
 
 
 def test_read_form_required_and_float():
+    values, errors = read_form(section_fields(SemanticConfig, TOKEN_KEYS), {"adv.batch_size": "8"})
+    assert values == {"batch_size": 8} and errors == {"embed_url": REQUIRED, "rerank_url": REQUIRED}
     fields = section_fields(SearchAllConfig, set())
     values, errors = read_form(fields, {"adv.source_min_score": "0.25"})
-    assert values == {"source_min_score": 0.25} and errors == {"purpose": REQUIRED}
+    assert values == {"source_min_score": 0.25} and errors == {}  # purpose left empty: the default applies
+    assert read_form(fields, {"adv.purpose": DEFAULT_PURPOSE}) == ({}, {})  # equal to the default: left out
     values, errors = read_form(fields, {"adv.purpose": "All.", "adv.source_min_score": "high"})
     assert values == {"purpose": "All."} and set(errors) == {"source_min_score"}
     assert read_form(fields, {"adv.purpose": "All.", "adv.source_min_score": ""}) == ({"purpose": "All."}, {})

@@ -14,6 +14,8 @@ from markupsafe import escape
 from thalamus.core.config import optional_secret
 from thalamus.core.envelope import Trust
 from thalamus.interfaces.web.sources_edit import _Pending, _Secret, _token
+from thalamus.sources.lightrag.config import DEFAULT_PURPOSE as LIGHTRAG_PURPOSE
+from thalamus.sources.wiki.config import CURATED_PURPOSE, NOTES_PURPOSE
 
 TOML = """\
 # The proxy's own file: a comment that every save keeps.
@@ -54,7 +56,8 @@ def _builders():
     """Fake builders that take the section's trust (else curated) and purpose, as the real ones do."""
 
     def build(name, section, app):
-        return FakeSource(name, trust=Trust(section.get("trust", "curated")), purpose=section["purpose"])
+        trust = Trust(section.get("trust", "curated"))
+        return FakeSource(name, trust=trust, purpose=section.get("purpose", "Default."))
 
     return {"wiki": build, "hindsight": build, "lightrag": build}
 
@@ -91,6 +94,23 @@ async def test_create_connection_and_source(make_web, login, post):
     page = (await client.get("/sources?saved=1")).text
     assert "Saved and applied" in page and 'id="source-team2_wiki"' in page
     assert 'id="connection-wikis-team2"' in (await client.get("/sources/connections")).text
+
+
+async def test_source_purpose_default(make_web, login, post):
+    state, client, _ = await _open(make_web, login, toml=TOML + '\n[lightrag.books]\nurl = "http://rag:9621"\n')
+    form = (await client.get("/sources?add=wiki")).text
+    assert f'placeholder="{escape(CURATED_PURPOSE)}"' in form  # the default for the default trust
+    form = (await client.get("/sources?add=lightrag")).text
+    assert f'placeholder="{escape(LIGHTRAG_PURPOSE)}"' in form
+    base = {"connection": "w", "trust": "unverified", "enabled": "true", "mode": "read"}
+    r = await post(client, "/sources/source/facts_wiki", {**base, "purpose": ""})  # empty: the default
+    assert r.status_code == 303 and "purpose" not in _doc(state)["sources"]["facts_wiki"]
+    form = (await client.get("/sources?open=source-facts_wiki")).text
+    assert f'placeholder="{escape(NOTES_PURPOSE)}"' in form  # the default for its trust
+    r = await post(client, "/sources/source/facts_wiki", {**base, "purpose": NOTES_PURPOSE})  # equal: left out
+    assert r.status_code == 303 and "purpose" not in _doc(state)["sources"]["facts_wiki"]
+    r = await post(client, "/sources/source/facts_wiki", {**base, "purpose": CURATED_PURPOSE})  # another trust's
+    assert r.status_code == 303 and _doc(state)["sources"]["facts_wiki"]["purpose"] == CURATED_PURPOSE
 
 
 async def test_comment_in_file_survives_save(make_web, login, post):
@@ -175,7 +195,7 @@ async def test_token_pasted_again_takes_effect_at_once(make_web, login, post):
     def build(name, section, app):
         built.append(name)
         read.append(optional_secret(section, "token", f"source {name!r}"))
-        return FakeSource(name, purpose=section["purpose"])
+        return FakeSource(name, purpose=section.get("purpose", "Default."))
 
     builders = {"wiki": build, "hindsight": build, "lightrag": build}
     state, client, path = await _open(make_web, login, builders=builders)
@@ -271,7 +291,7 @@ async def test_save_that_fails_reload_shows_last_error(make_web, login, post, mo
 
     def build(name, section, app):  # reads the token as the real builders do
         optional_secret(section, "token", f"source {name!r}")
-        return FakeSource(name, purpose=section["purpose"])
+        return FakeSource(name, purpose=section.get("purpose", "Default."))
 
     builders = {"wiki": build, "hindsight": build, "lightrag": build}
     state, client, path = await _open(make_web, login, builders=builders)

@@ -135,7 +135,6 @@ def test_source_names_two_connections(tmp_path):
 @pytest.mark.parametrize(
     "text,needle",
     [
-        ('[sources.x]\nwiki="w"\n', "source 'x': missing 'purpose'"),
         ('[sources.x]\nhindsight="h"\npurpose="p"\n', "source 'x': missing 'bank'"),
     ],
 )
@@ -143,6 +142,10 @@ def test_source_required_keys(tmp_path, text, needle):
     with pytest.raises(ConfigError) as exc:
         load(tmp_path, text)
     assert needle in str(exc.value)
+
+
+def test_source_purpose_optional(tmp_path):
+    assert load(tmp_path, '[sources.x]\nwiki="w"\n').sources["x"] == {"wiki": "w"}  # its model's default applies
 
 
 def test_source_kinds(tmp_path):

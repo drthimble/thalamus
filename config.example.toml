@@ -59,8 +59,9 @@ token_file = "/run/secrets/lightrag_token"     # LIGHTRAG_API_KEY, sent as X-API
 
 # --- Sources: what Thalamus offers. Each names exactly one connection: wiki = "<name>", hindsight = "<name>" with
 # its `bank`, or lightrag = "<name>". ---
-# Every source needs a `purpose`: the hand-curated routing text for agents. It heads every tool description of the
-# source and is its line in the server instructions.
+# `purpose`: the hand-curated routing text for agents. It heads every tool description of the source and is its line
+# in the server instructions. Unset, the kind's default applies (a wiki's by its trust: curated facts, or else
+# unreviewed notes); write your own to name your topics and how your sources relate.
 # `trust` labels every result: curated (1, most trustworthy) > selected > conversational > unverified > external (5).
 # Defaults: hindsight conversational, wiki curated, lightrag selected; a wiki with mode direct_write needs unverified
 # or external. A single result can only be downgraded (a draft wiki page comes back unverified). memory_search_all
@@ -167,6 +168,7 @@ rerank_max_chars = 1000                             # query, candidates cut to t
 # reranked together.
 # Needs [semantic]. Every client that may read at least one source gets the tool, over exactly its sources.
 [search_all]
+# purpose: when agents should use memory_search_all; unset, this default applies. Change it to hand-curate.
 purpose = """When it is unclear which source knows the answer: one search across all memory sources \
 you may read, hits reranked together, each with source, trust and date. If a question clearly fits \
 one source's purpose (the user's books, explicitly long-term memory, a hard current fact), use that \

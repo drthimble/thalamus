@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from thalamus.core.envelope import Trust
-from thalamus.sources.wiki.config import WikiConfig
+from thalamus.sources.wiki.config import CURATED_PURPOSE, NOTES_PURPOSE, WikiConfig
 
 FORGE = {"type": "forgejo", "api_url": "https://git.example/api/v1/repos/tc/facts"}
 GITLAB = {"type": "gitlab", "api_url": "https://git.example/api/v4/projects/tc%2Ffacts"}
@@ -23,6 +23,16 @@ def test_wiki_defaults():
     assert WikiConfig(**BASE, pull_ttl="0s").pull_ttl == 0.0
     assert (cfg.mode, cfg.max_changes, cfg.max_page_kb) == ("read", 20, 100)
     assert (cfg.forge.type, cfg.forge.api_url) == ("forgejo", FORGE["api_url"])  # always set: from the connection
+
+
+def test_default_purpose_follows_trust():
+    bare = {key: value for key, value in BASE.items() if key != "purpose"}
+    assert WikiConfig(**bare).purpose == CURATED_PURPOSE == WikiConfig.default_purpose(Trust.CURATED)
+    for trust in ("selected", "conversational", "unverified", "external"):
+        assert WikiConfig(**bare, trust=trust).purpose == NOTES_PURPOSE == WikiConfig.default_purpose(Trust(trust))
+    assert WikiConfig(**BASE, trust="unverified").purpose == "Facts."  # an own purpose wins
+    with pytest.raises(ValidationError):
+        WikiConfig(**{**BASE, "purpose": ""})
 
 
 def test_write_modes():

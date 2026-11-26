@@ -3,7 +3,7 @@ connection provides (`repo_url`, `branch`, `page_url`, `forge`). `[semantic]` li
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import Field, field_validator, model_validator
 
@@ -12,6 +12,16 @@ from thalamus.core.envelope import Trust
 from thalamus.sources.wiki.forge import FORGES
 
 WRITE_TOOLS = {"pr_only": "propose", "direct_write": "write"}  # the write tool <name>_<tool> of each write mode
+# The purpose of a wiki that sets none, by its trust (default_purpose); hand-curated, a wiki's own purpose replaces it.
+CURATED_PURPOSE = (
+    "Authoritative, human-curated current facts. Check here first before stating any hard current fact; on conflict "
+    "with conversational memory this wiki wins. Pages marked draft are incomplete: say so and never fill gaps by "
+    "inventing. `updated` is the date of a page's last review: facts older than a year may be outdated, say so."
+)
+NOTES_PURPOSE = (
+    "Notes written without human review: observations, working notes, intermediate results. Unverified: confirm in "
+    "a curated source or with the user before relying on it."
+)
 
 
 def fix_hint(name: str, mode: str) -> str:
@@ -40,7 +50,7 @@ class ForgeConfig(StrictModel):
 
 
 class WikiConfig(StrictModel):
-    purpose: str
+    purpose: str = Field(min_length=1)  # unset: default_purpose of its trust
     repo_url: str = Field(pattern=r"^(https?|file)://\S+$")  # file:// for tests
     page_url: str = Field(pattern=r"^https?://\S+$")  # page URL = page_url + quoted path
     branch: str = Field("main", pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$")
@@ -69,6 +79,22 @@ class WikiConfig(StrictModel):
     )
 
     _urls = field_validator("repo_url", "page_url")(no_credentials)
+
+    @classmethod
+    def default_purpose(cls, trust: Trust) -> str:
+        """The purpose of a wiki that sets none (the source form's placeholder): curated facts, or else notes."""
+        return CURATED_PURPOSE if trust is Trust.CURATED else NOTES_PURPOSE
+
+    @model_validator(mode="before")
+    @classmethod
+    def _purpose_by_trust(cls, data: Any) -> Any:
+        if not isinstance(data, dict) or "purpose" in data:
+            return data
+        try:
+            trust = Trust(data.get("trust", Trust.CURATED))
+        except ValueError:  # the trust's own error follows
+            trust = Trust.CURATED
+        return {**data, "purpose": cls.default_purpose(trust)}
 
     @model_validator(mode="after")
     def _write_mode_rules(self) -> WikiConfig:

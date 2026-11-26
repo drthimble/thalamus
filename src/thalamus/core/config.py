@@ -183,8 +183,8 @@ def _connections(raw: Mapping[str, Any]) -> dict[str, dict[str, dict[str, Any]]]
 
 
 def _check_source(name: str, section: Any) -> None:
-    """A source names exactly one connection and has a purpose, or names none and only overrides labels or token
-    of an included source. The source's own model checks the rest when it is built."""
+    """A source names exactly one connection (its purpose, if unset, is its model's default), or names none and only
+    overrides labels or token of an included source. The source's own model checks the rest when it is built."""
     from thalamus.core.connections import SOURCE_KEY  # connections builds on this module: import late
 
     where = f"source {name!r}"
@@ -202,8 +202,6 @@ def _check_source(name: str, section: Any) -> None:
                 f"{sorted(OVERRIDE_KEYS)}, not {sorted(extra)}"
             )
         return
-    if "purpose" not in section:
-        raise ConfigError(f"{where}: missing 'purpose'")
     if keys == ["hindsight"] and "bank" not in section:
         raise ConfigError(f"{where}: missing 'bank'")
 

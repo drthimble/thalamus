@@ -2,7 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from thalamus.core.envelope import Trust
-from thalamus.sources.hindsight.config import HindsightConfig
+from thalamus.sources.hindsight.config import DEFAULT_PURPOSE, HindsightConfig
 
 BASE = {"purpose": "p", "url": "http://h/mcp/"}
 
@@ -14,6 +14,13 @@ def test_config_defaults_and_durations():
     assert cfg.explore.timeout == 45.0
     assert cfg.explore.followup_budget == "mid"
     assert cfg.drift_check_interval == 3600.0
+
+
+def test_default_purpose():
+    assert HindsightConfig(url="http://h/mcp/").purpose == DEFAULT_PURPOSE
+    assert HindsightConfig.default_purpose(Trust.CURATED) == DEFAULT_PURPOSE  # the same for every trust
+    with pytest.raises(ValidationError):
+        HindsightConfig(**{**BASE, "purpose": ""})
 
 
 @pytest.mark.parametrize(

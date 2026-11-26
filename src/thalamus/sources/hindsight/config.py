@@ -10,6 +10,14 @@ from pydantic import Field, field_validator
 from thalamus.core.config import PositiveDuration, StrictModel, no_credentials
 from thalamus.core.envelope import Trust
 
+# The purpose of a source that sets none; hand-curated, a source's own purpose replaces it.
+DEFAULT_PURPOSE = (
+    "Long-term memory distilled from AI chats (user and agents): past decisions, design discussions, experience, "
+    "preferences. Experience, not current truth: older discussions may be outdated, so cross-check hard current facts "
+    "in a curated source; for past context and decisions this memory wins. Start with its explore tool; use recall "
+    "for specifics and reflect for analysis."
+)
+
 
 class ExploreConfig(StrictModel):
     reflect_budget: Literal["low", "mid"] = Field("low", description="Hindsight budget of the orienting reflect.")
@@ -30,7 +38,7 @@ class ExploreConfig(StrictModel):
 
 
 class HindsightConfig(StrictModel):
-    purpose: str
+    purpose: str = Field(DEFAULT_PURPOSE, min_length=1)
     url: str = Field(pattern=r"^https?://")  # bank-scoped MCP endpoint, e.g. http://hindsight:8888/mcp/knowledge/
     token_env: str | None = None  # optional: Spine allows a Hindsight without a token
     token_file: str | None = None
@@ -53,3 +61,8 @@ class HindsightConfig(StrictModel):
     explore: ExploreConfig = Field(default_factory=ExploreConfig)
 
     _url = field_validator("url")(no_credentials)
+
+    @classmethod
+    def default_purpose(cls, trust: Trust) -> str:
+        """The purpose of a source that sets none (the source form's placeholder): the same for every trust."""
+        return DEFAULT_PURPOSE

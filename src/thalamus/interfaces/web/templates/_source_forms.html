@@ -146,7 +146,7 @@
 {{ enabled_field(form, page) }}
 {% if page.kind == "wiki" %}{{ default_select(form, t("sources.edit.source.mode"), "mode", t("sources.edit.source.mode_default"), page.modes, also="mode-help") }}
 {{ help_line("mode", t("sources.edit.source.mode_help")) }}{% endif %}
-{{ purpose_field(form, t("sources.edit.purpose_help")) }}
+{{ purpose_field(form, t("sources.edit.purpose_help"), page.default_purpose) }}
 {{ token_fields(form, page, t("sources.edit.token.source_help")) }}
 {{ advanced(form, page) }}
 {%- endmacro %}
