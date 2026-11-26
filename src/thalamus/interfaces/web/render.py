@@ -1,7 +1,8 @@
 """The templates and texts of a page: one Jinja environment over the package's templates/, and render(), which gives
 a template what every page needs (Spine's context processors): t(), the request's language (`lang`, for <html
 lang>), where the switchers return to (`here`), whether the sidebar is folded (`folded`), the languages by their own
-names (`language_names`) and the page the navigation marks (`nav`, None unless the route names one).
+names (`language_names`), whether the sidebar shows "Spine" (`spine_nav`: the config includes a spine.toml) and the
+page the navigation marks (`nav`, None unless the route names one).
 
 t() is a global of the environment, so imported macros have it without `with context`; it reads the language of the
 template being rendered, which render() sets for that call (rendering is synchronous, so no other request's
@@ -21,6 +22,7 @@ from starlette.responses import HTMLResponse
 from thalamus.interfaces.web.i18n import DEFAULT_LANGUAGE, LANGUAGE_NAMES, MissingKey, catalog
 from thalamus.interfaces.web.language import current_language
 from thalamus.interfaces.web.sidebar import is_folded
+from thalamus.interfaces.web.state import web_state
 
 log = logging.getLogger(__name__)
 
@@ -69,8 +71,12 @@ def render(
     request: Request, template: str, *, status: int = 200, headers: Mapping[str, str] | None = None, **context
 ) -> HTMLResponse:
     """`template` rendered for `request` with `context`, as an HTML response with `status` and `headers`."""
+    from thalamus.interfaces.web.spine import spine_config  # spine renders its page with this module: import late
+
     lang = current_language(request)
-    values = {"lang": lang, "here": _here(request), "folded": is_folded(request), "nav": None, **context}
+    spine_nav = spine_config(web_state(request).live.current.config) is not None
+    values = {"lang": lang, "here": _here(request), "folded": is_folded(request), "spine_nav": spine_nav, "nav": None}
+    values.update(context)
     token = _language.set(lang)
     try:
         page = env.get_template(template).render(values)

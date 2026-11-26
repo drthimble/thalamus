@@ -1,0 +1,9 @@
+{# The page of the sidebar's item "Spine" (web.spine) when it cannot open Spine: one sentence why
+   (`reason`: not_installed or not_running). It never shows the start URL. #}
+{% extends "base.html" %}
+{% from "_ui.html" import page_head, note %}
+{% block title %}{{ t("spine.title") }}{% endblock %}
+{% block head %}{{ page_head(t("spine.title")) }}{% endblock %}
+{% block main %}
+{{ note("warn", text=t("spine.not_installed") if reason == "not_installed" else t("spine.not_running")) }}
+{% endblock %}

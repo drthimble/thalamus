@@ -73,6 +73,8 @@ The pages:
   "Connecting clients"). Deleting a token revokes it from the next request on.
 - **Users & groups**: users, groups and their rights (see "Rights").
 - **Log**: the latest tool calls: who called which tool with which arguments, outcome, items, duration; no results.
+- **Spine** (only while the config includes a `spine.toml`): opens the running Spine app in a new tab, through
+  `spine-app --url`; if Spine is not installed or not running, a page says so.
 
 A new instance has no sources: add a connection and a source on Sources (or `--include` Spine's file), then connect
 a client on Access.

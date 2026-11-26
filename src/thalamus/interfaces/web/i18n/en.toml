@@ -17,6 +17,7 @@ sources = "Sources"
 tokens = "Access"
 users = "Users & groups"
 log = "Log"
+spine = "Spine"
 
 # The building blocks every page shares (_ui.html).
 [ui]
@@ -455,6 +456,12 @@ running = "running"
 ok = "passed"
 warn = "passed with warnings"
 fail = "failed"
+
+# The page of the sidebar's item "Spine" when it cannot open Spine (spine.html).
+[spine]
+title = "Spine"
+not_installed = "Spine is not installed."
+not_running = "Spine is not running – start it through its shortcut."
 
 # A request the guard or the start URL refused (forbidden.html).
 [forbidden]

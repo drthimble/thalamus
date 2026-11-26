@@ -16,6 +16,7 @@ sources = "Quellen"
 tokens = "Zugänge"
 users = "Nutzer & Gruppen"
 log = "Log"
+spine = "Spine"
 
 # Die Bausteine, die alle Seiten teilen (_ui.html).
 [ui]
@@ -456,6 +457,12 @@ running = "läuft"
 ok = "bestanden"
 warn = "bestanden mit Warnungen"
 fail = "fehlgeschlagen"
+
+# Die Seite des Menüpunkts „Spine“, wenn er Spine nicht öffnen kann (spine.html).
+[spine]
+title = "Spine"
+not_installed = "Spine ist nicht installiert."
+not_running = "Spine läuft nicht – starte es über seine Verknüpfung."
 
 # Eine Anfrage, die der Wächter oder die Start-URL abgelehnt hat (forbidden.html).
 [forbidden]
