@@ -66,6 +66,12 @@ def test_v2_front_matter_keeps_dates_as_strings():
     assert page.facts == {"Lage": "sonnig"}
 
 
+def test_link_text_may_hold_escaped_brackets():
+    """Spine escapes brackets in chat and page titles (`\\[`, `\\]`) when it writes links into README.md/INDEX.md."""
+    page = parse_page("chats/README.md", "# Chats\n\n- [2026-01-01 · Fix \\[x\\] in foo](hermes-abcdef12.md)\n")
+    assert page.links == [Link("2026-01-01 · Fix \\[x\\] in foo", "hermes-abcdef12.md", 3)]
+
+
 def test_placeholder_date_is_not_an_update():
     page = parse_page("homelab/host.md", "# Host\n\n> Last updated: YYYY-MM-DD\n")
     assert page.legacy_updated == "YYYY-MM-DD"
