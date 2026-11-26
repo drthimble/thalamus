@@ -1,21 +1,28 @@
-"""The page "Users & groups" (GET /users): each user and each group a folding card with its form, "New user" and
-"New group" below. A user has an email (optional, for a later OAuth), `admin` (no effect locally, meant for the
+"""The page "Users & groups" in two tabs (plan 20, §5.4): GET /users the table of users (name, email, groups, what
+they read, admin, tokens) with a filter (`?q=`), GET /users/groups the table of groups (name, members, what they
+read, what they write). At most one form is open (`?open=user-<name>`, `group-<name>`, `new-user`, `new-group`):
+under its row, or above the table for a new one, with "Cancel"; a name that names nothing opens nothing. A user has an email (optional, for a later OAuth), `admin` (no effect locally, meant for the
 container), its groups and its own rights; a group has rights. A name is fixed: renaming is deleting and creating anew.
 
 The rights (rights_view) offer a box for `@all`, `@included` and each source of the live state in `read`, one for each
 writable source in `write`, and `max_trust`. A saved name without such a source stays ticked and marked until it is
 unticked (spec §5.5: it works again once the source is back), so an unchanged save keeps it.
 
-POST /users/user and /users/group create or replace an entry (the field `new` refuses to replace one), the delete
-routes remove one (a user's tokens go with it, a group's users stay); then 303 back to the page. The MCP server reads
-the database on every request, so a change takes effect with the next request. A refused form comes back with status
-400: the page with that card open, its inputs and the message.
+"What they read" is the rights in effect: the user's own and those of its groups, resolved against the live state
+(read_summary): "all", or the number of sources with their names in the title, and "unknown" when a saved name
+names no source.
 
-As on the other pages, the data comes from functions without a request (rights_view, users_page); the routes check,
-save and render."""
+POST /users/user and /users/group create or replace an entry (the field `new` refuses to replace one), the delete
+routes remove one (a user's tokens go with it, a group's users stay); then 303 back to the entry's tab. The MCP
+server reads the database on every request, so a change takes effect with the next request. A refused form comes
+back with status 400: its tab with that form open, its inputs, the message and the filter it was sent with (`q`).
+
+As on the other pages, the data comes from functions without a request (rights_view, user_rows, group_rows,
+open_card); the routes check, save and render."""
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from typing import Literal
@@ -24,7 +31,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from thalamus.core.access import Rights, SourceInfo
+from thalamus.core.access import Rights, SourceInfo, resolve_rights
 from thalamus.core.config import ALL, INCLUDED, valid_name
 from thalamus.core.envelope import Trust
 from thalamus.core.userdb import DbError, Group, User, UserDb
@@ -33,6 +40,9 @@ from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import web_state
 
 What = Literal["user", "group"]
+Tab = Literal["users", "groups"]
+TABS: dict[Tab, str] = {"users": "/users", "groups": "/users/groups"}
+TAB_OF: dict[What, Tab] = {"user": "users", "group": "groups"}
 TRUSTS = tuple(trust.value for trust in Trust)
 
 
@@ -78,9 +88,8 @@ class Inputs:
 
 @dataclass(frozen=True)
 class Card:
-    """A user's or group's card, or a new one's (name ""): the form's text values (name, email, admin "1"/"",
-    max_trust), the boxes of a user's groups, the rights and the chips its head shows (a user's groups, a group's
-    members)."""
+    """The open form of a user or group, or of a new one (name ""): the form's text values (name, email, admin
+    "1"/"", max_trust), the boxes of a user's groups and the rights."""
 
     what: What
     name: str
@@ -88,20 +97,34 @@ class Card:
     values: dict[str, str]
     rights: RightsView
     groups: tuple[Box, ...] = ()
-    chips: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
-class UsersPage:
-    users: list[Card]
-    groups: list[Card]
-    new_user: Card
-    new_group: Card
+class ReadSummary:
+    """What a user or group reads in effect: every source (`all`), else these `names`; `unknown` while its rights
+    name something that is no (writable) source."""
 
-    @property
-    def cards(self) -> dict[str, Card]:
-        """Every card by its place."""
-        return {card.at: card for card in (*self.users, self.new_user, *self.groups, self.new_group)}
+    all: bool
+    names: tuple[str, ...]
+    unknown: bool
+
+
+@dataclass(frozen=True)
+class UserRow:
+    name: str
+    email: str
+    groups: tuple[str, ...]
+    reads: ReadSummary
+    admin: bool
+    tokens: int
+
+
+@dataclass(frozen=True)
+class GroupRow:
+    name: str
+    members: tuple[str, ...]
+    reads: ReadSummary
+    writes: int  # the sources it may write
 
 
 # --- the data of the page (no request; the template makes the texts) ---
@@ -138,18 +161,16 @@ def _user_card(inputs: Inputs, all_groups: Sequence[str], info: Mapping[str, Sou
         values=values | {"max_trust": inputs.max_trust},
         rights=rights_view(inputs.read, inputs.write, inputs.max_trust, info),
         groups=_boxes(dict.fromkeys(all_groups, ""), inputs.groups, lambda _: "unknown"),
-        chips=() if inputs.new else inputs.groups,
     )
 
 
-def _group_card(inputs: Inputs, members: Sequence[str], info: Mapping[str, SourceInfo]) -> Card:
+def _group_card(inputs: Inputs, info: Mapping[str, SourceInfo]) -> Card:
     return Card(
         what="group",
         name="" if inputs.new else inputs.name,
         at=inputs.at,
         values={"name": inputs.name, "max_trust": inputs.max_trust},
         rights=rights_view(inputs.read, inputs.write, inputs.max_trust, info),
-        chips=tuple(members),
     )
 
 
@@ -157,67 +178,120 @@ def _max_trust(rights: Rights) -> str:
     return rights.max_trust.value if rights.max_trust is not None else ""
 
 
-def users_page(db: UserDb, info: Mapping[str, SourceInfo], draft: Inputs | None = None) -> UsersPage:
-    """The users and groups by name, each with its card, and the cards that add one; `draft`, a refused form's
-    inputs, takes the place of the card they came from."""
-    users, groups = db.users(), db.groups()
-    names = [group.name for group in groups]
+def read_summary(bundles: Sequence[Rights], info: Mapping[str, SourceInfo]) -> ReadSummary:
+    grant = resolve_rights(bundles, info)
+    return ReadSummary(bool(info) and grant.read == set(info), tuple(sorted(grant.read)), bool(grant.unknown))
+
+
+def _matches(user: User, q: str) -> bool:
+    """Whether `q` (any case) is part of the user's name, email or one of its groups."""
+    q = q.casefold()
+    return any(q in text.casefold() for text in (user.name, user.email or "", *user.groups))
+
+
+def user_rows(db: UserDb, info: Mapping[str, SourceInfo], q: str = "") -> list[UserRow]:
+    """The users by name that `q` matches (all without one), with what they read in effect and their tokens."""
+    groups = {group.name: group.rights for group in db.groups()}
+    tokens = Counter(row.user for row in db.tokens())
+    return [
+        UserRow(
+            user.name,
+            user.email or "",
+            user.groups,
+            read_summary([user.rights, *(groups[name] for name in user.groups if name in groups)], info),
+            user.admin,
+            tokens[user.name],
+        )
+        for user in db.users()
+        if not q or _matches(user, q)
+    ]
+
+
+def group_rows(db: UserDb, info: Mapping[str, SourceInfo]) -> list[GroupRow]:
+    """The groups by name with their members, what they read and how many sources they may write."""
     members: dict[str, list[str]] = {}
-    for user in users:
+    for user in db.users():
         for group in user.groups:
             members.setdefault(group, []).append(user.name)
+    return [
+        GroupRow(
+            group.name,
+            tuple(members.get(group.name, ())),
+            read_summary([group.rights], info),
+            len(resolve_rights([group.rights], info).write),
+        )
+        for group in db.groups()
+    ]
 
-    def user_inputs(user: User) -> Inputs:
-        rights = user.rights
-        email = user.email or ""
-        max_trust = _max_trust(rights)
-        return Inputs("user", False, user.name, email, user.admin, user.groups, rights.read, rights.write, max_trust)
 
-    def group_inputs(group: Group) -> Inputs:
-        rights = group.rights
-        return Inputs("group", False, group.name, read=rights.read, write=rights.write, max_trust=_max_trust(rights))
+def _user_inputs(user: User) -> Inputs:
+    rights = user.rights
+    email = user.email or ""
+    return Inputs("user", False, user.name, email, user.admin, user.groups, rights.read, rights.write, _max_trust(rights))
 
-    def shown(inputs: Inputs) -> Inputs:
-        return draft if draft is not None and draft.at == inputs.at else inputs
 
-    return UsersPage(
-        users=[_user_card(shown(user_inputs(user)), names, info) for user in users],
-        groups=[_group_card(shown(group_inputs(group)), members.get(group.name, ()), info) for group in groups],
-        new_user=_user_card(shown(Inputs("user", True, "")), names, info),
-        new_group=_group_card(shown(Inputs("group", True, "")), (), info),
-    )
+def _group_inputs(group: Group) -> Inputs:
+    rights = group.rights
+    return Inputs("group", False, group.name, read=rights.read, write=rights.write, max_trust=_max_trust(rights))
+
+
+def open_card(db: UserDb, info: Mapping[str, SourceInfo], at: str, draft: Inputs | None = None) -> Card | None:
+    """The one open form: `draft` (a refused form's inputs) if given, else the entry `at` names (user-<name>,
+    group-<name>, new-user, new-group); None if it names none."""
+    names = [group.name for group in db.groups()]
+    inputs: Inputs | None = draft
+    if inputs is None and at in ("new-user", "new-group"):
+        inputs = Inputs("user" if at == "new-user" else "group", True, "")
+    elif inputs is None and at.startswith("user-"):
+        user = db.user(at.removeprefix("user-"))
+        inputs = _user_inputs(user) if user is not None else None
+    elif inputs is None and at.startswith("group-"):
+        group = next((g for g in db.groups() if g.name == at.removeprefix("group-")), None)
+        inputs = _group_inputs(group) if group is not None else None
+    if inputs is None:
+        return None
+    return _user_card(inputs, names, info) if inputs.what == "user" else _group_card(inputs, info)
 
 
 # --- the routes ---
 
 
-def _page(request: Request, draft: Inputs | None = None, refusal: Refusal | None = None) -> Response:
-    """The page; refused, with status 400, the draft's card open with its inputs and the message."""
+def _page(
+    request: Request, tab: Tab, draft: Inputs | None = None, refusal: Refusal | None = None, q: str | None = None
+) -> Response:
+    """The tab `tab`; refused, with status 400, the draft's form open with its inputs, the message and the filter
+    `q` it was sent with."""
     state = web_state(request)
-    data = users_page(state.db, state.live.current.info, draft)
+    db, info = state.db, state.live.current.info
+    q = request.query_params.get("q", "") if q is None else q
+    card = open_card(db, info, draft.at if draft is not None else request.query_params.get("open", ""), draft)
     refusal = translated(request, refusal)
-    if refusal is not None and draft is not None:
-        refusal = replace(refusal, at=draft.at)
-    forms = {
-        at: Form(card.values, refusal if refusal is not None and refusal.at == at else None, at)
-        for at, card in data.cards.items()
-    }
+    if refusal is not None and card is not None:
+        refusal = replace(refusal, at=card.at)
     return render(
         request,
         "users.html",
         status=200 if refusal is None else 400,
         nav="users",
-        page=data,
-        forms=forms,
+        tab=tab,
+        tab_urls=TABS,
+        users=user_rows(db, info, q) if tab == "users" else [],
+        groups=group_rows(db, info) if tab == "groups" else [],
+        card=card,
+        form=Form(card.values, refusal, card.at) if card is not None else None,
+        q=q,
         trusts=[(trust, trust) for trust in TRUSTS],
-        open=refusal.at if refusal is not None else request.query_params.get("open", ""),
         saved=request.query_params.get("saved") == "1",
         deleted=request.query_params.get("deleted") == "1",
     )
 
 
 async def page(request: Request) -> Response:
-    return _page(request)
+    return _page(request, "users")
+
+
+async def groups_page(request: Request) -> Response:
+    return _page(request, "groups")
 
 
 async def _inputs(request: Request, what: What) -> Inputs:
@@ -252,9 +326,12 @@ def _rights(inputs: Inputs) -> Rights:
 
 async def _save(request: Request, inputs: Inputs, exists: Callable[[str], bool], save: Callable[[], None]) -> Response:
     """Check the name, then `save` (which may raise Refused or DbError) unless the form "New …" names a taken one;
-    303 back to the entry's card, or the page refused. A post for an entry that is gone shows a refusal in the card
-    "New …"."""
+    303 back to the entry's row on its tab, or the tab refused. A post for an entry that is gone shows a refusal in
+    the form "New …"."""
     state = web_state(request)
+    tab = TAB_OF[inputs.what]
+    q = (await request.form()).get("q")
+    q = q if isinstance(q, str) else ""
     draft = replace(inputs, new=inputs.new or not exists(inputs.name))
     try:
         if not valid_name(inputs.name):
@@ -264,11 +341,10 @@ async def _save(request: Request, inputs: Inputs, exists: Callable[[str], bool],
                 raise Refused(f"users.errors.{inputs.what}_exists", "name", name=inputs.name)
             save()
     except Refused as exc:
-        return _page(request, draft, exc.refusal)
+        return _page(request, tab, draft, exc.refusal, q)
     except DbError as exc:  # names users and groups by name only, never a value of the form
-        return _page(request, draft, Refusal(str(exc), core=True))
-    at = f"{inputs.what}-{inputs.name}"
-    return RedirectResponse(f"/users?saved=1&open={at}#{at}", status_code=303)
+        return _page(request, tab, draft, Refusal(str(exc), core=True), q)
+    return RedirectResponse(f"{TABS[tab]}?saved=1#{inputs.what}-{inputs.name}", status_code=303)
 
 
 async def save_user(request: Request) -> Response:
@@ -305,11 +381,12 @@ async def delete_group(request: Request) -> Response:
     state = web_state(request)
     async with state.edit_lock:
         state.db.delete_group(request.path_params["name"])
-    return RedirectResponse("/users?deleted=1", status_code=303)
+    return RedirectResponse("/users/groups?deleted=1", status_code=303)
 
 
 routes = [
     Route("/users", page),
+    Route("/users/groups", groups_page),
     Route("/users/user", save_user, methods=["POST"]),
     Route("/users/user/{name}/delete", delete_user, methods=["POST"]),
     Route("/users/group", save_group, methods=["POST"]),

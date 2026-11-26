@@ -340,6 +340,27 @@ name_help = "Lowercase letters, digits and _, starting with a letter; at most 40
 save = "Save"
 create = "Create"
 
+edit = "Edit"
+
+[users.tabs]
+label = "Parts of the page Users & groups"
+users = "Users"
+groups = "Groups"
+
+[users.list]
+all = "all"
+reads = "Reads"
+tokens = "Tokens"
+members = "Members"
+writes = "Writes"
+none = "No user matches the filter."
+no_groups = "No groups yet."
+
+[users.filter]
+label = "Filter users"
+placeholder = "Name, email or group"
+button = "Filter"
+
 [users.user]
 title = "User {name}"
 new = "New user"

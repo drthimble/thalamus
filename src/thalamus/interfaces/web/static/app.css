@@ -189,6 +189,8 @@ details.fold[open]>summary .state{display:none}
 /* An open form under its row or its list (plan 20: one per page), and the row that adds an entry of a kind. */
 .edit-open{border-top:1px solid var(--line2);padding-bottom:4px}
 .edit-open>.row{border-top:0}
+tr.edit-row>td{padding:0 0 8px}
+.row form.filter input[type=search]{font:inherit;font-size:13px;min-width:220px}
 form.row.adds{justify-content:flex-start;gap:8px}
 form.row.adds select{font:inherit;font-size:13px}
 details.edit>summary{padding:0 16px 8px;font-size:12px;color:var(--muted);cursor:pointer}

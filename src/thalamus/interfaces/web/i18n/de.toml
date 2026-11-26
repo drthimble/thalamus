@@ -340,6 +340,27 @@ name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; hö
 save = "Speichern"
 create = "Anlegen"
 
+edit = "Bearbeiten"
+
+[users.tabs]
+label = "Bereiche der Seite Nutzer & Gruppen"
+users = "Nutzer"
+groups = "Gruppen"
+
+[users.list]
+all = "alle"
+reads = "Liest"
+tokens = "Tokens"
+members = "Mitglieder"
+writes = "Schreibt"
+none = "Kein Nutzer passt zum Filter."
+no_groups = "Noch keine Gruppen."
+
+[users.filter]
+label = "Nutzer filtern"
+placeholder = "Name, E-Mail oder Gruppe"
+button = "Filtern"
+
 [users.user]
 title = "Nutzer {name}"
 new = "Neuer Nutzer"
