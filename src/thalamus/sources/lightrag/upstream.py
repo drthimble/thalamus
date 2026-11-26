@@ -15,6 +15,7 @@ from typing import Any
 import httpx2
 
 from thalamus.core.drift import Contract
+from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError, one_line
 
 log = logging.getLogger(__name__)
@@ -63,25 +64,25 @@ class LightRagUpstream:
                         method, self._url + path, json=body, headers=headers, timeout=timeout
                     )
         except (TimeoutError, httpx2.TimeoutException) as exc:
-            log.warning("lightrag %s timed out after %gs: %r", op, timeout, exc)
+            log.warning("lightrag %s timed out after %gs: %s: %s", op, timeout, type(exc).__name__, detail(exc))
             raise SourceError(f"lightrag {op} failed (timeout after {timeout:g}s)") from exc
         except httpx2.TransportError as exc:
-            log.warning("lightrag %s unreachable: %r", op, exc)
+            log.warning("lightrag %s unreachable: %s: %s", op, type(exc).__name__, detail(exc))
             raise SourceError(f"lightrag {op} failed (unreachable)") from exc
         except httpx2.DecodingError as exc:  # a broken compressed body; no TransportError
-            log.warning("lightrag %s returned an undecodable body: %r", op, exc)
+            log.warning("lightrag %s returned an undecodable body: %s: %s", op, type(exc).__name__, detail(exc))
             raise SourceError(f"lightrag {op} failed (upstream error)") from exc
         status = response.status_code
         if status in (401, 403):
-            log.warning("lightrag %s answered HTTP %s: %s", op, status, one_line(response.text))
+            log.warning("lightrag %s answered HTTP %s: %s", op, status, detail(one_line(response.text)))
             raise SourceError(f"lightrag {op} failed (HTTP {status}, check the API key)")
         if not response.is_success:
-            log.warning("lightrag %s answered HTTP %s: %s", op, status, one_line(response.text))
+            log.warning("lightrag %s answered HTTP %s: %s", op, status, detail(one_line(response.text)))
             raise SourceError(f"lightrag {op} failed (upstream error)")
         try:
             data = response.json()
         except ValueError as exc:
-            log.warning("lightrag %s returned non-JSON: %s", op, one_line(response.text))
+            log.warning("lightrag %s returned non-JSON: %s", op, detail(one_line(response.text)))
             raise SourceError(f"lightrag {op} failed (upstream error)") from exc
         if not isinstance(data, dict):
             log.warning("lightrag %s returned %s instead of an object", op, type(data).__name__)

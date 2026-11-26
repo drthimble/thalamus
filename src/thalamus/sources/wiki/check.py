@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from thalamus.core.envelope import Notice
+from thalamus.core.privacy import exc_info
 from thalamus.core.source import cancel
 from thalamus.sources.wiki.config import fix_hint
 from thalamus.sources.wiki.repo import WikiMirror
@@ -87,8 +88,8 @@ class WikiCheck:
         except ValidateError as exc:
             reason = without_root(str(exc), root)
             return CheckResult(head, problem=f"{reason} (only a human may change {SCHEMA_FILE})")
-        except Exception:  # a bug must not end in a notice-free wiki or a retry on every call
-            log.exception("%s: wiki check failed", self.name)
+        except Exception as exc:  # a bug must not end in a notice-free wiki or a retry on every call
+            log.error("%s: wiki check failed: %s", self.name, type(exc).__name__, exc_info=exc_info(exc))
             return CheckResult(head, problem="unexpected error, see the server log")
 
     def notices(self, head: str | None) -> list[Notice]:

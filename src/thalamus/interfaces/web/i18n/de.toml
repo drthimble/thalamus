@@ -18,6 +18,7 @@ sources = "Quellen"
 tokens = "Zugänge"
 users = "Nutzer & Gruppen"
 log = "Log"
+spine = "Spine"
 
 # Die Bausteine, die alle Seiten teilen (_ui.html).
 [ui]
@@ -37,11 +38,18 @@ unset = "nicht gesetzt"
 title = "Quellen"
 own_file = "eigene Datei"
 # Eine eingebundene Quelle, die die eigene Datei überschreibt ([sources.<name>] ohne Verbindung).
-overridden = "überschrieben"
+overridden = "Override"
 warnings = "Warnungen"
 notices = "Hinweise"
 # Zurück von einem Formular, dessen Speichern das Neuladen übernommen hat.
 saved = "Gespeichert und übernommen."
+# Die Hilfe der Seite über den Karten; die Einzelheiten klappen unter „Mehr dazu“ (sources.more).
+help = "Was Thalamus den Agenten anbietet. Eine Verbindung sagt, wie Thalamus einen Dienst erreicht; eine Quelle, was es daraus anbietet: ihre Werkzeuge, ihren Zweck und wie weit man ihr traut."
+
+[sources.more]
+includes = "Eine eingebundene Datei (include = [...], etwa Spines spine.toml) bringt eigene Verbindungen und Quellen mit; die eigene Datei ändert sie nicht. Ihre Quellen und Verbindungen tragen ihren Namen."
+overrides = "Ein Override ([sources.NAME] ohne Verbindung) ändert eine eingebundene Quelle in der eigenen Datei: Vertrauen, Zweck, Token oder ob sie aktiv ist."
+tokens = "Eine Quelle nutzt das Token ihrer Verbindung, wenn sie kein eigenes setzt. Ein eingefügtes Token liegt in secrets/ neben der Datei. Die Seite zeigt nur, woher ein Token kommt, nie das Token selbst."
 
 # Eine Quelle, die ein Neuladen entfernt hat: ihre Herkunft folgt in Klammern, dann die
 # Nutzer, deren Rechte sie nennen.
@@ -58,42 +66,62 @@ broken = "Datei fehlerhaft, der letzte gute Stand bleibt"
 [sources.list]
 title = "Quellen"
 none = "Noch keine Quellen."
-name = "Name"
-kind = "Art"
-origin = "Herkunft"
-trust = "Trust"
-state = "Zustand"
-purpose = "Zweck und Werkzeuge"
+help = "Jede Quelle gibt den Agenten ihre Werkzeuge. Ihr Name öffnet ihr Formular, bei einer eingebundenen Quelle ihren Override."
+states = "Bereit: sie antwortet. Wärmt auf: sie baut ihren Index. Fehler: sie konnte nicht starten, oder ihre letzte Prüfung fand Probleme. Nicht erreichbar: ihr Dienst antwortet seit dieser Zeit nicht. Deaktiviert: enabled = false. Inaktiv: eine Warnung oben sagt, warum."
 
+# Der Zustands-Chip einer aktiven Quelle; `time` ist die Ortszeit der ersten fehlgeschlagenen Prüfung.
 [sources.state]
 ready = "bereit"
 warming = "wärmt auf"
 error = "Fehler"
+unreachable = "nicht erreichbar seit {time}"
 
 # Warum eine Quelle nicht im Stand ist: enabled = false, oder (eine Warnung oben sagt, warum)
 # ihre Verbindung fehlt oder sie ließ sich nicht bauen.
 [sources.reason]
-disabled = "abgeschaltet"
+disabled = "deaktiviert"
 inactive = "inaktiv"
+
+# Woher das Token einer Quelle oder Verbindung kommt; nie das Token selbst.
+[sources.token]
+set = "Token gesetzt"
+env = "Token aus ${name}"
+connection = "Token über Verbindung"
+none = "kein Token"
 
 [sources.connections]
 title = "Verbindungen"
 none = "Noch keine Verbindungen."
-settings = "Einstellungen"
+help = "Eine Verbindung sagt, wo ein Dienst ist und wie Thalamus sich dort anmeldet; Quellen nennen sie. Die Verbindungen einer eingebundenen Datei haben hier kein Formular."
+more = "Eine Wiki-Verbindung nennt ihr Repository (die gezeigte Adresse; die Klon-Adresse erscheint, wenn der Mauszeiger darauf ruht), ihre Forge und ihren Branch; Hindsight und LightRAG nur ihre Adresse. Ihr Token gilt für jede Quelle, die sie nutzt und kein eigenes setzt."
 
-# [server], [semantic], [search_all]: nur angezeigt.
+# [semantic], [search_all] und [server]: ihre Karten; die ersten beiden haben Formulare, [server] ändert man von Hand.
 [sources.settings]
-title = "Einstellungen der Datei"
-help = "Nur zur Ansicht: diese ändert man von Hand in der Datei."
-unset = "nicht gesetzt"
+unset = "nicht eingerichtet"
+set_up = "Einrichten"
+change = "Ändern"
+
+[sources.semantic]
+title = "Semantische Suche"
+help = "Embeddings und ein Reranker: die Suche der Wikis nach Bedeutung und die gemeinsame Rangfolge von memory_search_all."
+
+[sources.search_all]
+title = "Suche über alle"
+help = "Das Werkzeug memory_search_all: eine Suche über alle Quellen, die ein Client lesen darf, die Treffer gemeinsam gereiht. Es braucht die semantische Suche."
+
+[sources.server]
+title = "Server"
+port = "Port {port}"
+name = "Name {name}"
+log_queries_on = "log_queries an"
+log_queries_off = "log_queries aus"
+help = "Nur zur Ansicht: von Hand in der Datei geändert. Wirkt ab dem nächsten Start, log_queries sofort."
 # Neben [server] host: die Oberfläche lauscht immer auf 127.0.0.1.
 host_hint = "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1"
 
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (source_form.html,
 # _source_forms.html).
 [sources.edit]
-edit = "Bearbeiten"
-override_link = "Überschreiben"
 new_source = "Neue Quelle:"
 new_connection = "Neue Verbindung:"
 add_connection = "Verbindung anlegen"
@@ -103,8 +131,11 @@ name = "Name"
 name_help = "Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe; höchstens 40 Zeichen. Später nicht änderbar."
 trust = "Trust"
 trust_default = "Vorgabe ({trust})"
+trust_help = "Wie weit Agenten dem Inhalt der Quelle trauen dürfen, von curated (von einem Menschen geprüft) bis external (aus dem Netz); Agenten sehen es bei jedem Treffer."
 default = "Vorgabe"
+inherited = "wie eingebunden: {value}"
 enabled = "Aktiv"
+enabled_help = "Nein: Die Quelle bleibt in der Datei, aber Thalamus bietet ihre Werkzeuge nicht an."
 yes = "ja"
 no = "nein"
 purpose = "Zweck"
@@ -123,33 +154,47 @@ forge = "Forge"
 branch = "Branch"
 description = "Beschreibung"
 url = "Adresse"
+# Die Hilfezeile unter jedem Feld; `example` ist die Adresse eines Servers der Art des Formulars.
+web_url_help = "Die Seite des Repositorys im Browser, z. B. https://git.example.org/ich/wiki; daraus bildet Thalamus die Links auf seine Seiten."
+repo_url_help = "Die Adresse, von der Thalamus das Repository kopiert (git clone), z. B. https://git.example.org/ich/wiki.git."
+forge_help = "Die Software, auf der das Repository liegt: Forgejo oder GitLab."
+branch_help = "Der Branch, den Thalamus liest und in den es schreibt; meist main."
+description_help = "Optional: ein Satz über das Wiki, auf Englisch; er geht in den Zweck einer Quelle ein, die eine eingebundene Datei (etwa die von Spine) für dieses Wiki anlegt."
+url_help = "Die Adresse des Servers mit Port, z. B. {example}."
 
 [sources.edit.source]
 title = "Quelle {name}"
 new = "Neue Quelle ({kind})"
 connection = "Verbindung"
+connection_help = "Wie Thalamus den Dienst erreicht; mehrere Quellen können eine Verbindung teilen."
 no_connection = "Es gibt noch keine Verbindung dieser Art."
 bank = "Bank"
+bank_help = "Die Speicherbank in Hindsight, aus der die Quelle liest, z. B. claude."
 workspace = "Workspace"
+workspace_help = "Optional: der Workspace in LightRAG; leer gelassen der Standard-Workspace des Servers."
 mode = "Schreibmodus"
 mode_default = "read (Vorgabe)"
+mode_help = "read: Agenten lesen nur. pr_only: Agenten schlagen Änderungen als Pull-Request vor, den ein Mensch übernimmt. direct_write: Agenten schreiben direkt in den Branch."
 
 [sources.edit.override]
 title = "Überschreibung von {name}"
-purpose_help = "Für Agenten. So belassen, wie die eingebundene Datei ihn hat, wird nichts geschrieben."
+purpose_help = "Für Agenten. Leer gelassen gilt der Zweck der eingebundenen Datei (grau im Feld)."
 help = "Was dem Wert der eingebundenen Datei entspricht, fehlt in der eigenen Datei; eine Überschreibung ohne Inhalt wird entfernt."
 
 # Das Token: wie das Formular es setzt. Nach dem Speichern nie wieder angezeigt.
 [sources.edit.token]
 label = "Token: {state}"
+label_of = "Token für {of}: {state}"
 keep = "Behalten"
-paste = "Token einfügen"
-env = "Aus einer Umgebungsvariable"
+paste = "Lokales Token"
+env = "Aus Umgebungsvariable (Server)"
 none = "Keins"
 value = "Eingefügtes Token"
 variable = "Umgebungsvariable"
-help = "Ein eingefügtes Token liegt danach in secrets/ neben der Datei und wird nie wieder angezeigt."
-source_help = "Ein eingefügtes Token liegt danach in secrets/ neben der Datei und wird nie wieder angezeigt. Ohne eigenes Token nimmt die Quelle das ihrer Verbindung."
+via_connection = "über die Verbindung gesetzt"
+help_paste_html = "Für die App auf diesem Rechner. Das Token liegt danach als Datei in <code>secrets/</code> neben der Konfiguration (nur für dich lesbar), wird nie wieder angezeigt und gilt sofort."
+help_env_html = "Für <code>thalamus serve</code> auf einem Server oder im Container. Thalamus liest die Variable nur beim Start; eine Änderung braucht einen Neustart."
+source_help = "Ohne eigenes Token nimmt die Quelle das ihrer Verbindung."
 
 # Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
 [sources.edit.errors]
@@ -168,6 +213,26 @@ advanced = "Einige erweiterte Werte sind ungültig; siehe die markierten Felder.
 not_written = "Die Datei ließ sich nicht schreiben: {reason}"
 connection_used = "Quellen nutzen diese Verbindung noch: {names}"
 reset_unknown = "Diese erweiterte Einstellung gibt es nicht."
+
+# Die Formulare von [semantic] und [search_all] (settings_form.html); ihre Titel sind die der
+# Karten auf der Seite Quellen, die Hilfe der Felder die Beschreibung im Modell (Englisch).
+[settings]
+remove = "Entfernen"
+fields_help = "Leer gelassen gilt die Vorgabe (grau im Feld); nur was davon abweicht, steht in der Datei."
+
+[settings.semantic]
+help = "Embeddings und ein Reranker: die Suche der Wikis nach Bedeutung und die gemeinsame Rangfolge von memory_search_all. Beide Endpunkte sprechen verbreitete HTTP-APIs:"
+embed_html = '<strong>Embeddings</strong>: die OpenAI-kompatible Embeddings-API. <code>embed_url</code> ist der volle Endpunkt, etwa <code>…/v1/embeddings</code> (TEI, LiteLLM). Anfrage <code>{{"model"?, "input": [...]}}</code>, Antwort <code>data[].embedding</code> mit <code>index</code>.'
+rerank_html = '<strong>Reranker</strong>: die Cohere/Jina-Rerank-API. <code>rerank_url</code> ist der volle Endpunkt, etwa <code>…/v1/rerank</code> (llama-server, LiteLLM/vLLM). Anfrage <code>{{"model"?, "query", "documents": [...]}}</code>, Antwort <code>results[].index</code> und <code>relevance_score</code>.'
+
+[settings.search_all]
+help_html = "Das Werkzeug <code>memory_search_all</code>: eine Suche über alle Quellen, die ein Client lesen darf, die Treffer gemeinsam gereiht, für Agenten, wenn unklar ist, welche Quelle die Antwort kennt. <code>purpose</code> ist seine Tool-Beschreibung und Anleitung, von Hand gepflegt wie der Zweck einer Quelle, auf Englisch. Es braucht <code>[semantic]</code>: dessen Reranker reiht die Treffer."
+
+# Warum ein solches Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
+[settings.errors]
+fields = "Einige Werte sind ungültig; siehe die markierten Felder."
+required = "Pflichtfeld: ohne Wert geht es nicht."
+search_all_needs_semantic = "[search_all] braucht [semantic]: entferne zuerst [search_all]."
 
 [tokens]
 title = "Zugänge"
@@ -295,8 +360,70 @@ max_trust = "Wähle eine Trust-Stufe oder „ohne“."
 
 [log]
 title = "Log"
-help = "Die letzten Werkzeugaufrufe des MCP-Servers, neueste zuerst: wer welches Werkzeug mit welchen Argumenten aufgerufen hat, wie es ausging, wie viele Einträge es lieferte und wie lange es dauerte. Ergebnisse stehen nicht im Log. „Aktualisieren“ lädt die Zeilen neu, mit den Filtern, wie sie gerade eingestellt sind."
+help = "Wie es Thalamus geht: der Zustand der Quellen, die Probleme der letzten 24 Stunden und wie viele Aufrufe durchgingen; ohne [server] log_queries zeigt sie keine Nutzer, Tokens oder Argumente – Zeilen des App-Logs, die bei eingeschaltetem Schalter geschrieben wurden, behalten hier ihren Text für 24 Stunden."
+# Mit [server] log_queries: Das Aufruf-Log hält Nutzer, Tokens und Argumente.
+queries_on_html = "Fragen werden mitgeschrieben (<code>[server] log_queries</code>)."
 refresh = "Aktualisieren"
+warnings = "Warnungen"
+# Das Log der App ist da, aber nicht lesbar (Rechte, keine Datei).
+app_unreadable = "Das Log der App ist nicht lesbar; prüfe die Rechte von logs/thalamus.log."
+
+# Die drei Kacheln: die Quellen nach Zustand und der letzte Wechsel (der Start oder das letzte
+# Neuladen, das geklappt hat), die Probleme der letzten 24 Stunden, die Aufrufe heute und gestern.
+[log.tiles]
+sources = "Quellen"
+switched = "geladen {time}"
+problems = "Probleme (24 h)"
+calls = "Aufrufe heute"
+yesterday = "gestern: {n}"
+
+[log.tiles.errors]
+one = "{count} Fehler"
+other = "{count} Fehler"
+
+[log.tiles.warnings]
+one = "{count} Warnung"
+other = "{count} Warnungen"
+
+[log.tiles.state.ready]
+one = "{count} bereit"
+other = "{count} bereit"
+
+[log.tiles.state.warming]
+one = "{count} wärmt auf"
+other = "{count} wärmen auf"
+
+[log.tiles.state.error]
+one = "{count} mit Fehler"
+other = "{count} mit Fehler"
+
+[log.tiles.state.unreachable]
+one = "{count} nicht erreichbar"
+other = "{count} nicht erreichbar"
+
+# Fehlgeschlagene Aufrufe und die Warnungen und Fehler des App-Logs der letzten 24 Stunden; gleiche
+# gebündelt.
+[log.problems]
+title = "Probleme (24 h)"
+where = "Wo"
+kind = "Art"
+text = "Meldung"
+repeated = "{n}× seit {time}"
+none = "Keine Probleme in den letzten 24 Stunden."
+
+[log.amount]
+title = "Menge (7 Tage)"
+day = "Tag"
+tool = "Werkzeug"
+source = "Quelle"
+calls = "Aufrufe"
+errors = "Fehler"
+none = "Keine Aufrufe in den letzten 7 Tagen."
+
+# Die letzten Aufrufe, nur mit [server] log_queries.
+[log.calls]
+title = "Aufrufe"
+help = "Die letzten Werkzeugaufrufe des MCP-Servers, neueste zuerst: wer welches Werkzeug mit welchen Argumenten aufgerufen hat, wie es ausging, wie viele Einträge es lieferte und wie lange es dauerte. Ergebnisse stehen nicht im Log. „Aktualisieren“ lädt die Zeilen neu, mit den Filtern, wie sie gerade eingestellt sind."
 
 [log.filter]
 user = "Nutzer"
@@ -328,6 +455,27 @@ no_match = "Kein Aufruf passt zum Filter."
 # Das Log ist da, aber nicht lesbar (Rechte, keine Datei).
 unreadable = "Das Log der Aufrufe ist nicht lesbar; prüfe die Rechte von logs/calls.jsonl."
 listed = "Die neuesten {shown} von {matched} passenden Aufrufen."
+
+# „Prüfen“ auf der Seite Quellen und in ihren Formularen, und das Panel der Prüfung (_check.html):
+# der Kopf mit dem, was geprüft wird, dem Zustand und der Startzeit, darunter die Ausgabe.
+[check]
+button = "Prüfen"
+button_title = "Probiert die Einstellung jetzt im laufenden Thalamus aus; das Ergebnis steht oben auf der Seite."
+title = "Prüfen: {what}"
+started = "gestartet {time}"
+output = "Ausgabe"
+
+[check.state]
+running = "läuft"
+ok = "bestanden"
+warn = "bestanden mit Warnungen"
+fail = "fehlgeschlagen"
+
+# Die Seite des Menüpunkts „Spine“, wenn er Spine nicht öffnen kann (spine.html).
+[spine]
+title = "Spine"
+not_installed = "Spine ist nicht installiert."
+not_running = "Spine läuft nicht – starte es über seine Verknüpfung."
 
 # Eine Anfrage, die der Wächter oder die Start-URL abgelehnt hat (forbidden.html).
 [forbidden]

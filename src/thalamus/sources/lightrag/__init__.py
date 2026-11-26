@@ -10,7 +10,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, optional_secret, parse_section
 from thalamus.core.drift import Contract, DriftWatch, smoke_warnings
 from thalamus.core.envelope import Envelope
-from thalamus.core.source import SmokeResult, describe, elapsed_ms
+from thalamus.core.source import SmokeResult, SourceStatus, describe, elapsed_ms
 from thalamus.sources.lightrag.capabilities import USED_BY, LightRagTools
 from thalamus.sources.lightrag.config import LightRagConfig
 from thalamus.sources.lightrag.upstream import LightRagUpstream
@@ -49,6 +49,10 @@ class LightRagSource:
 
     async def stop(self) -> None:
         await self.drift.stop()
+
+    async def status(self) -> SourceStatus:
+        """Unreachable while the upstream check fails, else ready."""
+        return self.drift.status()
 
     async def smoke(self) -> SmokeResult:
         started = time.perf_counter()

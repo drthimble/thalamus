@@ -6,6 +6,7 @@ import logging
 import unicodedata
 from pathlib import Path, PurePosixPath
 
+from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.page import Page, parse_page
 
@@ -49,7 +50,7 @@ def load_pages(root: Path, ignore: list[str]) -> dict[str, Page]:
         try:
             text = file.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError) as exc:
-            log.warning("skipping unreadable page %s: %r", rel, exc)
+            log.warning("skipping an unreadable page: %s: %s", type(exc).__name__, detail(f"{rel}: {exc}"))
             continue
         pages[rel] = parse_page(rel, text)
     return pages

@@ -1,25 +1,33 @@
+import asyncio
 import json
 
 import httpx2
 import pytest
 from fake_tei import FakeTei, count_matches
-from fakes import FakeSource, HitSource, WhoAmISource, serve
+from fakes import SERVED, FakeSource, HitSource, WhoAmISource, clients, serve
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
 from thalamus.core.capability import Capability
+from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Envelope, Item, Trust
 from thalamus.core.observability import CallLog
 from thalamus.core.search_all import SearchAll, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
-from thalamus.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten
+from thalamus.core.stand import Live
+from thalamus.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten, build_server
 
 CLIENTS = {"hermes": ["alpha"], "laptop": ["alpha", "beta"]}
 
 
-def server(sources, log_path):
-    """`sources` on a live state for hermes (reads alpha) and laptop (reads alpha and beta)."""
-    return serve(sources, log_path, CLIENTS)
+def server(sources, log_path, **config):
+    """`sources` on a live state for hermes (reads alpha) and laptop (reads alpha and beta); `config` sets
+    `[server]` (log_queries=True: the switch is on)."""
+    return serve(sources, log_path, CLIENTS, server=ServerConfig(**config))
+
+
+def log_lines(log_path):
+    return [json.loads(line) for line in log_path.read_text().splitlines()]
 
 
 class FailingSource(FakeSource):
@@ -65,24 +73,140 @@ async def test_tool_description_starts_with_purpose(log_path):
 
 
 async def test_calls_are_logged(log_path):
-    async with server([FakeSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([FakeSource("alpha")], log_path, log_queries=True) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
         await client.call_tool("alpha_echo", {"text": "hello"})
     entry = json.loads(log_path.read_text().splitlines()[-1])
     assert (entry["user"], entry["token"]) == ("hermes", "hermes")  # a TOML client: one token, named like it
-    assert entry["tool"] == "alpha_echo"
+    assert (entry["tool"], entry["source"]) == ("alpha_echo", "alpha")
     assert entry["args"] == {"text": "hello"}
     assert entry["outcome"] == "ok"
     assert entry["items"] == 1
-    assert set(entry) == {"ts", "user", "token", "tool", "args", "outcome", "ms", "items", "warnings", "stale"}
+    fields = {"ts", "user", "token", "tool", "source", "args", "outcome", "ms", "items", "warnings", "stale"}
+    assert set(entry) == fields
     assert "tok-hermes" not in log_path.read_text()
 
 
 async def test_long_arguments_are_shortened_in_the_call_log(log_path):
-    async with server([FakeSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([FakeSource("alpha")], log_path, log_queries=True) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
         result = await client.call_tool("alpha_echo", {"text": "x" * 500})
     assert result.structured_content["items"][0]["content"] == "x" * 500  # the handler gets everything
     entry = json.loads(log_path.read_text().splitlines()[-1])
     assert entry["args"] == {"text": "x" * 200 + "…(+300)"}
+
+
+async def test_call_log_without_switch_has_no_user_data(log_path):
+    async with server([FakeSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+        await client.call_tool("alpha_echo", {"text": "q_secret"})
+    [entry] = log_lines(log_path)
+    assert (entry["tool"], entry["source"], entry["outcome"]) == ("alpha_echo", "alpha", "ok")
+    assert isinstance(entry["ms"], int)
+    assert not {"user", "token", "args"} & set(entry)
+    assert "q_secret" not in log_path.read_text()
+
+
+async def test_call_log_with_switch_keeps_user_and_args(log_path):
+    async with server([FakeSource("alpha")], log_path, log_queries=True) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
+        await client.call_tool("alpha_echo", {"text": "q_secret"})
+    [entry] = log_lines(log_path)
+    assert (entry["user"], entry["token"], entry["args"]) == ("hermes", "hermes", {"text": "q_secret"})
+
+
+async def test_switch_off_applies_to_next_call(tmp_path, log_path):
+    source = FakeSource("alpha")
+    path = tmp_path / "kp.toml"
+    sections = "[wikis.kp_fake]\n" + SERVED + '\n[sources.alpha]\nwiki = "kp_fake"\npurpose = "-"\n'
+    path.write_text("[server]\nlog_queries = true\n\n" + sections, encoding="utf-8")
+    access = clients({"hermes": ["alpha"]})
+    builders = {"wiki": lambda name, section, app: source}
+    live = await Live.start(path, access=lambda stand: access, env={}, builders=builders)
+    try:
+        mcp = build_server(live, lambda: live.access, CallLog(log_path), server=ServerConfig())
+        async with asgi_client(mcp, auth="tok-hermes") as client:
+            await client.call_tool("alpha_echo", {"text": "first"})
+            path.write_text("[server]\nlog_queries = false\n\n" + sections, encoding="utf-8")
+            assert await live.reload()
+            await client.call_tool("alpha_echo", {"text": "second"})
+    finally:
+        await live.close()
+    first, second = log_lines(log_path)
+    assert (first["user"], first["args"]) == ("hermes", {"text": "first"})
+    assert not {"user", "token", "args"} & set(second)
+    assert "second" not in log_path.read_text()
+
+
+class RaisingSource(FakeSource):
+    """`<name>_upstream` raises a SourceError, `<name>_bug` a RuntimeError whose text holds the question."""
+
+    def capabilities(self):
+        async def upstream(text: str) -> Envelope:
+            raise SourceError("hindsight recall failed (upstream error)")
+
+        async def bug(text: str) -> Envelope:
+            raise RuntimeError(text)
+
+        scope = f"{self.name}:read"
+        return [
+            Capability(f"{self.name}_upstream", "Fails upstream.", scope, upstream, timeout=10.0),
+            Capability(f"{self.name}_bug", "Has a bug.", scope, bug, timeout=10.0),
+        ]
+
+
+async def test_source_error_message_logged(log_path):
+    async with server([RaisingSource("alpha")], log_path, log_queries=True) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
+        await client.call_tool("alpha_upstream", {"text": "x"}, raise_on_error=False)
+        await client.call_tool("alpha_bug", {"text": "q_secret"}, raise_on_error=False)
+    upstream, bug = log_lines(log_path)
+    assert (upstream["outcome"], upstream["error"]) == ("error", "SourceError")
+    assert upstream["message"] == "hindsight recall failed (upstream error)"
+    assert (bug["outcome"], bug["error"]) == ("error", "RuntimeError")
+    assert "message" not in bug  # any other exception only by class, even with the switch
+    assert "q_secret" not in json.dumps({k: v for k, v in bug.items() if k != "args"})
+
+
+class PageNotFoundSource(FakeSource):
+    """`<name>_read` raises a SourceError that quotes its argument, as the wiki's `page not found` does."""
+
+    def capabilities(self):
+        async def read(text: str) -> Envelope:
+            raise SourceError(f"page not found: {text}")
+
+        return [Capability(f"{self.name}_read", "Reads a page.", f"{self.name}:read", read, timeout=10.0)]
+
+
+async def test_source_error_message_not_logged_without_switch(log_path):
+    async with server([PageNotFoundSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+        result = await client.call_tool("alpha_read", {"text": "q_secret/page.md"}, raise_on_error=False)
+    assert "page not found: q_secret/page.md" in result.content[0].text  # the client still reads it
+    [entry] = log_lines(log_path)
+    assert (entry["outcome"], entry["error"]) == ("error", "SourceError")
+    assert "message" not in entry
+    assert "q_secret" not in log_path.read_text()
+
+
+async def test_job_line_without_switch_has_no_user(log_path):
+    source = WhoAmISource("alpha")
+    async with serve([source], log_path, {"desktop": ["alpha"]}, {"desktop": 0.05}) as mcp, asgi_client(
+        mcp, auth="tok-desktop"
+    ) as client:
+        ticket = await client.call_tool("alpha_whoami", {"text": "q_secret", "hold": True})
+        code = ticket.structured_content["job"]
+        source.release.set()
+        async with asyncio.timeout(10):  # fails rather than hangs if the job never ends
+            while (await client.call_tool("fetch_result", {"job": code})).structured_content.get("status") == "pending":
+                pass
+    [end] = [line for line in log_lines(log_path) if line.get("job") == code and line["outcome"] == "ok"]
+    assert (end["tool"], end["source"], end["items"]) == ("alpha_whoami", "alpha", 1)
+    assert set(end) == {"ts", "tool", "source", "job", "outcome", "ms", "items", "warnings", "stale"}
+    assert not any({"user", "token", "args"} & set(line) for line in log_lines(log_path))
+    assert "q_secret" not in log_path.read_text()
 
 
 def test_shorten_cuts_long_strings_at_any_depth_and_in_keys():
@@ -168,23 +292,40 @@ class BadStopSource(FakeSource):
         raise RuntimeError("cannot stop")
 
 
-async def test_a_failed_stop_is_logged_and_the_other_sources_still_stop(log_path, caplog):
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_a_failed_stop_is_logged_and_the_other_sources_still_stop(log_path, caplog, on):
     bad, good = BadStopSource("alpha"), FakeSource("beta")
-    async with server([bad, good], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([bad, good], log_path, log_queries=on) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         await client.list_tools()
     assert good.stopped  # the shutdown went on after alpha's stop failed, and did not raise
     [record] = [r for r in caplog.records if r.name == "thalamus.core.stand"]
-    assert (record.levelname, record.getMessage()) == ("WARNING", "stopping source alpha failed")
-    assert str(record.exc_info[1]) == "cannot stop"
+    assert (record.levelname, record.getMessage()) == ("WARNING", "stopping source alpha failed: RuntimeError")
+    assert (str(record.exc_info[1]) if record.exc_info else None) == ("cannot stop" if on else None)
 
 
 async def test_unexpected_errors_are_masked(log_path):
     async with server([BuggySource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         result = await client.call_tool("alpha_bug", {"text": "x"}, raise_on_error=False)
     assert result.is_error
-    assert "secret-detail" not in result.content[0].text
+    assert result.content[0].text == "Error calling tool 'alpha_bug'"  # FastMCP's masked text
     entry = json.loads(log_path.read_text().splitlines()[-1])
     assert entry["error"] == "RuntimeError"
+
+
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_unexpected_error_text_not_logged_without_switch(log_path, caplog, capfd, on):
+    """FastMCP logs a tool's unexpected error with its text and traceback to stderr; Thalamus logs it itself, the
+    class always, the rest with `[server] log_queries`."""
+    async with (
+        server([BuggySource("alpha")], log_path, log_queries=on) as mcp,
+        asgi_client(mcp, auth="tok-hermes") as client,
+    ):
+        await client.call_tool("alpha_bug", {"text": "x"}, raise_on_error=False)
+    [record] = [r for r in caplog.records if r.name == "thalamus.interfaces.mcp.server"]
+    assert record.getMessage() == "tool alpha_bug failed: RuntimeError"
+    assert (record.exc_info is not None) is on
+    assert ("secret-detail" in caplog.text) is on
+    assert "secret-detail" not in "".join(capfd.readouterr())  # never FastMCP's own traceback
 
 
 async def test_a_failed_start_is_logged_and_the_other_sources_serve(log_path, caplog):
@@ -262,6 +403,7 @@ async def test_memory_search_all_returns_hits_of_mixed_trust(log_path):
     assert '<source name="memory_search_all" as_of=' in result.content[0].text
     entry = json.loads(log_path.read_text().splitlines()[-1])
     assert (entry["tool"], entry["outcome"], entry["items"]) == ("memory_search_all", "ok", 2)
+    assert entry["source"] is None  # any readable source will do
 
 
 async def test_closing_the_live_state_closes_the_search_all_client(log_path):

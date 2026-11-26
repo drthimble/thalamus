@@ -31,6 +31,7 @@ from pathlib import Path
 from urllib.parse import quote
 
 from thalamus.app.instance import (
+    LOG_NAME,
     Instance,
     InstanceError,
     InstanceLock,
@@ -45,7 +46,6 @@ from thalamus.core.registry import SourceBuilder
 from thalamus.core.toml_edit import add_include
 
 HOST = "127.0.0.1"  # the only address the app listens on; `[server] host` is for `thalamus serve`
-LOG_NAME = "thalamus.log"
 LOG_MAX_BYTES = 1_000_000
 LOG_BACKUPS = 3
 START_TIMEOUT = 20.0  # seconds a start waits for another start of the instance to settle
@@ -399,7 +399,7 @@ async def run_app(
     try:
         first = db.ensure_first_user(account or _os_account())
         if first is not None:
-            log.info("created the first user %s", first)
+            log.info("created the first user")
         store = DbAccess(db)
         env = {**os.environ, "THALAMUS_DATA_DIR": str(instance.data_dir)}
         live = await Live.start(

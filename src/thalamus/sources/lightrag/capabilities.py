@@ -13,6 +13,7 @@ from pydantic import Field
 
 from thalamus.core.capability import Capability
 from thalamus.core.envelope import Envelope, Item, Notice
+from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError, one_line
 from thalamus.sources.lightrag.config import LightRagConfig
 from thalamus.sources.lightrag.upstream import LightRagUpstream
@@ -186,7 +187,7 @@ class LightRagTools:
             meta = data.get("metadata")
             if isinstance(meta, dict) and meta.get("failure_reason") == "no_results":
                 return self._envelope([])  # LightRAG reports a search without hits as a failure
-            log.warning("lightrag search reported a failure: %s", one_line(data.get("message")))
+            log.warning("lightrag search reported a failure: %s", detail(one_line(data.get("message"))))
             raise SourceError("lightrag search failed (upstream error)")
         found = data.get("data")
         items = [
@@ -223,7 +224,7 @@ class LightRagTools:
         body = {"page": 1, "page_size": PAGE_SIZE, "sort_field": "file_path", "sort_direction": "asc"}
         data = await self._request(DOCUMENTS, self.config.timeout, body, default_workspace=default_workspace)
         if not isinstance(data.get("documents"), list):
-            log.warning("lightrag documents returned no document list: %s", one_line(data))
+            log.warning("lightrag documents returned no document list: %s", detail(one_line(data)))
             raise SourceError("lightrag documents failed (upstream error)")
         items = [item for item in map(document_item, data["documents"]) if item is not None]
         extra = []

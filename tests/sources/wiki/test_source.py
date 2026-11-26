@@ -273,7 +273,8 @@ async def test_a_failed_warm_up_is_logged_not_raised(remote, tmp_path, caplog):
     await source.start()
     await source._task  # does not raise
     await source.stop()
-    assert "facts_wiki: warm-up failed: SourceError('facts_wiki is unavailable" in caplog.text
+    assert "facts_wiki: warm-up failed: SourceError" in caplog.text
+    assert "is unavailable" not in caplog.text  # a SourceError's text may quote values: only with log_queries
 
 
 async def test_wiki_status_after_failed_warm_up(remote, tmp_path):

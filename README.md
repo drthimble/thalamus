@@ -66,13 +66,29 @@ name rule) who reads `@all`.
 
 The pages:
 
-- **Sources**: own and included sources with state, trust and purpose, warnings and notices; forms for own
-  connections and sources and for overrides of included ones. `[server]`, `[semantic]` and `[search_all]` are only
-  shown: change them by hand in the file.
+- **Sources**: own and included sources, one row each with chips for state (ready, warming up, error, "not reachable
+  since …"), trust, token and the like, with purpose, warnings, notices and a line of help; forms for own connections
+  and sources and for overrides of included ones (an inherited or default value shows grey in the field). A token is
+  set as "Local token" (pasted; stored as a file in `secrets/`, taken over at once) or "From an environment variable
+  (server)" (the variable's name; for `thalamus serve`, read only at the start). `[semantic]` and `[search_all]` have
+  forms of their own (`/settings/semantic`, `/settings/search_all`; the help names the HTTP APIs the endpoints must
+  speak); `[server]` is only shown: change it by hand in the file.
+- **Check** (a button on Sources for each active source and for `[semantic]`): runs the source's smoke test (as
+  `thalamus smoke`) or one embedding and one rerank of a fixed probe text, in the running app; a panel at the top of
+  the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
+  so the panel shows foreign error texts (an upstream's answer) in full even with `[server] log_queries` off, and
+  these lines reach the app log unshortened as well.
 - **Access**: the tokens; "Connect Claude Code", "Connect Claude Desktop" and "Other client" make one (see
   "Connecting clients"). Deleting a token revokes it from the next request on.
 - **Users & groups**: users, groups and their rights (see "Rights").
-- **Log**: the latest tool calls: who called which tool with which arguments, outcome, items, duration; no results.
+- **Log**: how Thalamus is doing. Tiles: the sources by state (with "not reachable since …") and the last reload, the
+  problems of the last 24 hours, the calls today and yesterday; the problems of the last 24 hours bundled (failed
+  calls and the app log's warnings and errors); the amount of calls of the last 7 days by day, tool and source. Only
+  with `[server] log_queries` a banner says "Queries are logged" and a list shows the latest calls: who called which
+  tool with which arguments, outcome, items, duration; never results (see "Call log" under Operations notes).
+- **Spine** (only while the config includes a `spine.toml`): opens the running Spine app in a new tab, through
+  `spine-app --url --config <spine.toml>` (a Spine version with `--url` is needed); if Spine is not installed or not
+  running, a page says so.
 
 A new instance has no sources: add a connection and a source on Sources (or `--include` Spine's file), then connect
 a client on Access.
@@ -245,7 +261,8 @@ at once. This holds in both modes, under `serve` for `[clients.*]` too.
   may be read half written in one round, and the next round takes the finished file. In a container, mount the
   secrets folder, not single files: a single-file bind mount pins the old inode, so a rotation by rename stays
   invisible inside.
-- Exceptions: `[server]` takes effect at the next start; so does a token from an environment variable (`*_env`).
+- Exceptions: `[server]` takes effect at the next start, except `log_queries`, which takes effect at once; a token
+  from an environment variable (`*_env`) at the next start as well.
 
 ## Connecting clients
 
@@ -350,6 +367,9 @@ helpers through `taskkill /T /F`, and a clone that is replaced goes away despite
 | `thalamus upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
 | `thalamus validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing, a symlink or invalid, `--changed-since` unusable (no git clone, bad revision) | — |
 | `thalamus token new` | token created | invalid client name | — |
+
+The commands without a running server (`smoke`, `upstream`, `validate`, `token new`) send only fixed probe texts, so
+their output and log show foreign texts (an upstream's answer) in full; `[server] log_queries` need not be on.
 
 argparse usage errors also exit 2. Under `serve` a port already in use makes uvicorn exit 3 (under `app` it is
 exit 2). Ctrl-C in `smoke`/`upstream` exits 130.
@@ -518,6 +538,13 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - [ ] Thalamus without token: `curl -i http://<host>:<port>/mcp` → 401. With token: only the permitted
       tools are listed.
 
+**Logs**
+- [ ] `[server] log_queries` stays off (the default) whenever others use the app or the server: with it the call log
+      keeps who asked what, and the app log foreign texts that may echo a question (see "Call log" and "App log"
+      under Operations notes). Turning it off later leaves the lines written so far as they are.
+- [ ] Nothing to do for requests: `thalamus serve` and `thalamus app` turn uvicorn's access log off (a request line
+      names the client's address and the path).
+
 **Apple Container**
 - [ ] Do not delete networks (bug #2051: tearing down a NAT network can break egress of others).
 
@@ -566,12 +593,27 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - **Upstream tokens.** New content in the same token file is picked up within 2 s (see "Live changes"); a token from
   an environment variable at the next start.
 - **Call log.** `logs/calls.jsonl` in the data directory: `$THALAMUS_DATA_DIR/logs/calls.jsonl` under `serve`,
-  `<instance>/data/logs/calls.jsonl` under `app` (its page Log shows the latest calls). Mode 0600, rotates at 10 MB,
-  keeps 3 old files. Each line names the `user` and the `token` (under `serve` both are the client's name) and holds
-  the query (tool arguments; strings over 200 characters, keys included, are cut to 200, also inside lists and
-  objects), never the results. A call answered with a job ticket is logged with `outcome: "pending"` and `job`; the
-  end of the job adds its own line with the fields of a direct call but no arguments (`job`, `outcome`, `ms`, `items`,
-  `warnings`, `stale`).
+  `<instance>/data/logs/calls.jsonl` under `app` (its page Log reads it). Mode 0600, rotates at 10 MB, keeps 3 old
+  files. One line per tool call, never results. Without `[server] log_queries` (the default) a line holds `ts`,
+  `tool`, `source` (`null` for `memory_search_all` and `fetch_result`), `outcome` (`ok`, `error`, `cancelled`,
+  `pending`), `error` (the failure's class), `items`, `warnings` (their codes), `stale`, `ms` and `job`: nothing about
+  who asked what. With the switch a line adds `user` and `token` (under `serve` both are the client's name), `args`
+  (the tool arguments; strings over 200 characters, keys included, are cut to 200, also inside lists and objects) and,
+  for a source's error, `message`, its text (it may quote an argument, such as a page path). A call answered with a
+  job ticket is logged with `outcome: "pending"` and `job`; the end of the job adds its own line with the same fields,
+  never arguments. The switch takes effect at once, for the next call; lines written before stay as they are, but
+  without the switch the page Log shows no `user`, `token`, `args` or `message` of any line.
+- **App log.** Under `app` `logs/thalamus.log` of the instance (rotates at 1 MB, keeps 3 old files) and stderr; under
+  `serve` stderr only (`container logs thalamus`). Spine, which starts the app, appends Thalamus' stderr to its own log.
+  Without `[server] log_queries` no line holds a foreign text: an upstream's error or answer, git's output and an
+  exception's message become `(hidden: [server] log_queries is off)` beside the error class, there are no tracebacks, a
+  wiki push names only its commit SHA (not the branch, which carries the user's name and the title), and the first user
+  is logged without a name. A tool call that fails unexpectedly is logged by Thalamus itself, by its class only without
+  the switch. Three exceptions: warnings about rights that name users or clients of the config (they describe the
+  configuration, not its use), a check from the page Sources, whose lines stay complete (it sends only fixed probe
+  texts), and the commands without a running server (see "Commands"). With the switch the texts and tracebacks are back.
+  Old log files stay as they are, and the page Log lists the app log's warnings and errors as written: a line from a
+  time with the switch on keeps its text there until it is older than 24 hours.
 - **No egress proxy, system CAs.** Upstream HTTP (Hindsight, LightRAG, the embedding server, the forge) and git ignore
   `HTTP(S)_PROXY`/`ALL_PROXY` and `SSL_CERT_FILE`/`SSL_CERT_DIR`: Thalamus reaches its upstreams directly, and a
   private CA belongs in the image's system trust store.
@@ -644,10 +686,11 @@ warnings come along (and into the pull request).
 Writes go through `wikis/<name>.write` in the data directory, a clone of its own (never the read mirror), one at a
 time per wiki; when that clone sees a newer commit than the read mirror, the next read pulls. A client that gives up
 does not stop a write: it finishes, and its outcome shows only in the server log (`container logs thalamus`; under
-`app` `logs/thalamus.log` of the instance), not in the call log. If opening the pull request fails after the push,
-the branch stays and the error names it: open the pull request by hand (Thalamus never deletes branches). Like the
-mirror, a write killed by a server stop can leave a git lock file in `<name>.write/.git/` (e.g. `index.lock`):
-remove it by hand if writes keep failing with "cannot update the write clone".
+`app` `logs/thalamus.log` of the instance; without `[server] log_queries` only the commit SHA and the error class), not in the call log.
+If opening the pull request fails after the push, the branch stays and the error names it: open the pull request by
+hand (Thalamus never deletes branches). Like the mirror, a write killed by a server stop can leave a git lock file in
+`<name>.write/.git/` (e.g. `index.lock`): remove it by hand if writes keep failing with "cannot update the write
+clone".
 
 ## Upgrading an upstream deliberately
 

@@ -137,7 +137,8 @@ def test_build_sources_skips_derived_ones_with_a_warning(tmp_path, caplog):
         "/s.toml: source 'y' skipped: tool 'a_echo' is offered by 'a'",
         "/s.toml: source 'memory' skipped: memory_search_all takes that name",
     ]
-    assert "building source x failed" in caplog.text and "might hold a value" in caplog.text  # the cause: log only
+    assert "building source x failed: RuntimeError" in caplog.text  # the class; its text only with log_queries
+    assert "might hold a value" not in caplog.text
 
 
 def test_build_sources_refuses_own_ones_that_fail(tmp_path):

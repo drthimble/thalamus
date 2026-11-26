@@ -24,6 +24,7 @@ from collections.abc import Callable, Iterator
 from datetime import datetime, timezone
 from pathlib import Path
 
+from thalamus.core.privacy import detail
 from thalamus.core.source import one_line
 
 log = logging.getLogger(__name__)
@@ -191,7 +192,7 @@ class Git:
                 start_new_session=True,  # own process group: a kill also reaches git-remote-http (Windows: ignored)
             )
         except OSError as exc:
-            log.warning("git %s could not start: %r", command, exc)
+            log.warning("git %s could not start: %s: %s", command, type(exc).__name__, detail(exc))
             raise GitError(f"git {command} could not start") from None
         try:
             async with asyncio.timeout(timeout):
@@ -204,8 +205,8 @@ class Git:
                 kill_tree(proc.pid)
                 await proc.wait()
         if proc.returncode != 0:
-            detail = one_line(err.decode("utf-8", errors="replace"))
-            log.warning("git %s failed (exit %s): %s", command, proc.returncode, detail)
+            stderr = one_line(err.decode("utf-8", errors="replace"))
+            log.warning("git %s failed (exit %s): %s", command, proc.returncode, detail(stderr))
             raise GitError(f"git {command} failed (exit {proc.returncode})")
         return out
 

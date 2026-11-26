@@ -17,6 +17,7 @@ import httpx2
 from pydantic import Field, field_validator
 
 from thalamus.core.config import PositiveDuration, StrictModel, no_credentials, optional_secret, parse_section
+from thalamus.core.privacy import detail
 
 log = logging.getLogger(__name__)
 
@@ -27,32 +28,70 @@ class SemanticConfig(StrictModel):
     """The `[semantic]` section: OpenAI-compatible embeddings (TEI, LiteLLM) plus a Cohere/Jina reranker (llama.cpp,
     or vLLM behind LiteLLM)."""
 
-    # The full endpoint, posted to as given: TEI or LiteLLM `.../v1/embeddings`, OpenAI embeddings API.
-    embed_url: str = Field(pattern=r"^https?://\S+$")
-    # Sent as `model` in every embed request and the model part of the cache key; unset (TEI): the model the server
-    # reports for a probe, once per process.
-    embed_model: str | None = Field(None, min_length=1)
-    # API key of the embedding server (LiteLLM); sent as Bearer to embed_url only, never to rerank_url.
-    embed_token_env: str | None = Field(None, min_length=1)
+    embed_url: str = Field(
+        pattern=r"^https?://\S+$",
+        description="The full endpoint, posted to as given: TEI or LiteLLM `.../v1/embeddings`, OpenAI embeddings API.",
+    )
+    embed_model: str | None = Field(
+        None,
+        min_length=1,
+        description="Sent as `model` in every embed request and the model part of the cache key; unset (TEI): the "
+        "model the server reports for a probe, once per process.",
+    )
+    embed_token_env: str | None = Field(
+        None,
+        min_length=1,
+        description="API key of the embedding server (LiteLLM); sent as Bearer to embed_url only, never to "
+        "rerank_url.",
+    )
     embed_token_file: str | None = Field(None, min_length=1)
-    # Every text is cut to this before embedding: the OpenAI API cannot ask the server to truncate. 8000 characters
-    # fit 8k-token models (bge-m3, text-embedding-3); lower it for a smaller context (512 tokens: about 1000).
-    embed_max_chars: int = Field(8000, ge=20)
-    # The full endpoint, posted to as given: llama-server or LiteLLM `.../v1/rerank`, Cohere/Jina API.
-    rerank_url: str = Field(pattern=r"^https?://\S+$")
-    # Sent as `model` in every rerank request: LiteLLM/vLLM route by it; unset for a single-model llama-server.
-    rerank_model: str | None = Field(None, min_length=1)
-    # API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to embed_url.
-    rerank_token_env: str | None = Field(None, min_length=1)
+    embed_max_chars: int = Field(
+        8000,
+        ge=20,
+        description="Every text is cut to this before embedding: the OpenAI API cannot ask the server to truncate. "
+        "8000 characters fit 8k-token models (bge-m3, text-embedding-3); lower it for a smaller context (512 tokens: "
+        "about 1000).",
+    )
+    rerank_url: str = Field(
+        pattern=r"^https?://\S+$",
+        description="The full endpoint, posted to as given: llama-server or LiteLLM `.../v1/rerank`, Cohere/Jina API.",
+    )
+    rerank_model: str | None = Field(
+        None,
+        min_length=1,
+        description="Sent as `model` in every rerank request: LiteLLM/vLLM route by it; unset for a single-model "
+        "llama-server.",
+    )
+    rerank_token_env: str | None = Field(
+        None,
+        min_length=1,
+        description="API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to "
+        "embed_url.",
+    )
     rerank_token_file: str | None = Field(None, min_length=1)
-    batch_size: int = Field(32, ge=1, le=256)  # = max_client_batch_size of TEI; the reranker gets the same chunks
-    max_concurrent: int = Field(2, ge=1, le=16)  # per endpoint and per client (each wiki, memory_search_all)
-    query_timeout: PositiveDuration = 10.0
-    index_timeout: PositiveDuration = 120.0
-    # Defaults sized for the current CPU reranker (~0.65 ms per token): 20 x 1000 chars ≈ 3 s.
-    # Raise both with a faster reranker.
-    rerank_candidates: int = Field(20, ge=2, le=200)  # FTS top N/2 plus vector top N/2
-    rerank_max_chars: int = Field(1000, ge=20)  # each candidate text is cut to this length
+    batch_size: int = Field(
+        32, ge=1, le=256, description="= max_client_batch_size of TEI; the reranker gets the same chunks."
+    )
+    max_concurrent: int = Field(
+        2, ge=1, le=16, description="Per endpoint and per client (each wiki, memory_search_all)."
+    )
+    query_timeout: PositiveDuration = Field(10.0, description="Each embed and rerank request of a wiki search.")
+    index_timeout: PositiveDuration = Field(
+        120.0, description="Each embed request (one chunk) while a wiki fills its index."
+    )
+    rerank_candidates: int = Field(
+        20,
+        ge=2,
+        le=200,
+        description="FTS top N/2 plus vector top N/2. Defaults sized for the current CPU reranker (~0.65 ms per "
+        "token): 20 x 1000 chars ≈ 3 s. Raise both with a faster reranker.",
+    )
+    rerank_max_chars: int = Field(
+        1000,
+        ge=20,
+        description="Each candidate text is cut to this length. Defaults sized for the current CPU reranker (~0.65 ms "
+        "per token): 20 x 1000 chars ≈ 3 s. Raise both with a faster reranker.",
+    )
 
     _urls = field_validator("embed_url", "rerank_url")(no_credentials)
 
@@ -171,7 +210,8 @@ class TeiClient:
             async with asyncio.timeout(timeout), asyncio.TaskGroup() as group:
                 tasks = [group.create_task(post(batch)) for batch in batches]
         except Exception as exc:
-            log.warning("tei %s failed: %r", endpoint, exc)
+            # repr: a TaskGroup's ExceptionGroup names its causes only there
+            log.warning("tei %s failed: %s: %s", endpoint, type(exc).__name__, detail(repr(exc)))
             raise SemanticError(f"tei {endpoint} failed") from exc
         return [value for task in tasks for value in task.result()]
 

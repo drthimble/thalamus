@@ -11,13 +11,14 @@ import threading
 from collections.abc import Mapping
 from pathlib import Path
 
+from thalamus.core import privacy
 from thalamus.core.access import TomlClients, new_token
 from thalamus.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
 from thalamus.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
 from thalamus.core.observability import CallLog
 from thalamus.core.registry import SourceBuilder, build_sources
 from thalamus.core.resolve import read_includes, resolve
-from thalamus.core.source import SmokeResult, Source, describe
+from thalamus.core.source import SmokeResult, Source, describe, smoke_lines, smoke_status
 from thalamus.core.stand import Live
 
 log = logging.getLogger(__name__)
@@ -69,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
         return launcher.main(
             args.app_config or args.config, args.include, browser=not args.no_browser, quit=args.quit, url=args.url
         )
+    if args.cmd != "serve":  # diagnostics: they send only fixed probe texts, nothing of a user, so foreign texts show
+        privacy.set_log_queries(True)
     try:
         if args.cmd == "token":
             return cmd_token_new(args.client)
@@ -161,6 +164,7 @@ async def serve(
             port=config.server.port if port is None else port,
             path="/mcp",
             show_banner=False,
+            uvicorn_config={"access_log": False},  # a request line names the client's address and the path
         )
     finally:  # the server has closed its jobs in its lifespan; now the sources
         watch.cancel()
@@ -195,15 +199,9 @@ async def cmd_smoke(sources: list[Source]) -> int:
             result = await source.smoke()
         except Exception as exc:  # smoke() must not raise; report it as a failure anyway
             result = SmokeResult(source.name, False, f"smoke raised {describe(exc)}")
-        if not result.ok:
-            status, failed = "FAIL", True
-        elif result.warnings:
-            status, warned = "WARN", True
-        else:
-            status = "OK"
-        print(f"{status:<4} {result.source:<16} {result.latency_ms:>6} ms  {result.detail}")
-        for warning in result.warnings:
-            print(f"     ! {warning}")
+        status = smoke_status(result)
+        failed, warned = failed or status == "FAIL", warned or status == "WARN"
+        print("\n".join(smoke_lines(result)))
     return 1 if failed else 2 if warned else 0
 
 

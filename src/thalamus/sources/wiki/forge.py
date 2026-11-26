@@ -8,6 +8,7 @@ from typing import Protocol
 
 import httpx2
 
+from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError, one_line
 
 log = logging.getLogger(__name__)
@@ -16,11 +17,11 @@ TIMEOUT = 15.0
 
 
 def _describe(exc: Exception) -> str:
-    """For the log: the failure, plus the start of the forge's answer on one line on an HTTP error status (never the
-    request)."""
+    """For the log: the failure's class, or the status of an HTTP error, and with `[server] log_queries` its text or
+    the start of the forge's answer on one line (never the request)."""
     if isinstance(exc, httpx2.HTTPStatusError):
-        return f"{exc!r}: {one_line(exc.response.text)}"
-    return repr(exc)
+        return f"HTTP {exc.response.status_code}: {detail(one_line(exc.response.text))}"
+    return f"{type(exc).__name__}: {detail(exc)}"
 
 
 class Forge(Protocol):

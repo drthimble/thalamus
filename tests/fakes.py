@@ -75,14 +75,16 @@ async def serve(
 ) -> AsyncIterator[FastMCP]:
     """The MCP server on a Live state of `sources` (built, not started) for the clients in `reads`, `waits` and
     `writes` (see `clients`), calls logged to `log` (a path or a CallLog). `search_all` replaces the state's
-    memory_search_all. Live starts the sources and, when the block ends, stops them and closes `search_all`."""
+    memory_search_all. Live starts the sources and, when the block ends, stops them and closes `search_all`.
+    `server.log_queries` also goes into the config file: Live sets the switch from there."""
     call_log = log if isinstance(log, CallLog) else CallLog(log)
     access = clients(reads, waits, writes)
     built = {source.name: source for source in sources}
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / "kp.toml"
         sections = "".join(f'\n[sources.{name}]\nwiki = "kp_fake"\npurpose = "-"\n' for name in built)
-        path.write_text("[wikis.kp_fake]\n" + SERVED + sections, encoding="utf-8")
+        switch = "[server]\nlog_queries = true\n\n" if server is not None and server.log_queries else ""
+        path.write_text(switch + "[wikis.kp_fake]\n" + SERVED + sections, encoding="utf-8")
         builders = {"wiki": lambda name, section, app: built[name]}
         live = await Live.start(path, access=lambda stand: access, env={}, builders=builders)
         try:

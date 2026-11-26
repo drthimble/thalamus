@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+from datetime import UTC
 from pathlib import Path
 
 import pytest
@@ -11,6 +12,7 @@ from thalamus.core.access import GRANT, Grant, TomlClients, hash_token
 from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Envelope, Item, Trust
+from thalamus.core.privacy import log_queries
 from thalamus.core.source import SourceError, cancel
 from thalamus.core.stand import Live, Notice, rights_warnings
 
@@ -147,6 +149,15 @@ async def test_start_builds_and_starts(files, fake, started):
     assert stand.specs["team"].origin == files[1] and stand.included[files[1]].path == files[1]
     assert stand.warnings == () and live.notices == []
     assert live.access.verify("tok-hermes").user == "hermes"
+
+
+async def test_switched_at_moves_on_reload(files, started):
+    live = await started(files[0])
+    first = live.switched_at
+    assert first.tzinfo is UTC
+    files[0].write_text(own_file(hermes=("alpha",)), encoding="utf-8")
+    assert await live.reload() is True
+    assert live.switched_at > first
 
 
 async def test_unchanged_source_is_reused(files, fake, started):
@@ -627,3 +638,13 @@ async def test_close_stops_every_source(files, fake, started):
     assert all(instance.stopped for instances in fake.instances.values() for instance in instances)
     with pytest.raises(SourceError, match="alpha is being reconfigured"):
         await live.current.sources["alpha"].capabilities()[0].handler("x")
+
+
+async def test_switch_sets_log_queries(files, started):
+    own, _ = files
+    own.write_text(own_file(extra="\n[server]\nlog_queries = true\n"), encoding="utf-8")
+    live = await started(own)
+    assert log_queries()
+    own.write_text(own_file(extra="\n[server]\nlog_queries = false\n"), encoding="utf-8")
+    assert await live.reload()
+    assert not log_queries()

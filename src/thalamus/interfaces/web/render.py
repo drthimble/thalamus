@@ -1,8 +1,10 @@
 """The templates and texts of a page: one Jinja environment over the package's templates/, and render(), which gives
 a template what every page needs (Spine's context processors): t(), the request's language (`lang`, for <html
 lang>), where the switchers return to (`here`), whether the sidebar is folded (`folded`), the languages by their own
-names (`language_names`), the page the navigation marks (`nav`, None unless the route names one) and the release
-the sidebar names (`version_release`: _release()).
+names (`language_names`), whether the sidebar shows "Spine" (`spine_nav`: the config includes a spine.toml), the
+page the navigation marks (`nav`, None unless the route names one) and the release the sidebar names
+(`version_release`: _release()). The filter `since` writes the start of a state ("not reachable since …", "3× since
+…").
 
 t() is a global of the environment, so imported macros have it without `with context`; it reads the language of the
 template being rendered, which render() sets for that call (rendering is synchronous, so no other request's
@@ -13,6 +15,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from contextvars import ContextVar
+from datetime import datetime
 
 from jinja2 import Environment, PackageLoader
 from markupsafe import Markup, escape
@@ -23,6 +26,7 @@ import thalamus
 from thalamus.interfaces.web.i18n import DEFAULT_LANGUAGE, LANGUAGE_NAMES, MissingKey, catalog
 from thalamus.interfaces.web.language import current_language
 from thalamus.interfaces.web.sidebar import is_folded
+from thalamus.interfaces.web.state import web_state
 
 log = logging.getLogger(__name__)
 
@@ -56,8 +60,16 @@ def t(key: str, /, count: int | None = None, **params) -> str:
     return text(_language.get(), key, count, **params)
 
 
+def since(moment: datetime) -> str:
+    """`moment` in local time for "since …": the time alone today, with the date on another day."""
+    local = moment.astimezone()
+    today = datetime.now().astimezone().date()
+    return local.strftime("%H:%M" if local.date() == today else "%Y-%m-%d %H:%M")
+
+
 env = Environment(loader=PackageLoader("thalamus.interfaces.web"), autoescape=True)
 env.globals["t"] = t
+env.filters["since"] = since
 env.globals["language_names"] = LANGUAGE_NAMES
 
 
@@ -80,11 +92,15 @@ def render(
     request: Request, template: str, *, status: int = 200, headers: Mapping[str, str] | None = None, **context
 ) -> HTMLResponse:
     """`template` rendered for `request` with `context`, as an HTML response with `status` and `headers`."""
+    from thalamus.interfaces.web.spine import spine_config  # spine renders its page with this module: import late
+
     lang = current_language(request)
+    spine_nav = spine_config(web_state(request).live.current.config) is not None
     values = {
         "lang": lang,
         "here": _here(request),
         "folded": is_folded(request),
+        "spine_nav": spine_nav,
         "nav": None,
         "version_release": _release(),
         **context,

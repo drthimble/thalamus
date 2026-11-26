@@ -22,6 +22,7 @@ from fastmcp.server.lifespan import lifespan
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp.server.providers import Provider
 from fastmcp.tools import FunctionTool, Tool, ToolResult
+from fastmcp.utilities.exceptions import get_http_status_code, is_timeout_error
 from fastmcp.utilities.versions import VersionSpec
 
 from thalamus import __version__
@@ -30,6 +31,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Trust
 from thalamus.core.observability import CallLog
+from thalamus.core.privacy import exc_info, log_queries
 from thalamus.core.search_all import TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
 from thalamus.core.stand import Live, Stand
@@ -41,7 +43,7 @@ logger = logging.getLogger(__name__)
 # Our own limit (`_call`, Capability.timeout) gives the client a readable message. FastMCP's anyio limit, this much
 # later, stays the hard bound for handlers that swallow one cancellation: anyio re-cancels, asyncio.timeout does not.
 TIMEOUT_GRACE = 2.0
-MAX_LOGGED_CHARS = 200  # per string in logged arguments: write tools carry whole pages
+MAX_LOGGED_CHARS = 200  # per string in logged arguments (write tools carry whole pages) and error messages
 FETCH = "fetch_result"
 
 FETCH_DESCRIPTION = (
@@ -91,16 +93,28 @@ def _write(log: CallLog, entry: dict) -> None:
     # A broken call log must never break or mask a tool call.
     try:
         log.write(entry)
-    except Exception:
-        logger.warning("call log write failed", exc_info=True)
+    except Exception as exc:
+        logger.warning("call log write failed: %s", type(exc).__name__, exc_info=exc_info(exc))
+
+
+def _source_of(live: Live, tool: str) -> str | None:
+    """The source that offers `tool` on the current Stand; None for memory_search_all and fetch_result."""
+    for name, source in live.current.sources.items():
+        if any(cap.name == tool for cap in source.capabilities()):
+            return name
+    return None
 
 
 def _failed(exc: BaseException) -> dict[str, str]:
     """Call-log fields of a call that ended with `exc`; a ToolError counts with the failure it wraps (SourceError, the
-    time limit, a masked bug)."""
+    time limit, a masked bug). A SourceError's message only with `[server] log_queries`: it may quote the call's
+    arguments (a page path) or foreign output; any other exception only by class."""
     cause = exc.__cause__ if isinstance(exc, ToolError) and exc.__cause__ is not None else exc
     outcome = "cancelled" if isinstance(exc, asyncio.CancelledError) else "error"
-    return {"outcome": outcome, "error": type(cause).__name__}
+    fields = {"outcome": outcome, "error": type(cause).__name__}
+    if isinstance(cause, SourceError) and log_queries():
+        fields["message"] = str(cause)[:MAX_LOGGED_CHARS]
+    return fields
 
 
 def _answered(result: ToolResult) -> dict:
@@ -115,18 +129,24 @@ def _answered(result: ToolResult) -> dict:
 
 
 class CallLogMiddleware(Middleware):
-    def __init__(self, log: CallLog):
+    """One call-log line per tool call: tool, source, outcome, counts and time. Who called with what (user, token
+    name, arguments) only with `[server] log_queries`."""
+
+    def __init__(self, log: CallLog, live: Live):
         self._log = log
+        self._live = live
 
     async def on_call_tool(self, context: MiddlewareContext, call_next):
         started = time.perf_counter()
-        principal = _principal()
-        entry = {
-            "user": principal.user if principal else None,
-            "token": principal.token if principal else None,
-            "tool": context.message.name,
-            "args": _shorten(dict(context.message.arguments or {})),
-        }
+        tool = context.message.name
+        entry: dict = {"tool": tool, "source": _source_of(self._live, tool)}
+        if log_queries():
+            principal = _principal()
+            entry.update(
+                user=principal.user if principal else None,
+                token=principal.token if principal else None,
+                args=_shorten(dict(context.message.arguments or {})),
+            )
         try:
             result = await call_next(context)
         except BaseException as exc:
@@ -142,17 +162,16 @@ class CallLogMiddleware(Middleware):
         return result
 
 
-def _log_job(log: CallLog, job: Job) -> None:
-    """Call-log line for the end of a job; details of unexpected failures go to the log."""
-    user, token = job.owner
-    entry = {"user": user, "token": token, "tool": job.tool, "job": job.code}
+def _log_job(log: CallLog, live: Live, job: Job) -> None:
+    """Call-log line for the end of a job, user and token only with `[server] log_queries`."""
+    entry: dict = {"tool": job.tool, "source": _source_of(live, job.tool), "job": job.code}
+    if log_queries():
+        entry["user"], entry["token"] = job.owner
     task = job.task
     if task.cancelled():
         entry["outcome"] = "cancelled"
     elif (exc := task.exception()) is not None:
-        entry.update(_failed(exc))
-        if not isinstance(exc, ToolError):
-            logger.error("job %s (%s) failed", job.code, job.tool, exc_info=exc)
+        entry.update(_failed(exc))  # _call has logged an unexpected failure
     else:
         entry.update(_answered(task.result()))
     entry["ms"] = int((job.finished - job.started) * 1000)
@@ -211,7 +230,9 @@ def _summary(args: tuple, kwargs: dict) -> str:
 
 
 async def _call(cap: Capability, args: tuple, kwargs: dict) -> ToolResult:
-    """Run a handler. SourceError and the capability's time limit become messages for the client.
+    """Run a handler. SourceError and the capability's time limit become messages for the client; any other failure
+    is logged here, once for direct calls and jobs, and reaches the client masked as FastMCP would mask it. FastMCP
+    itself would log its text and traceback to stderr whatever `[server] log_queries` says.
 
     The limit is enforced here, before FastMCP's (see TIMEOUT_GRACE): FastMCP's masks the text."""
     limit = asyncio.timeout(cap.timeout)
@@ -220,11 +241,21 @@ async def _call(cap: Capability, args: tuple, kwargs: dict) -> ToolResult:
             envelope = await cap.handler(*args, **kwargs)
     except SourceError as exc:
         raise ToolError(str(exc)) from exc
-    except TimeoutError as exc:
-        if not limit.expired():
-            raise
-        raise ToolError(f"{cap.name} timed out after {cap.timeout:g} s") from exc
+    except Exception as exc:
+        if isinstance(exc, TimeoutError) and limit.expired():
+            raise ToolError(f"{cap.name} timed out after {cap.timeout:g} s") from exc
+        logger.error("tool %s failed: %s", cap.name, type(exc).__name__, exc_info=exc_info(exc))
+        raise ToolError(_masked(cap.name, exc)) from exc
     return to_tool_result(envelope)
+
+
+def _masked(tool: str, exc: Exception) -> str:
+    """The client's text for an unexpected failure, as FastMCP's masking words it (FastMCP.call_tool)."""
+    if get_http_status_code(exc) == 429:
+        return "Rate limited by upstream API, please retry later"
+    if is_timeout_error(exc):
+        return "Upstream request timed out, please retry"
+    return f"Error calling tool {tool!r}"
 
 
 def _result(tool: str, task: asyncio.Task[ToolResult]) -> ToolResult:
@@ -400,7 +431,7 @@ def build_server(
     # Clients must not be able to inject trace context that our upstream clients would propagate.
     fastmcp.settings.telemetry_mode = "off"
     jobs = JobStore(
-        server.job_ttl, server.max_running_jobs, server.max_jobs, on_done=functools.partial(_log_job, call_log)
+        server.job_ttl, server.max_running_jobs, server.max_jobs, on_done=functools.partial(_log_job, call_log, live)
     )
 
     @lifespan
@@ -415,7 +446,7 @@ def build_server(
         instructions=build_instructions([]),  # replaced per session by InstructionsMiddleware
         version=__version__,
         auth=AccessVerifier(access),
-        middleware=[InstructionsMiddleware(live), CallLogMiddleware(call_log)],
+        middleware=[InstructionsMiddleware(live), CallLogMiddleware(call_log, live)],
         providers=[LiveTools(live, jobs)],
         lifespan=close_jobs,
         mask_error_details=True,

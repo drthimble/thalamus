@@ -1,5 +1,6 @@
 import asyncio
 import copy
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -287,3 +288,21 @@ async def test_a_second_start_runs_no_second_loop(tmp_path):
     assert source.calls == 1
     await watch.stop()
     assert not watch.running
+
+
+async def test_unreachable_since_first_failure(tmp_path):
+    source = Contracted(tmp_path, contract=RuntimeError("down"))
+    watch = DriftWatch(source, interval=3600.0)
+    assert (watch.failing_since, watch.failure) == (None, None)
+    before = datetime.now(UTC)
+    with pytest.raises(RuntimeError):
+        await watch.check()
+    first = watch.failing_since
+    assert first is not None and before <= first <= datetime.now(UTC)
+    assert watch.failure == "RuntimeError"
+    with pytest.raises(RuntimeError):
+        await watch.check()
+    assert watch.failing_since == first  # the first failure in a row, not the latest
+    source.result = LOCK
+    await watch.check()
+    assert (watch.failing_since, watch.failure) == (None, None)

@@ -92,6 +92,9 @@ class ServerConfig(StrictModel):
     job_ttl: PositiveDuration = 3600.0  # a finished job result stays fetchable this long
     max_running_jobs: int = Field(3, ge=1)  # per client
     max_jobs: int = Field(20, ge=1)  # per client; above it the oldest finished job is dropped
+    log_queries: bool = False
+    """Who asked what: user, token name and arguments in the call log, and foreign texts (upstream errors, git
+    output, tracebacks) in the app log; takes effect at once."""
 
     @model_validator(mode="after")
     def _jobs_fit(self) -> ServerConfig:

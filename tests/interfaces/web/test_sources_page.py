@@ -2,6 +2,7 @@
 settings, and above them what went wrong (the last error, the state's warnings, the notices)."""
 
 import re
+from datetime import UTC, datetime
 
 from fakes import FakeSource
 
@@ -35,11 +36,26 @@ class Broken(FakeSource):
         return SourceStatus("error", "check: 2 errors")
 
 
-def _row(page: str, name: str) -> str:
-    """The table row of the source `name` on the page."""
-    match = re.search(rf'<tr data-source="{name}"[^>]*>(.*?)</tr>', page, re.DOTALL)
+class Unreachable(FakeSource):
+    """A source whose upstream has not answered since `since` (a test may set it)."""
+
+    since = datetime(2026, 11, 20, 21, 12).astimezone(UTC)
+
+    async def status(self) -> SourceStatus:
+        return SourceStatus("unreachable", "ConnectError", self.since)
+
+
+def _row(page: str, name: str, attr: str = "data-source") -> str:
+    """The row of the source (or with `attr="data-connection"` the connection `kind.name`) `name` on the page: up to
+    the next row or the end of its card."""
+    match = re.search(rf'<div class="row" {attr}="{name}"[^>]*>(.*?)(?=<div class="row|</section>)', page, re.DOTALL)
     assert match, name
     return match.group(1)
+
+
+def _chips(row: str) -> list[str]:
+    """The texts of a row's chips, in order."""
+    return re.findall(r'<span class="chip[^"]*"[^>]*>([^<]*)</span>', row)
 
 
 async def test_lists_own_and_included_sources(make_web, login):
@@ -55,10 +71,13 @@ async def test_lists_own_and_included_sources(make_web, login):
     assert team.origin == state.live.current.config.include[0] and team.origin.name == "spine.toml"
     assert own.status == SourceStatus("ready") and own.purpose == "Facts." and not team.overridden
     page = (await client.get("/sources")).text
-    assert "own file" in _row(page, "facts_wiki") and "spine.toml" in _row(page, "team")
-    assert "facts_wiki_echo" in _row(page, "facts_wiki") and "curated" in _row(page, "facts_wiki")
+    assert _chips(_row(page, "facts_wiki")) == ["Wiki", "ready", "curated", "no token"]  # no origin: the own file
+    assert "spine.toml" in _chips(_row(page, "team"))
+    assert '<a href="/sources/source/facts_wiki">facts_wiki</a>' in _row(page, "facts_wiki")
+    assert '<a href="/sources/override/team">team</a>' in _row(page, "team")
+    assert '<span class="sub">facts_wiki_echo</span>' in _row(page, "facts_wiki")
     german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
-    assert "eigene Datei" in _row(german, "facts_wiki") and "bereit" in _row(german, "facts_wiki")
+    assert _chips(_row(german, "facts_wiki")) == ["Wiki", "bereit", "curated", "kein Token"]
 
 
 async def test_state_and_detail_shown(make_web, login):
@@ -67,7 +86,7 @@ async def test_state_and_detail_shown(make_web, login):
     await login(client, state)
     assert (await source_rows(state.live))[0].status == SourceStatus("error", "check: 2 errors")
     row = _row((await client.get("/sources")).text, "facts_wiki")
-    assert "check: 2 errors" in row and '<span class="chip red" data-chip>error</span>' in row
+    assert '<span class="chip red" data-chip>error</span> <span class="hint" data-detail>check: 2 errors</span>' in row
 
 
 async def test_warnings_notices_and_last_error(make_web, login):
@@ -119,7 +138,9 @@ async def test_disabled_source_listed_inactive(make_web, login):
     assert (team.active, team.reason, team.kind, team.overridden) == (False, "disabled", "wiki", True)
     assert team.origin is not None and team.origin.name == "spine.toml" and team.tools == () and team.status is None
     page = (await client.get("/sources")).text
-    assert "disabled" in _row(page, "team") and "disabled" in _row(page, "old")
+    assert "disabled" in _chips(_row(page, "team")) and "disabled" in _chips(_row(page, "old"))
+    german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    assert "deaktiviert" in _chips(_row(german, "old")) and "kein Token" not in _row(german, "old")
 
 
 async def test_overridden_source_marked(make_web, login):
@@ -128,20 +149,25 @@ async def test_overridden_source_marked(make_web, login):
     await login(client, state)
     team = (await source_rows(state.live))[1]
     assert team.active and team.overridden and team.trust is Trust.CURATED
-    assert "overridden" in _row((await client.get("/sources")).text, "team")
+    assert "Override" in _chips(_row((await client.get("/sources")).text, "team"))
 
 
 async def test_server_sections_read_only(make_web, login):
     state, client = await make_web(toml=TOML.replace("port = 8700", "port = 8700\nmax_jobs = 25"))
     await login(client, state)
     page = (await client.get("/sources")).text
-    assert "port = 8700" in page and "max_jobs = 25" in page and "[server]" in page
+    server = _row(page, "server", "data-section")
+    assert _chips(server) == ["Port 8700", "Name thalamus", "log_queries off"]
+    assert "max_jobs = 25" in server and "port = " not in server
     hint = '<span class="hint" data-hint="host">(used by thalamus serve; the app listens on 127.0.0.1 only)'
-    assert f"host = 127.0.0.1 {hint}" in page
+    assert f"host = 127.0.0.1 {hint}" in server
     german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
     assert "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1" in german
-    assert "[semantic]" in page and "[search_all]" in page
-    assert 'name="port"' not in page and "<input" not in page.split("<main", 1)[1]
+    assert "log_queries aus" in _chips(_row(german, "server", "data-section"))
+    for section in ("semantic", "search_all", "server"):
+        assert f'<section class="card" id="settings-{section}"' in page
+    main = page.split("<main", 1)[1]  # no field but the `back` of the "Check" buttons
+    assert 'name="port"' not in page and main.count("<input") == main.count('<input type="hidden" name="back"')
 
 
 async def test_connection_token_never_shown(make_web, login):
@@ -155,17 +181,14 @@ async def test_connection_token_never_shown(make_web, login):
     await login(client, state)
     rows = connection_rows(state.live.current)
     assert [(row.kind, row.name) for row in rows] == [("wikis", "w"), ("hindsight", "mini"), ("wikis", "team")]
-    assert rows[0] == ConnectionRow(
-        "wikis",
-        "w",
-        None,
-        {"web_url": "https://g.x/a/w", "repo_url": "https://g.x/a/w.git", "forge": "forgejo", "token": "set"},
-    )
-    assert rows[1].settings["token"] == "env:MINI_TOKEN" and rows[2].settings["token"] == "set"
-    assert rows[2].origin is not None and rows[2].origin.name == "spine.toml"
+    wiki = {"address": "https://g.x/a/w", "clone": "https://g.x/a/w.git", "forge": "Forgejo", "branch": "main"}
+    assert rows[0] == ConnectionRow("wikis", "w", None, **wiki, description="", token="set")
+    assert rows[1] == ConnectionRow("hindsight", "mini", None, "http://h:8888", "", "", "", "", "env:MINI_TOKEN")
+    assert rows[2].token == "set" and rows[2].origin is not None and rows[2].origin.name == "spine.toml"
     page = (await client.get("/sources")).text
     assert "s3cret" not in page and "t0psecret" not in page and "tok.txt" not in page
-    assert "set (environment variable MINI_TOKEN)" in page and "https://g.x/a/team.git" in page
+    assert "token from $MINI_TOKEN" in _chips(_row(page, "hindsight.mini", "data-connection"))
+    assert "Clone address: https://g.x/a/team.git" in _row(page, "wikis.team", "data-connection")
 
 
 async def test_url_credentials_never_shown(make_web, login):
@@ -174,3 +197,80 @@ async def test_url_credentials_never_shown(make_web, login):
     await login(client, state)
     page = (await client.get("/sources")).text
     assert "base_url = https://emb.x/v1" in page and "s3cr3tpw" not in page and "someone" not in page
+    semantic = _row(page, "semantic", "data-section")
+    assert _chips(semantic) == [] and '<a class="btn plain small" href="/settings/semantic">Change</a>' in semantic
+
+
+async def test_rows_use_chips(make_web, login):
+    spine = SPINE + 'token_file = "spine-tok.txt"\n'
+    toml = WITH_SPINE + '\n[sources.team]\npurpose = "Team."\n'
+    state, client = await make_web(toml=toml, files={"spine.toml": spine, "spine-tok.txt": "t0psecret"})
+    await login(client, state)
+    rows = {row.name: row for row in await source_rows(state.live)}
+    assert (rows["team"].token, rows["facts_wiki"].token) == ("connection", "none")
+    page = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    assert "<table" not in page
+    team = _row(page, "team")
+    assert _chips(team) == ["Wiki", "spine.toml", "Override", "bereit", "curated", "Token über Verbindung"]
+    assert '<span class="chip" data-chip title="{}">spine.toml</span>'.format(rows["team"].origin) in team
+    assert '<div class="row" data-source="team" id="source-team">' in page and "t0psecret" not in page
+
+
+async def test_source_token_states(make_web, login, monkeypatch):
+    own = '\n[sources.mine]\nwiki = "w"\npurpose = "Mine."\ntoken_file = "mine.txt"\n'
+    env = '\n[sources.env]\nwiki = "w"\npurpose = "Env."\ntoken_env = "ENV_TOKEN"\n'
+    monkeypatch.setenv("ENV_TOKEN", "e1")
+    state, client = await make_web(toml=TOML + own + env, files={"mine.txt": "m1"})
+    await login(client, state)
+    rows = {row.name: row.token for row in await source_rows(state.live)}
+    assert rows == {"facts_wiki": "none", "mine": "set", "env": "env:ENV_TOKEN"}
+    page = (await client.get("/sources")).text
+    assert "token set" in _chips(_row(page, "mine")) and "token from $ENV_TOKEN" in _chips(_row(page, "env"))
+
+
+async def test_unreachable_chip(make_web, login, monkeypatch):
+    builders = {kind: lambda name, section, app: Unreachable(name) for kind in ("wiki", "hindsight", "lightrag")}
+    state, client = await make_web(builders=builders)
+    await login(client, state)
+    german = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "facts_wiki")
+    chip = '<span class="chip red" data-chip title="ConnectError">nicht erreichbar seit 2026-11-20 21:12</span>'
+    assert chip in german  # not today: with the date
+    assert "bereit" not in german
+    today = datetime.now().astimezone().replace(second=0, microsecond=0)
+    monkeypatch.setattr(Unreachable, "since", today)  # today: the time alone
+    english = _row((await client.get("/sources")).text, "facts_wiki")
+    assert f"not reachable since {today:%H:%M}<" in english
+
+
+async def test_connection_row_shows_address_and_token_state(make_web, login):
+    # A URL with userinfo is refused when the file loads; the page drops it anyway (test_url_credentials_never_shown).
+    extra = 'forge = "gitlab"\nbranch = "wiki"\ndescription = "Team notes."\ntoken_file = "t.txt"'
+    toml = TOML.replace('forge = "forgejo"', extra)
+    state, client = await make_web(toml=toml, files={"t.txt": "tok-value"})
+    await login(client, state)
+    row = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "wikis.w", "data-connection")
+    title = "https://g.x/a/w&#10;Klon-Adresse: https://g.x/a/w.git"
+    assert f'<div class="d"><span title="{title}">https://g.x/a/w</span> · Team notes.</div>' in row
+    assert _chips(row) == ["Wiki", "GitLab", "wiki", "Token gesetzt"]  # no `key = value`
+    assert '<a href="/sources/connection/wikis/w">w</a>' in row and "tok-value" not in row
+
+
+async def test_page_and_cards_have_help(make_web, login):
+    state, client = await make_web()
+    await login(client, state)
+    main = (await client.get("/sources")).text.split("<main", 1)[1]
+    head, *cards = main.split('<section class="card"')
+    assert '<div class="help plain" data-help>' in head and '<details class="more">' in head
+    assert len(cards) == 5 and all("data-help" in card for card in cards)
+    assert all('<details class="more">' in card for card in cards[:2])  # Sources, Connections
+
+
+async def test_semantic_card_unset(make_web, login):
+    state, client = await make_web()
+    await login(client, state)
+    page = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    semantic = _row(page, "semantic", "data-section")
+    assert _chips(semantic) == ["nicht eingerichtet"]
+    assert '<a class="btn plain small" href="/settings/semantic">Einrichten</a>' in semantic
+    search_all = _row(page, "search_all", "data-section")
+    assert _chips(search_all) == ["nicht eingerichtet"] and 'href="/settings/search_all"' in search_all

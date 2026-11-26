@@ -44,6 +44,7 @@ else:
 
 DIR_NAME = "thalamus"  # the instance folder's name below the user's data folder
 CONFIG_NAME = "thalamus.toml"
+LOG_NAME = "thalamus.log"  # the app log in logs/: the launcher writes it, the page Log reads it
 MINIMAL_CONFIG = (
     "# thalamus.toml of this instance, created by `thalamus app`; its pages edit this file and keep\n"
     "# your comments.\n"

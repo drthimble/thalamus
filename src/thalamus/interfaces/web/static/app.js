@@ -1,11 +1,25 @@
-// The app's own script, beside htmx: the "Copy" buttons (as in Spine's app.js). A file, no inline
-// script, no inline handler, no text of its own: what a button says comes from its data-
-// attributes, in the page's language. The listener sits on the document, so it holds for parts
-// htmx puts in anew.
+// The app's own script, beside htmx (as in Spine's app.js): the "Copy" buttons, no poll of the
+// check's panel while text in it is selected, and its folded output kept as the user set it
+// across the poll. A file, no inline script, no inline handler, no text of its own: what a button
+// says comes from its data- attributes, in the page's language. The listeners sit on the
+// document, so they hold for parts htmx puts in anew.
 (function () {
   "use strict";
 
   var COPIED_MS = 1500;     // how long a button says "Copied"
+
+  // Whether the user opened (true) or closed (false) the output of the check's panel (#check,
+  // _check.html) on this page; null until they do, and the panel's own default holds (open once
+  // the check ended with a warning or a failure).
+  var checkOutOpen = null;
+
+  // Whether text inside the check's panel is selected: replacing the panel would drop it.
+  function selectionInCheck() {
+    var panel = document.getElementById("check");
+    var selection = window.getSelection();
+    return panel !== null && selection !== null && selection.rangeCount > 0 &&
+      !selection.isCollapsed && selection.containsNode(panel, true);
+  }
 
   // The text an element shows: a field's (textarea, input) as it is now, typed in included;
   // any other element's text.
@@ -71,6 +85,34 @@
       });
     } else if (copyBySelection(element)) {
       showCopied(button);
+    }
+  });
+
+  // htmx sends no request whose htmx:beforeRequest is cancelled; the poll tries again a second
+  // later. So the panel stays while text in it is selected. Only the panel's own poll waits.
+  document.addEventListener("htmx:beforeRequest", function (event) {
+    var panel = document.getElementById("check");
+    if (panel !== null && panel.contains(event.detail.elt) && selectionInCheck()) {
+      event.preventDefault();
+    }
+  });
+
+  // The user opened or closed the output. "toggle" does not bubble, so the listener takes it in
+  // the capture phase. Setting the state on a new panel (below) fires it too, with the state held
+  // already.
+  document.addEventListener("toggle", function (event) {
+    if (event.target instanceof Element && event.target.matches("#check details.run-out")) {
+      checkOutOpen = event.target.open;
+    }
+  }, true);
+
+  // The panel htmx put in anew comes folded as the server renders it: give it the state the user
+  // chose on this page. On htmx:afterSwap, before the browser paints (htmx:afterSettle comes 20 ms
+  // later, and an opened output would stand closed until then, once a second).
+  document.addEventListener("htmx:afterSwap", function () {
+    var details = document.querySelector("#check details.run-out");
+    if (details !== null && checkOutOpen !== null) {
+      details.open = checkOutOpen;
     }
   });
 })();

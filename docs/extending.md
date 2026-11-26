@@ -33,6 +33,10 @@ kinds Spine's file can carry.
      once the instance no longer touches its data, `SourceError` texts reach the client verbatim (no secrets, no
      internal URLs). Optional: `status()` for the app's Sources page. Helpers in `core.source`: `elapsed_ms`,
      `describe`, `one_line`.
+   - Logging: a foreign text (an upstream's error or answer, git's output, an exception's message) goes into a log
+     line only through `core.privacy.detail()`, a traceback only as `exc_info=core.privacy.exc_info(exc)`; without
+     `[server] log_queries` both hide it and the line names the error class. The scan
+     `tests/core/test_privacy.py::test_no_log_call_passes_foreign_text_raw` enforces it.
    - Tools are `<name>_<verb>` and return `core.envelope.Envelope`. Each `core.capability.Capability` names its
      right as exactly `f"{source.name}:read"` or `f"{source.name}:write"`; with any other value the tool is never
      offered (only a log warning). A write tool reaches only those with the source in `write`.

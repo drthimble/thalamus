@@ -18,6 +18,7 @@ from fastmcp import Client
 from fastmcp.client.transports import StreamableHttpTransport
 
 from thalamus.core.drift import Contract
+from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError, one_line
 
 log = logging.getLogger(__name__)
@@ -57,15 +58,15 @@ class HindsightUpstream:
                 async with self._client(timeout) as client:
                     result = await client.call_tool(tool, arguments, timeout=timeout, raise_on_error=False)
         except Exception as exc:
-            log.warning("hindsight %s call failed: %r", tool, exc)
+            log.warning("hindsight %s call failed: %s: %s", tool, type(exc).__name__, detail(exc))
             raise SourceError(f"hindsight {tool} call failed ({type(exc).__name__})") from exc
         if result.is_error:
             text = one_line(_text(result))
-            log.warning("hindsight %s returned an error: %s", tool, text)
-            raise SourceError(f"hindsight {tool} failed (upstream error)")  # detail stays in the log
+            log.warning("hindsight %s returned an error: %s", tool, detail(text))
+            raise SourceError(f"hindsight {tool} failed (upstream error)")  # the text goes to the log only
         payload = _payload(result)
         if payload.get("error"):
-            log.warning("hindsight %s reported an error: %s", tool, one_line(payload["error"]))
+            log.warning("hindsight %s reported an error: %s", tool, detail(one_line(payload["error"])))
             raise SourceError(f"hindsight {tool} failed (upstream error)")
         return payload
 
@@ -106,7 +107,7 @@ def _payload(result: Any) -> dict[str, Any]:
         try:
             data = json.loads(data)
         except json.JSONDecodeError as exc:
-            log.warning("hindsight returned non-JSON text: %s", one_line(data))
+            log.warning("hindsight returned non-JSON text: %s", detail(one_line(data)))
             raise SourceError("hindsight returned a non-JSON result") from exc
     if not isinstance(data, dict):
         raise SourceError("hindsight returned an unexpected result shape")

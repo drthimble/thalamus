@@ -20,14 +20,16 @@ from thalamus.app import instance as instance_module
 from thalamus.app import launcher
 from thalamus.app.instance import load_or_create_secret, open_instance
 from thalamus.app.launcher import PortTaken, bind_port, find_running, main, run_app, start_url, stop_running
+from thalamus.core.privacy import set_log_queries
 from thalamus.core.userdb import UserDb
 
 SOURCE = '\n[sources.alpha]\nwiki = "kp_fake"\npurpose = "Alpha."\n'
 
 
-def config_file(tmp_path, port=8700, extra=""):
+def config_file(tmp_path, port=8700, extra="", log_queries=False):
     path = tmp_path / "thalamus.toml"
-    path.write_text(f"[server]\nport = {port}\n\n[wikis.kp_fake]\n" + SERVED + SOURCE + extra, encoding="utf-8")
+    server = f"[server]\nport = {port}\n" + ("log_queries = true\n" if log_queries else "")
+    path.write_text(server + "\n[wikis.kp_fake]\n" + SERVED + SOURCE + extra, encoding="utf-8")
     return path
 
 
@@ -57,9 +59,9 @@ async def wait_until(condition, task, rounds=500):
     raise AssertionError("condition not met in time")
 
 
-async def started(tmp_path, extra=""):
+async def started(tmp_path, extra="", log_queries=False):
     """run_app on a free port as a task, once it serves: (instance, secret, port, task)."""
-    instance = open_instance(str(config_file(tmp_path, extra=extra)))
+    instance = open_instance(str(config_file(tmp_path, extra=extra, log_queries=log_queries)))
     secret = load_or_create_secret(instance)
     sock = socket.create_server(("127.0.0.1", 0))
     port = sock.getsockname()[1]
@@ -297,11 +299,21 @@ async def test_rights_change_applies_to_next_request(tmp_path, monkeypatch):
         await stopped(instance, secret, task)
 
 
+async def test_first_user_not_named(tmp_path, monkeypatch, caplog):
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(launcher, "_os_account", lambda: "q_secret")
+    set_log_queries(True)  # on already when the user is made (Live sets it from the config only after that)
+    instance, secret, port, task = await started(tmp_path, log_queries=True)
+    await stopped(instance, secret, task)
+    assert "created the first user" in caplog.text
+    assert "q_secret" not in caplog.text
+
+
 async def test_token_not_logged(tmp_path, monkeypatch, caplog, capfd):
     """Neither our loggers nor the libraries' (fastmcp logs to stderr itself), nor the call log, hold the token."""
     caplog.set_level(logging.DEBUG)
     monkeypatch.setattr(launcher, "_os_account", lambda: "me")
-    instance, secret, port, task = await started(tmp_path)
+    instance, secret, port, task = await started(tmp_path, log_queries=True)  # the call log names the token
     try:
         async with httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}") as web:
             token, _ = await _new_token(web, port, secret)

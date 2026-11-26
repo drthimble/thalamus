@@ -13,6 +13,7 @@ from fastmcp.utilities.tests import asgi_client
 from pydantic import ValidationError
 
 from thalamus.core.access import CLIENT
+from thalamus.core.privacy import set_log_queries
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki import build
 from thalamus.sources.wiki import write as write_module
@@ -400,7 +401,8 @@ async def test_a_failed_pull_request_names_the_pushed_branch(v2_remote, tmp_path
 
 
 def test_the_pull_request_body_counts_the_findings_it_leaves_out():
-    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, "not linked from any README.md or INDEX.md") for i in range(MAX_REPORT + 3)]
+    unlinked = "not linked from any README.md or INDEX.md"
+    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, unlinked) for i in range(MAX_REPORT + 3)]
     body = write_module._pr_body("", "laptop", ["p0.md"], issues)
     assert f"p{MAX_REPORT - 1}.md" in body and f"p{MAX_REPORT}.md" not in body
     assert "… and 3 more" in body
@@ -477,6 +479,17 @@ async def test_a_branch_that_landed_gets_its_pull_request_although_git_failed(wr
     [branch] = new_branches(v2_remote)
     assert [pr["branch"] for pr in writer.forge.prs] == [branch]
     assert env.items[0].meta["branch"] == branch
+
+
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_push_logs_sha_only_without_switch(writer, v2_remote, caplog, on):
+    caplog.set_level(logging.INFO, logger="thalamus.sources.wiki.write")
+    set_log_queries(on)
+    await propose(writer, put("homelab/notes.md", NOTES))
+    [branch] = new_branches(v2_remote)
+    assert refs(v2_remote)[f"refs/heads/{branch}"][:10] in caplog.text
+    assert branch.startswith("thalamus/laptop/")
+    assert ("thalamus/laptop/" in caplog.text) is on  # the branch names client and title
 
 
 def reject_pushes(remote):

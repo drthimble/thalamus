@@ -19,6 +19,7 @@ sources = "Sources"
 tokens = "Access"
 users = "Users & groups"
 log = "Log"
+spine = "Spine"
 
 # The building blocks every page shares (_ui.html).
 [ui]
@@ -38,11 +39,18 @@ unset = "not set"
 title = "Sources"
 own_file = "own file"
 # An included source the own file overrides ([sources.<name>] without a connection).
-overridden = "overridden"
+overridden = "Override"
 warnings = "Warnings"
 notices = "Notices"
 # Back from a form whose save the reload took.
 saved = "Saved and applied."
+# The page's help above the cards; the details fold under "More" (sources.more).
+help = "What Thalamus offers the agents. A connection says how Thalamus reaches a service; a source, what it offers from it: its tools, its purpose and how far to trust it."
+
+[sources.more]
+includes = "An included file (include = [...], such as Spine's spine.toml) brings connections and sources of its own; the own file does not change it. Its sources and connections show its name."
+overrides = "An override ([sources.NAME] without a connection) changes an included source in the own file: its trust, purpose, token or whether it is active."
+tokens = "A source uses its connection's token unless it sets one of its own. A pasted token is stored in secrets/ beside the file. The page shows only where a token comes from, never the token itself."
 
 # A source a reload removed: its origin follows in brackets, then the users whose rights
 # name it.
@@ -59,17 +67,15 @@ broken = "The file has an error; the last good state stays"
 [sources.list]
 title = "Sources"
 none = "No sources yet."
-name = "Name"
-kind = "Kind"
-origin = "Origin"
-trust = "Trust"
-state = "State"
-purpose = "Purpose and tools"
+help = "Each source gives the agents its tools. Its name opens its form; an included source's name opens its override."
+states = "Ready: it answers. Warming up: it builds its index. Error: it could not start, or its last check found problems. Not reachable: its service has not answered since that time. Disabled: enabled = false. Inactive: a warning above says why."
 
+# The state chip of an active source; `time` is the local time of the first failed check.
 [sources.state]
 ready = "ready"
 warming = "warming up"
 error = "error"
+unreachable = "not reachable since {time}"
 
 # Why a source is not in the live state: enabled = false, or (a warning above says why) its
 # connection is missing or it could not be built.
@@ -77,23 +83,45 @@ error = "error"
 disabled = "disabled"
 inactive = "inactive"
 
+# Where the token of a source or connection comes from; never the token itself.
+[sources.token]
+set = "token set"
+env = "token from ${name}"
+connection = "token via connection"
+none = "no token"
+
 [sources.connections]
 title = "Connections"
 none = "No connections yet."
-settings = "Settings"
+help = "A connection says where a service is and how Thalamus signs in to it; sources name it. The connections of an included file have no form here."
+more = "A wiki connection names its repository (the address shown; the clone address appears when the pointer rests on it), its forge and its branch; Hindsight and LightRAG only their address. Its token counts for every source that uses it and sets none of its own."
 
-# [server], [semantic], [search_all]: shown only.
+# [semantic], [search_all] and [server]: their cards; the first two have forms, [server] is changed by hand.
 [sources.settings]
-title = "Settings of the file"
-help = "Shown only: these are changed by hand in the file."
-unset = "not set"
+unset = "not set up"
+set_up = "Set up"
+change = "Change"
+
+[sources.semantic]
+title = "Semantic search"
+help = "Embeddings and a reranker: the wikis' search by meaning, and the common ranking of memory_search_all."
+
+[sources.search_all]
+title = "Search across all"
+help = "The tool memory_search_all: one search across every source a client may read, the hits ranked together. It needs the semantic search."
+
+[sources.server]
+title = "Server"
+port = "Port {port}"
+name = "Name {name}"
+log_queries_on = "log_queries on"
+log_queries_off = "log_queries off"
+help = "Shown only: changed by hand in the file. It takes effect from the next start; log_queries at once."
 # Beside [server] host: the app always listens on 127.0.0.1.
 host_hint = "used by thalamus serve; the app listens on 127.0.0.1 only"
 
 # The forms of own connections, own sources and overrides (source_form.html, _source_forms.html).
 [sources.edit]
-edit = "Edit"
-override_link = "Override"
 new_source = "New source:"
 new_connection = "New connection:"
 add_connection = "Add a connection"
@@ -103,8 +131,11 @@ name = "Name"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. It cannot be changed later."
 trust = "Trust"
 trust_default = "Default ({trust})"
+trust_help = "How far agents may trust what the source holds, from curated (checked by a person) to external (from the web); agents see it with every hit."
 default = "Default"
+inherited = "as included: {value}"
 enabled = "Active"
+enabled_help = "No: the source stays in the file, but Thalamus does not offer its tools."
 yes = "yes"
 no = "no"
 purpose = "Purpose"
@@ -123,33 +154,47 @@ forge = "Forge"
 branch = "Branch"
 description = "Description"
 url = "Address"
+# The help line under each field; `example` is the address of a server of the form's kind.
+web_url_help = "The repository's page in the browser, e.g. https://git.example.org/me/wiki; Thalamus derives the links to its pages from it."
+repo_url_help = "The address Thalamus copies the repository from (git clone), e.g. https://git.example.org/me/wiki.git."
+forge_help = "The software that hosts the repository: Forgejo or GitLab."
+branch_help = "The branch Thalamus reads and writes to; usually main."
+description_help = "Optional: one sentence about the wiki, in English; it goes into the purpose of a source that an included file (such as Spine's) makes for this wiki."
+url_help = "The server's address with its port, e.g. {example}."
 
 [sources.edit.source]
 title = "Source {name}"
 new = "New source ({kind})"
 connection = "Connection"
+connection_help = "How Thalamus reaches the service; several sources can share one connection."
 no_connection = "There is no connection of this kind yet."
 bank = "Bank"
+bank_help = "The Hindsight memory bank the source reads, e.g. claude."
 workspace = "Workspace"
+workspace_help = "Optional: the LightRAG workspace; left empty, the server's default workspace."
 mode = "Write mode"
 mode_default = "read (default)"
+mode_help = "read: agents only read. pr_only: agents propose changes as a pull request that a person merges. direct_write: agents commit straight to the branch."
 
 [sources.edit.override]
 title = "Override of {name}"
-purpose_help = "For agents. Left as the included file has it, nothing is written."
+purpose_help = "For agents. Left empty, the included file's purpose applies (grey in the field)."
 help = "What equals the included file's value is left out of the own file; an override with nothing left is removed."
 
 # The token: how the form sets it. Never shown again once saved.
 [sources.edit.token]
 label = "Token: {state}"
+label_of = "Token for {of}: {state}"
 keep = "Keep"
-paste = "Paste a token"
-env = "From an environment variable"
+paste = "Local token"
+env = "From an environment variable (server)"
 none = "None"
 value = "Pasted token"
 variable = "Environment variable"
-help = "A pasted token is stored in secrets/ beside the file and never shown again."
-source_help = "A pasted token is stored in secrets/ beside the file and never shown again. Without a token of its own, the source uses its connection's."
+via_connection = "set through the connection"
+help_paste_html = "For the app on this computer. The token is then stored as a file in <code>secrets/</code> beside the configuration (readable only by you), is never shown again and takes effect at once."
+help_env_html = "For <code>thalamus serve</code> on a server or in a container. Thalamus reads the variable only at startup; a change needs a restart."
+source_help = "Without a token of its own, the source uses its connection's."
 
 # Why a form was not saved; none repeats a value.
 [sources.edit.errors]
@@ -168,6 +213,26 @@ advanced = "Some advanced values are invalid; see the marked fields."
 not_written = "The file could not be written: {reason}"
 connection_used = "Sources still use this connection: {names}"
 reset_unknown = "There is no such advanced setting."
+
+# The forms of [semantic] and [search_all] (settings_form.html); their titles are those of the
+# cards on the page Sources, the fields' help the model's description.
+[settings]
+remove = "Remove"
+fields_help = "Left empty, the default applies (grey in the field); only what differs from it is written to the file."
+
+[settings.semantic]
+help = "Embeddings and a reranker: the wikis' search by meaning and the common ranking of memory_search_all. Both endpoints speak common HTTP APIs:"
+embed_html = '<strong>Embeddings</strong>: the OpenAI-compatible Embeddings API. <code>embed_url</code> is the full endpoint, e.g. <code>…/v1/embeddings</code> (TEI, LiteLLM). Request <code>{{"model"?, "input": [...]}}</code>, response <code>data[].embedding</code> with <code>index</code>.'
+rerank_html = '<strong>Reranker</strong>: the Cohere/Jina Rerank API. <code>rerank_url</code> is the full endpoint, e.g. <code>…/v1/rerank</code> (llama-server, LiteLLM/vLLM). Request <code>{{"model"?, "query", "documents": [...]}}</code>, response <code>results[].index</code> and <code>relevance_score</code>.'
+
+[settings.search_all]
+help_html = "The tool <code>memory_search_all</code>: one search across every source a client may read, the hits ranked together, for agents when it is unclear which source knows the answer. <code>purpose</code> is its tool description and instructions, hand-curated like a source's purpose, in English. It needs <code>[semantic]</code>: its reranker ranks the hits."
+
+# Why such a form was not saved; no message repeats a value.
+[settings.errors]
+fields = "Some values are invalid; see the marked fields."
+required = "Required: it cannot be left empty."
+search_all_needs_semantic = "[search_all] needs [semantic]: remove [search_all] first."
 
 [tokens]
 title = "Access"
@@ -295,8 +360,69 @@ max_trust = "Choose a trust level or no limit."
 
 [log]
 title = "Log"
-help = "The latest tool calls of the MCP server, newest first: who called which tool with which arguments, how it ended, how many items it returned and how long it took. The log holds no results. Refresh loads the rows anew with the filters as they are set."
+help = "How Thalamus is doing: the state of the sources, the problems of the last 24 hours and how many calls went through; without [server] log_queries it shows no user, token or arguments — app-log lines written while the switch was on keep their text here for 24 hours."
+# With [server] log_queries on: the call log holds users, tokens and arguments.
+queries_on_html = "Queries are logged (<code>[server] log_queries</code>)."
 refresh = "Refresh"
+warnings = "Warnings"
+# The app log is there but reading it failed (permissions, not a file).
+app_unreadable = "The app log cannot be read; check the permissions of logs/thalamus.log."
+
+# The three tiles: the sources by state and the last switch (the start or the last reload that
+# worked), the problems of the last 24 hours, the calls today and yesterday.
+[log.tiles]
+sources = "Sources"
+switched = "loaded {time}"
+problems = "Problems (24 h)"
+calls = "Calls today"
+yesterday = "yesterday: {n}"
+
+[log.tiles.errors]
+one = "{count} error"
+other = "{count} errors"
+
+[log.tiles.warnings]
+one = "{count} warning"
+other = "{count} warnings"
+
+[log.tiles.state.ready]
+one = "{count} ready"
+other = "{count} ready"
+
+[log.tiles.state.warming]
+one = "{count} warming up"
+other = "{count} warming up"
+
+[log.tiles.state.error]
+one = "{count} with an error"
+other = "{count} with errors"
+
+[log.tiles.state.unreachable]
+one = "{count} unreachable"
+other = "{count} unreachable"
+
+# Failed calls and the app log's warnings and errors of the last 24 hours; the same ones bundled.
+[log.problems]
+title = "Problems (24 h)"
+where = "Where"
+kind = "Kind"
+text = "Message"
+repeated = "{n}× since {time}"
+none = "No problems in the last 24 hours."
+
+[log.amount]
+title = "Amount (7 days)"
+day = "Day"
+tool = "Tool"
+source = "Source"
+calls = "Calls"
+errors = "Errors"
+none = "No calls in the last 7 days."
+
+# The latest calls, only with [server] log_queries.
+[log.calls]
+title = "Calls"
+help = "The latest tool calls of the MCP server, newest first: who called which tool with which arguments, how it ended, how many items it returned and how long it took. The log holds no results. Refresh loads the rows anew with the filters as they are set."
 
 [log.filter]
 user = "User"
@@ -328,6 +454,27 @@ no_match = "No call matches the filter."
 # The log is there but reading it failed (permissions, not a file).
 unreadable = "The call log cannot be read; check the permissions of logs/calls.jsonl."
 listed = "The newest {shown} of {matched} matching calls."
+
+# "Check" on the page Sources and its forms, and the panel of the check (_check.html): the head
+# with what is checked, the state and the time it started, the output below.
+[check]
+button = "Check"
+button_title = "Tries the setting now in the running Thalamus; the result appears at the top of the page."
+title = "Check: {what}"
+started = "started {time}"
+output = "Output"
+
+[check.state]
+running = "running"
+ok = "passed"
+warn = "passed with warnings"
+fail = "failed"
+
+# The page of the sidebar's item "Spine" when it cannot open Spine (spine.html).
+[spine]
+title = "Spine"
+not_installed = "Spine is not installed."
+not_running = "Spine is not running – start it through its shortcut."
 
 # A request the guard or the start URL refused (forbidden.html).
 [forbidden]

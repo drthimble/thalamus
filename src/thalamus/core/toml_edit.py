@@ -21,18 +21,27 @@ from thalamus.core.config import ConfigError, _include, _printable, load_config,
 from thalamus.core.include import Included
 from thalamus.core.registry import source_models
 from thalamus.core.resolve import resolve
+from thalamus.core.search_all import NEEDS_SEMANTIC, SearchAllConfig
+from thalamus.core.semantic import SemanticConfig
 
 _TABLES = (Container, Table, InlineTable, OutOfOrderTableProxy)
 
 
 def probe_config(path: Path, included: Sequence[Included], env: Mapping[str, str] | None = None) -> None:
-    """Load the file at `path` as the app would and check each own source against the model of its kind. Reads no
-    token and skips `[clients]`; a ConfigError says what is wrong."""
+    """Load the file at `path` as the app would and check each own source against the model of its kind, and
+    `[semantic]` and `[search_all]` against theirs (`[search_all]` needs `[semantic]`, as build_search_all says).
+    Reads no token and skips `[clients]`; a ConfigError says what is wrong."""
     config = load_config(path, env, clients=False)
     models = source_models()
     for spec in resolve(config, included).specs:
         if spec.origin is None:
             parse_section(models[spec.kind], spec.section, f"source {spec.name!r}")
+    if config.semantic is not None:
+        parse_section(SemanticConfig, config.semantic, "[semantic]")
+    if config.search_all is not None:
+        parse_section(SearchAllConfig, config.search_all, "[search_all]")
+        if config.semantic is None:
+            raise ConfigError(NEEDS_SEMANTIC)
 
 
 def _draft(path: Path, data: bytes, mode: int) -> Path:

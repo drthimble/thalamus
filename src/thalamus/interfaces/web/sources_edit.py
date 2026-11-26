@@ -11,15 +11,20 @@ the file stays as it was. A key whose value equals the default is left out of th
 Tokens: `token_mode` keeps the token, takes a pasted one, names an environment variable or sets none. A pasted token
 goes to `secrets/<table>-<name>-token` (write_secret) once the probe has accepted the draft, right before the file is
 replaced; it never appears in a response, and a refused form is shown without it. A token file stays when the mode
-changes: no secret is deleted without need.
+changes: no secret is deleted without need. A table with more than one token (`[semantic]`) names its fields and keys
+with a prefix (`embed_token_mode`, `embed_token_file`, `secrets/semantic-embed_token`).
+
+The override form shows what the included file yields as placeholders and "as included" choices: what is left empty
+stays out of the own file.
 
 As on the page itself, a form's data comes from a function without a request (connection_page, source_page,
-override_page); the routes check, save and render."""
+override_page); the routes check, save and render. The forms of `[semantic]` and `[search_all]` (settings_edit)
+use the same helpers, _page among them."""
 
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
 
@@ -30,16 +35,17 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from thalamus.core.config import ENV_NAME, source_kind, valid_name
+from thalamus.core.config import source_kind, valid_name
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
 from thalamus.core.envelope import Trust
 from thalamus.core.registry import source_models
-from thalamus.core.resolve import resolve
+from thalamus.core.resolve import SourceSpec, resolve
 from thalamus.core.stand import Stand
 from thalamus.core.toml_edit import ConfigEditor, probe_config, remove_table, set_table, write_secret
 from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
 from thalamus.interfaces.web.render import render
+from thalamus.interfaces.web.sources import FORGE_NAMES, env_name, source_token
 from thalamus.interfaces.web.state import WebState, web_state
 
 NEW = "new"  # the last part of the address a new entry's form posts to (with the field `new`)
@@ -51,8 +57,8 @@ CONNECTION_FIELDS = {
     for kind, model in CONNECTION_KINDS.items()
 }
 FORGES = ("forgejo", "gitlab")
+URL_EXAMPLES = {"hindsight": "http://localhost:8888", "lightrag": "http://localhost:9621"}  # a server's usual address
 WRITE_MODES = ("pr_only", "direct_write")  # a wiki's modes beside the default "read"
-TOKEN_KEYS = ("token_env", "token_file")
 
 
 @dataclass
@@ -65,56 +71,63 @@ class _Secret:
 
 @dataclass
 class _Pending:
-    secret: _Secret | None = None
+    secrets: list[_Secret] = field(default_factory=list)
 
 
 def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def _token_state(table: Mapping[str, Any]) -> dict[str, Any]:
-    """What a form shows of a token (secret_state in _forms.html): its environment variable or whether it is set.
-    A `token_env` that is no variable name may be the token itself: it counts as set, never shown."""
-    env = table.get("token_env")
-    if isinstance(env, str) and ENV_NAME.fullmatch(env):
-        return {"key_env": env, "key_set": True}
-    return {"key_env": "", "key_set": bool(env or table.get("token_file"))}
+def _token_state(table: Mapping[str, Any], prefix: str = "") -> dict[str, Any]:
+    """What a form shows of the token `<prefix>token` (secret_state in _forms.html): its environment variable or
+    whether it is set. A `token_env` that is no variable name may be the token itself: it counts as set, never
+    shown."""
+    env = table.get(f"{prefix}token_env")
+    if name := env_name(env):
+        return {"key_env": name, "key_set": True}
+    return {"key_env": "", "key_set": bool(env or table.get(f"{prefix}token_file"))}
 
 
-def _token_values(table: Mapping[str, Any]) -> dict[str, str]:
-    state = _token_state(table)
-    return {"token_mode": "keep" if state["key_set"] else "none", "token_env": state["key_env"]}
+def _token_values(table: Mapping[str, Any], prefix: str = "") -> dict[str, str]:
+    state = _token_state(table, prefix)
+    return {f"{prefix}token_mode": "keep" if state["key_set"] else "none", f"{prefix}token_env": state["key_env"]}
 
 
-def _token(form: Mapping[str, str], current: Mapping[str, Any], table: str, name: str, pending: _Pending) -> dict:
-    """The token keys of the form's `token_mode`: `current`'s (keep), a pasted token's file (pending: the probe
-    writes it), an environment variable, or none. The messages never repeat a value."""
-    mode = form.get("token_mode") or "none"
+def _token(
+    form: Mapping[str, str], current: Mapping[str, Any], table: str, name: str, pending: _Pending, prefix: str = ""
+) -> dict:
+    """The keys of the token `<prefix>token` by the form's `<prefix>token_mode`: `current`'s (keep), a pasted
+    token's file (pending: the probe writes it), an environment variable, or none. The messages never repeat a
+    value."""
+    mode_key, value_key, env_key, file_key = (f"{prefix}token_{part}" for part in ("mode", "value", "env", "file"))
+    mode = form.get(mode_key) or "none"
     if mode == "keep":
-        return {key: current[key] for key in TOKEN_KEYS if current.get(key)}
+        return {key: current[key] for key in (env_key, file_key) if current.get(key)}
     if mode == "paste":
-        value = form.get("token_value", "").strip()
+        value = form.get(value_key, "").strip()
         if not value:
-            raise Refused("sources.edit.errors.token_empty", "token_value")
+            raise Refused("sources.edit.errors.token_empty", value_key)
         if not (value.isascii() and value.isprintable()):
-            raise Refused("sources.edit.errors.token_printable", "token_value")
-        pending.secret = _Secret(f"{table}-{name}-token", value)
-        return {"token_file": f"secrets/{pending.secret.file_name}"}
+            raise Refused("sources.edit.errors.token_printable", value_key)
+        secret = _Secret("-".join(filter(None, (table, name, f"{prefix}token"))), value)
+        pending.secrets.append(secret)
+        return {file_key: f"secrets/{secret.file_name}"}
     if mode == "env":
-        if not ENV_NAME.fullmatch(form.get("token_env", "").strip()):
-            raise Refused("sources.edit.errors.token_env", "token_env")
-        return {"token_env": form["token_env"].strip()}
+        if not env_name(form.get(env_key, "").strip()):
+            raise Refused("sources.edit.errors.token_env", env_key)
+        return {env_key: form[env_key].strip()}
     if mode == "none":
         return {}
-    raise Refused("sources.edit.errors.token_mode", "token_mode")
+    raise Refused("sources.edit.errors.token_mode", mode_key)
 
 
-def _inputs(form: Mapping[str, str]) -> dict[str, str]:
-    """A refused form's inputs to fill in again: never the pasted token, nor a `token_env` that is no variable name
-    (it may be the token)."""
-    inputs = {key: value for key, value in form.items() if key != "token_value"}
-    if not ENV_NAME.fullmatch(inputs.get("token_env", "").strip()):
-        inputs["token_env"] = ""
+def _inputs(form: Mapping[str, str], prefixes: tuple[str, ...] = ("",)) -> dict[str, str]:
+    """A refused form's inputs to fill in again: never a pasted token, nor a `token_env` that is no variable name
+    (it may be the token); `prefixes` those of the form's tokens."""
+    inputs = {key: value for key, value in form.items() if key not in {f"{p}token_value" for p in prefixes}}
+    for prefix in prefixes:
+        if not env_name(inputs.get(f"{prefix}token_env", "").strip()):
+            inputs[f"{prefix}token_env"] = ""
     return inputs
 
 
@@ -163,7 +176,8 @@ def connection_page(stand: Stand, kind: str, name: str | None) -> dict[str, Any]
         "action": f"/sources/connection/{kind}/{name or NEW}",
         "delete": f"/sources/connection/{kind}/{name}/delete" if name else None,
         "fields": CONNECTION_FIELDS[kind],
-        "forges": [(forge, forge) for forge in FORGES],
+        "forges": [(forge, FORGE_NAMES[forge]) for forge in FORGES],
+        "example": URL_EXAMPLES.get(kind, ""),
         "token": _token_state(table),
         "values": {"name": name or "", **values, **_token_values(table)},
     }
@@ -183,14 +197,16 @@ def _connection_choices(stand: Stand, kind: str, current: str) -> list[tuple[str
     return unique
 
 
-def _advanced(kind: str, section: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, str]]:
-    """The "Advanced" rows of a source of `kind` (field, its default as shown, the choices of a select after "the
-    default", whether the file sets it) and the form values `adv.<key>` of what the file sets."""
+def _advanced(fields: list[FormField], section: Mapping[str, Any]) -> tuple[list[dict[str, Any]], dict[str, str]]:
+    """The rows of `fields` (field, its default as shown, the choices of a select after "the default", whether the
+    file sets it: never said of a required field, which it always sets) and the form values `adv.<key>` of what
+    `section` sets: a source's "Advanced" part, or a section of its own (settings_edit)."""
     flat = flatten(section)
     rows, values = [], {}
-    for f in advanced_fields(kind):
+    for f in fields:
         choices = ("true", "false") if f.kind == "bool" else f.choices
-        rows.append({"field": f, "default": show(f, f.default), "choices": choices, "changed": f.key in flat})
+        changed = f.key in flat and not f.required
+        rows.append({"field": f, "default": show(f, f.default), "choices": choices, "changed": changed})
         if f.key in flat:
             values[PREFIX + f.key] = show(f, flat[f.key])
     return rows, values
@@ -198,7 +214,7 @@ def _advanced(kind: str, section: Mapping[str, Any]) -> tuple[list[dict[str, Any
 
 def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict[str, Any] | None:
     """The form of the own source `name` (one with a connection key), or of a new source of `kind` (name None);
-    None if there is none."""
+    None if there is none. The token says when the effective one comes through the connection."""
     section: Mapping[str, Any] = {}
     if name is not None:
         section = stand.config.sources.get(name)  # type: ignore[assignment]
@@ -223,7 +239,9 @@ def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict
     choices = _connection_choices(stand, kind, values["connection"])
     if not values["connection"] and choices:
         values["connection"] = choices[0][0]
-    advanced, adv_values = _advanced(kind, section)
+    advanced, adv_values = _advanced(advanced_fields(kind), section)
+    spec = stand.specs.get(name) if name is not None else None
+    via_connection = spec is not None and source_token(section, spec) == "connection"
     return {
         "what": "source",
         "kind": kind,
@@ -236,36 +254,40 @@ def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict
         "trusts": [trust.value for trust in Trust],
         "modes": WRITE_MODES,
         "advanced": advanced,
-        "token": _token_state(section),
+        "token": {**_token_state(section), "via_connection": via_connection},
         "values": {**values, **adv_values, **_token_values(section)},
     }
 
 
-def _included_section(stand: Stand, name: str) -> dict[str, Any] | None:
-    """The section the included files yield for `name` without the own file's override; None if none does."""
+def _included_spec(stand: Stand, name: str) -> SourceSpec | None:
+    """The source the included files yield for `name` without the own file's override; None if none does."""
     sources = {key: raw for key, raw in stand.config.sources.items() if key != name}
     resolved = resolve(replace(stand.config, sources=sources), list(stand.included.values()))
-    return next((spec.section for spec in resolved.specs if spec.name == name and spec.origin is not None), None)
+    return next((spec for spec in resolved.specs if spec.name == name and spec.origin is not None), None)
 
 
 def override_page(stand: Stand, name: str) -> dict[str, Any] | None:
     """The form of the override of the included source `name`: one an included file yields, or an override in the
-    own file (its source may be gone); None otherwise."""
+    own file (its source may be gone); None otherwise. The fields hold only the override's own values; what the
+    included file yields is the placeholder or the first, "as included" choice. The token says when the effective
+    one comes through the connection."""
     section = stand.config.sources.get(name)
     if section is not None and source_kind(section) is not None:
         return None  # an own source
-    included = _included_section(stand, name)
-    if section is None and included is None:
+    spec = _included_spec(stand, name)
+    if section is None and spec is None:
         return None
     section = section or {}
-    default_trust = _text((included or {}).get("trust"))
-    default_purpose = _text((included or {}).get("purpose"))
-    trust = section.get("trust")
+    included = spec.section if spec is not None else {}
+    default_trust = _text(included.get("trust"))
+    default_purpose = _text(included.get("purpose"))
+    trust, enabled = section.get("trust"), section.get("enabled")
     values = {
         "trust": trust if isinstance(trust, str) else "",
-        "purpose": _text(section.get("purpose")) or default_purpose,
-        "enabled": "false" if section.get("enabled") is False else "true",
+        "purpose": _text(section.get("purpose")),
+        "enabled": "false" if enabled is False else "true" if enabled is True else "",
     }
+    via_connection = spec is not None and source_token(section, spec) == "connection"
     return {
         "what": "override",
         "kind": "",
@@ -275,7 +297,7 @@ def override_page(stand: Stand, name: str) -> dict[str, Any] | None:
         "default_trust": default_trust,
         "trusts": [trust.value for trust in Trust],
         "defaults": {"trust": default_trust, "purpose": default_purpose},
-        "token": _token_state(section),
+        "token": {**_token_state(section), "via_connection": via_connection},
         "values": {**values, **_token_values(section)},
     }
 
@@ -284,13 +306,14 @@ def override_page(stand: Stand, name: str) -> dict[str, Any] | None:
 
 
 def _probe(state: WebState, pending: _Pending) -> Callable[[Path], None]:
-    """Probe-load a draft against the live state's included files; once it passes, write a pending pasted token."""
+    """Probe-load a draft against the live state's included files; once it passes, write the pending pasted
+    tokens."""
     included = list(state.live.current.included.values())
 
     def probe(draft: Path) -> None:
         probe_config(draft, included)
-        if pending.secret is not None:
-            write_secret(state.instance.config_path, pending.secret.file_name, pending.secret.value)
+        for secret in pending.secrets:
+            write_secret(state.instance.config_path, secret.file_name, secret.value)
 
     return probe
 
@@ -324,13 +347,33 @@ async def _form(request: Request) -> dict[str, str]:
     return {key: value for key, value in (await request.form()).items() if isinstance(value, str)}
 
 
-def _page(request: Request, page: dict[str, Any], refusal: Refusal | None = None, inputs=None) -> Response:
-    """A form page; refused, with status 400, the inputs filled in again and the message in the request's
-    language."""
-    values = {**page["values"], **(_inputs(inputs) if inputs is not None else {})}
+def _page(
+    request: Request,
+    page: dict[str, Any],
+    refusal: Refusal | None = None,
+    inputs: Mapping[str, str] | None = None,
+    *,
+    template: str = "source_form.html",
+    prefixes: tuple[str, ...] = ("",),
+) -> Response:
+    """A form page, of Sources or (`template` settings_form.html) of settings_edit; refused, with status 400, the
+    inputs filled in again (never a pasted token of `prefixes`) and the message in the request's language. An active
+    source or override can be checked from its form."""
+    values = {**page["values"], **(_inputs(inputs, prefixes) if inputs is not None else {})}
     form = Form(values, translated(request, refusal))
     status = 200 if refusal is None else 400
-    return render(request, "source_form.html", status=status, nav="sources", form=form, page=page)
+    state = web_state(request)
+    checkable = page.get("what") in ("source", "override") and page["name"] in state.live.current.sources
+    return render(
+        request,
+        template,
+        status=status,
+        nav="sources",
+        form=form,
+        page=page,
+        checkable=checkable,
+        check=state.check,
+    )
 
 
 def _found(page: dict[str, Any] | None) -> dict[str, Any]:

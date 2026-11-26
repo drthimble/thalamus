@@ -20,6 +20,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, ConfigError, PositiveDuration, StrictModel, parse_section
 from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.core.guard import Guard
+from thalamus.core.privacy import exc_info
 from thalamus.core.semantic import SemanticError, TeiClient, semantic_client
 from thalamus.core.source import Source, SourceError, elapsed_ms
 
@@ -27,6 +28,7 @@ log = logging.getLogger(__name__)
 
 NAME = "memory"  # tool memory_search_all: no source may carry this name
 TOOL = f"{NAME}_search_all"
+NEEDS_SEMANTIC = "[search_all] needs [semantic] (the common reranker)"
 MIN_QUERY = 3
 MAX_TITLE = 100  # characters of a hit's title put before each of its windows as context
 MIN_WORD = 4  # characters of a query word that counts when a long hit chooses its windows
@@ -47,14 +49,24 @@ class Searchable(Protocol):
 class SearchAllConfig(StrictModel):
     """The optional `[search_all]` section."""
 
-    purpose: str = Field(min_length=1)  # hand-curated like a source purpose: tool description and instructions
-    timeout: PositiveDuration = 20.0  # per source; Hindsight and LightRAG rerank internally
-    rerank_timeout: PositiveDuration = 15.0  # the common rerank (~64 texts instead of the wiki search's 20)
-    rerank_texts: int = Field(64, ge=1, le=256)  # texts per common rerank; lower it for a slow reranker
-    # Unset: pure score order. Set: after the common rerank each source that answered but has no hit among the `limit`
-    # results gets its best hit in, if that scores at least this (it replaces the lowest result of a source with
-    # several). No bounds: the scales of rerankers differ (0-1 for bge-reranker-v2-m3 via vLLM/LiteLLM, raw elsewhere).
-    source_min_score: float | None = None
+    purpose: str = Field(
+        min_length=1,
+        description="Hand-curated like a source purpose: the tool description and instructions of memory_search_all.",
+    )
+    timeout: PositiveDuration = Field(20.0, description="Per source; Hindsight and LightRAG rerank internally.")
+    rerank_timeout: PositiveDuration = Field(
+        15.0, description="The common rerank (~64 texts instead of the wiki search's 20)."
+    )
+    rerank_texts: int = Field(
+        64, ge=1, le=256, description="Texts per common rerank; lower it for a slow reranker."
+    )
+    source_min_score: float | None = Field(
+        None,
+        description="Unset: pure score order. Set: after the common rerank each source that answered but has no hit "
+        "among the `limit` results gets its best hit in, if that scores at least this (it replaces the lowest result "
+        "of a source with several). No bounds: the scales of rerankers differ (0-1 for bge-reranker-v2-m3 via "
+        "vLLM/LiteLLM, raw elsewhere).",
+    )
 
 
 def windows(text: str, size: int) -> list[str]:
@@ -201,7 +213,7 @@ class SearchAll:
                 if isinstance(exc, SourceError):  # its text is meant for clients
                     message = f"{name}: {exc}"
                 else:  # masked like an unexpected tool error; the details go to the log
-                    log.warning("%s: source %s failed", TOOL, name, exc_info=exc)
+                    log.warning("%s: source %s failed: %s", TOOL, name, type(exc).__name__, exc_info=exc_info(exc))
                     message = f"{name}: failed"
                 warnings.append(Notice("source_failed", message))
                 report.append(f"{name} failed")
@@ -307,7 +319,7 @@ def build_search_all(app: AppConfig, sources: list[Source]) -> SearchAll | None:
         return None
     config = parse_section(SearchAllConfig, app.search_all, "[search_all]")
     if app.semantic is None:
-        raise ConfigError("[search_all] needs [semantic] (the common reranker)")
+        raise ConfigError(NEEDS_SEMANTIC)
     if any(source.name == NAME for source in sources):
         raise ConfigError(f"no source may be named {NAME!r} with [search_all]: tool {TOOL}")
     searchable = [source for source in sources if isinstance(source, Searchable)]

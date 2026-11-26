@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, model_validator
 
 from thalamus.core.access import CLIENT
 from thalamus.core.envelope import Envelope, Item
+from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.forge import Forge
@@ -288,10 +289,12 @@ class WikiWriter:
     def _log_orphan(self, task: asyncio.Task) -> None:
         if task.cancelled():
             log.warning("%s: a write was cancelled after its caller gave up", self.name)
-        elif task.exception() is not None:
-            log.warning("%s: a write failed after its caller gave up: %s", self.name, task.exception())
+        elif (exc := task.exception()) is not None:
+            log.warning(
+                "%s: a write failed after its caller gave up: %s: %s", self.name, type(exc).__name__, detail(exc)
+            )
         else:
-            log.info("%s: a write finished after its caller gave up: %s", self.name, task.result().items[0].ref)
+            log.info("%s: a write finished after its caller gave up: %s", self.name, detail(task.result().items[0].ref))
 
     async def _propose(self, client: str, title: str, description: str, changes: list[Change], base: str) -> Envelope:
         done = await self._commit(title, client, changes, base)
@@ -303,7 +306,7 @@ class WikiWriter:
         except GitError as exc:
             raise SourceError(f"{self.name}: {exc}; nothing was written") from None
         await self._push_branch(branch, done.sha)
-        log.info("%s: pushed branch %s (%s)", self.name, branch, done.sha[:10])  # if the pull request is lost
+        log.info("%s: pushed %s (branch %s)", self.name, done.sha[:10], detail(branch))  # if the pull request is lost
         body = _pr_body(description, client, done.changed, done.issues)
         try:
             url = await self.forge.open_pr(branch, self.config.branch, title, body)
@@ -323,9 +326,10 @@ class WikiWriter:
         except GitError:
             problem = await self._rejected(done.sha)
             if problem is not None:
-                log.warning("%s: push of %s (%s) not confirmed: %s", self.name, branch, done.sha[:10], problem)
+                sha = done.sha[:10]
+                log.warning("%s: push of %s not confirmed: %s", self.name, sha, detail(f"{branch}: {problem}"))
                 raise SourceError(problem) from None
-        log.info("%s: pushed %s to %s", self.name, done.sha[:10], branch)
+        log.info("%s: pushed %s to %s", self.name, done.sha[:10], detail(branch))
         await self.mirror.invalidate()  # the next read pulls the new commit
         return self._result(done, done.sha[:10], message, f"Committed {done.sha[:10]} to {branch}.", branch)
 
@@ -417,7 +421,7 @@ class WikiWriter:
                 problem = "nothing was written" + ("" if tip else f" {PUSH_HINT}")  # no branch: the remote refused
             except GitError:
                 problem = f"branch {branch} may exist, look before calling again"
-            log.warning("%s: push of %s (%s) not confirmed: %s; %s", self.name, branch, sha[:10], exc, problem)
+            log.warning("%s: push of %s not confirmed: %s", self.name, sha[:10], detail(f"{branch}: {exc}; {problem}"))
             raise SourceError(f"{self.name}: {exc}; {problem}") from None
 
     async def _rejected(self, sha: str) -> str | None:

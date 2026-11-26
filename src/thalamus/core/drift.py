@@ -8,12 +8,14 @@ import json
 import logging
 import os
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Notice
-from thalamus.core.source import cancel
+from thalamus.core.privacy import detail
+from thalamus.core.source import SourceStatus, cancel
 
 log = logging.getLogger(__name__)
 
@@ -46,12 +48,15 @@ class HasContract(Protocol):
 
 class DriftWatch:
     """The drift check of one source: at start and then every `interval` in the background, and the
-    `upstream_drift` notice for every envelope of the source while a used upstream tool is missing or changed."""
+    `upstream_drift` notice for every envelope of the source while a used upstream tool is missing or changed.
+    A failing check is the source's health: since when it fails in a row, and with what."""
 
     def __init__(self, source: HasContract, interval: float):
         self._source = source
         self._interval = interval
         self.report = DriftReport()
+        self.failing_since: datetime | None = None  # UTC, the first failed check in a row; None after one that worked
+        self.failure: str | None = None  # the exception class of the last failed check
         self._task: asyncio.Task | None = None
 
     async def current(self) -> DriftReport:
@@ -60,8 +65,16 @@ class DriftWatch:
         return compare(load_lock(source.lock_path), await source.contract(), set(source.used_by))
 
     async def check(self) -> DriftReport:
-        """`current`, kept for `notices` and logged; raises like `current` (the loop retries)."""
-        report = await self.current()
+        """`current`, kept for `notices` and logged; raises like `current` (the loop retries). A failure sets
+        `failing_since` (only the first in a row) and `failure`, a success clears both."""
+        try:
+            report = await self.current()
+        except Exception as exc:
+            if self.failing_since is None:
+                self.failing_since = datetime.now(UTC)
+            self.failure = type(exc).__name__
+            raise
+        self.failing_since = self.failure = None
         self.report = report
         name = self._source.name
         if report.missing:
@@ -81,6 +94,12 @@ class DriftWatch:
         message = f"Upstream tools changed ({names}): facade update due – thalamus upstream diff {self._source.name}"
         return [Notice("upstream_drift", message)]
 
+    def status(self) -> SourceStatus:
+        """The source's status for the app: unreachable since the first failed check in a row, else ready."""
+        if self.failing_since is not None:
+            return SourceStatus("unreachable", self.failure, self.failing_since)
+        return SourceStatus("ready")
+
     @property
     def running(self) -> bool:
         return self._task is not None
@@ -99,7 +118,7 @@ class DriftWatch:
                 await self.check()
                 delay = self._interval
             except Exception as exc:
-                log.warning("%s: drift check failed: %r", self._source.name, exc)
+                log.warning("%s: drift check failed: %s: %s", self._source.name, type(exc).__name__, detail(exc))
                 delay = min(RETRY_AFTER_FAILURE, self._interval)
             await asyncio.sleep(delay)
 

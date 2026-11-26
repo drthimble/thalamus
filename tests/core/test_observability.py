@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from thalamus.core.observability import CallLog, read_recent
+from thalamus.core.observability import CallLog, read_all, read_recent
 
 
 def test_write_appends_json_lines(tmp_path):
@@ -100,3 +100,10 @@ def test_read_recent_reads_what_call_log_writes(tmp_path):
     for i in range(5):
         log.write({"i": i})
     assert [e["i"] for e in read_recent(path)] == [4, 3]  # calls.jsonl and calls.jsonl.1, not the older ones
+
+
+def test_read_all_oldest_first_across_rotation(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    _lines(path.with_name("calls.jsonl.1"), [{"i": 0}, {"i": 1}])
+    path.write_text('{"i": 2}\n{"i": 3, "half\n[1]\n{"i": 4}\n', encoding="utf-8")
+    assert [e["i"] for e in read_all(path)] == [0, 1, 2, 4]

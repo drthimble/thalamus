@@ -141,5 +141,5 @@ async def test_an_unexpected_failure_is_logged_once_per_head(v2_remote, tmp_path
     await check.current()
     [notice] = check.notices(check.mirror.head)
     assert "unexpected error, see the server log" in notice.message and "boom" not in notice.message
-    assert "facts_wiki: wiki check failed" in caplog.text and "RuntimeError: boom" in caplog.text
+    assert "facts_wiki: wiki check failed: RuntimeError" in caplog.text and "boom" not in caplog.text
     assert check.kick() is None  # no new run until the next HEAD

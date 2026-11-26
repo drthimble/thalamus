@@ -1,7 +1,7 @@
 /* The look of Spine's app (knowledge-pipeline v2/develop, spine_app/web/static/app.css), copied, as far as
    Thalamus's pages need it. The window fills the tab. System fonts only, no images from outside. Sections: tokens,
-   base, frame (sidebar, main column, page head), controls, cards and rows, messages, forms, folds, tables, pages
-   without the sidebar, narrow windows. */
+   base, frame (sidebar, main column, page head), controls, cards and rows, messages, forms, the run panel, folds,
+   tables, pages without the sidebar, narrow windows. */
 
 /* --- tokens ---------------------------------------------------------------------------------
    Text on any background of the page (white, the sidebar's, a chip's, a note's) has at least
@@ -101,7 +101,6 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .row .d{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* A line that lists (the tools of a source) wraps rather than cut an entry off. */
 .row .d.list{white-space:normal;overflow-wrap:anywhere}
-.row.top-aligned{align-items:flex-start}
 .card-h form,.row form{margin:0}
 /* A row with buttons (acts, Spine's sink row): they wrap below its facts, as one group, rather
    than squeeze them. */
@@ -151,6 +150,19 @@ details.advanced .field .chip{margin-left:4px}
 .help.plain{padding:0}
 .help pre{margin:6px 0 0;padding:8px 10px;background:var(--soft);border:1px solid var(--line2);border-radius:6px;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 
+/* --- the run panel (Spine's): the check of a source or of [semantic] (_check.html), its state
+   with "Copy", its output folded under "Output" (details.run-out, its marker that of
+   details.fold). The output box scrolls from its end (column-reverse), so the newest line stays
+   in view; while the check runs it has a fixed height, its text starting at the top. */
+.run{margin:0 0 24px}
+.run-head{display:flex;align-items:center;gap:10px}
+.run-state{font-size:12px;color:var(--muted)}
+details.run-out>summary{display:flex;align-items:center;gap:10px;list-style:none;padding:8px 16px;border-top:1px solid var(--line2);font-size:12px;color:var(--muted);cursor:pointer}
+.card .out{display:flex;flex-direction:column-reverse;max-height:320px;overflow:auto;border-top:1px solid var(--line2);background:var(--soft)}
+.card .out.running{height:320px}
+.out pre{margin:0;padding:10px 16px;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+.out.running pre{margin-bottom:auto}
+
 /* --- folds (no JavaScript). A card folds (details.fold): its summary is the card's head, a
    marker, the title and, while closed, one line of state. Open or closed the head keeps its
    height, so it does not jump. A tool of the card (card-tools) is in the card's body, placed in
@@ -160,9 +172,9 @@ details.advanced .field .chip{margin-left:4px}
 details.fold{position:relative}
 details.fold>summary{list-style:none;justify-content:flex-start;gap:10px;min-height:53px;padding:10px 16px;border-radius:11px;cursor:pointer}
 details.fold[open]>summary{border-radius:11px 11px 0 0}
-details.fold>summary::-webkit-details-marker{display:none}
-details.fold>summary::before{content:"";flex:none;width:6px;height:6px;margin:0 2px 0 1px;border:solid var(--faint);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}
-details.fold[open]>summary::before{transform:rotate(45deg)}
+details.fold>summary::-webkit-details-marker,details.run-out>summary::-webkit-details-marker{display:none}
+details.fold>summary::before,details.run-out>summary::before{content:"";flex:none;width:6px;height:6px;margin:0 2px 0 1px;border:solid var(--faint);border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);transition:transform .15s}
+details.fold[open]>summary::before,details.run-out[open]>summary::before{transform:rotate(45deg)}
 details.fold>summary h3{flex:none}
 details.fold>summary .state{min-width:0;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 details.fold[open]>summary .state{display:none}
@@ -174,17 +186,26 @@ details.edit.add>summary{padding-top:10px}
 .help details.more{margin-top:8px}
 .help details.more>summary{width:max-content;max-width:100%;font-size:12px;color:var(--link);cursor:pointer}
 
+/* --- tiles (Spine's overview): three in a row above the cards; a number each, lines below it --- */
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:24px}
+.stat{background:var(--soft);border:1px solid var(--line2);border-radius:12px;padding:14px 16px}
+.stat .k{font-size:12px;color:var(--muted)}
+.stat .v{display:block;font-size:26px;font-weight:600;letter-spacing:-.02em;margin-top:2px}
+.stat .s{font-size:12px;color:var(--faint)}
+.stat .err{color:var(--red);overflow-wrap:anywhere}
+.stats>*{min-width:0}
+
 /* --- tables (Spine's table of chats): the sources, the tokens, the log. The filter above the
    list. The main cell (title) keeps a readable width; minor columns go on a narrow window. */
 form.filter{margin:14px 0 20px}
+.row form.filter{margin:0;flex:1}   /* the filter in its card's row (the log's calls) */
 .table-wrap{overflow-x:auto;position:relative}   /* holds the .sr of its head */
 table.list{width:100%;border-collapse:collapse;font-size:13px}
 table.list th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;padding:6px 10px;border-top:1px solid var(--line2)}
 table.list td{padding:8px 10px;border-top:1px solid var(--line2);vertical-align:top}
 table.list th:first-child,table.list td:first-child{padding-left:16px;width:1%}
 table.list td.title{width:100%;min-width:12em;overflow-wrap:anywhere}
-table.list td.title .sub{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
-table.list td .act{display:block;margin-top:2px;font-size:12px}   /* a row's link to its form */
+table.list td.title .sub,.row .d .sub{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
 table.list td:not(.title):not(:first-child){white-space:nowrap;color:var(--muted)}
 
 /* --- a page without the sidebar: the locked page, the refused request ------------------------ */
@@ -196,6 +217,7 @@ table.list td:not(.title):not(:first-child){white-space:nowrap;color:var(--muted
 /* --- narrow windows ---------------------------------------------------------------------------- */
 @media (max-width:1020px){
   .window{grid-template-columns:200px 1fr}
+  .stats{grid-template-columns:repeat(2,1fr)}
 }
 /* Narrow: the sidebar becomes a bar on top, so "Quit" stays at hand; a table shows its main
    columns, not its minor ones. */
@@ -210,6 +232,7 @@ table.list td:not(.title):not(:first-child){white-space:nowrap;color:var(--muted
   .main{padding:20px 16px}
   .top{flex-direction:column;align-items:flex-start}
   .tools{align-items:flex-start;text-align:left}
+  .stats{grid-template-columns:1fr}
   table.list .minor{display:none}
   .card-tools{position:static;padding:0 16px 8px}
   .row:has(>.acts){flex-wrap:wrap}             /* a row's buttons below it */

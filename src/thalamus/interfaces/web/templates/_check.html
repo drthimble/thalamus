@@ -1,0 +1,28 @@
+{# The panel of the app's check (web.check), after Spine's run panel (_run.html): under the head
+   of the page Sources and of its forms, once there was a check. Its head: what is checked, the
+   state in words with the time it started, "Copy" of the output. The output (the check's log
+   lines, then its result lines, autoescaped text) folds under "Output": closed while it runs,
+   open once it ended with a warning or a failure. While the check runs, htmx fetches the panel
+   anew every second (GET /check renders this file alone: the call below) and replaces it.
+   Without a check the panel is an empty section. #}
+{% from "_ui.html" import copy_button %}
+{% macro check_panel(check) -%}
+{% if check %}
+{%- set words = {"running": t("check.state.running"), "ok": t("check.state.ok"),
+                 "warn": t("check.state.warn"), "fail": t("check.state.fail")} -%}
+{%- set running = check.state == "running" -%}
+<section class="card run" id="check" data-card="check" data-check="{{ check.state }}"{% if running %} hx-get="/check" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <div class="card-h">
+    <h3>{{ t("check.title", what=check.title) }}</h3>
+    <div class="run-head">
+      <div class="run-state" data-state>{{ words[check.state] }} · {{ t("check.started", time=check.started.astimezone().strftime("%H:%M:%S")) }}</div>
+      {{ copy_button("check-out") }}
+    </div>
+  </div>
+  <details class="run-out"{% if check.state in ("warn", "fail") %} open{% endif %}><summary>{{ t("check.output") }}</summary>
+    <div class="out{% if running %} running{% endif %}"><pre id="check-out">{{ check.lines|join("\n") }}</pre></div>
+  </details>
+</section>
+{%- else %}<section id="check"></section>{% endif %}
+{%- endmacro %}
+{{ check_panel(check) }}

@@ -8,6 +8,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from thalamus.core.config import AppConfig, ConfigError, StrictModel
+from thalamus.core.privacy import exc_info
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import NAME as SEARCH_ALL
 from thalamus.core.search_all import TOOL as SEARCH_ALL_TOOL
@@ -77,7 +78,7 @@ def build_sources(
             except Exception as exc:  # its message may hold a value: name only the type, log the rest
                 if own:
                     raise
-                log.warning("building source %s failed", name, exc_info=True)
+                log.warning("building source %s failed: %s", name, type(exc).__name__, exc_info=exc_info(exc))
                 warnings.append(f"{spec.origin}: source {name!r} skipped: {type(exc).__name__}")
                 continue
         clashes = accept_tools([source], taken)
