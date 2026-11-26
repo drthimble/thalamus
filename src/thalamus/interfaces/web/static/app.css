@@ -120,6 +120,12 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .note.inset{margin:0 16px 10px}
 .row .note.inset{margin:8px 0 0}
 
+/* The tab bar under a page's head (Spine's settings): plain links, the page shown underlined. */
+.tabs{display:flex;flex-wrap:wrap;gap:0 22px;margin:-8px 0 22px;border-bottom:1px solid var(--line)}
+.tabs a{padding:6px 0 8px;margin-bottom:-1px;border-bottom:2px solid transparent;color:var(--muted);text-decoration:none;font-size:13.5px}
+.tabs a[aria-current=page]{color:var(--text);font-weight:500;border-bottom-color:var(--text)}
+.tabs .chip{margin-left:6px}
+
 /* --- forms: the cards' forms, one form in a row, help below. A fieldset only groups (and
    disables) a form's controls. */
 .row.form>fieldset{flex:1}

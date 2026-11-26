@@ -1,8 +1,8 @@
-"""The page "Sources" (GET /sources): the sources of the live state and their connections, with links to the forms
-of sources_edit (plan 16, task 9), which return here with `?saved=1`.
+"""The data of the page "Sources" (sources_render renders it, sources_page routes it): the sources of the live state
+and their connections, and the file's own sections.
 
 As Spine's queries/: the page's data comes from functions without a request (source_rows, connection_rows,
-file_settings); the route only renders. No token value ever reaches the page: only where a token comes from, in one
+file_settings). No token value ever reaches the page: only where a token comes from, in one
 set of words for sources and connections: "set" (a token of its own), "env:<NAME>" (an environment variable),
 "connection" (a source's connection's), "none". A URL is shown without its userinfo: `[semantic]` is not
 checked when the file loads."""
@@ -16,20 +16,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
 
-from starlette.requests import Request
-from starlette.responses import Response
-from starlette.routing import Route
 
-from thalamus.core import lan
 from thalamus.core.config import ENV_NAME, AppConfig, source_kind
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY, WikiConnection
 from thalamus.core.envelope import Trust
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.source import SourceStatus, source_status
-from thalamus.core.stand import Live, Stand, rights_warnings
+from thalamus.core.stand import Live, Stand
 from thalamus.interfaces.web.fields import flatten
-from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.state import web_state
 
 # The file's own sections: [semantic] and [search_all] have forms (settings_edit), [server] is changed by hand.
 FILE_SECTIONS = ("server", "semantic", "search_all")
@@ -217,26 +211,3 @@ def file_settings(config: AppConfig) -> dict[str, FileSection]:
     """`[server]` (its effective values), `[semantic]` and `[search_all]` (as written; not present if absent)."""
     raw = {"server": config.server.model_dump(), "semantic": config.semantic, "search_all": config.search_all}
     return {name: FileSection(name, raw[name] is not None, _settings(raw[name] or {})) for name in FILE_SECTIONS}
-
-
-async def page(request: Request) -> Response:
-    state = web_state(request)
-    live = state.live
-    stand = live.current  # the state source_rows reads too: it takes live.current before its first await
-    return render(
-        request,
-        "sources.html",
-        nav="sources",
-        sources=await source_rows(live),
-        connections=connection_rows(stand),
-        settings=file_settings(stand.config),
-        warnings=[*stand.warnings, *rights_warnings(live.access, stand.info)],  # rights change without a reload
-        notices=live.notices[::-1],
-        last_error=live.last_error,
-        saved=request.query_params.get("saved") == "1",  # back from a form's save: did the reload take it?
-        check=state.check,
-        interpreter=lan.interpreter(),  # the Local Network hint names it
-    )
-
-
-routes = [Route("/sources", page)]

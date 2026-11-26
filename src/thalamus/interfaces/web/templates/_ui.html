@@ -28,6 +28,16 @@
 </div>
 {%- endmacro %}
 
+{# The tab bar under a page's head (Spine's settings.html): plain links, `items` a list of (key, title, href), the
+   one of `current` marked (aria-current), each key in `attention` with the red chip "needs attention". #}
+{% macro tabs(items, current, attention=(), label=none) -%}
+<div class="tabs" role="navigation"{% if label %} aria-label="{{ label }}"{% endif %}>
+  {%- for key, title, href in items %}
+  <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ title }}{% if key in attention %}<span class="chip red" data-chip>{{ t("ui.attention") }}</span>{% endif %}</a>
+  {%- endfor %}
+</div>
+{%- endmacro %}
+
 {# A card: its head with the title (and "Copy" of the element `copy` names), the caller its
    body. #}
 {% macro card(title, card=none, id=none, copy=none) -%}

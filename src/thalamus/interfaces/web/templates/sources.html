@@ -1,4 +1,5 @@
-{# The page Sources (web.sources), in Spine's rows and chips (_forms.html sink_row, the
+{# The page Sources (web.sources_render), in three tabs (Connections, Sources, Search & server: `tab`, the tab
+   bar under what went wrong) and in Spine's rows and chips (_forms.html sink_row, the
    overview's card Targets): above, what went wrong (the last error of a reload, the live state's
    warnings with those of the rights as they are now, the notices of removed sources, newest
    first); then the page's help and the cards Sources, Connections, Semantic search
@@ -13,7 +14,7 @@
    card of [semantic], once set up, have "Check"; the panel of the last check (_check.html) stands
    under the head. #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, note, card, more, check_button %}
+{% from "_ui.html" import page_head, note, card, more, check_button, tabs %}
 {% from "_check.html" import check_panel %}
 {% block title %}{{ t("sources.title") }}{% endblock %}
 {% block head %}{{ page_head(t("sources.title")) }}{{ check_panel(check) }}{% endblock %}
@@ -96,6 +97,8 @@
 {% if warnings %}{% call note("warn", t("sources.warnings")) %}<ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
 {% if notices %}{% call note("info", t("sources.notices")) %}<ul>{% for notice in notices %}<li data-notice="{{ notice.name }}">{{ t("sources.notice.removed", name=notice.name) }} ({{ origin_name(notice.origin) }}){% if notice.users %}, {{ t("sources.notice.granted", users=notice.users|join(", ")) }}{% endif %}</li>{% endfor %}</ul>{% endcall %}{% endif %}
 
+{% set items = [("connections", t("sources.tabs.connections"), "/sources/connections"), ("sources", t("sources.tabs.sources"), "/sources"), ("search", t("sources.tabs.search"), "/sources/search")] %}
+{{ tabs(items, tab, attention, t("sources.tabs.label")) }}
 <div class="stack">
 <div class="help plain" data-help>
   <p>{{ t("sources.help") }}</p>
@@ -106,6 +109,7 @@
   {% endcall %}
 </div>
 
+{% if tab == "sources" %}
 {% call card(t("sources.list.title"), card="sources", id="sources") %}
 {% for row in sources %}
 <div class="row" data-source="{{ row.name }}" id="source-{{ row.name }}">
@@ -136,6 +140,8 @@
 </div>
 {% endcall %}
 
+{% endif %}
+{% if tab == "connections" %}
 {% call card(t("sources.connections.title"), card="connections", id="connections") %}
 {% for connection in connections %}
 <div class="row" data-connection="{{ connection.kind }}.{{ connection.name }}"{% if not connection.origin %} id="connection-{{ connection.kind }}-{{ connection.name }}"{% endif %}>
@@ -159,6 +165,8 @@
 </div>
 {% endcall %}
 
+{% endif %}
+{% if tab == "search" %}
 {{ file_card(settings.semantic, t("sources.semantic.title"), t("sources.semantic.help")) }}
 {{ file_card(settings.search_all, t("sources.search_all.title"), t("sources.search_all.help")) }}
 
@@ -172,5 +180,6 @@
 </div>
 <div class="help" data-help><p>{{ t("sources.server.help") }}</p></div>
 {% endcall %}
+{% endif %}
 </div>
 {% endblock %}

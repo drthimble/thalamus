@@ -22,6 +22,7 @@ spine = "Spine"
 
 # Die Bausteine, die alle Seiten teilen (_ui.html).
 [ui]
+attention = "braucht Aufmerksamkeit"
 more = "Mehr dazu"
 # Ein Kopieren-Knopf, und was er kurz sagt, sobald er kopiert hat (app.js).
 copy = "Kopieren"
@@ -45,6 +46,12 @@ notices = "Hinweise"
 saved = "Gespeichert und übernommen."
 # Die Hilfe der Seite über den Karten; die Einzelheiten klappen unter „Mehr dazu“ (sources.more).
 help = "Was Thalamus den Agenten anbietet. Eine Verbindung sagt, wie Thalamus einen Dienst erreicht; eine Quelle, was es daraus anbietet: ihre Werkzeuge, ihren Zweck und wie weit man ihr traut."
+
+[sources.tabs]
+label = "Bereiche der Seite Quellen"
+connections = "Verbindungen"
+sources = "Quellen"
+search = "Suche & Server"
 
 [sources.more]
 includes = "Eine eingebundene Datei (include = [...], etwa Spines spine.toml) bringt eigene Verbindungen und Quellen mit; die eigene Datei ändert sie nicht. Ihre Quellen und Verbindungen tragen ihren Namen."

@@ -23,6 +23,7 @@ spine = "Spine"
 
 # The building blocks every page shares (_ui.html).
 [ui]
+attention = "needs attention"
 more = "More"
 # A copy button, and what it says for a moment once it has copied (app.js).
 copy = "Copy"
@@ -46,6 +47,12 @@ notices = "Notices"
 saved = "Saved and applied."
 # The page's help above the cards; the details fold under "More" (sources.more).
 help = "What Thalamus offers the agents. A connection says how Thalamus reaches a service; a source, what it offers from it: its tools, its purpose and how far to trust it."
+
+[sources.tabs]
+label = "Parts of the page Sources"
+connections = "Connections"
+sources = "Sources"
+search = "Search & server"
 
 [sources.more]
 includes = "An included file (include = [...], such as Spine's spine.toml) brings connections and sources of its own; the own file does not change it. Its sources and connections show its name."

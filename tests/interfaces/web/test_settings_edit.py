@@ -147,7 +147,7 @@ async def test_unknown_section_is_404(make_web, login, post):
 
 async def test_sources_page_links_settings(make_web, login):
     state, client, _ = await _open(make_web, login)
-    page = (await client.get("/sources")).text
+    page = (await client.get("/sources/search")).text
     for section in ("semantic", "search_all"):
         assert f'href="/settings/{section}"' in page
         assert (await client.get(f"/settings/{section}")).status_code == 200

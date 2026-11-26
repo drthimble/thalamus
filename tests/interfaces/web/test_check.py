@@ -244,7 +244,7 @@ async def test_sources_rows_have_check_buttons(make_web, login):
     assert "/check/" not in (await client.get("/sources/connection/wikis/w")).text
 
     _, client = await _open(make_web, login, TOML + SEMANTIC)
-    assert 'action="/check/semantic"' in (await client.get("/sources")).text
+    assert 'action="/check/semantic"' in (await client.get("/sources/search")).text
     assert 'action="/check/semantic"' in (await client.get("/settings/semantic")).text
     assert "/check/" not in (await client.get("/settings/search_all")).text
 

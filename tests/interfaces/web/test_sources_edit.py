@@ -89,7 +89,8 @@ async def test_create_connection_and_source(make_web, login, post):
     assert doc["sources"]["team2_wiki"] == {"wiki": "team2", "purpose": "Team wiki."}
     assert "team2_wiki" in state.live.current.sources
     page = (await client.get("/sources?saved=1")).text
-    assert "Saved and applied" in page and 'id="source-team2_wiki"' in page and 'id="connection-wikis-team2"' in page
+    assert "Saved and applied" in page and 'id="source-team2_wiki"' in page
+    assert 'id="connection-wikis-team2"' in (await client.get("/sources/connections")).text
 
 
 async def test_comment_in_file_survives_save(make_web, login, post):
@@ -313,6 +314,7 @@ async def test_source_form_shows_advanced_part_and_links(make_web, login):
     assert "Erweitert" in german and "Vorgabe: 1m" in german
     page = (await client.get("/sources")).text
     assert 'href="/sources/source/hs"' in page and 'href="/sources/override/team"' in page
+    page = (await client.get("/sources/connections")).text
     assert 'href="/sources/connection/hindsight/mini"' in page and 'href="/sources/connection/new?kind=wikis"' in page
     assert 'href="/sources/connection/wikis/team"' not in page  # an included connection has no form
 
