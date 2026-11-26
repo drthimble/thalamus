@@ -10,7 +10,7 @@ from fakes import FakeSource
 from markupsafe import escape
 
 from thalamus.app.instance import LOG_NAME
-from thalamus.core.observability import read_all, read_recent
+from thalamus.core.observability import read_all
 from thalamus.core.source import SourceStatus
 from thalamus.interfaces.web import log
 
@@ -219,15 +219,16 @@ async def test_log_read_off_the_event_loop(make_web, login, monkeypatch):
     _, client = await _open(make_web, login)
     threads = []
 
-    def recent(path, limit):
-        threads.append(threading.current_thread())
-        return read_recent(path, limit)
-
     def every(path):
         threads.append(threading.current_thread())
         return read_all(path)
 
-    monkeypatch.setattr(log, "read_recent", recent)
     monkeypatch.setattr(log, "read_all", every)
     assert "q_first" in (await client.get("/log")).text and "q_first" in (await client.get("/log/rows")).text
-    assert len(threads) == 3 and threading.main_thread() not in threads  # /mcp is served on the loop meanwhile
+    assert len(threads) == 2 and threading.main_thread() not in threads  # /mcp is served on the loop meanwhile
+
+
+def test_log_view_takes_the_latest_entries_newest_first(monkeypatch):
+    monkeypatch.setattr(log, "READ", 3)
+    view = log.log_view([{"tool": f"t{i}"} for i in range(5)], {})
+    assert [row.tool for row in view.rows] == ["t4", "t3", "t2"] and view.read == 3 and not view.unreadable
