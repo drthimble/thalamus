@@ -83,6 +83,18 @@ def to_tool_result(envelope: Envelope) -> ToolResult:
     )
 
 
+def only_sources(result: ToolResult, readable: frozenset[str]) -> ToolResult:
+    """`result` of a mixed-source tool (memory_search_all) without the items whose `meta.source` is not in
+    `readable`: a job's caller may have lost a right since the call started."""
+    data = result.structured_content if isinstance(result.structured_content, dict) else {}
+    items = data.get("items", [])
+    kept = [item for item in items if item.get("meta", {}).get("source") in readable]
+    if len(kept) == len(items):
+        return result
+    data = {**data, "items": kept}
+    return ToolResult(content=[TextContent(type="text", text=render_text(data))], structured_content=data)
+
+
 def ticket_result(job: Job, running_s: float, keep_s: float) -> ToolResult:
     """Answer to a call that outlasts the client's `wait`: where and how to fetch the result later."""
     text = (

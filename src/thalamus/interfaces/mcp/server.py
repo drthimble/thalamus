@@ -36,7 +36,7 @@ from thalamus.core.search_all import TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
 from thalamus.core.stand import Live, Stand
 from thalamus.interfaces.mcp.jobs import Job, JobStore, Owner
-from thalamus.interfaces.mcp.render import jobs_result, ticket_result, to_tool_result
+from thalamus.interfaces.mcp.render import jobs_result, only_sources, ticket_result, to_tool_result
 
 logger = logging.getLogger(__name__)
 
@@ -408,13 +408,18 @@ class LiveTools(Provider):
         if not job.strip():
             return jobs_result(self.jobs.jobs(owner), self.jobs.clock())
         found = self.jobs.get(owner, job)
-        if found is None:
+        # Rights are checked again: a job's result is only for a caller who may still use its tool.
+        stand = self.live.current
+        offer = self._offers_of(stand).get(found.tool) if found is not None else None
+        grant = resolve_rights(principal.bundles, stand.info)
+        if found is None or offer is None or not offer.permitted(grant):
             raise ToolError(f'unknown or expired job "{job.strip()}"; fetch_result() lists your jobs')
         await asyncio.wait({found.task}, timeout=principal.wait)
         if not found.task.done():
             return ticket_result(found, self.jobs.clock() - found.started, self.jobs.ttl)
         try:
-            return _result(found.tool, found.task)  # jobs close only with the server: a cancel is the guard's
+            result = _result(found.tool, found.task)  # jobs close only with the server: a cancel is the guard's
+            return result if offer.source is not None else only_sources(result, grant.read)
         except ToolError:
             raise
         except Exception as exc:  # masked like a direct call; details logged at job end
