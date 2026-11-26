@@ -30,6 +30,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Trust
 from thalamus.core.observability import CallLog
+from thalamus.core.privacy import log_queries
 from thalamus.core.search_all import TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
 from thalamus.core.stand import Live, Stand
@@ -41,7 +42,7 @@ logger = logging.getLogger(__name__)
 # Our own limit (`_call`, Capability.timeout) gives the client a readable message. FastMCP's anyio limit, this much
 # later, stays the hard bound for handlers that swallow one cancellation: anyio re-cancels, asyncio.timeout does not.
 TIMEOUT_GRACE = 2.0
-MAX_LOGGED_CHARS = 200  # per string in logged arguments: write tools carry whole pages
+MAX_LOGGED_CHARS = 200  # per string in logged arguments (write tools carry whole pages) and error messages
 FETCH = "fetch_result"
 
 FETCH_DESCRIPTION = (
@@ -95,12 +96,24 @@ def _write(log: CallLog, entry: dict) -> None:
         logger.warning("call log write failed", exc_info=True)
 
 
+def _source_of(live: Live, tool: str) -> str | None:
+    """The source that offers `tool` on the current Stand; None for memory_search_all and fetch_result."""
+    for name, source in live.current.sources.items():
+        if any(cap.name == tool for cap in source.capabilities()):
+            return name
+    return None
+
+
 def _failed(exc: BaseException) -> dict[str, str]:
     """Call-log fields of a call that ended with `exc`; a ToolError counts with the failure it wraps (SourceError, the
-    time limit, a masked bug)."""
+    time limit, a masked bug). Only a SourceError's message is logged: Thalamus' own text, by contract without the
+    values of a call; any other text may echo them."""
     cause = exc.__cause__ if isinstance(exc, ToolError) and exc.__cause__ is not None else exc
     outcome = "cancelled" if isinstance(exc, asyncio.CancelledError) else "error"
-    return {"outcome": outcome, "error": type(cause).__name__}
+    fields = {"outcome": outcome, "error": type(cause).__name__}
+    if isinstance(cause, SourceError):
+        fields["message"] = str(cause)[:MAX_LOGGED_CHARS]
+    return fields
 
 
 def _answered(result: ToolResult) -> dict:
@@ -115,18 +128,24 @@ def _answered(result: ToolResult) -> dict:
 
 
 class CallLogMiddleware(Middleware):
-    def __init__(self, log: CallLog):
+    """One call-log line per tool call: tool, source, outcome, counts and time. Who called with what (user, token
+    name, arguments) only with `[server] log_queries`."""
+
+    def __init__(self, log: CallLog, live: Live):
         self._log = log
+        self._live = live
 
     async def on_call_tool(self, context: MiddlewareContext, call_next):
         started = time.perf_counter()
-        principal = _principal()
-        entry = {
-            "user": principal.user if principal else None,
-            "token": principal.token if principal else None,
-            "tool": context.message.name,
-            "args": _shorten(dict(context.message.arguments or {})),
-        }
+        tool = context.message.name
+        entry: dict = {"tool": tool, "source": _source_of(self._live, tool)}
+        if log_queries():
+            principal = _principal()
+            entry.update(
+                user=principal.user if principal else None,
+                token=principal.token if principal else None,
+                args=_shorten(dict(context.message.arguments or {})),
+            )
         try:
             result = await call_next(context)
         except BaseException as exc:
@@ -142,10 +161,12 @@ class CallLogMiddleware(Middleware):
         return result
 
 
-def _log_job(log: CallLog, job: Job) -> None:
-    """Call-log line for the end of a job; details of unexpected failures go to the log."""
-    user, token = job.owner
-    entry = {"user": user, "token": token, "tool": job.tool, "job": job.code}
+def _log_job(log: CallLog, live: Live, job: Job) -> None:
+    """Call-log line for the end of a job, user and token only with `[server] log_queries`; details of unexpected
+    failures go to the log."""
+    entry: dict = {"tool": job.tool, "source": _source_of(live, job.tool), "job": job.code}
+    if log_queries():
+        entry["user"], entry["token"] = job.owner
     task = job.task
     if task.cancelled():
         entry["outcome"] = "cancelled"
@@ -400,7 +421,7 @@ def build_server(
     # Clients must not be able to inject trace context that our upstream clients would propagate.
     fastmcp.settings.telemetry_mode = "off"
     jobs = JobStore(
-        server.job_ttl, server.max_running_jobs, server.max_jobs, on_done=functools.partial(_log_job, call_log)
+        server.job_ttl, server.max_running_jobs, server.max_jobs, on_done=functools.partial(_log_job, call_log, live)
     )
 
     @lifespan
@@ -415,7 +436,7 @@ def build_server(
         instructions=build_instructions([]),  # replaced per session by InstructionsMiddleware
         version=__version__,
         auth=AccessVerifier(access),
-        middleware=[InstructionsMiddleware(live), CallLogMiddleware(call_log)],
+        middleware=[InstructionsMiddleware(live), CallLogMiddleware(call_log, live)],
         providers=[LiveTools(live, jobs)],
         lifespan=close_jobs,
         mask_error_details=True,

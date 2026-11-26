@@ -73,11 +73,12 @@ def built():
 
 @pytest.fixture
 def config(tmp_path):
-    """Factory: `write(sources, clients=CLIENTS)` writes the config file and returns its path."""
+    """Factory: `write(sources, clients=CLIENTS, log_queries=False)` writes the config file and returns its path."""
     path = tmp_path / "kp.toml"
 
-    def write(sources, clients=CLIENTS):
-        path.write_text(toml(sources, clients), encoding="utf-8")
+    def write(sources, clients=CLIENTS, log_queries=False):
+        switch = "[server]\nlog_queries = true\n\n" if log_queries else ""
+        path.write_text(switch + toml(sources, clients), encoding="utf-8")
         return path
 
     return write
@@ -262,7 +263,7 @@ def principal(user, token, wait=WAIT):
 
 async def test_call_log_has_user_and_token(config, running, tmp_path):
     store = Store({"tok-anna": principal("anna", "laptop", wait=None)})
-    _, mcp = await running(config({"alpha": "Alpha."}), access=store)
+    _, mcp = await running(config({"alpha": "Alpha."}, log_queries=True), access=store)
     async with asgi_client(mcp, auth="tok-anna") as client:
         result = await client.call_tool("alpha_whoami", {"text": "x"})
     assert result.structured_content["items"][0]["content"] == "anna"  # the handler sees the user

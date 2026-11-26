@@ -19,6 +19,7 @@ from thalamus.core.config import AppConfig, ConfigError, load_config
 from thalamus.core.envelope import Trust
 from thalamus.core.guard import Guard, guarded
 from thalamus.core.include import Included
+from thalamus.core.privacy import set_log_queries
 from thalamus.core.registry import SourceBuilder, build_sources
 from thalamus.core.resolve import SourceSpec, read_includes, resolve
 from thalamus.core.search_all import TOOL as SEARCH_ALL_TOOL
@@ -263,9 +264,11 @@ class Live:
 
     async def _switch(self, previous: Stand | None, draft: _Draft) -> None:
         """Publish the new access store; drain and stop the instances of `previous` that `draft` does not carry
-        over, start the new ones, publish the new Stand."""
+        over, start the new ones, publish the new Stand. `[server] log_queries` takes effect at once, unlike the
+        rest of `[server]`."""
         stand = draft.stand
         self.access = draft.access
+        set_log_queries(stand.config.server.log_queries)
         if previous is not None:
             gone = [(name, s) for name, s in previous.sources.items() if stand.sources.get(name) is not s]
             await asyncio.gather(*(self._retire(source, self._guards[name]) for name, source in gone))

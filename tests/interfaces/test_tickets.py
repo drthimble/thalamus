@@ -286,7 +286,7 @@ async def test_fastmcp_limit_is_the_hard_bound_for_a_handler_that_swallows_one_c
 
 async def test_call_log_has_a_pending_line_and_one_when_the_job_ends(log_path):
     source = SlowSource()
-    async with connected(log_path, "tok-desktop", source) as client:
+    async with connected(log_path, "tok-desktop", source, log_queries=True) as client:
         code = await ticket(client)
         source.release.set()
         await fetch(client, code)
@@ -298,7 +298,7 @@ async def test_call_log_has_a_pending_line_and_one_when_the_job_ends(log_path):
     assert (end["user"], end["token"], end["job"], end["items"]) == ("desktop", "desktop", code, 1)
     assert end["ms"] >= WAIT * 1000 - 1  # the job outlived the WAIT before its ticket (-1: ms are cut to whole ones)
     # the fields of a direct call (test_server), but no arguments: those are in the ticket's line
-    assert set(end) == {"ts", "user", "token", "tool", "job", "outcome", "ms", "items", "warnings", "stale"}
+    assert set(end) == {"ts", "user", "token", "tool", "source", "job", "outcome", "ms", "items", "warnings", "stale"}
     assert (last["tool"], last["args"], last["outcome"], last["items"]) == ("fetch_result", {"job": code}, "ok", 1)
 
 

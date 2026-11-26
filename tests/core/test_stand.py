@@ -11,6 +11,7 @@ from thalamus.core.access import GRANT, Grant, TomlClients, hash_token
 from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Envelope, Item, Trust
+from thalamus.core.privacy import log_queries
 from thalamus.core.source import SourceError, cancel
 from thalamus.core.stand import Live, Notice, rights_warnings
 
@@ -627,3 +628,13 @@ async def test_close_stops_every_source(files, fake, started):
     assert all(instance.stopped for instances in fake.instances.values() for instance in instances)
     with pytest.raises(SourceError, match="alpha is being reconfigured"):
         await live.current.sources["alpha"].capabilities()[0].handler("x")
+
+
+async def test_switch_sets_log_queries(files, started):
+    own, _ = files
+    own.write_text(own_file(extra="\n[server]\nlog_queries = true\n"), encoding="utf-8")
+    live = await started(own)
+    assert log_queries()
+    own.write_text(own_file(extra="\n[server]\nlog_queries = false\n"), encoding="utf-8")
+    assert await live.reload()
+    assert not log_queries()
