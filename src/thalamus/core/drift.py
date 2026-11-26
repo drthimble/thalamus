@@ -12,6 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
+from thalamus.core import lan
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Notice
 from thalamus.core.privacy import detail
@@ -49,14 +50,17 @@ class HasContract(Protocol):
 class DriftWatch:
     """The drift check of one source: at start and then every `interval` in the background, and the
     `upstream_drift` notice for every envelope of the source while a used upstream tool is missing or changed.
-    A failing check is the source's health: since when it fails in a row, and with what."""
+    A failing check is the source's health: since when it fails in a row, and with what; with the upstream's `url`
+    also whether macOS's Local Network permission may be the cause (core/lan.py)."""
 
-    def __init__(self, source: HasContract, interval: float):
+    def __init__(self, source: HasContract, interval: float, url: str | None = None):
         self._source = source
         self._interval = interval
+        self._url = url
         self.report = DriftReport()
         self.failing_since: datetime | None = None  # UTC, the first failed check in a row; None after one that worked
         self.failure: str | None = None  # the exception class of the last failed check
+        self.local_network = False  # the last failure: a connection to a local address on macOS (lan.applies)
         self._task: asyncio.Task | None = None
 
     async def current(self) -> DriftReport:
@@ -66,15 +70,26 @@ class DriftWatch:
 
     async def check(self) -> DriftReport:
         """`current`, kept for `notices` and logged; raises like `current` (the loop retries). A failure sets
-        `failing_since` (only the first in a row) and `failure`, a success clears both."""
+        `failing_since` (only the first in a row), `failure` and `local_network`, a success clears them. The hint
+        about the Local Network permission is logged when a failure first qualifies for it."""
         try:
             report = await self.current()
         except Exception as exc:
             if self.failing_since is None:
                 self.failing_since = datetime.now(UTC)
             self.failure = type(exc).__name__
+            was = self.local_network
+            self.local_network = self._url is not None and lan.applies(self._url, exc)
+            if self.local_network and not was:
+                log.warning(
+                    "%s: no route to a local address; if this Mac reaches it from Terminal, allow Local "
+                    "Network for %s (System Settings > Privacy & Security > Local Network)",
+                    self._source.name,
+                    lan.interpreter(),
+                )
             raise
         self.failing_since = self.failure = None
+        self.local_network = False
         self.report = report
         name = self._source.name
         if report.missing:
@@ -97,7 +112,7 @@ class DriftWatch:
     def status(self) -> SourceStatus:
         """The source's status for the app: unreachable since the first failed check in a row, else ready."""
         if self.failing_since is not None:
-            return SourceStatus("unreachable", self.failure, self.failing_since)
+            return SourceStatus("unreachable", self.failure, self.failing_since, self.local_network)
         return SourceStatus("ready")
 
     @property

@@ -20,6 +20,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
+from thalamus.core import lan
 from thalamus.core.config import ENV_NAME, AppConfig, source_kind
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY, WikiConnection
 from thalamus.core.envelope import Trust
@@ -236,6 +237,7 @@ async def page(request: Request) -> Response:
         last_error=live.last_error,
         saved=request.query_params.get("saved") == "1",  # back from a form's save: did the reload take it?
         check=state.check,
+        interpreter=lan.interpreter(),  # the Local Network hint names it
     )
 
 

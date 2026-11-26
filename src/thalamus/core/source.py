@@ -65,11 +65,13 @@ def smoke_lines(result: SmokeResult) -> list[str]:
 @dataclass(frozen=True)
 class SourceStatus:
     """How a running source is doing, for the app's sources page. `detail` is shown there: no secrets. `since` (UTC)
-    is set for unreachable: the first failed upstream check in a row."""
+    is set for unreachable: the first failed upstream check in a row; `local_network`: that check could not connect
+    to a local address on macOS, where the Local Network permission is the likely cause (core/lan.py)."""
 
     state: Literal["ready", "warming", "error", "unreachable"]
     detail: str | None = None
     since: datetime | None = None
+    local_network: bool = False
 
 
 async def source_status(source: Source) -> SourceStatus:

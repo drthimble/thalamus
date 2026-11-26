@@ -76,6 +76,8 @@ ready = "ready"
 warming = "warming up"
 error = "error"
 unreachable = "not reachable since {time}"
+# Under a source that cannot reach a local address on a Mac; `name` is the Python, e.g. python3.14.
+local_network = "Does the Mac running Thalamus reach the server from Terminal? Then macOS probably blocks local network access: allow the entry “{name}” under System Settings → Privacy & Security → Local Network. macOS asks again after a Python upgrade."
 
 # Why a source is not in the live state: enabled = false, or (a warning above says why) its
 # connection is missing or it could not be built.

@@ -31,7 +31,7 @@ class LightRagSource:
         self.trust = config.trust
         self.purpose = config.purpose
         self.used_by = {op: [f"{name}_{suffix}" for suffix in tools] for op, tools in USED_BY.items()}
-        self.drift = DriftWatch(self, config.drift_check_interval)
+        self.drift = DriftWatch(self, config.drift_check_interval, config.url)
         self._tools = LightRagTools(name, config, upstream, self.drift.notices)
 
     def capabilities(self) -> list[Capability]:
