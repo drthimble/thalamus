@@ -37,7 +37,6 @@ months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August"
 time = "{day}. {month} {year}, {hhmm}"
 
 # Ob ein Token gesetzt ist (_forms.html).
-
 [forms.secret]
 env = "gesetzt (Umgebungsvariable {name})"
 set = "gesetzt"
@@ -289,7 +288,7 @@ last_used = "Zuletzt benutzt"
 never = "nie"
 delete = "Löschen"
 
-# Das Formular, das ein Token erzeugt (tokens.html), geöffnet mit der Auswahl des Clients und „Erstellen“.
+# Das Formular, das ein Token erzeugt (tokens.html), geöffnet mit der Auswahl des Clients und „Token hinzufügen“.
 [tokens.new]
 kind = "Client"
 add = "Token hinzufügen"
@@ -353,9 +352,7 @@ name = "Name"
 name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen. Ein Name lässt sich nicht ändern: den Eintrag löschen und neu anlegen."
 save = "Speichern"
 create = "Anlegen"
-
 edit = "Ändern"
-
 
 [users.tabs]
 label = "Bereiche der Seite Nutzer & Gruppen"
@@ -394,7 +391,6 @@ delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab sein
 title = "Gruppe {name}"
 new = "Neue Gruppe"
 add = "Gruppe hinzufügen"
-
 delete = "Gruppe löschen"
 delete_help = "Ihre Nutzer bleiben; sie verlieren die Rechte der Gruppe."
 

@@ -65,13 +65,12 @@ def t(key: str, /, count: int | None = None, **params) -> str:
 def local_time(moment: datetime | str, seconds: bool = False) -> str:
     """`moment` (a datetime or an ISO timestamp, as the databases and logs hold them) in local time, "26 November 2026,
     21:03" (format.time, the month's name from format.months), in the language of the page being rendered; with
-    `seconds` the time to the second. A text that is no ISO timestamp as it is."""
-    if isinstance(moment, str):
-        try:
-            moment = datetime.fromisoformat(moment)
-        except ValueError:
-            return moment
-    local = moment.astimezone()
+    `seconds` the time to the second. A text that is no ISO timestamp, or a moment with no local time (a naive edge
+    time such as 0001-01-01T00:00:00 from a corrupt log line), as it is."""
+    try:
+        local = (datetime.fromisoformat(moment) if isinstance(moment, str) else moment).astimezone()
+    except (ValueError, OverflowError):
+        return str(moment)
     # The catalog directly, as Spine's filters: t() has no list; the catalog tests guarantee the keys.
     texts = catalog(_language.get())
     month = texts.list("format.months")[local.month - 1]

@@ -139,6 +139,8 @@ def test_local_time_in_the_page_language():
     assert render_module.local_time(moment) == "4 March 2026, 09:05"
     assert render_module.local_time(moment.isoformat(), seconds=True) == "4 March 2026, 09:05:07"
     assert render_module.local_time("not a time") == "not a time"
+    for edge in ("0001-01-01T00:00:00", "9999-12-31T23:59:59"):  # naive edge times: no local time exists for them
+        assert render_module.local_time(edge) == edge
     token = render_module._language.set("de")
     try:
         assert render_module.local_time(moment) == "4. März 2026, 09:05"

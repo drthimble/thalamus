@@ -169,6 +169,14 @@ async def test_log_page_escapes_arguments(make_web, login):
     assert "&lt;script&gt;" in page.text and "<script>x" not in page.text
 
 
+async def test_a_corrupt_edge_time_shows_as_it_is(make_web, login):
+    """A call-log line with a naive edge time (no local time exists for it) shows its text; the page stays up."""
+    edge = {**ENTRIES[0], "ts": "9999-12-31T23:59:59"}
+    _, client = await _open(make_web, login, [edge, ENTRIES[2]])
+    page = await client.get("/log")
+    assert page.status_code == 200 and "<td>9999-12-31T23:59:59</td>" in page.text
+
+
 async def test_long_arguments_are_shortened(make_web, login):
     _, client = await _open(make_web, login, [{**ENTRIES[0], "args": {"q": "x" * 300}}])
     page = await client.get("/log")

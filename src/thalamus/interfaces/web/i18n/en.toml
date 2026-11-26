@@ -38,7 +38,6 @@ months = ["January", "February", "March", "April", "May", "June", "July", "Augus
 time = "{day} {month} {year}, {hhmm}"
 
 # Whether a token is set (_forms.html).
-
 [forms.secret]
 env = "set (environment variable {name})"
 set = "set"
@@ -289,11 +288,10 @@ last_used = "Last used"
 never = "never"
 delete = "Delete"
 
-# The form that makes a token (tokens.html), opened by the select of the client and "Create".
+# The form that makes a token (tokens.html), opened by the select of the client and "Add token".
 [tokens.new]
 kind = "Client"
 add = "Add token"
-
 user = "User"
 name = "Name of the token"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters; one name per user."
@@ -354,7 +352,6 @@ name = "Name"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. A name cannot be changed: delete the entry and create it anew."
 save = "Save"
 create = "Create"
-
 edit = "Edit"
 
 [users.tabs]
@@ -394,7 +391,6 @@ delete_help = "Its tokens go with it: a client that uses one is refused from its
 title = "Group {name}"
 new = "New group"
 add = "Add group"
-
 delete = "Delete group"
 delete_help = "Its users stay; they lose the group's rights."
 

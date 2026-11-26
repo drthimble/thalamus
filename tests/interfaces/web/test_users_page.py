@@ -311,6 +311,16 @@ async def test_filter_by_group(make_web, login):
     assert 'data-user="anna"' in page and 'data-user="bert"' not in page and 'data-user="me"' not in page
     assert 'name="q" value="OPS"' in page
     assert 'hx-push-url="true"' in page  # the live filter keeps its address: a reload shows the same rows
+    assert 'hx-select-oob="#users-reset"' in page  # the live filter swaps "No filter" with the table
+    assert '<span id="users-reset"><a class="btn plain" href="/users">No filter</a></span>' in page
+    assert '<span id="users-reset"></span>' in (await client.get("/users")).text  # no filter, no "No filter"
+
+
+async def test_filter_without_match_keeps_the_table_id(make_web, login):
+    """The live filter swaps #users-table: a search that matches no one must still answer with it."""
+    _, client = await _open(make_web, login)
+    page = (await client.get("/users?q=zzz")).text
+    assert 'id="users-table"' in page and "No user matches the filter." in page
 
 
 async def test_open_unknown_user_shows_tab(make_web, login):

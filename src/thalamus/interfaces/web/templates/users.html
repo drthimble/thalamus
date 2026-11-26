@@ -85,10 +85,11 @@
 {{ help }}
 <form class="filter" method="get" action="/users" role="search"><fieldset>
   <label class="field grow">{{ t("users.filter.label") }}
-    <input type="search" name="q" value="{{ q }}" placeholder="{{ t('users.filter.placeholder') }}" hx-get="/users" hx-trigger="keyup changed delay:300ms" hx-target="#users-table" hx-select="#users-table" hx-swap="outerHTML" hx-push-url="true">
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ t('users.filter.placeholder') }}" hx-get="/users" hx-trigger="keyup changed delay:300ms" hx-target="#users-table" hx-select="#users-table" hx-select-oob="#users-reset" hx-swap="outerHTML" hx-push-url="true">
   </label>
   <button class="btn plain" type="submit">{{ t("users.filter.button") }}</button>
-  {% if q %}<a class="btn plain" href="/users">{{ t("users.filter.reset") }}</a>{% endif %}
+  {#- "No filter" while one is set; the live filter swaps it with the table, so it follows the typing. #}
+  <span id="users-reset">{% if q %}<a class="btn plain" href="/users">{{ t("users.filter.reset") }}</a>{% endif %}</span>
 </fieldset></form>
 <section class="card" data-card="users">
 <div class="row"><div class="grow"></div><div class="acts"><a class="btn plain" href="/users?open=new-user{% if q %}&amp;q={{ q|urlencode }}{% endif %}#new-user">{{ t("users.user.add") }}</a></div></div>
