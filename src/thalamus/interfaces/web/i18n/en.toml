@@ -23,6 +23,8 @@ spine = "Spine"
 
 # The building blocks every page shares (_ui.html).
 [ui]
+attention = "needs attention"
+cancel = "Cancel"
 more = "More"
 # A copy button, and what it says for a moment once it has copied (app.js).
 copy = "Copy"
@@ -46,6 +48,12 @@ notices = "Notices"
 saved = "Saved and applied."
 # The page's help above the cards; the details fold under "More" (sources.more).
 help = "What Thalamus offers the agents. A connection says how Thalamus reaches a service; a source, what it offers from it: its tools, its purpose and how far to trust it."
+
+[sources.tabs]
+label = "Parts of the page Sources"
+connections = "Connections"
+sources = "Sources"
+search = "Search & server"
 
 [sources.more]
 includes = "An included file (include = [...], such as Spine's spine.toml) brings connections and sources of its own; the own file does not change it. Its sources and connections show its name."
@@ -122,10 +130,11 @@ help = "Shown only: changed by hand in the file. It takes effect from the next s
 # Beside [server] host: the app always listens on 127.0.0.1.
 host_hint = "used by thalamus serve; the app listens on 127.0.0.1 only"
 
-# The forms of own connections, own sources and overrides (source_form.html, _source_forms.html).
+# The forms of own connections, own sources and overrides (sources.html, _source_forms.html).
 [sources.edit]
-new_source = "New source:"
-new_connection = "New connection:"
+add = "Add"
+edit = "Edit"
+kind = "Kind"
 add_connection = "Add a connection"
 save = "Save"
 delete = "Delete"
@@ -150,15 +159,13 @@ default_is = "Default: {value}"
 [sources.edit.connection]
 title = "Connection {name}"
 new = "New connection ({kind})"
-web_url = "Web address of the repository"
-repo_url = "Clone address"
+web_url = "Web address of the repository (https)"
 forge = "Forge"
 branch = "Branch"
 description = "Description"
 url = "Address"
 # The help line under each field; `example` is the address of a server of the form's kind.
-web_url_help = "The repository's page in the browser, e.g. https://git.example.org/me/wiki; Thalamus derives the links to its pages from it."
-repo_url_help = "The address Thalamus copies the repository from (git clone), e.g. https://git.example.org/me/wiki.git."
+web_url_help = "The repository's address in the browser, e.g. https://git.example.org/me/wiki; Thalamus clones from it (with .git) and derives the links to its pages from it."
 forge_help = "The software that hosts the repository: Forgejo or GitLab."
 branch_help = "The branch Thalamus reads and writes to; usually main."
 description_help = "Optional: one sentence about the wiki, in English; it goes into the purpose of a source that an included file (such as Spine's) makes for this wiki."
@@ -241,15 +248,17 @@ title = "Access"
 # Back from "Delete".
 deleted = "Token deleted. A client that uses it is refused from its next request."
 
-# The three ways to connect a client: the buttons of the page, the title of each form.
+# The ways to connect a client: the choices of the page's select, the title of each form.
 [tokens.connect]
 claude_code = "Connect Claude Code"
 claude_desktop = "Connect Claude Desktop"
+hermes = "Connect Hermes Agent"
 other = "Other client"
 
 [tokens.kind]
 claude_code = "Claude Code"
 claude_desktop = "Claude Desktop"
+hermes = "Hermes Agent"
 other = "other"
 
 [tokens.list]
@@ -266,8 +275,10 @@ last_used = "Last used"
 never = "never"
 delete = "Delete"
 
-# The form that makes a token (token_new.html).
+# The form that makes a token (tokens.html), opened by the select of the client and "Create".
 [tokens.new]
+kind = "Client"
+add = "Create"
 user = "User"
 name = "Name of the token"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters; one name per user."
@@ -279,6 +290,7 @@ no_users = "There is no user yet: add one on the page Users & groups."
 [tokens.new.help]
 claude_code = "Makes a token for Claude Code and shows it once, with the command that connects Claude Code."
 claude_desktop = "Makes a token for Claude Desktop and shows it once, with the block for its configuration file. Claude Desktop gives up on a call after 60 seconds: by default a slower call returns a job ticket after 40 seconds."
+hermes = "Makes a token for Hermes Agent and shows it once, with the block for its config.yaml and the line for its .env."
 other = "Makes a token for another client and shows it once, with the address and header it connects with."
 
 # The answer to the form: the token, shown only now, and the snippets.
@@ -286,13 +298,14 @@ other = "Makes a token for another client and shows it once, with the address an
 title = "Token {name} of {user} created"
 once = "The token is shown only now: copy it. Thalamus keeps only its hash; a lost token is deleted and made anew."
 token = "Token"
-back = "Back to Access"
 
 [tokens.snippet]
 command = "Command"
 powershell = "Command (PowerShell)"
 desktop = "Block for claude_desktop_config.json"
 other = "Address and header"
+hermes_config = "Block for ~/.hermes/config.yaml"
+hermes_env = "Line for ~/.hermes/.env"
 
 # The notes below a snippet.
 [tokens.notes]
@@ -304,6 +317,10 @@ desktop_path_other = "Add the block to ~/.config/Claude/claude_desktop_config.js
 desktop_quit = "Quit Claude Desktop first, then edit the file: Claude Desktop writes it anew when it quits."
 desktop_node = "Needs Node.js: npx fetches mcp-remote, which connects Claude Desktop to Thalamus."
 other = "The client speaks MCP over HTTP (streamable HTTP) and sends the header with every request."
+hermes_config = "Add it to ~/.hermes/config.yaml (into its mcp_servers if it has one already)."
+hermes_reload = "In a running Hermes session /reload-mcp loads the servers anew."
+hermes_container = "If Hermes runs in a container, use the address under which the container reaches Thalamus instead of 127.0.0.1."
+hermes_env = "Add it to ~/.hermes/.env: Hermes puts the token from there into the header."
 
 # Why a token was not made; none repeats a value.
 [tokens.errors]
@@ -314,7 +331,7 @@ wait = "Give the wait as a duration above zero, e.g. 40s or 5m, or leave it empt
 
 [users]
 title = "Users & groups"
-help = "A user has its own rights and those of its groups; each of its tokens has these rights. A change takes effect with the next request of a client."
+help = "A user has its own rights and those of its groups; each of its tokens has these rights. Reading: all sources or a choice; writing includes reading. A change takes effect with the next request of a client."
 # Back from a save or "Delete".
 saved = "Saved. A change of rights takes effect with the next request."
 deleted = "Deleted."
@@ -323,6 +340,27 @@ name_help = "Lowercase letters, digits and _, starting with a letter; at most 40
 save = "Save"
 create = "Create"
 
+edit = "Edit"
+
+[users.tabs]
+label = "Parts of the page Users & groups"
+users = "Users"
+groups = "Groups"
+
+[users.list]
+all = "all"
+reads = "Reads"
+tokens = "Tokens"
+members = "Members"
+writes = "Writes"
+none = "No user matches the filter."
+no_groups = "No groups yet."
+
+[users.filter]
+label = "Filter users"
+placeholder = "Name, email or group"
+button = "Filter"
+
 [users.user]
 title = "User {name}"
 new = "New user"
@@ -330,7 +368,7 @@ email = "Email"
 admin = "Admin"
 admin_help = "No effect locally; meant for running Thalamus in a container."
 groups = "Groups"
-no_groups = "No groups yet: create one below."
+no_groups = "No groups yet: create one on the tab Groups."
 delete = "Delete user"
 delete_help = "Its tokens go with it: a client that uses one is refused from its next request."
 
@@ -343,8 +381,8 @@ delete_help = "Its users stay; they lose the group's rights."
 # The rights of a user or a group (rights_fields in _forms.html).
 [users.rights]
 read = "Read"
-all = "every source"
-included = "every source from an included file"
+all = "All sources"
+all_hint = "With \"All sources\" the single ticks change nothing."
 write = "Write (includes reading)"
 no_writable = "No source of the live state can be written."
 max_trust = "Read up to trust"

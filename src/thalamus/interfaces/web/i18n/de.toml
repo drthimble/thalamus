@@ -22,6 +22,8 @@ spine = "Spine"
 
 # Die Bausteine, die alle Seiten teilen (_ui.html).
 [ui]
+attention = "braucht Aufmerksamkeit"
+cancel = "Abbrechen"
 more = "Mehr dazu"
 # Ein Kopieren-Knopf, und was er kurz sagt, sobald er kopiert hat (app.js).
 copy = "Kopieren"
@@ -45,6 +47,12 @@ notices = "Hinweise"
 saved = "Gespeichert und übernommen."
 # Die Hilfe der Seite über den Karten; die Einzelheiten klappen unter „Mehr dazu“ (sources.more).
 help = "Was Thalamus den Agenten anbietet. Eine Verbindung sagt, wie Thalamus einen Dienst erreicht; eine Quelle, was es daraus anbietet: ihre Werkzeuge, ihren Zweck und wie weit man ihr traut."
+
+[sources.tabs]
+label = "Bereiche der Seite Quellen"
+connections = "Verbindungen"
+sources = "Quellen"
+search = "Suche & Server"
 
 [sources.more]
 includes = "Eine eingebundene Datei (include = [...], etwa Spines spine.toml) bringt eigene Verbindungen und Quellen mit; die eigene Datei ändert sie nicht. Ihre Quellen und Verbindungen tragen ihren Namen."
@@ -121,11 +129,12 @@ help = "Nur zur Ansicht: von Hand in der Datei geändert. Wirkt ab dem nächsten
 # Neben [server] host: die Oberfläche lauscht immer auf 127.0.0.1.
 host_hint = "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1"
 
-# Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (source_form.html,
+# Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
 # _source_forms.html).
 [sources.edit]
-new_source = "Neue Quelle:"
-new_connection = "Neue Verbindung:"
+add = "Hinzufügen"
+edit = "Bearbeiten"
+kind = "Art"
 add_connection = "Verbindung anlegen"
 save = "Speichern"
 delete = "Löschen"
@@ -150,15 +159,13 @@ default_is = "Vorgabe: {value}"
 [sources.edit.connection]
 title = "Verbindung {name}"
 new = "Neue Verbindung ({kind})"
-web_url = "Webadresse des Repositorys"
-repo_url = "Klon-Adresse"
+web_url = "Webadresse des Repositorys (https)"
 forge = "Forge"
 branch = "Branch"
 description = "Beschreibung"
 url = "Adresse"
 # Die Hilfezeile unter jedem Feld; `example` ist die Adresse eines Servers der Art des Formulars.
-web_url_help = "Die Seite des Repositorys im Browser, z. B. https://git.example.org/ich/wiki; daraus bildet Thalamus die Links auf seine Seiten."
-repo_url_help = "Die Adresse, von der Thalamus das Repository kopiert (git clone), z. B. https://git.example.org/ich/wiki.git."
+web_url_help = "Die Adresse des Repositorys im Browser, z. B. https://git.example.org/ich/wiki; von ihr klont Thalamus (mit .git) und daraus bildet es die Links auf die Seiten."
 forge_help = "Die Software, auf der das Repository liegt: Forgejo oder GitLab."
 branch_help = "Der Branch, den Thalamus liest und in den es schreibt; meist main."
 description_help = "Optional: ein Satz über das Wiki, auf Englisch; er geht in den Zweck einer Quelle ein, die eine eingebundene Datei (etwa die von Spine) für dieses Wiki anlegt."
@@ -241,15 +248,17 @@ title = "Zugänge"
 # Zurück von „Löschen“.
 deleted = "Token gelöscht. Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
 
-# Die drei Wege, einen Client anzubinden: die Knöpfe der Seite, der Titel jedes Formulars.
+# Die Wege, einen Client anzubinden: die Auswahl der Seite, der Titel jedes Formulars.
 [tokens.connect]
 claude_code = "Claude Code anbinden"
 claude_desktop = "Claude Desktop anbinden"
+hermes = "Hermes Agent anbinden"
 other = "Anderer Client"
 
 [tokens.kind]
 claude_code = "Claude Code"
 claude_desktop = "Claude Desktop"
+hermes = "Hermes Agent"
 other = "anderer"
 
 [tokens.list]
@@ -266,8 +275,10 @@ last_used = "Zuletzt benutzt"
 never = "nie"
 delete = "Löschen"
 
-# Das Formular, das ein Token erzeugt (token_new.html).
+# Das Formular, das ein Token erzeugt (tokens.html), geöffnet mit der Auswahl des Clients und „Erstellen“.
 [tokens.new]
+kind = "Client"
+add = "Erstellen"
 user = "Nutzer"
 name = "Name des Tokens"
 name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen; je Nutzer ein Name einmal."
@@ -279,6 +290,7 @@ no_users = "Es gibt noch keinen Nutzer: Lege einen auf der Seite Nutzer & Gruppe
 [tokens.new.help]
 claude_code = "Erzeugt ein Token für Claude Code und zeigt es einmal, mit dem Befehl, der Claude Code anbindet."
 claude_desktop = "Erzeugt ein Token für Claude Desktop und zeigt es einmal, mit dem Block für dessen Konfigurationsdatei. Claude Desktop bricht einen Aufruf nach 60 Sekunden ab: Als Vorgabe gibt ein langsamerer Aufruf nach 40 Sekunden ein Job-Ticket zurück."
+hermes = "Erzeugt ein Token für Hermes Agent und zeigt es einmal, mit dem Block für dessen config.yaml und der Zeile für dessen .env."
 other = "Erzeugt ein Token für einen anderen Client und zeigt es einmal, mit der Adresse und dem Header, mit denen er sich verbindet."
 
 # Die Antwort auf das Formular: das Token, nur jetzt gezeigt, und die Schnipsel.
@@ -286,13 +298,14 @@ other = "Erzeugt ein Token für einen anderen Client und zeigt es einmal, mit de
 title = "Token {name} von {user} erzeugt"
 once = "Das Token wird nur jetzt gezeigt: Kopiere es. Thalamus behält nur seinen Hash; ein verlorenes Token wird gelöscht und neu erzeugt."
 token = "Token"
-back = "Zurück zu Zugänge"
 
 [tokens.snippet]
 command = "Befehl"
 powershell = "Befehl (PowerShell)"
 desktop = "Block für claude_desktop_config.json"
 other = "Adresse und Header"
+hermes_config = "Block für ~/.hermes/config.yaml"
+hermes_env = "Zeile für ~/.hermes/.env"
 
 # Die Hinweise unter einem Schnipsel.
 [tokens.notes]
@@ -304,6 +317,10 @@ desktop_path_other = "Den Block in ~/.config/Claude/claude_desktop_config.json e
 desktop_quit = "Claude Desktop erst beenden, dann die Datei bearbeiten: Claude Desktop schreibt sie beim Beenden neu."
 desktop_node = "Braucht Node.js: npx holt mcp-remote, das Claude Desktop mit Thalamus verbindet."
 other = "Der Client spricht MCP über HTTP (Streamable HTTP) und sendet den Header mit jeder Anfrage."
+hermes_config = "In ~/.hermes/config.yaml einfügen (unter mcp_servers, falls es das schon gibt)."
+hermes_reload = "In einer laufenden Hermes-Sitzung lädt /reload-mcp die Server neu."
+hermes_container = "Läuft Hermes in einem Container, steht statt 127.0.0.1 die Adresse, unter der der Container Thalamus erreicht."
+hermes_env = "In ~/.hermes/.env einfügen: Hermes setzt das Token von dort in den Header ein."
 
 # Warum ein Token nicht erzeugt wurde; keine Meldung wiederholt einen Wert.
 [tokens.errors]
@@ -314,7 +331,7 @@ wait = "Gib die Wartezeit als Dauer über null an, z. B. 40s oder 5m, oder lass 
 
 [users]
 title = "Nutzer & Gruppen"
-help = "Ein Nutzer hat eigene Rechte und die seiner Gruppen; jedes seiner Tokens hat diese Rechte. Eine Änderung wirkt mit der nächsten Anfrage eines Clients."
+help = "Ein Nutzer hat eigene Rechte und die seiner Gruppen; jedes seiner Tokens hat diese Rechte. Lesen: alle Quellen oder eine Auswahl; Schreiben schließt Lesen ein. Eine Änderung wirkt mit der nächsten Anfrage eines Clients."
 # Zurück vom Speichern oder „Löschen“.
 saved = "Gespeichert. Eine Änderung der Rechte wirkt mit der nächsten Anfrage."
 deleted = "Gelöscht."
@@ -323,6 +340,27 @@ name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; hö
 save = "Speichern"
 create = "Anlegen"
 
+edit = "Bearbeiten"
+
+[users.tabs]
+label = "Bereiche der Seite Nutzer & Gruppen"
+users = "Nutzer"
+groups = "Gruppen"
+
+[users.list]
+all = "alle"
+reads = "Liest"
+tokens = "Tokens"
+members = "Mitglieder"
+writes = "Schreibt"
+none = "Kein Nutzer passt zum Filter."
+no_groups = "Noch keine Gruppen."
+
+[users.filter]
+label = "Nutzer filtern"
+placeholder = "Name, E-Mail oder Gruppe"
+button = "Filtern"
+
 [users.user]
 title = "Nutzer {name}"
 new = "Neuer Nutzer"
@@ -330,7 +368,7 @@ email = "E-Mail"
 admin = "Admin"
 admin_help = "Lokal ohne Wirkung; gedacht für Thalamus im Container."
 groups = "Gruppen"
-no_groups = "Noch keine Gruppen: lege unten eine an."
+no_groups = "Noch keine Gruppen: lege eine im Tab Gruppen an."
 delete = "Nutzer löschen"
 delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab seiner nächsten Anfrage abgewiesen."
 
@@ -343,8 +381,8 @@ delete_help = "Ihre Nutzer bleiben; sie verlieren die Rechte der Gruppe."
 # Die Rechte eines Nutzers oder einer Gruppe (rights_fields in _forms.html).
 [users.rights]
 read = "Lesen"
-all = "alle Quellen"
-included = "alle Quellen aus eingebundenen Dateien"
+all = "Alle Quellen"
+all_hint = "Mit „Alle Quellen“ ändern die einzelnen Haken nichts."
 write = "Schreiben (schließt Lesen ein)"
 no_writable = "Keine Quelle des Stands ist beschreibbar."
 max_trust = "Lesen bis Trust"

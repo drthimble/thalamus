@@ -28,6 +28,30 @@
 </div>
 {%- endmacro %}
 
+{# The tab bar under a page's head (Spine's settings.html): plain links, `items` a list of (key, title, href), the
+   one of `current` marked (aria-current), each key in `attention` with the red chip "needs attention". #}
+{% macro tabs(items, current, attention=(), label=none) -%}
+<div class="tabs" role="navigation"{% if label %} aria-label="{{ label }}"{% endif %}>
+  {%- for key, title, href in items %}
+  <a href="{{ href }}"{% if key == current %} aria-current="page"{% endif %}>{{ title }}{% if key in attention %}<span class="chip red" data-chip>{{ t("ui.attention") }}</span>{% endif %}</a>
+  {%- endfor %}
+</div>
+{%- endmacro %}
+
+{# The row under a list that adds an entry (Spine's "Add …"): a GET form to `action` (the tab's address with the
+   anchor of the new form) with a select `add` of `choices` ((value, text) pairs), `selected` chosen (the kind of the
+   form that is open), and the button `label`. #}
+{% macro kind_adds(action, choices, label, kind_label, selected="") -%}
+<form class="row adds" method="get" action="{{ action }}"><label><span class="sr">{{ kind_label }}</span><select name="add">
+  {%- for value, text in choices %}<option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+  <button class="btn plain small" type="submit">{{ label }}</button></form>
+{%- endmacro %}
+
+{# "Cancel" of an open form: a link to `href` (its tab without the open form, back at its place). #}
+{% macro cancel_link(href) -%}
+<a class="btn plain" href="{{ href }}">{{ t("ui.cancel") }}</a>
+{%- endmacro %}
+
 {# A card: its head with the title (and "Copy" of the element `copy` names), the caller its
    body. #}
 {% macro card(title, card=none, id=none, copy=none) -%}

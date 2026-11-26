@@ -215,7 +215,6 @@ class Live:
         info = {
             name: SourceInfo(
                 trust=source.trust,
-                included=specs[name].origin is not None,
                 writable=any(cap.scope == f"{name}:write" for cap in source.capabilities()),
             )
             for name, source in sources.items()

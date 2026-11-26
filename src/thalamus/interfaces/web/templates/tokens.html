@@ -1,19 +1,56 @@
-{# The page Access (web.tokens): in the head the three ways to connect a client, each a form of
-   its own (token_new.html); the card Tokens lists every user's tokens (user, name, kind, `wait`,
-   created, last used) with "Delete", which locks a token out from the client's next request.
-   A token itself is never shown here: only once, in the answer to its form. Back from "Delete"
-   (?deleted=1) the page says so. #}
+{# The page Access (web.tokens), after Spine's pattern (plan 20, §5.3): above the list the select of the client
+   (claude_code, claude_desktop, hermes, other) with "Create", which opens the form (user, name, `wait`, each with
+   its default) inline above the list (?add=<kind>, anchor new-token) with "Cancel"; a refused form comes back open
+   with its inputs and message. Right after the form's POST the new token stands on top, shown only in this answer
+   (`created`), with the snippets that connect the client, each with "Copy" (app.js) and its notes. The card Tokens
+   lists every user's tokens (user, name, kind, `wait`, created, last used) with "Delete", which locks a token out
+   from the client's next request. Back from "Delete" (?deleted=1) the page says so. #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, note, card %}
+{% from "_ui.html" import page_head, note, card, kind_adds, cancel_link %}
+{% from "_forms.html" import form_note, text_field, select_field %}
 {% block title %}{{ t("tokens.title") }}{% endblock %}
-{% block head %}{% call page_head(t("tokens.title")) %}
-<div class="actions">{% for kind in kinds %}{% set label = "tokens.connect." ~ kind %}<a class="btn {{ 'primary' if loop.first else 'plain' }}" href="/access/new?kind={{ kind }}">{{ t(label) }}</a>{% endfor %}</div>
-{%- endcall %}{% endblock %}
+{% block head %}{{ page_head(t("tokens.title")) }}{% endblock %}
+
+{% macro kind_label(kind) -%}
+{% if kind == "other" %}{{ t("tokens.connect.other") }}{% else %}{% set key = "tokens.kind." ~ kind %}{{ t(key) }}{% endif %}
+{%- endmacro %}
 
 {% block main %}
 {% if deleted %}{{ note("ok", t("tokens.deleted")) }}{% endif %}
+{% if created %}
+{% call note("ok", t("tokens.created.title", user=created.user, name=created.name)) %}<p>{{ t("tokens.created.once") }}</p>{% endcall %}
+{% call card(t("tokens.created.token"), card="token", copy="token") %}
+<div class="help"><pre id="token">{{ created.token }}</pre></div>
+{% endcall %}
+{% for snippet in created.snippets %}
+{% call card(t(snippet.label), card="snippet", copy="snippet-" ~ loop.index) %}
+<div class="help"><pre id="snippet-{{ loop.index }}">{{ snippet.text }}</pre>
+{%- for key in snippet.notes %}<p>{{ t(key) }}</p>{% endfor %}</div>
+{% endcall %}
+{% endfor %}
+{% endif %}
 {% call card(t("tokens.list.title"), card="tokens", id="tokens") %}
 <div class="help"><p>{{ t("tokens.list.help") }}</p></div>
+{% set choices = [] %}{% for kind in kinds %}{% set _ = choices.append((kind, kind_label(kind))) %}{% endfor %}
+{{ kind_adds("/access#new-token", choices, t("tokens.new.add"), t("tokens.new.kind"), form_page.kind if form_page else "") }}
+{% if form_page %}
+{% set page = form_page %}
+<div class="edit-open" id="new-token" data-open="new-token">
+{% if form.refusal %}{{ form_note(form.refusal, form.refusal.at) }}{% endif %}
+{% set connect = "tokens.connect." ~ page.kind %}{% set help = "tokens.new.help." ~ page.kind %}
+<div class="help"><p><b>{{ t(connect) }}.</b> {{ t(help) }}</p>{% if not page.users %}<p>{{ t("tokens.new.no_users") }}</p>{% endif %}</div>
+<form class="row form" method="post" action="/access/new#new-token"><fieldset>
+    <input type="hidden" name="kind" value="{{ page.kind }}">
+{{ select_field(form, t("tokens.new.user"), "user", page.users) }}
+{{ text_field(form, t("tokens.new.name"), "name", also="name-help") }}
+{{ text_field(form, t("tokens.new.wait"), "wait", also="wait-help") }}
+    <span class="hint wide" id="name-help">{{ t("tokens.new.name_help") }}</span>
+    <span class="hint wide" id="wait-help">{{ t("tokens.new.wait_help") }}</span>
+    <button class="btn primary" type="submit">{{ t("tokens.new.create") }}</button>
+    {{ cancel_link("/access#new-token") }}
+</fieldset></form>
+</div>
+{% endif %}
 {% if tokens %}
 <div class="table-wrap"><table class="list">
   <thead><tr><th>{{ t("tokens.list.user") }}</th><th>{{ t("tokens.list.name") }}</th><th>{{ t("tokens.list.kind") }}</th><th>{{ t("tokens.list.wait") }}</th><th class="minor">{{ t("tokens.list.created") }}</th><th>{{ t("tokens.list.last_used") }}</th><th class="title"></th></tr></thead>

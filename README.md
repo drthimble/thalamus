@@ -78,9 +78,11 @@ The pages:
   the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
   so the panel shows foreign error texts (an upstream's answer) in full even with `[server] log_queries` off, and
   these lines reach the app log unshortened as well.
-- **Access**: the tokens; "Connect Claude Code", "Connect Claude Desktop" and "Other client" make one (see
-  "Connecting clients"). Deleting a token revokes it from the next request on.
-- **Users & groups**: users, groups and their rights (see "Rights").
+- **Access**: the tokens; the select of the client (Claude Code, Claude Desktop, Hermes Agent, other client) with
+  "Create" opens the form that makes one (see "Connecting clients"). Deleting a token revokes it from the next
+  request on.
+- **Users & groups**: two tabs, the users (a table with a filter by name, email or group) and the groups, each with
+  what it reads in effect; "Edit" opens an entry's form under its row (see "Rights").
 - **Log**: how Thalamus is doing. Tiles: the sources by state (with "not reachable since …") and the last reload, the
   problems of the last 24 hours, the calls today and yesterday; the problems of the last 24 hours bundled (failed
   calls and the app log's warnings and errors); the amount of calls of the last 7 days by day, tool and source. Only
@@ -127,8 +129,8 @@ The example is the container's and does not start unchanged. In `thalamus.local.
 
 - `[server]`: `host = "127.0.0.1"`.
 - Connections: replace each `token_file = "/run/secrets/…"` with a variable: `token_env = "FACTS_WIKI_TOKEN"` in
-  `[wikis.facts]` (a Forgejo token with `read:repository`, `write:repository` with a write `mode`), whose `web_url` and
-  `repo_url` you point at your own repository, `token_env = "HINDSIGHT_TOKEN"` in `[hindsight.mini]`, whose `url` you
+  `[wikis.facts]` (a Forgejo token with `read:repository`, `write:repository` with a write `mode`), whose `web_url` you
+  point at your own repository, `token_env = "HINDSIGHT_TOKEN"` in `[hindsight.mini]`, whose `url` you
   set to your Hindsight server (its base address), and `rerank_token_env = "RERANK_TOKEN"` in `[semantic]`. If you keep
   LightRAG, set `url` in `[lightrag.books]` to its local address (e.g. `http://127.0.0.1:20005`) and
   `token_env = "LIGHTRAG_TOKEN"`.
@@ -164,7 +166,6 @@ port = 8700
 
 [wikis.facts]
 web_url = "https://git.example.com/tcgoellnitz/facts"
-repo_url = "https://git.example.com/tcgoellnitz/facts.git"
 forge = "forgejo"
 token_env = "FACTS_WIKI_TOKEN"
 
@@ -188,8 +189,8 @@ trust = "selected"
 
 Connections:
 
-- `[wikis.<name>]`: `web_url` (the repository's page on the forge; the API address and page links derive from
-  it), `repo_url` (what Thalamus clones: `https://`, `http://` or `file://` only), `forge` (`forgejo` or `gitlab`),
+- `[wikis.<name>]`: `web_url` (the repository's page on the forge; the API address, the page links and the clone
+  address `<web_url>.git` derive from it, cloned over https), `forge` (`forgejo` or `gitlab`),
   `branch` (default `main`), a token (optional for a public repository), `description` (optional).
 - `[hindsight.<name>]`: `url` (the server; each source's MCP address `<url>/mcp/<bank>/` is derived), a token
   (optional).
@@ -214,8 +215,7 @@ else, unknown keys inside these blocks too, is passed over, and its own `include
 
 - Each included wiki and each Hindsight bank becomes a source: named like the wiki, or like the first sink naming
   the bank; trust `conversational`, read only, the connection's token, a purpose from a template.
-- A block with an invalid value drops alone, with a warning. So does a wiki whose `repo_url` is SSH (`git@…`,
-  `ssh://`): Thalamus clones over http(s) only.
+- A block with an invalid value drops alone, with a warning. Keys Thalamus does not read are passed over.
 - An own connection or source of the same name wins, with a warning. An own source may use an included connection
   (a second bank on Spine's Hindsight server).
 - A `[sources.<name>]` without a connection key overrides a derived source. It may set only `trust`, `purpose`,
@@ -226,7 +226,7 @@ else, unknown keys inside these blocks too, is passed over, and its own `include
 
 One form for a group, a user and a client (`[clients.<name>]` under `serve`):
 
-- `read`: source names, `@all` (every source), `@included` (every source derived from an included file).
+- `read`: source names, or `@all` (every source, also those to come).
 - `max_trust` (optional): hides the sources of this `read` below that trust; `"conversational"` is trust 1 to 3.
   It limits only the `read` beside it.
 - `write`: source names only (no `@all`). Writing includes reading, and `max_trust` does not limit it. It works
@@ -266,8 +266,8 @@ at once. This holds in both modes, under `serve` for `[clients.*]` too.
 
 ## Connecting clients
 
-Under `app`, "Connect Claude Code", "Connect Claude Desktop" or "Other client" on the page Access makes a token for
-a user and shows it once, with the snippet that connects the client; Thalamus keeps only its hash. The snippets, with
+Under `app`, the client's "Create" on the page Access makes a token for a user and shows it once, with the snippet
+that connects the client; Thalamus keeps only its hash. The snippets, with
 port and token filled in:
 
 Claude Code (a call may take up to 10 minutes):
@@ -308,6 +308,22 @@ defaults to `40s`: Claude Desktop gives up on a call after 60 s, so a slower one
 }
 ```
 
+Hermes Agent: a block for `~/.hermes/config.yaml` (into its `mcp_servers` if it has one) and a line for
+`~/.hermes/.env` that holds the token (`MCP_<SERVER NAME>_API_KEY`); `/reload-mcp` in a running session loads it. Hermes
+waits 300 s per call, so the token has no `wait`. In a container, Hermes needs the address under which it reaches
+Thalamus instead of `127.0.0.1`.
+
+```yaml
+mcp_servers:
+  thalamus:
+    url: http://127.0.0.1:<port>/mcp
+    headers:
+      Authorization: Bearer ${MCP_THALAMUS_API_KEY}
+    timeout: 300
+    connect_timeout: 30
+    enabled: true
+```
+
 Other client: URL `http://127.0.0.1:<port>/mcp` (streamable HTTP) and the header `Authorization: Bearer <token>`.
 
 Under `serve`, use the same snippets by hand with the token from `thalamus token new` (port `8000` by default); give
@@ -318,17 +334,8 @@ printf 'Token: '; read -rs THALAMUS_TOKEN; echo
 claude mcp add-json thalamus "{\"type\":\"http\",\"url\":\"http://127.0.0.1:8000/mcp\",\"headers\":{\"Authorization\":\"Bearer $THALAMUS_TOKEN\"},\"timeout\":600000}"
 ```
 
-Hermes (`hermes-agent`) has its own per-server timeout and needs no `wait`:
-
-```yaml
-# ~/.hermes/config.yaml
-mcp_servers:
-  thalamus:
-    url: "http://<thalamus address>:<port>/mcp"
-    headers:
-      Authorization: "Bearer ${THALAMUS_TOKEN}"   # THALAMUS_TOKEN in ~/.hermes/.env
-    timeout: 300                                  # explore worst case is 150 s
-```
+Hermes takes the block above with the address it reaches Thalamus under; its timeout of 300 s covers explore's
+worst case of 150 s.
 
 Clients name the tools after the server: `mcp__thalamus__facts_wiki_search` (`[server] name`, default `thalamus`).
 More on slow tools in "Clients and slow tools".

@@ -19,14 +19,13 @@ port = 8700
 
 [wikis.w]
 web_url = "https://g.x/a/w"
-repo_url = "https://g.x/a/w.git"
 forge = "forgejo"
 
 [sources.facts_wiki]
 wiki = "w"
 purpose = "Facts."
 """
-SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nrepo_url = "https://g.x/a/team.git"\nforge = "forgejo"\n'
+SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nforge = "forgejo"\n'
 WITH_SPINE = 'include = ["spine.toml"]\n\n' + TOML
 
 
@@ -74,8 +73,8 @@ async def test_lists_own_and_included_sources(make_web, login):
     page = (await client.get("/sources")).text
     assert _chips(_row(page, "facts_wiki")) == ["Wiki", "ready", "curated", "no token"]  # no origin: the own file
     assert "spine.toml" in _chips(_row(page, "team"))
-    assert '<a href="/sources/source/facts_wiki">facts_wiki</a>' in _row(page, "facts_wiki")
-    assert '<a href="/sources/override/team">team</a>' in _row(page, "team")
+    assert '<a href="/sources?open=source-facts_wiki#source-facts_wiki">facts_wiki</a>' in _row(page, "facts_wiki")
+    assert '<a href="/sources?open=source-team#source-team">team</a>' in _row(page, "team")
     assert '<span class="sub">facts_wiki_echo</span>' in _row(page, "facts_wiki")
     german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
     assert _chips(_row(german, "facts_wiki")) == ["Wiki", "bereit", "curated", "kein Token"]
@@ -156,13 +155,13 @@ async def test_overridden_source_marked(make_web, login):
 async def test_server_sections_read_only(make_web, login):
     state, client = await make_web(toml=TOML.replace("port = 8700", "port = 8700\nmax_jobs = 25"))
     await login(client, state)
-    page = (await client.get("/sources")).text
+    page = (await client.get("/sources/search")).text
     server = _row(page, "server", "data-section")
     assert _chips(server) == ["Port 8700", "Name thalamus", "log_queries off"]
     assert "max_jobs = 25" in server and "port = " not in server
     hint = '<span class="hint" data-hint="host">(used by thalamus serve; the app listens on 127.0.0.1 only)'
     assert f"host = 127.0.0.1 {hint}" in server
-    german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    german = (await client.get("/sources/search", headers={"Accept-Language": "de"})).text
     assert "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1" in german
     assert "log_queries aus" in _chips(_row(german, "server", "data-section"))
     for section in ("semantic", "search_all", "server"):
@@ -182,24 +181,24 @@ async def test_connection_token_never_shown(make_web, login):
     await login(client, state)
     rows = connection_rows(state.live.current)
     assert [(row.kind, row.name) for row in rows] == [("wikis", "w"), ("hindsight", "mini"), ("wikis", "team")]
-    wiki = {"address": "https://g.x/a/w", "clone": "https://g.x/a/w.git", "forge": "Forgejo", "branch": "main"}
+    wiki = {"address": "https://g.x/a/w", "forge": "Forgejo", "branch": "main"}
     assert rows[0] == ConnectionRow("wikis", "w", None, **wiki, description="", token="set")
-    assert rows[1] == ConnectionRow("hindsight", "mini", None, "http://h:8888", "", "", "", "", "env:MINI_TOKEN")
+    assert rows[1] == ConnectionRow("hindsight", "mini", None, "http://h:8888", "", "", "", "env:MINI_TOKEN")
     assert rows[2].token == "set" and rows[2].origin is not None and rows[2].origin.name == "spine.toml"
-    page = (await client.get("/sources")).text
+    page = (await client.get("/sources/connections")).text
     assert "s3cret" not in page and "t0psecret" not in page and "tok.txt" not in page
     assert "token from $MINI_TOKEN" in _chips(_row(page, "hindsight.mini", "data-connection"))
-    assert "Clone address: https://g.x/a/team.git" in _row(page, "wikis.team", "data-connection")
+    assert ".git" not in _row(page, "wikis.team", "data-connection")
 
 
 async def test_url_credentials_never_shown(make_web, login):
     semantic = '\n[semantic]\nbase_url = "https://someone:s3cr3tpw@emb.x/v1"\nmodel = "m"\n'
     state, client = await make_web(toml=TOML + semantic)
     await login(client, state)
-    page = (await client.get("/sources")).text
+    page = (await client.get("/sources/search")).text
     assert "base_url = https://emb.x/v1" in page and "s3cr3tpw" not in page and "someone" not in page
     semantic = _row(page, "semantic", "data-section")
-    assert _chips(semantic) == [] and '<a class="btn plain small" href="/settings/semantic">Change</a>' in semantic
+    assert _chips(semantic) == [] and '<a class="btn plain small" href="/sources/search?open=settings-semantic#settings-semantic">Change</a>' in semantic
 
 
 async def test_rows_use_chips(make_web, login):
@@ -270,29 +269,93 @@ async def test_connection_row_shows_address_and_token_state(make_web, login):
     toml = TOML.replace('forge = "forgejo"', extra)
     state, client = await make_web(toml=toml, files={"t.txt": "tok-value"})
     await login(client, state)
-    row = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "wikis.w", "data-connection")
-    title = "https://g.x/a/w&#10;Klon-Adresse: https://g.x/a/w.git"
-    assert f'<div class="d"><span title="{title}">https://g.x/a/w</span> · Team notes.</div>' in row
+    row = _row((await client.get("/sources/connections", headers={"Accept-Language": "de"})).text, "wikis.w", "data-connection")
+    assert '<div class="d">https://g.x/a/w · Team notes.</div>' in row
     assert _chips(row) == ["Wiki", "GitLab", "wiki", "Token gesetzt"]  # no `key = value`
-    assert '<a href="/sources/connection/wikis/w">w</a>' in row and "tok-value" not in row
+    assert '<a href="/sources/connections?open=connection-wikis-w#connection-wikis-w">w</a>' in row and "tok-value" not in row
 
 
 async def test_page_and_cards_have_help(make_web, login):
     state, client = await make_web()
     await login(client, state)
-    main = (await client.get("/sources")).text.split("<main", 1)[1]
-    head, *cards = main.split('<section class="card"')
-    assert '<div class="help plain" data-help>' in head and '<details class="more">' in head
-    assert len(cards) == 5 and all("data-help" in card for card in cards)
-    assert all('<details class="more">' in card for card in cards[:2])  # Sources, Connections
+    every = []
+    for tab in ("/sources/connections", "/sources", "/sources/search"):
+        main = (await client.get(tab)).text.split("<main", 1)[1]
+        head, *cards = main.split('<section class="card"')
+        assert '<div class="help plain" data-help>' in head and '<details class="more">' in head
+        assert all("data-help" in card for card in cards)
+        every.append(cards)
+    assert [len(cards) for cards in every] == [1, 1, 3]
+    assert all('<details class="more">' in cards[0] for cards in every[:2])  # Connections, Sources
 
 
 async def test_semantic_card_unset(make_web, login):
     state, client = await make_web()
     await login(client, state)
-    page = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    page = (await client.get("/sources/search", headers={"Accept-Language": "de"})).text
     semantic = _row(page, "semantic", "data-section")
     assert _chips(semantic) == ["nicht eingerichtet"]
-    assert '<a class="btn plain small" href="/settings/semantic">Einrichten</a>' in semantic
+    assert '<a class="btn plain small" href="/sources/search?open=settings-semantic#settings-semantic">Einrichten</a>' in semantic
     search_all = _row(page, "search_all", "data-section")
-    assert _chips(search_all) == ["nicht eingerichtet"] and 'href="/settings/search_all"' in search_all
+    assert _chips(search_all) == ["nicht eingerichtet"] and "open=settings-search_all" in search_all
+
+
+# --- plan 20: the page in tabs, connections first ---
+
+TABS = re.compile(r'<a href="(/sources[^"]*)"( aria-current="page")?>([^<]*)')
+
+
+async def test_tabs_in_order_and_current(web, login):
+    state, client = web
+    await login(client, state)
+    page = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    bar = re.search(r'<div class="tabs".*?</div>', page, re.DOTALL).group(0)
+    tabs = [(href, bool(current), text) for href, current, text in TABS.findall(bar)]
+    assert tabs == [
+        ("/sources/connections", False, "Verbindungen"),
+        ("/sources", True, "Quellen"),
+        ("/sources/search", False, "Suche &amp; Server"),
+    ]
+
+
+async def test_connections_tab_lists_connections_only(web, login):
+    state, client = web
+    await login(client, state)
+    page = (await client.get("/sources/connections")).text
+    assert 'data-connection="wikis.w"' in page and "data-source=" not in page and "data-section=" not in page
+    assert 'href="/sources/connections" aria-current="page"' in page
+
+
+async def test_sources_tab_lists_sources_only(web, login):
+    state, client = web
+    await login(client, state)
+    page = (await client.get("/sources")).text
+    assert 'data-source="facts_wiki"' in page and "data-connection=" not in page and "data-section=" not in page
+
+
+async def test_search_tab_shows_settings_cards(web, login):
+    state, client = web
+    await login(client, state)
+    page = (await client.get("/sources/search")).text
+    for section in ("semantic", "search_all", "server"):
+        assert f'data-section="{section}"' in page
+    assert "data-source=" not in page and "data-connection=" not in page
+
+
+async def test_sources_without_any_connection_redirects_to_connections(make_web, login):
+    state, client = await make_web(toml="[server]\nport = 8700\n")
+    await login(client, state)
+    r = await client.get("/sources")
+    assert r.status_code == 303 and r.headers["location"] == "/sources/connections"
+
+
+async def test_attention_chip_on_sources_tab(make_web, login):
+    def broken(name, section, app):
+        return Broken(name, purpose="Facts.")
+
+    state, client = await make_web(builders={"wiki": broken, "hindsight": broken, "lightrag": broken})
+    await login(client, state)
+    page = (await client.get("/sources/connections")).text
+    tab = re.search(r'<a href="/sources">Sources(.*?)</a>', page, re.DOTALL)
+    assert tab and 'class="chip red"' in tab.group(1)
+    assert 'class="chip red"' not in re.search(r'<a href="/sources/connections"[^>]*>(.*?)</a>', page).group(1)

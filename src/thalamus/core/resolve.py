@@ -28,7 +28,7 @@ from thalamus.core.config import (
     source_kind,
     valid_name,
 )
-from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY, forge_urls, hindsight_mcp_url
+from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY, clone_url, forge_urls, hindsight_mcp_url
 from thalamus.core.envelope import Trust
 from thalamus.core.include import Included, IncludeError, read_included
 
@@ -209,7 +209,7 @@ def _spec(
     if kind == "wikis":
         api_url, page_url = forge_urls(connection.forge, connection.web_url, connection.branch)
         section |= {
-            "repo_url": connection.repo_url,
+            "repo_url": clone_url(connection.web_url),
             "branch": connection.branch,
             "page_url": page_url,
             "forge": {"type": connection.forge, "api_url": api_url},

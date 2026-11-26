@@ -17,7 +17,7 @@ from thalamus.core.stand import Live, rights_warnings
 from thalamus.interfaces.mcp.server import build_server
 
 WAIT = 0.1  # `wait` of the client desktop: a held call gets a ticket
-REPO = 'web_url = "https://g.x/a/w"\nrepo_url = "https://g.x/a/w.git"\nforge = "forgejo"\n'
+REPO = 'web_url = "https://g.x/a/w"\nforge = "forgejo"\n'
 
 
 def toml(sources, clients):

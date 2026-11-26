@@ -35,7 +35,7 @@ from thalamus.interfaces.web.state import WebState, web_state
 MARGIN = 5.0  # seconds a check may take beyond the largest timeout of what it checks
 PROBE = "thalamus check"  # the only text a [semantic] check sends
 SEMANTIC = "[semantic]"
-BACK = ("/sources", "/settings")  # the pages a check returns to
+BACK = ("/sources",)  # the pages a check returns to: the tabs of Sources
 
 
 @dataclass
@@ -148,7 +148,7 @@ def start(state: WebState, title: str, work: Callable[[], Awaitable[list[str]]])
 
 
 async def _back(request: Request) -> str:
-    """The page the button was on (the form's `back`): a page of Sources or of its settings, else /sources."""
+    """The page the button was on (the form's `back`): a tab of Sources, else /sources."""
     target = local_target(str((await request.form()).get("back", "")))
     return target if target.startswith(BACK) else "/sources"
 

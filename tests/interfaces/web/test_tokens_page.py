@@ -36,15 +36,13 @@ async def _open(web, login):
     return state, client
 
 
-async def test_page_lists_tokens_and_offers_three_clients(web, login):
+async def test_page_lists_tokens(web, login):
     state, client = await _open(web, login)
     state.db.add_token("me", "laptop", "claude_desktop", 40.0)
     page = await client.get("/access")
     assert page.status_code == 200
     assert 'data-token="me.laptop"' in page.text and "Claude Desktop" in page.text and "40s" in page.text
     assert 'action="/access/me/laptop/delete"' in page.text
-    for kind in ("claude_code", "claude_desktop", "other"):
-        assert f'href="/access/new?kind={kind}"' in page.text
 
 
 async def test_page_without_tokens(web, login):
@@ -55,13 +53,13 @@ async def test_page_without_tokens(web, login):
 
 async def test_form_has_the_kinds_defaults(web, login):
     _, client = await _open(web, login)
-    form = await client.get("/access/new?kind=claude_desktop")
+    form = await client.get("/access?add=claude_desktop")
     assert form.status_code == 200
     assert 'name="name" value="claude_desktop"' in form.text and 'name="wait" value="40s"' in form.text
     assert '<option value="me" selected>' in form.text
-    form = await client.get("/access/new?kind=claude_code")
+    form = await client.get("/access?add=claude_code")
     assert 'name="name" value="claude_code"' in form.text and 'name="wait" value=""' in form.text
-    assert (await client.get("/access/new?kind=nope")).status_code == 404
+    assert 'action="/access/new"' not in (await client.get("/access?add=nope")).text
 
 
 async def test_create_token_shows_it_once(web, login, post):
@@ -122,5 +120,61 @@ async def test_delete_token(web, login, post):
 
 async def test_german_page(web, login):
     _, client = await _open(web, login)
-    page = await client.get("/access/new?kind=claude_code", headers={"Accept-Language": "de"})
+    page = await client.get("/access?add=claude_code", headers={"Accept-Language": "de"})
     assert page.status_code == 200 and "Claude Code anbinden" in page.text
+
+
+
+# --- plan 20: one select, the form inline, Hermes Agent ---
+
+
+async def test_page_offers_four_kinds_in_one_select(web, login):
+    _, client = await _open(web, login)
+    page = (await client.get("/access")).text
+    select = re.search(r'<select name="add">(.*?)</select>', page, re.DOTALL).group(1)
+    assert re.findall(r'<option value="(\w+)"', select) == ["claude_code", "claude_desktop", "hermes", "other"]
+    assert "Hermes Agent" in select and "btn primary" not in page and "/access/new?kind=" not in page
+
+
+async def test_add_opens_form_inline(web, login):
+    _, client = await _open(web, login)
+    page = (await client.get("/access?add=hermes")).text
+    assert 'action="/access/new#' in page and 'name="kind" value="hermes"' in page
+    assert 'href="/access#new-token">Cancel</a>' in page
+    assert (await client.get("/access?add=nope")).status_code == 200
+
+
+async def test_created_token_on_top_once(web, login, post):
+    state, client = await _open(web, login)
+    r = await post(client, "/access/new", {"kind": "hermes", "user": "me", "name": "hermes"})
+    assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
+    token = extract_token(r.text)
+    assert f"MCP_THALAMUS_API_KEY={token}" in r.text and "${MCP_THALAMUS_API_KEY}" in r.text
+    assert r.text.index(token) < r.text.index('data-token="me.hermes"')  # the token above the list
+
+
+async def test_token_not_shown_again(web, login, post):
+    state, client = await _open(web, login)
+    r = await post(client, "/access/new", {"kind": "claude_code", "user": "me", "name": "laptop"})
+    token = extract_token(r.text)
+    for address in ("/access", "/access?add=claude_code"):
+        assert token not in (await client.get(address)).text
+
+
+async def test_refused_token_form_renders_page(web, login, post):
+    state, client = await _open(web, login)
+    r = await post(client, "/access/new", {"kind": "hermes", "user": "me", "name": ""})
+    assert r.status_code == 400 and 'action="/access/new#' in r.text and 'role="alert"' in r.text
+    assert 'name="kind" value="hermes"' in r.text
+
+
+async def test_select_shows_the_open_kind(web, login):
+    _, client = await _open(web, login)
+    page = (await client.get("/access?add=hermes")).text
+    assert '<option value="hermes" selected>' in page and '<option value="claude_code" selected>' not in page
+
+
+
+async def test_token_form_posts_to_its_place(web, login):
+    _, client = await _open(web, login)
+    assert 'action="/access/new#new-token"' in (await client.get("/access?add=hermes")).text

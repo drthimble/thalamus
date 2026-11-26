@@ -168,7 +168,7 @@ async def test_upstream_accept_reports_an_unwritable_lock(tmp_path, capsys):
     assert "cannot write" in capsys.readouterr().err
 
 
-REPO = 'web_url = "https://g.x/a/{0}"\nrepo_url = "https://g.x/a/{0}.git"\nforge = "forgejo"\n'
+REPO = 'web_url = "https://g.x/a/{0}"\nforge = "forgejo"\n'
 
 
 def source(name):

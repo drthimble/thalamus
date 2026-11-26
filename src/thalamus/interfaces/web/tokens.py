@@ -1,8 +1,9 @@
-"""The page "Access" (GET /access): every user's tokens, with "Delete", and the three forms that make one for Claude
-Code, Claude Desktop or another client (GET /access/new?kind=<kind>: user, name and `wait`, each with its default).
+"""The page "Access" (GET /access): every user's tokens, with "Delete", and above them the select of the client
+(Claude Code, Claude Desktop, Hermes Agent, another) whose "Create" opens the form that makes one inline
+(GET /access?add=<kind>: user, name and `wait`, each with its default).
 
-A new token is shown once, in the answer to its form (POST /access/new, `Cache-Control: no-store`), with the snippets
-that connect the client (snippets); the page lists only user, name, kind, `wait` and its times. The token is never
+A new token is shown once, on top of the page that answers its form (POST /access/new, `Cache-Control: no-store`),
+with the snippets that connect the client (snippets); the page lists only user, name, kind, `wait` and its times. The token is never
 logged, never in a URL and never stored: the database holds its SHA-256 (UserDb.add_token). Deleting a token (POST
 /access/<user>/<name>/delete) locks it out: the MCP server checks the database on every request, so the client is
 refused from its next one. A refused form comes back with status 400, its inputs and the message.
@@ -13,7 +14,7 @@ save and render."""
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from typing import Any
 
@@ -30,6 +31,7 @@ from thalamus.interfaces.web.snippets import DEFAULT_WAIT, KINDS, snippets
 from thalamus.interfaces.web.state import web_state
 
 NO_STORE = {"Cache-Control": "no-store"}  # the answer that shows a token: never kept by the browser
+AT = "new-token"  # the anchor of the open form and the place of its message
 
 
 @dataclass(frozen=True)
@@ -102,22 +104,36 @@ def _wait(form: Mapping[str, str], kind: str) -> float | None:
 # --- the routes ---
 
 
-async def page(request: Request) -> Response:
+def _page(
+    request: Request,
+    *,
+    status: int = 200,
+    headers: Mapping[str, str] | None = None,
+    form_data: dict[str, Any] | None = None,
+    form: Form | None = None,
+    created: dict[str, Any] | None = None,
+) -> Response:
+    """The page: the token just made on top (`created`), the open form (`form_data`, `form`), the list."""
     return render(
         request,
         "tokens.html",
+        status=status,
+        headers=headers,
         nav="tokens",
         tokens=token_rows(web_state(request).db),
         kinds=KINDS,
         deleted=request.query_params.get("deleted") == "1",
+        form_page=form_data,
+        form=form,
+        created=created,
     )
 
 
-def _form_page(request: Request, form_data: dict[str, Any], refusal: Refusal | None = None, inputs=None) -> Response:
-    values = {**form_data["values"], **(inputs or {})}
-    status = 200 if refusal is None else 400
-    form = Form(values, translated(request, refusal))
-    return render(request, "token_new.html", status=status, nav="tokens", form=form, page=form_data)
+async def page(request: Request) -> Response:
+    """The page; `?add=<kind>` opens the form of that kind (an unknown kind opens none)."""
+    form_data = new_form(web_state(request).db, request.query_params.get("add", ""))
+    form = Form(form_data["values"], at=AT) if form_data is not None else None
+    return _page(request, form_data=form_data, form=form)
 
 
 def _found(form_data: dict[str, Any] | None) -> dict[str, Any]:
@@ -126,12 +142,9 @@ def _found(form_data: dict[str, Any] | None) -> dict[str, Any]:
     return form_data
 
 
-async def new(request: Request) -> Response:
-    return _form_page(request, _found(new_form(web_state(request).db, request.query_params.get("kind", ""))))
-
-
 async def create(request: Request) -> Response:
-    """Make the token and show it once with its snippets; a refused form comes back with status 400."""
+    """Make the token and show it once on top of the page, with its snippets; a refused form comes back open with
+    status 400."""
     state = web_state(request)
     form = {key: value for key, value in (await request.form()).items() if isinstance(value, str)}
     kind = form.get("kind", "")
@@ -148,19 +161,18 @@ async def create(request: Request) -> Response:
                 raise Refused("tokens.errors.exists", "name", name=name)
             token = state.db.add_token(user, name, kind, wait)  # type: ignore[arg-type]
     except Refused as exc:
-        return _form_page(request, form_data, exc.refusal, form)
+        return _refused(request, form_data, exc.refusal, form)
     except DbError as exc:  # names users and tokens by name only, never a value of the form
-        return _form_page(request, form_data, Refusal(str(exc), core=True), form)
+        return _refused(request, form_data, Refusal(str(exc), core=True), form)
     server = state.live.current.config.server.name
     shown = snippets(kind, name=server, port=state.port, token=token)
-    return render(
-        request,
-        "token_new.html",
-        headers=NO_STORE,
-        nav="tokens",
-        page=form_data,
-        created={"user": user, "name": name, "token": token, "snippets": shown},
-    )
+    return _page(request, headers=NO_STORE, created={"user": user, "name": name, "token": token, "snippets": shown})
+
+
+def _refused(request: Request, form_data: dict[str, Any], refusal: Refusal, inputs: Mapping[str, str]) -> Response:
+    shown = translated(request, refusal)
+    shown = replace(shown, at=AT) if shown is not None else None
+    return _page(request, status=400, form_data=form_data, form=Form({**form_data["values"], **inputs}, shown, AT))
 
 
 async def delete(request: Request) -> Response:
@@ -172,7 +184,6 @@ async def delete(request: Request) -> Response:
 
 routes = [
     Route("/access", page),
-    Route("/access/new", new),
     Route("/access/new", create, methods=["POST"]),
     Route("/access/{user}/{name}/delete", delete, methods=["POST"]),
 ]

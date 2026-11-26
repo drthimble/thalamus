@@ -1,6 +1,7 @@
-"""The page "Users & groups": each user and each group a folding card with its form (a user's email, admin, groups
-and own rights; a group's rights), "New user" and "New group" below. The rights offer `@all`, `@included` and the
-sources of the live state; saved names without a source stay ticked and marked until they are unticked (§5.5)."""
+"""The page "Users & groups": the tables of users and groups in two tabs, each entry's form opened on its own (a
+user's email, admin, groups and own rights; a group's rights), "New user" and "New group" above the tables. The
+rights offer `@all` ("All sources") and the sources of the live state; saved names without a source stay ticked and
+marked until they are unticked (§5.5)."""
 
 import re
 from html.parser import HTMLParser
@@ -19,7 +20,6 @@ port = 8700
 
 [wikis.w]
 web_url = "https://g.x/a/w"
-repo_url = "https://g.x/a/w.git"
 forge = "forgejo"
 
 [sources.alpha]
@@ -119,19 +119,21 @@ async def _open(make_web, login):
 async def test_first_user_listed_with_all(web, login):
     state, client = web
     await login(client, state)
-    page = await client.get("/users")
+    page = await client.get("/users?open=user-me")
     assert page.status_code == 200
     assert 'id="user-me"' in page.text
     me = form_of(page.text, "user-me")
     assert me["name"] == ["me"] and me["read"] == ["@all"] and "admin" not in me
     assert me["max_trust"] == [""]
-    assert {"new-user", "new-group"} <= set(forms_of(page.text))
+    assert "new-user" in forms_of((await client.get("/users?open=new-user")).text)
+    assert "new-group" in forms_of((await client.get("/users/groups?open=new-group")).text)
 
 
 async def test_rights_offer_sets_sources_and_writable(make_web, login):
     _, client = await _open(make_web, login)
-    page = (await client.get("/users")).text
-    for value in ("@all", "@included", "alpha", "notes"):
+    page = (await client.get("/users?open=user-me")).text
+    assert 'name="read" value="@included"' not in page
+    for value in ("@all", "alpha", "notes"):
         assert f'name="read" value="{value}"' in page
     assert 'name="write" value="alpha"' in page and 'name="write" value="notes"' not in page
     assert "conversational" in page
@@ -142,7 +144,7 @@ async def test_rights_offer_sets_sources_and_writable(make_web, login):
 async def test_create_group_and_member(make_web, login, post):
     state, client = await _open(make_web, login)
     r = await post(client, "/users/group", {"name": "team", "read": ["alpha"], "max_trust": "", "new": "1"})
-    assert r.status_code == 303 and r.headers["location"].startswith("/users?saved=1")
+    assert r.status_code == 303 and r.headers["location"] == "/users/groups?saved=1#group-team"
     assert state.db.groups() == [Group("team", Rights(read=("alpha",)))]
     r = await post(client, "/users/group", {"name": "team", "new": "1"})
     assert r.status_code == 400 and "A group named team already exists." in r.text
@@ -150,30 +152,29 @@ async def test_create_group_and_member(make_web, login, post):
     assert r.status_code == 303
     anna = state.db.user("anna")
     assert anna.groups == ("team",) and anna.email == "a@x.org" and anna.rights == Rights()
-    page = (await client.get("/users")).text
-    assert form_of(page, "user-anna")["groups"] == ["team"]
-    assert form_of(page, "group-team")["read"] == ["alpha"]
+    assert form_of((await client.get("/users?open=user-anna")).text, "user-anna")["groups"] == ["team"]
+    assert form_of((await client.get("/users/groups?open=group-team")).text, "group-team")["read"] == ["alpha"]
 
 
 async def test_save_user_rights_admin_and_max_trust(make_web, login, post):
     state, client = await _open(make_web, login)
-    form = {"name": "me", "admin": "1", "read": ["@included", "notes"], "write": ["alpha"], "max_trust": "selected"}
+    form = {"name": "me", "admin": "1", "read": ["alpha", "notes"], "write": ["alpha"], "max_trust": "selected"}
     r = await post(client, "/users/user", form)
-    assert r.status_code == 303 and r.headers["location"] == "/users?saved=1&open=user-me#user-me"
+    assert r.status_code == 303 and r.headers["location"] == "/users?saved=1#user-me"
     me = state.db.user("me")
     assert me.admin and me.email is None
-    assert me.rights == Rights(("@included", "notes"), ("alpha",), Trust.SELECTED)
+    assert me.rights == Rights(("alpha", "notes"), ("alpha",), Trust.SELECTED)
     page = await client.get(r.headers["location"])
     assert "takes effect with the next request" in page.text
-    shown = form_of(page.text, "user-me")
-    assert shown["read"] == ["@included", "notes"] and shown["write"] == ["alpha"]
+    shown = form_of((await client.get("/users?open=user-me")).text, "user-me")
+    assert shown["read"] == ["alpha", "notes"] and shown["write"] == ["alpha"]
     assert shown["max_trust"] == ["selected"] and shown["admin"] == ["1"]
 
 
 async def test_unknown_right_marked_and_kept(make_web, login, post):
     state, client = await _open(make_web, login)
     state.db.save_user(User("anna", rights=Rights(read=("team_old",), write=("notes", "gone"))))
-    page = (await client.get("/users")).text
+    page = (await client.get("/users?open=user-anna")).text
     marks = re.findall(MARK, page)
     assert ("team_old", "unknown") in marks and ("gone", "unknown") in marks
     assert ("notes", "not_writable") in marks  # a saved write on a source without a write tool
@@ -183,23 +184,22 @@ async def test_unknown_right_marked_and_kept(make_web, login, post):
     unticked = form_of(page, "user-anna") | {"read": [], "write": []}
     await post(client, "/users/user", unticked)
     assert state.db.user("anna").rights == Rights()
-    assert "team_old" not in (await client.get("/users")).text
+    assert "team_old" not in (await client.get("/users?open=user-anna")).text
 
 
 def test_rights_view_marks_unknown_and_not_writable():
     info = {
-        "alpha": SourceInfo(Trust.CURATED, included=False, writable=True),
-        "notes": SourceInfo(Trust.CONVERSATIONAL, included=True, writable=False),
+        "alpha": SourceInfo(Trust.CURATED, writable=True),
+        "notes": SourceInfo(Trust.CONVERSATIONAL, writable=False),
     }
     view = rights_view(("@all", "old"), ("notes", "old_wiki"), "external", info)
     assert [(b.value, b.checked, b.mark) for b in view.read] == [
         ("@all", True, ""),
-        ("@included", False, ""),
         ("alpha", False, ""),
         ("notes", False, ""),
         ("old", True, "unknown"),
     ]
-    assert [b.trust for b in view.read][2:4] == ["curated", "conversational"]
+    assert [b.trust for b in view.read][1:3] == ["curated", "conversational"]
     assert [(b.value, b.checked, b.mark) for b in view.write] == [
         ("alpha", False, ""),
         ("notes", True, "not_writable"),
@@ -245,7 +245,7 @@ async def test_delete_group_keeps_users(make_web, login, post):
     state.db.save_group(Group("team", Rights(read=("alpha",))))
     state.db.save_user(User("anna", groups=("team",)))
     r = await post(client, "/users/group/team/delete")
-    assert r.status_code == 303 and r.headers["location"] == "/users?deleted=1"
+    assert r.status_code == 303 and r.headers["location"] == "/users/groups?deleted=1"
     assert state.db.groups() == [] and state.db.user("anna").groups == ()
 
 
@@ -261,7 +261,8 @@ async def test_delete_user_with_its_tokens(make_web, login, post):
 async def test_page_in_german(make_web, login):
     _, client = await _open(make_web, login)
     page = (await client.get("/users", headers={"Accept-Language": "de"})).text
-    assert "Neuer Nutzer" in page and "Neue Gruppe" in page
+    assert "Neuer Nutzer" in page and "Liest" in page
+    assert "Neue Gruppe" in (await client.get("/users/groups", headers={"Accept-Language": "de"})).text
 
 
 async def test_rights_warning_follows_saved_rights(make_web, login, post):
@@ -270,7 +271,112 @@ async def test_rights_warning_follows_saved_rights(make_web, login, post):
     state.db.add_token("anna", "laptop", "claude_code", None)  # rights warnings concern the token holders
     warning = "rights of &#39;anna&#39; name sources that are missing or not writable: ghost"
     assert warning in (await client.get("/sources")).text  # no reload: the page asks the rights as they are now
-    form = form_of((await client.get("/users")).text, "user-anna") | {"read": ["notes"]}
+    form = form_of((await client.get("/users?open=user-anna")).text, "user-anna") | {"read": ["notes"]}
     assert (await post(client, "/users/user", form)).status_code == 303
     assert state.db.user("anna").rights == Rights(read=("notes",))
     assert "ghost" not in (await client.get("/sources")).text
+
+
+# --- plan 20: tabs, tables with a filter, one open form ---
+
+
+def _tr(page: str, attr: str, name: str) -> str:
+    """The table row of the user (attr "data-user") or group ("data-group") `name`."""
+    match = re.search(rf'<tr {attr}="{name}"[^>]*>(.*?)</tr>', page, re.DOTALL)
+    assert match, name
+    return match.group(1)
+
+
+def _cells(row: str) -> list[str]:
+    return [re.sub(r"<[^>]+>", "", cell).strip() for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.DOTALL)]
+
+
+async def test_users_table_columns(make_web, login):
+    state, client = await _open(make_web, login)
+    state.db.save_user(User("anna", "a@x.org", groups=(), rights=Rights(read=("alpha",))))
+    state.db.add_token("anna", "laptop", "claude_code", None)
+    page = (await client.get("/users")).text
+    assert '<details class="fold"' not in page and "data-form=" not in page  # no form open
+    assert _cells(_tr(page, "data-user", "anna"))[:6] == ["anna", "a@x.org", "", "1", "", "1"]
+    assert 'href="/users?open=user-anna#user-anna"' in _tr(page, "data-user", "anna")
+    assert 'href="/users" aria-current="page"' in page and 'href="/users/groups"' in page
+
+
+async def test_filter_by_group(make_web, login):
+    state, client = await _open(make_web, login)
+    state.db.save_group(Group("ops", Rights()))
+    state.db.save_user(User("anna", groups=("ops",)))
+    state.db.save_user(User("bert"))
+    page = (await client.get("/users?q=OPS")).text
+    assert 'data-user="anna"' in page and 'data-user="bert"' not in page and 'data-user="me"' not in page
+    assert 'name="q" value="OPS"' in page
+
+
+async def test_open_unknown_user_shows_tab(make_web, login):
+    state, client = await _open(make_web, login)
+    r = await client.get("/users?open=user-nope")
+    assert r.status_code == 200 and "data-form=" not in r.text
+
+
+async def test_refused_user_keeps_filter(make_web, login, post):
+    state, client = await _open(make_web, login)
+    r = await post(client, "/users/user", {"name": "", "new": "1", "q": "ops"})
+    assert r.status_code == 400 and list(forms_of(r.text)) == ["new-user"]
+    assert 'name="q" value="ops"' in r.text and 'role="alert"' in r.text
+
+
+async def test_read_column_all(make_web, login, post):
+    state, client = await _open(make_web, login)
+    r = await post(client, "/users/user", {"name": "me", "read": ["@all", "alpha"]})
+    assert r.status_code == 303 and r.headers["location"] == "/users?saved=1#user-me"
+    assert state.db.user("me").rights.read == ("@all", "alpha")
+    page = (await client.get("/users", headers={"Accept-Language": "de"})).text
+    assert _cells(_tr(page, "data-user", "me"))[3] == "alle"
+
+
+async def test_read_column_counts_group_rights(make_web, login):
+    state, client = await _open(make_web, login)
+    state.db.save_group(Group("team", Rights(read=("alpha", "ghost"))))
+    state.db.save_user(User("anna", groups=("team",)))
+    row = _tr((await client.get("/users")).text, "data-user", "anna")
+    assert _cells(row)[3].startswith("1") and 'title="alpha"' in row and "unknown" in row
+
+
+async def test_groups_tab(make_web, login):
+    state, client = await _open(make_web, login)
+    state.db.save_group(Group("team", Rights(read=("alpha",), write=("alpha",))))
+    state.db.save_user(User("anna", groups=("team",)))
+    page = (await client.get("/users/groups")).text
+    assert _cells(_tr(page, "data-group", "team"))[:4] == ["team", "1", "1", "1"]
+    assert 'title="anna"' in _tr(page, "data-group", "team") and 'href="/users/groups" aria-current="page"' in page
+    assert "data-user=" not in page
+
+
+async def test_new_user_fields_in_one_row(make_web, login):
+    state, client = await _open(make_web, login)
+    page = (await client.get("/users?open=new-user")).text
+    assert list(forms_of(page)) == ["new-user"]
+    assert '<label class="field">Email' in page  # not "field grow": name, email and admin share a row
+    assert 'href="/users#new-user">Cancel</a>' in page
+
+
+async def test_all_sources_box_first_in_words(make_web, login):
+    state, client = await _open(make_web, login)
+    page = (await client.get("/users?open=user-me", headers={"Accept-Language": "de"})).text
+    boxes = re.findall(r'name="read" value="([^"]+)"', page)
+    assert boxes[0] == "@all" and "Alle Quellen" in page and 'class="all-hint"' in page
+
+
+async def test_user_form_posts_to_its_row(make_web, login, post):
+    state, client = await _open(make_web, login)
+    page = (await client.get("/users?open=user-me")).text
+    assert 'action="/users/user#user-me"' in page and 'action="/users/user/me/delete#user-me"' in page
+    r = await post(client, "/users/group", {"name": "", "new": "1"})
+    assert r.status_code == 400 and 'action="/users/group#new-group"' in r.text
+
+
+async def test_reads_column_ignores_write_problems(make_web, login):
+    state, client = await _open(make_web, login)
+    state.db.save_group(Group("team", Rights(read=("alpha",), write=("notes",))))  # notes cannot be written
+    row = _tr((await client.get("/users/groups")).text, "data-group", "team")
+    assert _cells(row)[2] == "1"  # what it reads is fine: no "unknown" under Reads

@@ -78,13 +78,13 @@ def test_rights_are_own_plus_groups(new):
 def test_user_round_trip(new):
     db = new()
     db.save_group(Group("b"))
-    db.save_group(Group("a", Rights(read=("@included",), write=("agent",), max_trust=Trust.SELECTED)))
+    db.save_group(Group("a", Rights(read=("@all",), write=("agent",), max_trust=Trust.SELECTED)))
     user = User("anna", email="anna@example.org", admin=True, groups=("a", "b"), rights=Rights(read=("x",)))
     db.save_user(user)
     assert db.user("anna") == user
     assert db.user("bob") is None
     assert db.groups() == [
-        Group("a", Rights(read=("@included",), write=("agent",), max_trust=Trust.SELECTED)),
+        Group("a", Rights(read=("@all",), write=("agent",), max_trust=Trust.SELECTED)),
         Group("b"),
     ]
 
@@ -134,6 +134,11 @@ def test_add_token_checks_user_kind_and_wait(seeded):
         with pytest.raises(DbError):
             db.add_token("anna", "laptop", "other", wait)
     assert db.tokens() == []
+
+
+def test_add_token_for_hermes(seeded):
+    seeded.add_token("anna", "hermes", "hermes", None)
+    assert [(row.name, row.kind, row.wait) for row in seeded.tokens()] == [("hermes", "hermes", None)]
 
 
 def test_delete_token(seeded):
@@ -251,10 +256,12 @@ def test_reopen_keeps_data(seeded, new):
 
 
 def test_check_rights_messages_match_client_config():
-    with pytest.raises(ValueError, match=r"one of \['@all', '@included'\]"):
+    with pytest.raises(ValueError, match=r"one of \['@all'\]"):
         check_rights(("x y",), ())
     with pytest.raises(ValueError, match="no groups"):
         check_rights((), ("@all",))
-    check_rights(("@all", "@included", "facts"), ("agent",))
+    check_rights(("@all", "facts"), ("agent",))
+    with pytest.raises(ValueError):
+        check_rights(("@included",), ())
     with pytest.raises(ValueError, match="no groups"):
         ClientConfig(token_sha256="0" * 64, write=["@all"])

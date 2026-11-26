@@ -18,7 +18,7 @@ from thalamus.core.stand import Live, Notice, rights_warnings
 
 HERMES = hash_token("tok-hermes")
 LAPTOP = hash_token("tok-laptop")
-REPO = 'web_url = "https://g.x/a/{n}"\nrepo_url = "https://g.x/a/{n}.git"\nforge = "forgejo"\n'
+REPO = 'web_url = "https://g.x/a/{n}"\nforge = "forgejo"\n'
 
 
 def wiki_block(name, **extra):
@@ -143,7 +143,7 @@ async def test_start_builds_and_starts(files, fake, started):
     stand = live.current
     assert list(stand.sources) == ["alpha", "team"]  # own first
     assert [event for event, _ in fake.events] == ["start", "start"]
-    assert stand.info["team"].included and not stand.info["alpha"].included
+    assert stand.specs["team"].origin is not None and stand.specs["alpha"].origin is None
     assert not stand.info["alpha"].writable
     assert stand.purposes({"alpha"}) == [("alpha", Trust.CURATED, "Alpha.")]
     assert stand.specs["team"].origin == files[1] and stand.included[files[1]].path == files[1]
@@ -177,7 +177,7 @@ async def test_new_include_source_appears(files, fake, started):
     files[1].write_text(wiki_block("team") + wiki_block("x"), encoding="utf-8")
     assert await live.reload() is True
     assert "x" in live.current.sources and live.current.sources["x"].started
-    assert live.current.info["x"].included and fake.built == ["alpha", "team", "x"]
+    assert live.current.specs["x"].origin is not None and fake.built == ["alpha", "team", "x"]
 
 
 async def test_removed_source_is_stopped_and_noticed(files, fake, started, caplog):

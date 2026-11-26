@@ -56,16 +56,17 @@
 {% macro boxes(form, label, name, boxes, empty=none) -%}
     <div class="field wide boxes" role="group" aria-label="{{ label }}"{{ marked(form, name) }}>{{ label }}
       <span class="checks">
-        {%- for box in boxes %}<label><input type="checkbox" name="{{ name }}" value="{{ box.value }}"{% if box.checked %} checked{% endif %}> {{ box.value }}
-          {%- if box.value == "@all" %} <span class="hint">{{ t("users.rights.all") }}</span>{% elif box.value == "@included" %} <span class="hint">{{ t("users.rights.included") }}</span>{% elif box.trust %} <span class="hint">{{ box.trust }}</span>{% endif %}
+        {%- for box in boxes %}<label{% if box.value == "@all" %} class="all"{% endif %}><input type="checkbox" name="{{ name }}" value="{{ box.value }}"{% if box.checked %} checked{% endif %}> {% if box.value == "@all" %}{{ t("users.rights.all") }}{% else %}{{ box.value }}{% endif %}
+          {%- if box.trust %} <span class="hint">{{ box.trust }}</span>{% endif %}
           {%- if box.mark %}{% set mark = "users.rights." ~ box.mark %} <span class="chip red" data-mark="{{ box.mark }}">{{ t(mark) }}</span>{% endif %}</label>
         {%- endfor %}
         {%- if not boxes and empty %}<span class="hint">{{ empty }}</span>{% endif %}
+        {%- if boxes and boxes[0].value == "@all" %}<span class="all-hint">{{ t("users.rights.all_hint") }}</span>{% endif %}
       </span>
     </div>
 {%- endmacro %}
 
-{# The rights of a user or a group (web.users.rights_view): `read` (@all, @included, each source
+{# The rights of a user or a group (web.users.rights_view): `read` ("All sources" = @all, each source
    of the live state with its trust), `write` (each writable source) and `max_trust` ("no limit" or
    a trust level, `trusts`: (value, text) pairs); a saved name without its source is marked and kept (§5.5). #}
 {% macro rights_fields(form, rights, trusts) -%}

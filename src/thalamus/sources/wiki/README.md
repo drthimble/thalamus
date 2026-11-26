@@ -1,7 +1,7 @@
 # Source: Wiki
 
 Adapter for a Markdown wiki in a git repository on a forge (Forgejo or GitLab). A source `[sources.<name>]` names
-its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `repo_url`, `forge`,
+its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `forge`,
 `branch` and the token (see "Configuration" in the main README). Each wiki of an included file becomes a read-only
 source of its own. Read tools always; write tools only with `mode` in an own source (see "Write tools").
 
@@ -10,8 +10,8 @@ Forgejo `http(s)://<host>/<owner>/<repo>` → API `http(s)://<host>/api/v1/repos
 `<web_url>/src/branch/<branch>/<path>`; GitLab `http(s)://<host>/<group>[/<subgroup>…]/<project>` → API
 `http(s)://<host>/api/v4/projects/<group%2F…%2Fproject>`, page links `<web_url>/-/blob/<branch>/<path>`. A wiki
 repository on GitLab (a normal project, not GitLab's built-in wiki) is read the same way: `forge = "gitlab"`, a token
-with `read_repository`, `repo_url` ending in `.git` (tried against gitlab.com, 2026-11-24). Only Forgejo opens pull
-requests (`pr_only`).
+with `read_repository`; it is cloned from `<web_url>.git` like every wiki (tried against gitlab.com, 2026-11-24).
+Only Forgejo opens pull requests (`pr_only`).
 
 | Facade tool | Returns |
 |---|---|
@@ -38,7 +38,7 @@ leading `/` are normalized away.
 - Full clone into `$THALAMUS_DATA_DIR/wikis/<name>` (git `HOME` is `$THALAMUS_DATA_DIR/git-home`): cloned into
   `<name>.clone` first and then moved into place, so a killed clone is never adopted. The first
   sync of a process adopts an existing clone only if `HEAD` and `origin/<branch>` resolve and
-  `remote.origin.url` equals `repo_url`; otherwise it is deleted and cloned again. `last_sync` of an
+  `remote.origin.url` equals `<web_url>.git`; otherwise it is deleted and cloned again. `last_sync` of an
   adopted clone is the time of our marker `.git/kp-synced` (last successful sync; an internal name kept from V1).
 - Before a tool call: if the last attempt is older than `pull_ttl`, `git fetch` (15 s; a clone gets
   120 s) and `git reset --hard refs/remotes/origin/<branch>` under a lock; concurrent calls wait for

@@ -33,17 +33,17 @@ def test_reads_only_contract_blocks(tmp_path):
 
 
 def test_invalid_block_drops_alone(tmp_path):
-    p = write(tmp_path, '[wikis.bad]\nweb_url="https://g.x/a/b"\nforge="forgejo"\n'
-                        '[wikis.good]\nweb_url="https://g.x/a/c"\nrepo_url="https://g.x/a/c.git"\nforge="forgejo"\n')
+    p = write(tmp_path, '[wikis.bad]\nweb_url="https://g.x/a/b"\n'
+                        '[wikis.good]\nweb_url="https://g.x/a/c"\nforge="forgejo"\n')
     inc = read_included(p)
     assert list(inc.connections["wikis"]) == ["good"]
-    assert any("bad" in w and "repo_url" in w for w in inc.warnings)
+    assert any("bad" in w and "forge" in w for w in inc.warnings)
 
 
-def test_ssh_repo_url_is_a_warning(tmp_path):
-    p = write(tmp_path, '[wikis.w]\nweb_url="https://g.x/a/b"\nrepo_url="git@g.x:a/b.git"\nforge="forgejo"\n')
+def test_included_wiki_with_repo_url_still_a_source(tmp_path):
+    p = write(tmp_path, '[wikis.team]\nweb_url="https://g.x/a/team"\nrepo_url="git@g.x:a/team.git"\nforge="forgejo"\n')
     inc = read_included(p)
-    assert inc.connections["wikis"] == {} and "http" in inc.warnings[0]
+    assert "team" in inc.connections["wikis"] and not inc.warnings
 
 
 def test_half_written_file_raises(tmp_path):
@@ -95,8 +95,8 @@ def test_half_bank_pair_is_a_warning(tmp_path):
 
 def test_warnings_never_repeat_values(tmp_path):
     p = write(tmp_path, '[hindsight.h]\nurl="https://user:s3cret@h.x"\n'
-                        '[wikis.w]\nweb_url="https://g.x/a/b"\nrepo_url="https://tok3n@g.x/a/b.git"\nforge="forgejo"\n'
-                        '[wikis.v]\nweb_url="https://g.x/a/b"\nrepo_url="https://g.x/a/b.git"\nforge="fake"\n'
+                        '[wikis.w]\nweb_url="https://tok3n@g.x/a/b"\nforge="forgejo"\n'
+                        '[wikis.v]\nweb_url="https://g.x/a/b"\nforge="fake"\n'
                         'token_env="pa55word"\n')
     inc = read_included(p)
     assert inc.connections == {"wikis": {}, "hindsight": {}} and len(inc.warnings) == 3

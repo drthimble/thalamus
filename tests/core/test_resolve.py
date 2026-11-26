@@ -6,7 +6,7 @@ from thalamus.core.config import ConfigError, load_config
 from thalamus.core.include import Bank, Included
 from thalamus.core.resolve import HINDSIGHT_PURPOSE, WIKI_PURPOSE, read_includes, resolve
 
-WIKI = 'web_url="https://g.x/a/{n}"\nrepo_url="https://g.x/a/{n}.git"\nforge="forgejo"\n'
+WIKI = 'web_url="https://g.x/a/{n}"\nforge="forgejo"\n'
 
 
 def load(tmp_path, text):
@@ -16,7 +16,7 @@ def load(tmp_path, text):
 
 
 def wiki(name, **extra):
-    return {"web_url": f"https://g.x/a/{name}", "repo_url": f"https://g.x/a/{name}.git", "forge": "forgejo", **extra}
+    return {"web_url": f"https://g.x/a/{name}", "forge": "forgejo", **extra}
 
 
 def included(path, wikis=None, hindsight=None, banks=(), warnings=()):
@@ -230,8 +230,14 @@ def test_unexpandable_own_token_file_is_an_error(tmp_path, text, needle):
 
 
 def test_invalid_own_connection_is_an_error(tmp_path):
-    cfg = load(tmp_path, '[wikis.facts]\nweb_url="https://g.x/a/facts"\nforge="forgejo"\n')
-    with pytest.raises(ConfigError, match=r"(?s)\[wikis\.facts\].*repo_url"):
+    cfg = load(tmp_path, '[wikis.facts]\nweb_url="https://g.x/a/facts"\n')
+    with pytest.raises(ConfigError, match=r"(?s)\[wikis\.facts\].*forge"):
+        resolve(cfg, [])
+
+
+def test_own_connection_with_repo_url_is_an_error(tmp_path):
+    cfg = load(tmp_path, '[wikis.facts]\nweb_url="https://g.x/a/facts"\nrepo_url="https://g.x/a/facts.git"\nforge="forgejo"\n')
+    with pytest.raises(ConfigError, match="repo_url"):
         resolve(cfg, [])
 
 

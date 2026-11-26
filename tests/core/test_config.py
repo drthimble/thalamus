@@ -75,7 +75,7 @@ def test_top_level_v2(tmp_path):
     cfg = load(
         tmp_path,
         'include = ["../spine/spine.toml"]\n[wikis.facts]\nweb_url="https://g.x/a/b"\n'
-        'repo_url="https://g.x/a/b.git"\nforge="forgejo"\n[sources.facts_wiki]\nwiki="facts"\npurpose="p"\n',
+        'forge="forgejo"\n[sources.facts_wiki]\nwiki="facts"\npurpose="p"\n',
     )
     assert cfg.include == ((tmp_path / "../spine/spine.toml").resolve(),)
     assert cfg.connections["wikis"]["facts"]["forge"] == "forgejo"
@@ -155,11 +155,16 @@ def test_source_kinds(tmp_path):
 def test_client_rights(tmp_path):
     cfg = load(
         tmp_path,
-        '[clients.hermes]\ntoken_sha256="' + "a" * 64 + '"\nread=["facts_wiki","@included"]\n'
+        '[clients.hermes]\ntoken_sha256="' + "a" * 64 + '"\nread=["facts_wiki"]\n'
         'max_trust="conversational"\nwait="40s"\n',
     )
     c = cfg.clients["hermes"]
-    assert (c.read, c.write, c.max_trust, c.wait) == (["facts_wiki", "@included"], [], Trust.CONVERSATIONAL, 40.0)
+    assert (c.read, c.write, c.max_trust, c.wait) == (["facts_wiki"], [], Trust.CONVERSATIONAL, 40.0)
+
+
+def test_included_set_is_gone(tmp_path):
+    with pytest.raises(ConfigError, match="@all"):
+        load(tmp_path, '[clients.hermes]\ntoken_sha256="' + "a" * 64 + '"\nread=["@included"]\n')
 
 
 def test_client_defaults(tmp_path):

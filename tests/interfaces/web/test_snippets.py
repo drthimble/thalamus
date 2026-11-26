@@ -6,7 +6,7 @@ import json
 import pytest
 
 from thalamus.interfaces.web.i18n import catalog
-from thalamus.interfaces.web.snippets import DEFAULT_WAIT, KINDS, snippets
+from thalamus.interfaces.web.snippets import DEFAULT_WAIT, KINDS, hermes_env_name, snippets
 
 
 def test_claude_code_snippet_posix():
@@ -67,10 +67,36 @@ def test_unknown_kind():
 
 
 def test_defaults_and_texts():
-    assert DEFAULT_WAIT == {"claude_code": None, "claude_desktop": 40.0, "other": None}
+    assert DEFAULT_WAIT == {"claude_code": None, "claude_desktop": 40.0, "hermes": None, "other": None}
     assert set(KINDS) == set(DEFAULT_WAIT)
     texts = catalog("en").texts
     for kind in KINDS:
         for platform in ("darwin", "win32", "linux"):
             for s in snippets(kind, name="thalamus", port=8700, token="T", platform=platform):
                 assert s.label in texts and all(note in texts for note in s.notes)
+
+
+def test_hermes_snippet_block_and_env():
+    config, env = snippets("hermes", name="thalamus", port=8700, token="tok")
+    assert config.text == (
+        "mcp_servers:\n  thalamus:\n    url: http://127.0.0.1:8700/mcp\n    headers:\n"
+        "      Authorization: Bearer ${MCP_THALAMUS_API_KEY}\n    timeout: 300\n"
+        "    connect_timeout: 30\n    enabled: true"
+    )
+    assert env.text == "MCP_THALAMUS_API_KEY=tok" and "tok" not in config.text
+    assert config.notes == ("tokens.notes.hermes_config", "tokens.notes.hermes_reload", "tokens.notes.hermes_container")
+    assert env.notes == ("tokens.notes.hermes_env",)
+
+
+def test_hermes_snippet_quotes_an_odd_server_name():
+    config, _ = snippets("hermes", name="my proxy", port=8700, token="tok")
+    assert '  "my proxy":\n' in config.text and "${MCP_MY_PROXY_API_KEY}" in config.text
+
+
+def test_hermes_env_name():
+    assert hermes_env_name("knowledge-proxy") == "MCP_KNOWLEDGE_PROXY_API_KEY"
+
+
+def test_kinds_and_default_waits():
+    assert KINDS == ("claude_code", "claude_desktop", "hermes", "other")
+    assert DEFAULT_WAIT["hermes"] is None
