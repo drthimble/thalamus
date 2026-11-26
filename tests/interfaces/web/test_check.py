@@ -4,6 +4,7 @@ panel under the page's head shows its result and the log lines of the check itse
 
 import asyncio
 import logging
+from pathlib import Path
 
 import httpx2
 from fakes import FakeSource
@@ -137,6 +138,37 @@ async def test_check_does_not_capture_other_calls(make_web, login, post):
     assert "check line" in panel and "q_secret" not in panel
 
 
+async def test_task_started_by_a_check_is_no_part_of_it_after_it_ended(make_web, login, post):
+    """A task smoke() starts that lives on (a wiki's index fill) hides foreign texts again once the check ended, and
+    its lines stay out of the next check's panel."""
+    late_go, second_entered, second_go = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    lingering, said = [], []
+
+    async def late():
+        await late_go.wait()
+        said.append(detail("q_late"))
+        log.warning("late: %s", detail("q_late"))
+
+    async def smoke(source):
+        if not lingering:
+            lingering.append(asyncio.create_task(late()))
+        else:
+            second_entered.set()
+            await second_go.wait()
+        return SmokeResult(source.name, True, "ok")
+
+    state, client = await _open(make_web, login, smoke=smoke)
+    await post(client, "/check/source/facts_wiki", {"back": "/sources"})
+    await _finished(state, client)
+    await post(client, "/check/source/facts_wiki", {"back": "/sources"})
+    await second_entered.wait()
+    late_go.set()
+    await lingering[0]
+    second_go.set()
+    panel = await _finished(state, client)
+    assert said == [HIDDEN] and "late:" not in panel and "q_late" not in panel
+
+
 async def test_one_check_at_a_time(make_web, login, post):
     entered, release = asyncio.Event(), asyncio.Event()
     built = {}
@@ -216,3 +248,25 @@ async def test_sources_rows_have_check_buttons(make_web, login):
     assert 'action="/check/semantic"' in (await client.get("/sources")).text
     assert 'action="/check/semantic"' in (await client.get("/settings/semantic")).text
     assert "/check/" not in (await client.get("/settings/search_all")).text
+
+
+async def test_panel_has_the_hooks_of_app_js(make_web, login, post):
+    """app.js keeps the output open across the poll and holds the poll while text in the panel is selected: it finds
+    the panel by its id and the output by its class."""
+    script = (Path(check.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
+    assert 'getElementById("check")' in script and '"#check details.run-out"' in script
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def smoke(source):
+        entered.set()
+        await release.wait()
+        return SmokeResult(source.name, True, "ok")
+
+    state, client = await _open(make_web, login, smoke=smoke)
+    await post(client, "/check/source/facts_wiki", {"back": "/sources"})
+    await entered.wait()
+    running = (await client.get("/check")).text
+    assert '<section class="card run" id="check"' in running and '<details class="run-out">' in running
+    assert 'hx-get="/check"' in running
+    release.set()
+    await _finished(state, client)

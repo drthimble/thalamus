@@ -1,7 +1,8 @@
 import ast
+import asyncio
 from pathlib import Path
 
-from thalamus.core.privacy import HIDDEN, checking, detail, exc_info, log_queries, set_log_queries
+from thalamus.core.privacy import HIDDEN, begin_check, detail, end_check, exc_info, log_queries, set_log_queries
 
 SRC = Path(__file__).parents[2] / "src" / "thalamus"
 LEVELS = {"debug", "info", "warning", "error", "exception", "critical"}
@@ -35,14 +36,20 @@ def test_exc_info_only_with_the_switch():
     assert exc_info(exc) is exc
 
 
-def test_check_passes_text_without_the_switch():
-    """The app's check sends only fixed probe texts: its foreign texts pass, the switch stays off."""
+async def test_check_passes_text_without_the_switch():
+    """The app's check sends only fixed probe texts: its foreign texts pass while it runs, in its own context only;
+    the switch stays off."""
     exc = ValueError("q")
-    token = checking.set(True)
-    try:
-        assert detail(exc) == "q" and exc_info(exc) is exc and not log_queries()
-    finally:
-        checking.reset(token)
+
+    async def in_the_check():
+        begin_check()
+        try:
+            assert detail(exc) == "q" and exc_info(exc) is exc and not log_queries()
+        finally:
+            end_check()
+        assert detail(exc) == HIDDEN and exc_info(exc) is None  # its mark counts no more
+
+    await asyncio.create_task(in_the_check())
     assert detail(exc) == HIDDEN and exc_info(exc) is None
 
 

@@ -2,10 +2,11 @@
 Spine's check buttons; the panel under the page's head (_check.html) shows its result and the log lines of the check
 itself.
 
-A check sends only fixed probe texts, nothing of a user, so it runs with privacy.checking set: its foreign texts
-(an upstream's error) reach the panel and the app's log in full, even with `[server] log_queries` off. The panel
-takes a log record only while `checking` is set where it was logged: in the check's task and the tasks it starts,
-never in another call running at the same time. One check at a time; the app keeps the last one (WebState.check)."""
+A check sends only fixed probe texts, nothing of a user, so its task marks its context (privacy.begin_check): its
+foreign texts (an upstream's error) reach the panel and the app's log in full, even with `[server] log_queries` off.
+The panel takes a log record only if it was logged in the context of the running check (privacy.in_check): its task
+and the tasks it starts while it runs, never another call running at the same time, nor a task it started that
+lives on after it. One check at a time; the app keeps the last one (WebState.check)."""
 
 from __future__ import annotations
 
@@ -23,7 +24,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from thalamus.core.config import AppConfig, ConfigError
-from thalamus.core.privacy import checking
+from thalamus.core.privacy import begin_check, end_check, in_check
 from thalamus.core.semantic import TeiClient, semantic_client
 from thalamus.core.source import SmokeResult, describe, elapsed_ms, smoke_lines
 from thalamus.core.stand import Live
@@ -55,7 +56,7 @@ class _Lines(logging.Handler):
         self.setFormatter(logging.Formatter("%(levelname)s %(name)s: %(message)s"))
 
     def emit(self, record: logging.LogRecord) -> None:
-        if checking.get():
+        if in_check():
             self.lines.append(self.format(record).split("\n", 1)[0])
 
 
@@ -121,7 +122,7 @@ def _state(lines: list[str]) -> Literal["ok", "warn", "fail"]:
 
 
 async def _run(check: Check, work: Callable[[], Awaitable[list[str]]]) -> None:
-    checking.set(True)  # in this task's context only, and the tasks it starts
+    begin_check()  # this task's context and the tasks it starts, until end_check
     handler = _Lines(check.lines)
     root = logging.getLogger()
     root.addHandler(handler)
@@ -130,6 +131,7 @@ async def _run(check: Check, work: Callable[[], Awaitable[list[str]]]) -> None:
     except Exception as exc:  # run_source and run_semantic report failures as lines; the panel must not hang
         lines = smoke_lines(SmokeResult(check.title, False, describe(exc)))
     finally:
+        end_check()
         root.removeHandler(handler)
     check.lines.extend(lines)
     check.state = _state(lines)
