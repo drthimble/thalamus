@@ -3,8 +3,8 @@ section, the input of its builder, with the connection's settings already merged
 beat included ones of the same name; each included wiki and Hindsight bank becomes a source of its own, labelled by
 a purpose template, unless the own file overrides or disables it.
 
-Only errors of the own file stop the proxy (ConfigError). Whatever comes from an included file, or names something
-an included file has stopped providing, is a warning: Spine may change its file at any time, and the proxy keeps
+Only errors of the own file stop Thalamus (ConfigError). Whatever comes from an included file, or names something
+an included file has stopped providing, is a warning: Spine may change its file at any time, and Thalamus keeps
 running with the rest. Warnings name blocks, keys and names, never a value: a value may be a token or a URL."""
 
 from __future__ import annotations
@@ -57,7 +57,7 @@ class SourceSpec:
     section: dict[str, Any]  # the effective flat settings, input of the builder; `enabled` is gone
     origin: Path | None  # the included file the source derives from; None = the own file
     # Over kind and section: a source whose fingerprint is unchanged needs no rebuild. A token file's content is
-    # not in it; a changed token takes effect with a config change or a restart, as in V1.
+    # not in it: core/stand.py compares the file's stamp.
     fingerprint: str
 
 

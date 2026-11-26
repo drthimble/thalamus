@@ -165,6 +165,27 @@ async def test_token_from_environment_and_none(make_web, login, post):
     assert r.status_code == 303 and "token_env" not in _doc(state)["sources"]["hs"]
 
 
+async def test_token_pasted_again_takes_effect_at_once(make_web, login, post):
+    built: list[str] = []
+    read: list[str | None] = []
+
+    def build(name, section, app):
+        built.append(name)
+        read.append(optional_secret(section, "token", f"source {name!r}"))
+        return FakeSource(name, purpose=section["purpose"])
+
+    builders = {"wiki": build, "hindsight": build, "lightrag": build}
+    state, client, path = await _open(make_web, login, builders=builders)
+    first = await post(client, "/sources/source/hs", {**HS, "token_mode": "paste", "token_value": "tok-first"})
+    assert first.status_code == 303
+    before = len(built)
+    # same length: only the stamp tells them apart
+    again = await post(client, "/sources/source/hs", {**HS, "token_mode": "paste", "token_value": "tok-again"})
+    assert again.status_code == 303
+    assert read[-1] == "tok-again"
+    assert built[before:] == ["hs"]  # the second paste rebuilds only the source that reads the token
+
+
 async def test_override_included_source(make_web, login, post):
     state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
     spine = (path.parent / "spine.toml").read_bytes()

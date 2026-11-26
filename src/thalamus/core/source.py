@@ -73,7 +73,8 @@ async def source_status(source: Source) -> SourceStatus:
 class Source(Protocol):
     """Contract for a memory source. Rules the interface and the CLI rely on:
 
-    - `name` is the config instance name; tools are `<name>_<verb>`, scopes `<name>:read|write`.
+    - `name` is the config instance name; tools are `<name>_<verb>`; a tool's `scope` is `<name>:read` or
+      `<name>:write`, the right it needs.
     - Building a source does no I/O; `start()` opens resources and must return promptly
       (spawn background tasks instead of awaiting long work).
     - `capabilities()` is cheap, side-effect free and returns the same tools on every call.

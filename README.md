@@ -226,9 +226,9 @@ everyone who may read at least one source gets `memory_search_all` over exactly 
 
 ## Live changes
 
-Every 2 s Thalamus compares the modification time and size of its own file and of every included file; on a change
-it builds a new state. A save on the page Sources builds it at once. This holds in both modes, under `serve` for
-`[clients.*]` too.
+Every 2 s Thalamus compares the modification time, size, inode and change time of its own file, of every included
+file and of every token file a source reads; on a change it builds a new state. A save on the page Sources builds it
+at once. This holds in both modes, under `serve` for `[clients.*]` too.
 
 - Unchanged sources carry over as they are: no restart, no new clone, no new index; a change of `[semantic]` counts
   as a change of every source.
@@ -239,9 +239,13 @@ it builds a new state. A save on the page Sources builds it at once. This holds 
   written) keeps the last good state, with a warning.
 - A removed source becomes a notice (`team_homelab removed (…/spine.toml), granted to hermes`) on the page Sources
   and in the log.
-- Exceptions: `[server]` takes effect at the next start. New content in a token file under the same path takes
-  effect at the next start, or when a change of its source rebuilds it. This includes a token pasted anew on the
-  page Sources: quit and start the app again.
+- New content in a token file (same path, also a token pasted anew on the page Sources, also a key rotated under
+  `/run/secrets`) is picked up within the 2 s round and rebuilds the sources that read it; a token file of
+  `[semantic]` counts as a change of `[semantic]`. Write a token file by temp file and rename: a file written in place
+  may be read half written in one round, and the next round takes the finished file. In a container, mount the
+  secrets folder, not single files: a single-file bind mount pins the old inode, so a rotation by rename stays
+  invisible inside.
+- Exceptions: `[server]` takes effect at the next start; so does a token from an environment variable (`*_env`).
 
 ## Connecting clients
 
@@ -461,15 +465,17 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` limited to read tools; Thalamus needs `recall`, `reflect`, `get_page_tree`,
       `search_pages` and `get_page` (Hindsight 1.2.1 or later; the exact upstream tool definitions are pinned in
       `contract.lock.json`).
-- [ ] Rotate the API key, then restart Thalamus; the new key goes only to Thalamus and the pipeline (and to the
-      web UI's `HINDSIGHT_CP_DATAPLANE_API_KEY`, if set).
+- [ ] Rotate the API key, then put the new key in Thalamus's token file (taken over live; restart only if it comes
+      from an environment variable); the new key goes only to Thalamus and the pipeline (and to the web UI's
+      `HINDSIGHT_CP_DATAPLANE_API_KEY`, if set).
 
 **LightRAG**
 - [ ] Bound to `127.0.0.1` natively, only `ai_internal` in a container, no LAN port; for its WebUI on the
       host publish `-p 127.0.0.1:<port>:9621`. The WebUI cannot be secured as well as the API.
 - [ ] `LIGHTRAG_API_KEY` set and `WHITELIST_PATHS=/health` (otherwise `/api/*` is open without auth; check:
       `/api/tags` without key → 401 or 403). Only Thalamus and you as admin have the key; rotate a key used
-      during development, then restart Thalamus.
+      during development, then put the new key in Thalamus's token file (taken over live; restart only if it comes
+      from an environment variable).
 - [ ] `/openapi.json` stays reachable for Thalamus (with the key is enough): the drift check reads it.
 - [ ] Several workspaces in one container share one key: only the rights in Thalamus keep them apart.
       `thalamus smoke` warns if LightRAG ignores a source's `workspace` (same documents as the default workspace).
@@ -504,8 +510,8 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       `wait`, separate from Claude Code (see "Clients and slow tools").
 
 **Rotation and leak check**
-- [ ] Upstream tokens that ever sat in a client rotated, then Thalamus restarted; search Hindsight and the Hermes
-      logs for the old token strings.
+- [ ] Upstream tokens that ever sat in a client rotated (token files are taken over live, `*_env` needs a
+      restart); search Hindsight and the Hermes logs for the old token strings.
 
 **Verify from the Hermes container**
 - [ ] Hindsight and LightRAG via LAN IP, gateway and container IP: must fail (from another LAN host too).
@@ -557,7 +563,8 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
   `[clients.<client>]`; revoke by deleting the block. Both take effect when the file is saved (see "Live changes").
   Under `app`: make a new token on the page Access and delete the old one there; a deleted token is refused from the
   next request on.
-- **Upstream tokens.** New content in the same token file takes effect at the next start (see "Live changes").
+- **Upstream tokens.** New content in the same token file is picked up within 2 s (see "Live changes"); a token from
+  an environment variable at the next start.
 - **Call log.** `logs/calls.jsonl` in the data directory: `$THALAMUS_DATA_DIR/logs/calls.jsonl` under `serve`,
   `<instance>/data/logs/calls.jsonl` under `app` (its page Log shows the latest calls). Mode 0600, rotates at 10 MB,
   keeps 3 old files. Each line names the `user` and the `token` (under `serve` both are the client's name) and holds

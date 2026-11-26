@@ -73,7 +73,8 @@ class ForgejoForge:
             push, admin = permissions.get("push"), permissions.get("admin")
         except Exception as exc:
             log.warning("forge check at %s failed: %s", self.api_url, _describe(exc))
-            return [f"forge API not usable ({type(exc).__name__}); check forge.api_url and the token"], []
+            hint = "check the wiki connection's forge and web_url, and the token"
+            return [f"forge API not usable ({type(exc).__name__}); {hint}"], []
         errors = [] if push is True else ["the token's user cannot push to the repository"]
         admin_warning = "the token's user has admin rights on the repository; use a bot user without admin"
         return errors, ([admin_warning] if admin else [])

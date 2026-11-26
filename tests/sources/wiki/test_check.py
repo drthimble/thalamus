@@ -120,7 +120,7 @@ async def test_check_warns_on_write_mode_for_managed(v2_remote, tmp_path):
     assert issues["read"] == [] and issues["direct_write"] == issues["pr_only"]
     [issue] = issues["pr_only"]
     assert (issue.code, issue.severity, issue.path) == ("MANAGED", "warning", "wiki-schema.toml")
-    assert issue.message == 'managed by spine: the proxy does not write here; set mode = "read"'
+    assert issue.message == 'managed by spine: Thalamus does not write here; set mode = "read"'
 
 
 async def test_a_wiki_without_schema_is_not_checked(remote, tmp_path):

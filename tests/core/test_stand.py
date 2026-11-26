@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from pathlib import Path
 
 import pytest
@@ -71,6 +72,7 @@ class Builders:
         self.events: list[tuple[str, Instance]] = []
         self.instances: dict[str, list[Instance]] = {}
         self.fail: set[str] = set()
+        self.tokens: dict[str, list[str | None]] = {}  # the token each build read, per source
 
     def builders(self):
         return {
@@ -82,6 +84,12 @@ class Builders:
         self.built.append(name)
         if name in self.fail:
             raise ConfigError(f"source {name!r}: broken")
+        token = None
+        if file := section.get("token_file"):  # read at build time, as the real builders do
+            token = Path(file).read_text(encoding="utf-8").strip() if Path(file).is_file() else ""
+            if not token:
+                raise ConfigError(f"source {name!r}: token missing")
+        self.tokens.setdefault(name, []).append(token)
         instance = Instance(name, section["purpose"], self.events, verbs)
         self.instances.setdefault(name, []).append(instance)
         return instance
@@ -447,10 +455,136 @@ async def test_watch_picks_up_change(files, started):
     await until(lambda: "x" in live.current.sources)
 
 
+def rotate(path, value):
+    """Replace `path` atomically under its old modification time, as a secret manager may."""
+    mtime = path.stat().st_mtime_ns
+    temp = path.with_name(path.name + ".new")
+    temp.write_text(value, encoding="utf-8")
+    os.utime(temp, ns=(mtime, mtime))
+    os.replace(temp, path)
+
+
+def secret(path, value):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(value, encoding="utf-8")
+    return path
+
+
+def own_with_token(tmp_path):
+    """(own, secret): wiki connection `facts` with a relative token_file, source alpha on it; token "tok-old"."""
+    own = tmp_path / "kp.toml"
+    own.write_text(
+        wiki_block("facts", token_file="secrets/facts") + '[sources.alpha]\nwiki = "facts"\npurpose = "Alpha."\n',
+        encoding="utf-8",
+    )
+    return own, secret(tmp_path / "secrets" / "facts", "tok-old")
+
+
+async def test_rotated_token_file_rebuilds_on_watch(tmp_path, fake, started):
+    own, token = own_with_token(tmp_path)
+    live = await started(own, watch=True, interval=0.02)
+    token.write_text("tok-newer", encoding="utf-8")  # in place, another length
+    await until(lambda: fake.tokens["alpha"] == ["tok-old", "tok-newer"])
+    assert fake.instances["alpha"][0].stopped and live.current.sources["alpha"].started
+
+
+async def test_same_length_token_replaced_atomically_rebuilds(tmp_path, fake, started):
+    own, token = own_with_token(tmp_path)
+    await started(own, watch=True, interval=0.02)
+    rotate(token, "tok-new")
+    await until(lambda: fake.tokens["alpha"] == ["tok-old", "tok-new"])
+
+
+@pytest.mark.skipif(os.name == "nt" or os.geteuid() == 0, reason="chmod 0 does not block reading here")
+async def test_token_file_made_readable_builds_the_source(files, fake, started):
+    files[1].write_text(wiki_block("team", token_file="team-token"), encoding="utf-8")
+    secret(files[1].parent / "team-token", "tok-team").chmod(0o000)
+    live = await started(files[0], watch=True, interval=0.02)
+    assert "team" not in live.current.sources
+    (files[1].parent / "team-token").chmod(0o600)  # changes only the change time
+    await until(lambda: "team" in live.current.sources)
+    assert fake.tokens["team"] == ["tok-team"]
+
+
+async def test_reload_logs_the_sources_built_anew(files, started, caplog):
+    live = await started(files[0])
+    with caplog.at_level(logging.INFO, logger="thalamus.core.stand"):
+        assert await live.reload()  # nothing changed: everything carries over, no line
+        files[1].write_text(wiki_block("team", branch="dev") + wiki_block("x"), encoding="utf-8")
+        assert await live.reload()
+    assert [r.getMessage() for r in caplog.records if r.levelno == logging.INFO] == ["reloaded: rebuilt team, x"]
+
+
+async def test_unchanged_token_file_reuses_the_source(tmp_path, fake, started):
+    live = await started(own_with_token(tmp_path)[0])
+    assert await live.reload()
+    assert fake.built.count("alpha") == 1
+
+
+async def test_rotated_connection_token_rebuilds_every_user(tmp_path, fake, started):
+    own = tmp_path / "kp.toml"
+    own.write_text(
+        wiki_block("facts") + '[hindsight.mini]\nurl = "http://h:8888"\ntoken_file = "secrets/mini"\n'
+        '[sources.a]\nhindsight = "mini"\nbank = "a"\npurpose = "A."\n'
+        '[sources.b]\nhindsight = "mini"\nbank = "b"\npurpose = "B."\n'
+        '[sources.w]\nwiki = "facts"\npurpose = "W."\n',
+        encoding="utf-8",
+    )
+    token = secret(tmp_path / "secrets" / "mini", "tok-one")
+    live = await started(own)
+    rotate(token, "tok-two")
+    assert await live.reload()
+    assert fake.tokens["a"] == fake.tokens["b"] == ["tok-one", "tok-two"]
+    assert fake.built.count("w") == 1  # the source without a token file carries over
+
+
+async def test_token_file_that_appears_later_builds_the_source(files, fake, started):
+    files[1].write_text(wiki_block("team", token_file="team-token"), encoding="utf-8")
+    live = await started(files[0], watch=True, interval=0.02)
+    assert "team" not in live.current.sources
+    assert any("source 'team': token missing" in w for w in live.current.warnings)
+    await asyncio.sleep(0.1)
+    assert fake.built.count("team") == 1  # watched while skipped, but no reload while nothing changes
+    (files[1].parent / "team-token").write_text("tok-team", encoding="utf-8")
+    await until(lambda: "team" in live.current.sources)
+    assert fake.tokens["team"] == ["tok-team"]
+
+
+async def test_rotated_semantic_token_rebuilds(tmp_path, fake, started):
+    own = tmp_path / "kp.toml"
+    own.write_text(
+        wiki_block("facts") + '[sources.alpha]\nwiki = "facts"\npurpose = "Alpha."\n'
+        '\n[semantic]\nembed_url = "http://tei/v1/embeddings"\nembed_token_file = "secrets/embed"\n'
+        'rerank_url = "http://tei/v1/rerank"\n',
+        encoding="utf-8",
+    )
+    embed = secret(tmp_path / "secrets" / "embed", "emb-old")
+    live = await started(own)
+    rotate(embed, "emb-new")
+    assert await live.reload()
+    assert fake.built.count("alpha") == 2
+
+
+async def test_token_file_with_a_nul_byte_skips_only_its_source(files, fake, started):
+    files[1].write_text(wiki_block("team") + 'token_file = "a\\u0000b"\n', encoding="utf-8")
+    live = await started(files[0])
+    assert list(live.current.sources) == ["alpha"]
+    assert any("source 'team'" in w for w in live.current.warnings)
+    assert await live.reload()
+
+
+async def test_non_string_semantic_token_file_is_a_semantic_error(files, started):
+    search = '\n[semantic]\nembed_url = "http://tei/v1/embeddings"\nembed_token_file = 5\n'
+    search += 'rerank_url = "http://tei/v1/rerank"\n\n[search_all]\npurpose = "Everything."\n'
+    files[0].write_text(own_file(extra=search), encoding="utf-8")
+    with pytest.raises(ConfigError, match=r"^\[semantic\]"):
+        await started(files[0])
+
+
 async def test_include_finished_after_its_read_is_reloaded(files, started, monkeypatch):
     read_includes = stand_module.read_includes
 
-    def read_then_finish(config, previous):  # Spine finishes the file right after the proxy read it
+    def read_then_finish(config, previous):  # Spine finishes the file right after Thalamus read it
         found = read_includes(config, previous)
         files[1].write_text(wiki_block("team") + wiki_block("x"), encoding="utf-8")
         monkeypatch.setattr(stand_module, "read_includes", read_includes)

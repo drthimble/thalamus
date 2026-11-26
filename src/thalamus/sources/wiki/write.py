@@ -212,9 +212,9 @@ def _fenced(text: str) -> str:
     return f"{fence}\n{text}\n{fence}"
 
 
-def _pr_body(description: str, client: str, changed: list[str], issues: list[Issue]) -> str:
+def _pr_body(description: str, user: str, changed: list[str], issues: list[Issue]) -> str:
     """The facade's facts first, the agent's description last: it cannot hide or fake them."""
-    lines = [f"Proposed by client `{client}` through Thalamus.", "", "Changed pages:"]
+    lines = [f"Proposed by user `{user}` through Thalamus.", "", "Changed pages:"]
     lines.append(_fenced("\n".join(changed)))  # a path is the agent's text: in a code block it cannot add Markdown
     if issues:
         lines += ["", "Validator warnings and hints:", _fenced("\n".join(issue_lines(issues, set(changed))))]
@@ -373,7 +373,7 @@ class WikiWriter:
             problem = without_root(str(exc), root)
             raise SourceError(f"{self.name}: cannot write without a valid {SCHEMA_FILE}: {problem}") from None
         if schema.managed_by:
-            raise SourceError(f"{self.name} is managed by {schema.managed_by}; the proxy does not write to it")
+            raise SourceError(f"{self.name} is managed by {schema.managed_by}; Thalamus does not write to it")
         return schema
 
     async def _check_base(self, base: str, origin: str, paths: Iterable[str]) -> None:

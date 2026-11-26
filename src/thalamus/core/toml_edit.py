@@ -1,4 +1,4 @@
-"""Edit the proxy's own config file (never an included one) for `thalamus app`: tomlkit keeps comments and layout,
+"""Edit Thalamus's own config file (never an included one) for `thalamus app`: tomlkit keeps comments and layout,
 a change is written to a draft beside the file and probe-loaded before it replaces the file atomically. Also the
 `include` entry of `thalamus app --include` and the token files below `secrets/`."""
 

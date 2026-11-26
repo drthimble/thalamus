@@ -25,7 +25,9 @@ kinds Spine's file can carry.
      A `Field(description=…)` is the help text in the app.
    - `__init__.py`: a class implementing `core.source.Source` and `build(name, section, app)`. In `build`,
      `core.config.parse_section` validates the section and `section_secret` (or `optional_secret`) reads the
-     token; both name the source in their errors. `source.name` must equal the source's name.
+     token; both name the source in their errors. `source.name` must equal the source's name. A rotated token is
+     taken over live only from `token_file` (and `[semantic]`'s `*_token_file`), which Thalamus watches; a secret
+     file under another key is read only when the source is built anew, a `token_env` value at the next start.
    - Follow the rules in the `Source` docstring (`core/source.py`): no I/O while building, `start()` returns
      quickly, `capabilities()` is pure, `smoke()` never raises and works without `start()`, `stop()` returns only
      once the instance no longer touches its data, `SourceError` texts reach the client verbatim (no secrets, no

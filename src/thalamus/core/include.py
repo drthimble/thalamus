@@ -91,7 +91,7 @@ def _connection(kind: str, name: str, block: dict[str, Any], base: Path, warn: l
     if known.get("token_file"):
         try:
             token_file = Path(known["token_file"]).expanduser()
-        except RuntimeError:  # `~user` unknown, or no home directory: never stops the proxy
+        except RuntimeError:  # `~user` unknown, or no home directory: never stops Thalamus
             warn.append(f"[{kind}.{name}] skipped: token_file: cannot expand ~")
             return None
         known["token_file"] = str(base / token_file)

@@ -21,7 +21,12 @@ class ExploreConfig(StrictModel):
     prefer_observations: bool = Field(  # the overview: world facts an observation already restates are left out
         True, description="Leave out world facts that an observation already restates."
     )
-    timeout: PositiveDuration = Field(90.0, description="Time limit of each Hindsight call of an explore.")
+    timeout: PositiveDuration = Field(
+        90.0,
+        description=(
+            "Time limit of the orienting reflect of an explore; its follow-up recalls use the source's timeout."
+        ),
+    )
 
 
 class HindsightConfig(StrictModel):

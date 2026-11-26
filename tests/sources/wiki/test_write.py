@@ -349,7 +349,7 @@ async def test_no_writes_without_a_valid_schema(writer, v2_remote, broken):
     assert new_branches(v2_remote) == []
 
 
-MANAGED = "wiki is managed by spine; the proxy does not write to it"
+MANAGED = "wiki is managed by spine; Thalamus does not write to it"
 
 
 def mark_managed(remote) -> None:
@@ -569,7 +569,7 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     assert "Client: laptop" in log
     [pr] = forge.prs
     assert (pr["branch"], pr["base"], pr["title"]) == (branch, "main", "Add disk notes")
-    assert pr["body"].startswith("Proposed by client `laptop` through Thalamus.")  # the agent cannot fake it
+    assert pr["body"].startswith("Proposed by user `laptop` through Thalamus.")  # the agent cannot fake it
     assert pr["body"].endswith("Description by the agent:\n\nThe Mini got a disk.")
     assert "Changed pages:\n```\nhomelab/notes.md\n```" in pr["body"]  # fenced: a path cannot add Markdown
     assert "```\nwarning INDEX homelab/notes.md" in pr["body"]  # linked from no README.md or INDEX.md
