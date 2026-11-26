@@ -347,7 +347,7 @@ max_trust = "Choose a trust level or no limit."
 
 [log]
 title = "Log"
-help = "How Thalamus is doing: the state of the sources, the problems of the last 24 hours and how many calls went through. Without [server] log_queries the page shows nothing about who asked what."
+help = "How Thalamus is doing: the state of the sources, the problems of the last 24 hours and how many calls went through; without [server] log_queries it shows no user, token or arguments — app-log lines written while the switch was on keep their text here for 24 hours."
 # With [server] log_queries on: the call log holds users, tokens and arguments.
 queries_on_html = "Queries are logged (<code>[server] log_queries</code>)."
 refresh = "Refresh"

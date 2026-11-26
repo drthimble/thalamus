@@ -11,6 +11,7 @@ import threading
 from collections.abc import Mapping
 from pathlib import Path
 
+from thalamus.core import privacy
 from thalamus.core.access import TomlClients, new_token
 from thalamus.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
 from thalamus.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
@@ -69,6 +70,8 @@ def main(argv: list[str] | None = None) -> int:
         return launcher.main(
             args.app_config or args.config, args.include, browser=not args.no_browser, quit=args.quit, url=args.url
         )
+    if args.cmd != "serve":  # diagnostics: they send only fixed probe texts, nothing of a user, so foreign texts show
+        privacy.set_log_queries(True)
     try:
         if args.cmd == "token":
             return cmd_token_new(args.client)

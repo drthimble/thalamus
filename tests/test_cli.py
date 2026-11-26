@@ -1,6 +1,7 @@
 import asyncio
 import copy
 import json
+import logging
 import signal
 from dataclasses import replace
 
@@ -12,6 +13,7 @@ from fastmcp.utilities.http import find_available_port
 from thalamus.cli import cmd_smoke, cmd_upstream, main, serve
 from thalamus.core import registry
 from thalamus.core.access import hash_token
+from thalamus.core.privacy import detail, log_queries
 from thalamus.core.source import SmokeResult
 
 
@@ -355,9 +357,36 @@ def test_smoke_prints_resolution_warnings_first(tmp_path, monkeypatch, capsys, c
     assert f"warning: {spine}: source 'x' skipped: RuntimeError" in captured.err
     assert "warning: source 'gone': override without a source" in captured.err
     assert "might hold a value" not in captured.err
-    assert "building source x failed: RuntimeError" in caplog.text  # the class; its text only with log_queries
-    assert "might hold a value" not in caplog.text
+    assert "building source x failed: RuntimeError" in caplog.text
+    assert "might hold a value" in caplog.text  # a CLI diagnostic shows foreign texts; the warning names the class
     assert [line.split()[:2] for line in captured.out.splitlines()] == [["OK", "fake"], ["OK", "y"]]
+
+
+class UpstreamFailSource(FakeSource):
+    """A smoke test whose upstream answers with a text of its own, logged as a source logs it."""
+
+    async def smoke(self):
+        logging.getLogger("thalamus.sources.fake").warning("fake answered HTTP 500: %s", detail("upstream says no"))
+        return SmokeResult(self.name, False, "fake failed (upstream error)", 1)
+
+
+def test_smoke_shows_foreign_texts_without_log_queries(tmp_path, monkeypatch, capsys, own_log):
+    monkeypatch.setattr(registry, "_builders", lambda: {"wiki": lambda name, section, app: UpstreamFailSource(name)})
+    assert main(["--config", str(write_config(tmp_path)), "smoke"]) == 1  # the config has no log_queries
+    assert "fake answered HTTP 500: upstream says no" in own_log()
+    assert "FAIL fake" in capsys.readouterr().out
+
+
+def test_serve_leaves_the_switch_to_the_config(tmp_path, monkeypatch, fake_builders):
+    seen = {}
+
+    async def fake_run(self, **kwargs):
+        seen["on"] = log_queries()
+
+    monkeypatch.setattr(FastMCP, "run_http_async", fake_run)
+    monkeypatch.setenv("THALAMUS_DATA_DIR", str(tmp_path / "data"))
+    assert main(["--config", str(write_config(tmp_path)), "serve"]) == 0
+    assert seen["on"] is False
 
 
 class SharedTool(FakeSource):

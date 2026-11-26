@@ -347,7 +347,7 @@ max_trust = "Wähle eine Trust-Stufe oder „ohne“."
 
 [log]
 title = "Log"
-help = "Wie es Thalamus geht: der Zustand der Quellen, die Probleme der letzten 24 Stunden und wie viele Aufrufe durchgingen. Ohne [server] log_queries zeigt die Seite nichts darüber, wer was gefragt hat."
+help = "Wie es Thalamus geht: der Zustand der Quellen, die Probleme der letzten 24 Stunden und wie viele Aufrufe durchgingen; ohne [server] log_queries zeigt sie keine Nutzer, Tokens oder Argumente – Zeilen des App-Logs, die bei eingeschaltetem Schalter geschrieben wurden, behalten hier ihren Text für 24 Stunden."
 # Mit [server] log_queries: Das Aufruf-Log hält Nutzer, Tokens und Argumente.
 queries_on_html = "Fragen werden mitgeschrieben (<code>[server] log_queries</code>)."
 refresh = "Aktualisieren"

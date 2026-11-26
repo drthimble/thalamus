@@ -368,6 +368,9 @@ helpers through `taskkill /T /F`, and a clone that is replaced goes away despite
 | `thalamus validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing, a symlink or invalid, `--changed-since` unusable (no git clone, bad revision) | — |
 | `thalamus token new` | token created | invalid client name | — |
 
+The commands without a running server (`smoke`, `upstream`, `validate`, `token new`) send only fixed probe texts, so
+their output and log show foreign texts (an upstream's answer) in full; `[server] log_queries` need not be on.
+
 argparse usage errors also exit 2. Under `serve` a port already in use makes uvicorn exit 3 (under `app` it is
 exit 2). Ctrl-C in `smoke`/`upstream` exits 130.
 
@@ -601,16 +604,16 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
   never arguments. The switch takes effect at once, for the next call; lines written before stay as they are, but
   without the switch the page Log shows no `user`, `token`, `args` or `message` of any line.
 - **App log.** Under `app` `logs/thalamus.log` of the instance (rotates at 1 MB, keeps 3 old files) and stderr; under
-  `serve` stderr only (`container logs thalamus`). Spine, which starts the app, appends Thalamus' stderr to its own
-  log. Without `[server] log_queries` no line holds a foreign text: an upstream's error or answer, git's output and
-  an exception's message become `(hidden: [server] log_queries is off)` beside the error class, there are no
-  tracebacks, a wiki push names only its commit SHA (not the branch, which carries the user's name), and the first
-  user is logged without a name. A tool call that fails unexpectedly is logged by Thalamus itself, by its class only
-  without the switch. Two exceptions: warnings about rights that name users or clients of the config (they describe
-  the configuration, not its use), and a check from the page Sources, whose lines stay complete (it sends only fixed
-  probe texts). With the switch the texts and tracebacks are back. Old log files stay as they are, and the page Log
-  lists the app log's warnings and errors as written: a line from a time with the switch on keeps its text there
-  until it is older than 24 hours.
+  `serve` stderr only (`container logs thalamus`). Spine, which starts the app, appends Thalamus' stderr to its own log.
+  Without `[server] log_queries` no line holds a foreign text: an upstream's error or answer, git's output and an
+  exception's message become `(hidden: [server] log_queries is off)` beside the error class, there are no tracebacks, a
+  wiki push names only its commit SHA (not the branch, which carries the user's name and the title), and the first user
+  is logged without a name. A tool call that fails unexpectedly is logged by Thalamus itself, by its class only without
+  the switch. Three exceptions: warnings about rights that name users or clients of the config (they describe the
+  configuration, not its use), a check from the page Sources, whose lines stay complete (it sends only fixed probe
+  texts), and the commands without a running server (see "Commands"). With the switch the texts and tracebacks are back.
+  Old log files stay as they are, and the page Log lists the app log's warnings and errors as written: a line from a
+  time with the switch on keeps its text there until it is older than 24 hours.
 - **No egress proxy, system CAs.** Upstream HTTP (Hindsight, LightRAG, the embedding server, the forge) and git ignore
   `HTTP(S)_PROXY`/`ALL_PROXY` and `SSL_CERT_FILE`/`SSL_CERT_DIR`: Thalamus reaches its upstreams directly, and a
   private CA belongs in the image's system trust store.
@@ -683,7 +686,7 @@ warnings come along (and into the pull request).
 Writes go through `wikis/<name>.write` in the data directory, a clone of its own (never the read mirror), one at a
 time per wiki; when that clone sees a newer commit than the read mirror, the next read pulls. A client that gives up
 does not stop a write: it finishes, and its outcome shows only in the server log (`container logs thalamus`; under
-`app` `logs/thalamus.log` of the instance; without `[server] log_queries` only the commit SHA), not in the call log.
+`app` `logs/thalamus.log` of the instance; without `[server] log_queries` only the commit SHA and the error class), not in the call log.
 If opening the pull request fails after the push, the branch stays and the error names it: open the pull request by
 hand (Thalamus never deletes branches). Like the mirror, a write killed by a server stop can leave a git lock file in
 `<name>.write/.git/` (e.g. `index.lock`): remove it by hand if writes keep failing with "cannot update the write
