@@ -5,10 +5,16 @@ again after every Python upgrade. Thalamus cannot read the permission; it only s
 
 from __future__ import annotations
 
+import errno
 import ipaddress
 import sys
 from pathlib import Path
 from urllib.parse import urlsplit
+
+MACOS = sys.platform == "darwin"
+# What a connect() gets while the permission is missing or denied: no route. Refused (the service is down) or a TLS
+# failure means the host was reached, so the permission cannot be the cause.
+UNREACHABLE = {errno.EHOSTUNREACH, errno.ENETUNREACH}
 
 
 def local_address(url: str) -> bool:
@@ -29,8 +35,7 @@ def local_address(url: str) -> bool:
 
 
 def connect_error(exc: BaseException) -> bool:
-    """`exc`, its causes, contexts or group members hold an OSError other than a timeout: the connection itself
-    failed (refused, no route), not the answer."""
+    """`exc`, its causes, contexts or group members hold an OSError with no route to the host (UNREACHABLE)."""
     seen: set[int] = set()
     todo: list[BaseException | None] = [exc]
     while todo:
@@ -38,15 +43,15 @@ def connect_error(exc: BaseException) -> bool:
         if error is None or id(error) in seen:
             continue
         seen.add(id(error))
-        if isinstance(error, OSError) and not isinstance(error, TimeoutError):
+        if isinstance(error, OSError) and error.errno in UNREACHABLE:
             return True
         todo += [error.__cause__, error.__context__, *getattr(error, "exceptions", ())]
     return False
 
 
 def applies(url: str, exc: BaseException) -> bool:
-    """On macOS, a failed connection to a local address."""
-    return sys.platform == "darwin" and local_address(url) and connect_error(exc)
+    """On macOS, no route to a local address."""
+    return MACOS and local_address(url) and connect_error(exc)
 
 
 def interpreter() -> str:

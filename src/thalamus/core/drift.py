@@ -71,18 +71,18 @@ class DriftWatch:
     async def check(self) -> DriftReport:
         """`current`, kept for `notices` and logged; raises like `current` (the loop retries). A failure sets
         `failing_since` (only the first in a row), `failure` and `local_network`, a success clears them. The hint
-        about the Local Network permission is logged once per run of failures."""
+        about the Local Network permission is logged when a failure first qualifies for it."""
         try:
             report = await self.current()
         except Exception as exc:
-            first = self.failing_since is None
-            if first:
+            if self.failing_since is None:
                 self.failing_since = datetime.now(UTC)
             self.failure = type(exc).__name__
+            was = self.local_network
             self.local_network = self._url is not None and lan.applies(self._url, exc)
-            if first and self.local_network:
+            if self.local_network and not was:
                 log.warning(
-                    "%s: connection to a local address failed; if this Mac reaches it from Terminal, allow Local "
+                    "%s: no route to a local address; if this Mac reaches it from Terminal, allow Local "
                     "Network for %s (System Settings > Privacy & Security > Local Network)",
                     self._source.name,
                     lan.interpreter(),

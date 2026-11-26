@@ -556,10 +556,11 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
   gone fail with an upstream error.
 - **macOS: Local Network permission.** macOS asks once per program whether it may reach the local network; uv's
   Python has no app bundle, so the permission belongs to the interpreter's file (listed as e.g. `python3.14`) and is
-  asked again after every Python upgrade. While it is missing or denied, every connection to a private address fails.
-  When a Hindsight or LightRAG source at a private or `.local` address cannot be connected to on a Mac, the page
-  Sources says so under its "not reachable since" chip, and the app log says it once per run of failures. Allow the
-  entry under System Settings > Privacy & Security > Local Network.
+  asked again after every Python upgrade (started from a terminal, the terminal app holds it instead). While it is
+  missing or denied, every connection to a private address fails with no route to the host. When a Hindsight or
+  LightRAG source at a private IP address or a `.local` name (other DNS names are not looked up) fails that way, the
+  page Sources says so under its "not reachable since" chip, and the app log says it once when the failure starts.
+  Allow the entry under System Settings > Privacy & Security > Local Network.
 - **One lock per adapter.** `contract.lock.json` sits next to the adapter, so all Hindsight sources share it (all
   LightRAG sources too). Fine as long as they point at the same upstream version.
 - **`thalamus upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run
