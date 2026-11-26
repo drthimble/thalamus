@@ -157,14 +157,36 @@ class RaisingSource(FakeSource):
 
 
 async def test_source_error_message_logged(log_path):
-    async with server([RaisingSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+    async with server([RaisingSource("alpha")], log_path, log_queries=True) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
         await client.call_tool("alpha_upstream", {"text": "x"}, raise_on_error=False)
         await client.call_tool("alpha_bug", {"text": "q_secret"}, raise_on_error=False)
     upstream, bug = log_lines(log_path)
     assert (upstream["outcome"], upstream["error"]) == ("error", "SourceError")
     assert upstream["message"] == "hindsight recall failed (upstream error)"
     assert (bug["outcome"], bug["error"]) == ("error", "RuntimeError")
-    assert "message" not in bug
+    assert "message" not in bug  # any other exception only by class, even with the switch
+    assert "q_secret" not in json.dumps({k: v for k, v in bug.items() if k != "args"})
+
+
+class PageNotFoundSource(FakeSource):
+    """`<name>_read` raises a SourceError that quotes its argument, as the wiki's `page not found` does."""
+
+    def capabilities(self):
+        async def read(text: str) -> Envelope:
+            raise SourceError(f"page not found: {text}")
+
+        return [Capability(f"{self.name}_read", "Reads a page.", f"{self.name}:read", read, timeout=10.0)]
+
+
+async def test_source_error_message_not_logged_without_switch(log_path):
+    async with server([PageNotFoundSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+        result = await client.call_tool("alpha_read", {"text": "q_secret/page.md"}, raise_on_error=False)
+    assert "page not found: q_secret/page.md" in result.content[0].text  # the client still reads it
+    [entry] = log_lines(log_path)
+    assert (entry["outcome"], entry["error"]) == ("error", "SourceError")
+    assert "message" not in entry
     assert "q_secret" not in log_path.read_text()
 
 

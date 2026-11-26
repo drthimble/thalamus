@@ -106,12 +106,12 @@ def _source_of(live: Live, tool: str) -> str | None:
 
 def _failed(exc: BaseException) -> dict[str, str]:
     """Call-log fields of a call that ended with `exc`; a ToolError counts with the failure it wraps (SourceError, the
-    time limit, a masked bug). Only a SourceError's message is logged: Thalamus' own text, by contract without the
-    values of a call; any other text may echo them."""
+    time limit, a masked bug). A SourceError's message only with `[server] log_queries`: it may quote the call's
+    arguments (a page path) or foreign output; any other exception only by class."""
     cause = exc.__cause__ if isinstance(exc, ToolError) and exc.__cause__ is not None else exc
     outcome = "cancelled" if isinstance(exc, asyncio.CancelledError) else "error"
     fields = {"outcome": outcome, "error": type(cause).__name__}
-    if isinstance(cause, SourceError):
+    if isinstance(cause, SourceError) and log_queries():
         fields["message"] = str(cause)[:MAX_LOGGED_CHARS]
     return fields
 
