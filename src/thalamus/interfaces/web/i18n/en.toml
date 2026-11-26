@@ -54,6 +54,9 @@ label = "Parts of the page Sources"
 connections = "Connections"
 sources = "Sources"
 search = "Search & server"
+# The red chip on a tab: what is wrong and with which sources (`names`), like Spine's chips.
+error = "error ({names})"
+unreachable = "not reachable ({names})"
 
 [sources.more]
 includes = "An included file (include = [...], such as Spine's spine.toml) brings connections and sources of its own; the own file does not change it. Its sources and connections show its name."

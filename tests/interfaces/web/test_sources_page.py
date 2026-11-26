@@ -362,4 +362,16 @@ async def test_attention_chip_on_sources_tab(make_web, login):
     page = (await client.get("/sources/connections")).text
     tab = re.search(r'<a href="/sources">Sources(.*?)</a>', page, re.DOTALL)
     assert tab and 'class="chip red"' in tab.group(1)
+    # Like Spine's: the chip names what is wrong and where; the general sentence is its title.
+    chip = re.search(r'<span class="chip red" data-chip title="needs attention">([^<]*)</span>', tab.group(1))
+    names = sorted(row.name for row in state.live.current.sources.values())
+    assert chip and chip.group(1) == f"error ({', '.join(names)})"
     assert 'class="chip red"' not in re.search(r'<a href="/sources/connections"[^>]*>(.*?)</a>', page).group(1)
+
+
+async def test_tabs_stand_under_the_title_above_notes(make_web, login):
+    """As in Spine's settings: the tab bar belongs to the page's head, a note like "saved" comes under it."""
+    state, client = await make_web()
+    await login(client, state)
+    page = (await client.get("/sources?saved=1")).text
+    assert page.index('class="tabs"') < page.index('role="status"')

@@ -37,11 +37,15 @@ class OpenForm:
     form: Form
 
 
-def attention(rows: list[SourceRow]) -> set[Tab]:
-    """The tabs that need a look: Sources while an active source has an error or is unreachable."""
-    broken = ("error", "unreachable")
-    trouble = any(row.active and row.status is not None and row.status.state in broken for row in rows)
-    return {"sources"} if trouble else set()
+def attention(rows: list[SourceRow]) -> dict[Tab, list[tuple[str, list[str]]]]:
+    """The tabs that need a look, each with what is wrong and where (Spine's chip names both): Sources while an active
+    source has an error or is unreachable, as (state, the names in source order) per state."""
+    broken: dict[str, list[str]] = {"error": [], "unreachable": []}
+    for row in rows:
+        if row.active and row.status is not None and row.status.state in broken:
+            broken[row.status.state].append(row.name)
+    found = [(state, names) for state, names in broken.items() if names]
+    return {"sources": found} if found else {}
 
 
 async def render_tab(request: Request, tab: Tab, open: OpenForm | None = None, *, status: int = 200) -> Response:
