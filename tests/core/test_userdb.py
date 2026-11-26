@@ -136,6 +136,11 @@ def test_add_token_checks_user_kind_and_wait(seeded):
     assert db.tokens() == []
 
 
+def test_add_token_for_hermes(seeded):
+    seeded.add_token("anna", "hermes", "hermes", None)
+    assert [(row.name, row.kind, row.wait) for row in seeded.tokens()] == [("hermes", "hermes", None)]
+
+
 def test_delete_token(seeded):
     db = seeded
     token = db.add_token("anna", "laptop", "other", None)

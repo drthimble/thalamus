@@ -248,15 +248,17 @@ title = "Zugänge"
 # Zurück von „Löschen“.
 deleted = "Token gelöscht. Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
 
-# Die drei Wege, einen Client anzubinden: die Knöpfe der Seite, der Titel jedes Formulars.
+# Die Wege, einen Client anzubinden: die Auswahl der Seite, der Titel jedes Formulars.
 [tokens.connect]
 claude_code = "Claude Code anbinden"
 claude_desktop = "Claude Desktop anbinden"
+hermes = "Hermes Agent anbinden"
 other = "Anderer Client"
 
 [tokens.kind]
 claude_code = "Claude Code"
 claude_desktop = "Claude Desktop"
+hermes = "Hermes Agent"
 other = "anderer"
 
 [tokens.list]
@@ -273,8 +275,10 @@ last_used = "Zuletzt benutzt"
 never = "nie"
 delete = "Löschen"
 
-# Das Formular, das ein Token erzeugt (token_new.html).
+# Das Formular, das ein Token erzeugt (tokens.html), geöffnet mit der Auswahl des Clients und „Erstellen“.
 [tokens.new]
+kind = "Client"
+add = "Erstellen"
 user = "Nutzer"
 name = "Name des Tokens"
 name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen; je Nutzer ein Name einmal."
@@ -286,6 +290,7 @@ no_users = "Es gibt noch keinen Nutzer: Lege einen auf der Seite Nutzer & Gruppe
 [tokens.new.help]
 claude_code = "Erzeugt ein Token für Claude Code und zeigt es einmal, mit dem Befehl, der Claude Code anbindet."
 claude_desktop = "Erzeugt ein Token für Claude Desktop und zeigt es einmal, mit dem Block für dessen Konfigurationsdatei. Claude Desktop bricht einen Aufruf nach 60 Sekunden ab: Als Vorgabe gibt ein langsamerer Aufruf nach 40 Sekunden ein Job-Ticket zurück."
+hermes = "Erzeugt ein Token für Hermes Agent und zeigt es einmal, mit dem Block für dessen config.yaml und der Zeile für dessen .env."
 other = "Erzeugt ein Token für einen anderen Client und zeigt es einmal, mit der Adresse und dem Header, mit denen er sich verbindet."
 
 # Die Antwort auf das Formular: das Token, nur jetzt gezeigt, und die Schnipsel.
@@ -293,13 +298,14 @@ other = "Erzeugt ein Token für einen anderen Client und zeigt es einmal, mit de
 title = "Token {name} von {user} erzeugt"
 once = "Das Token wird nur jetzt gezeigt: Kopiere es. Thalamus behält nur seinen Hash; ein verlorenes Token wird gelöscht und neu erzeugt."
 token = "Token"
-back = "Zurück zu Zugänge"
 
 [tokens.snippet]
 command = "Befehl"
 powershell = "Befehl (PowerShell)"
 desktop = "Block für claude_desktop_config.json"
 other = "Adresse und Header"
+hermes_config = "Block für ~/.hermes/config.yaml"
+hermes_env = "Zeile für ~/.hermes/.env"
 
 # Die Hinweise unter einem Schnipsel.
 [tokens.notes]
@@ -311,6 +317,10 @@ desktop_path_other = "Den Block in ~/.config/Claude/claude_desktop_config.json e
 desktop_quit = "Claude Desktop erst beenden, dann die Datei bearbeiten: Claude Desktop schreibt sie beim Beenden neu."
 desktop_node = "Braucht Node.js: npx holt mcp-remote, das Claude Desktop mit Thalamus verbindet."
 other = "Der Client spricht MCP über HTTP (Streamable HTTP) und sendet den Header mit jeder Anfrage."
+hermes_config = "In ~/.hermes/config.yaml einfügen (unter mcp_servers, falls es das schon gibt)."
+hermes_reload = "In einer laufenden Hermes-Sitzung lädt /reload-mcp die Server neu."
+hermes_container = "Läuft Hermes in einem Container, steht statt 127.0.0.1 die Adresse, unter der der Container Thalamus erreicht."
+hermes_env = "In ~/.hermes/.env einfügen: Hermes setzt das Token von dort in den Header ein."
 
 # Warum ein Token nicht erzeugt wurde; keine Meldung wiederholt einen Wert.
 [tokens.errors]

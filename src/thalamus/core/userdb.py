@@ -18,7 +18,7 @@ from thalamus.core.access import AccessStore, Principal, Rights, hash_token, new
 from thalamus.core.config import ALL, NAME_RULE, check_rights, valid_name
 from thalamus.core.envelope import Trust
 
-Kind = Literal["claude_code", "claude_desktop", "other"]  # the client a token was made for (the UI's snippets)
+Kind = Literal["claude_code", "claude_desktop", "hermes", "other"]  # the client a token was made for (the UI's snippets)
 TOUCH_EVERY = 60.0  # seconds; `last_used` is written at most this often per token
 
 _DDL = """

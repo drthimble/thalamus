@@ -78,8 +78,9 @@ The pages:
   the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
   so the panel shows foreign error texts (an upstream's answer) in full even with `[server] log_queries` off, and
   these lines reach the app log unshortened as well.
-- **Access**: the tokens; "Connect Claude Code", "Connect Claude Desktop" and "Other client" make one (see
-  "Connecting clients"). Deleting a token revokes it from the next request on.
+- **Access**: the tokens; the select of the client (Claude Code, Claude Desktop, Hermes Agent, other client) with
+  "Create" opens the form that makes one (see "Connecting clients"). Deleting a token revokes it from the next
+  request on.
 - **Users & groups**: users, groups and their rights (see "Rights").
 - **Log**: how Thalamus is doing. Tiles: the sources by state (with "not reachable since …") and the last reload, the
   problems of the last 24 hours, the calls today and yesterday; the problems of the last 24 hours bundled (failed
@@ -264,8 +265,8 @@ at once. This holds in both modes, under `serve` for `[clients.*]` too.
 
 ## Connecting clients
 
-Under `app`, "Connect Claude Code", "Connect Claude Desktop" or "Other client" on the page Access makes a token for
-a user and shows it once, with the snippet that connects the client; Thalamus keeps only its hash. The snippets, with
+Under `app`, the client's "Create" on the page Access makes a token for a user and shows it once, with the snippet
+that connects the client; Thalamus keeps only its hash. The snippets, with
 port and token filled in:
 
 Claude Code (a call may take up to 10 minutes):
@@ -306,6 +307,22 @@ defaults to `40s`: Claude Desktop gives up on a call after 60 s, so a slower one
 }
 ```
 
+Hermes Agent: a block for `~/.hermes/config.yaml` (into its `mcp_servers` if it has one) and a line for
+`~/.hermes/.env` that holds the token (`MCP_<SERVER NAME>_API_KEY`); `/reload-mcp` in a running session loads it. Hermes
+waits 300 s per call, so the token has no `wait`. In a container, Hermes needs the address under which it reaches
+Thalamus instead of `127.0.0.1`.
+
+```yaml
+mcp_servers:
+  thalamus:
+    url: http://127.0.0.1:<port>/mcp
+    headers:
+      Authorization: Bearer ${MCP_THALAMUS_API_KEY}
+    timeout: 300
+    connect_timeout: 30
+    enabled: true
+```
+
 Other client: URL `http://127.0.0.1:<port>/mcp` (streamable HTTP) and the header `Authorization: Bearer <token>`.
 
 Under `serve`, use the same snippets by hand with the token from `thalamus token new` (port `8000` by default); give
@@ -316,17 +333,8 @@ printf 'Token: '; read -rs THALAMUS_TOKEN; echo
 claude mcp add-json thalamus "{\"type\":\"http\",\"url\":\"http://127.0.0.1:8000/mcp\",\"headers\":{\"Authorization\":\"Bearer $THALAMUS_TOKEN\"},\"timeout\":600000}"
 ```
 
-Hermes (`hermes-agent`) has its own per-server timeout and needs no `wait`:
-
-```yaml
-# ~/.hermes/config.yaml
-mcp_servers:
-  thalamus:
-    url: "http://<thalamus address>:<port>/mcp"
-    headers:
-      Authorization: "Bearer ${THALAMUS_TOKEN}"   # THALAMUS_TOKEN in ~/.hermes/.env
-    timeout: 300                                  # explore worst case is 150 s
-```
+Hermes takes the block above with the address it reaches Thalamus under; its timeout of 300 s covers explore's
+worst case of 150 s.
 
 Clients name the tools after the server: `mcp__thalamus__facts_wiki_search` (`[server] name`, default `thalamus`).
 More on slow tools in "Clients and slow tools".
