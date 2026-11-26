@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import os
+from datetime import UTC
 from pathlib import Path
 
 import pytest
@@ -148,6 +149,15 @@ async def test_start_builds_and_starts(files, fake, started):
     assert stand.specs["team"].origin == files[1] and stand.included[files[1]].path == files[1]
     assert stand.warnings == () and live.notices == []
     assert live.access.verify("tok-hermes").user == "hermes"
+
+
+async def test_switched_at_moves_on_reload(files, started):
+    live = await started(files[0])
+    first = live.switched_at
+    assert first.tzinfo is UTC
+    files[0].write_text(own_file(hermes=("alpha",)), encoding="utf-8")
+    assert await live.reload() is True
+    assert live.switched_at > first
 
 
 async def test_unchanged_source_is_reused(files, fake, started):

@@ -1,4 +1,5 @@
 import functools
+from datetime import UTC, datetime
 
 import httpx2
 import pytest
@@ -12,7 +13,7 @@ from thalamus.core.drift import HasContract, load_lock, write_lock
 from thalamus.core.registry import build_source
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import Searchable
-from thalamus.core.source import Source
+from thalamus.core.source import Source, SourceStatus
 from thalamus.sources import lightrag
 from thalamus.sources.lightrag import LOCK_PATH, LightRagSource, build
 from thalamus.sources.lightrag.capabilities import USED_BY
@@ -226,3 +227,11 @@ async def test_search_hits_search_in_mix_with_the_configured_budget(fake_lightra
     assert (fake_lightrag.bodies[-1]["mode"], fake_lightrag.bodies[-1]["max_total_tokens"]) == ("mix", 6000)
     assert {item.meta["kind"] for item in env.items} == {"entity", "relation", "passage"}
     assert all(item.meta.get("indexed") for item in env.items if item.meta["kind"] != "passage")
+
+
+async def test_lightrag_status_unreachable(fake_lightrag, tmp_path):
+    source = make_source(fake_lightrag, tmp_path)
+    assert await source.status() == SourceStatus("ready")
+    since = datetime(2026, 11, 26, 9, 30, tzinfo=UTC)
+    source.drift.failing_since, source.drift.failure = since, "ConnectError"
+    assert await source.status() == SourceStatus("unreachable", "ConnectError", since)

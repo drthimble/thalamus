@@ -1,4 +1,5 @@
 import copy
+from datetime import UTC, datetime
 
 import pytest
 from fakes import app, serve
@@ -9,7 +10,7 @@ from thalamus.core.drift import HasContract, load_lock, write_lock
 from thalamus.core.registry import build_source
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import Searchable
-from thalamus.core.source import Source
+from thalamus.core.source import Source, SourceStatus
 from thalamus.sources.hindsight import LOCK_PATH, HindsightSource, build
 from thalamus.sources.hindsight.capabilities import USED_BY
 from thalamus.sources.hindsight.config import HindsightConfig
@@ -212,3 +213,11 @@ async def test_search_hits_carry_the_new_memory_fields(hindsight_server, tmp_pat
     url, _ = await hindsight_server(memories=lambda q: [memory])
     meta = (await make_source(url, tmp_path).search_hits("q")).items[0].meta
     assert (meta["until"], meta["mentioned"], meta["context"]) == ("2026-10-14", "2026-07-09", "a test")
+
+
+async def test_hindsight_status_unreachable(tmp_path):
+    source = make_source("http://unused/mcp", tmp_path)
+    assert await source.status() == SourceStatus("ready")
+    since = datetime(2026, 11, 26, 9, 30, tzinfo=UTC)
+    source.drift.failing_since, source.drift.failure = since, "ConnectError"
+    assert await source.status() == SourceStatus("unreachable", "ConnectError", since)

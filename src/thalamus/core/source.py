@@ -6,6 +6,7 @@ import asyncio
 import contextlib
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Literal, Protocol, runtime_checkable
 
 from thalamus.core.capability import Capability
@@ -51,10 +52,12 @@ class SmokeResult:
 
 @dataclass(frozen=True)
 class SourceStatus:
-    """How a running source is doing, for the app's sources page. `detail` is shown there: no secrets."""
+    """How a running source is doing, for the app's sources page. `detail` is shown there: no secrets. `since` (UTC)
+    is set for unreachable: the first failed upstream check in a row."""
 
-    state: Literal["ready", "warming", "error"]
+    state: Literal["ready", "warming", "error", "unreachable"]
     detail: str | None = None
+    since: datetime | None = None
 
 
 async def source_status(source: Source) -> SourceStatus:

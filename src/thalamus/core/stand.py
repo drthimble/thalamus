@@ -11,6 +11,7 @@ import logging
 import os
 from collections.abc import Callable, Collection, Coroutine, Mapping
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -129,6 +130,7 @@ class Live:
 
     current: Stand
     access: AccessStore
+    switched_at: datetime  # UTC, the last switch: the start or the last reload that worked
 
     def __init__(
         self,
@@ -278,6 +280,7 @@ class Live:
             except Exception as exc:  # start() only spawns work; its tools report what is wrong
                 log.error("starting source %s failed: %s", source.name, type(exc).__name__, exc_info=exc_info(exc))
         self.current, self._guards = stand, draft.guards
+        self.switched_at = datetime.now(UTC)
         for warning in stand.warnings:
             if previous is None or warning not in previous.warnings:
                 log.warning("%s", warning)
