@@ -642,7 +642,9 @@ Karte „Menge“ (drei kleine Tabellen: Tage, Tools, Quellen; Zahl und Fehler) 
 
 - Drift-Warnung `test_install`: Thalamus (von Spine gestartet, uv-Python `cpython-3.14.10`) erreicht
   `192.0.2.10:30007` nicht, die Shell schon. Vermutung: macOS-Recht „Lokales Netzwerk“ fehlt für dieses Python
-  (in der Freigabeliste steht ein anderes Python). Ungeprüft.
+  (in der Freigabeliste steht ein anderes Python). **Geklärt (2026-11-26, eigene Session):** Ursache war das
+  macOS-Recht „Lokales Netzwerk“ für das uv-Python 3.14.10 (ohne App-Bundle, per Pfad erfasst); seit die Regel um
+  08:02 gespeichert ist, keine Fehlschläge mehr. Kein Code geändert.
 
 ## Abnahme
 
