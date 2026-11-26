@@ -262,7 +262,7 @@ async def test_job_failure_logs_class_only(log_path, caplog, on):
         source.release.set()
         await fetch(client, code)
     [record] = [r for r in caplog.records if r.name == "thalamus.interfaces.mcp.server"]
-    assert record.getMessage() == f"job {code} (alpha_bug) failed: RuntimeError"
+    assert record.getMessage() == "tool alpha_bug failed: RuntimeError"  # once, by the call itself
     assert (record.exc_info is not None) is on  # the traceback and its text only with `[server] log_queries`
     assert ("q_secret" in caplog.text) is on
 

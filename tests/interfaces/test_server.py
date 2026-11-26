@@ -305,9 +305,25 @@ async def test_unexpected_errors_are_masked(log_path):
     async with server([BuggySource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         result = await client.call_tool("alpha_bug", {"text": "x"}, raise_on_error=False)
     assert result.is_error
-    assert "secret-detail" not in result.content[0].text
+    assert result.content[0].text == "Error calling tool 'alpha_bug'"  # FastMCP's masked text
     entry = json.loads(log_path.read_text().splitlines()[-1])
     assert entry["error"] == "RuntimeError"
+
+
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_unexpected_error_text_not_logged_without_switch(log_path, caplog, capfd, on):
+    """FastMCP logs a tool's unexpected error with its text and traceback to stderr; Thalamus logs it itself, the
+    class always, the rest with `[server] log_queries`."""
+    async with (
+        server([BuggySource("alpha")], log_path, log_queries=on) as mcp,
+        asgi_client(mcp, auth="tok-hermes") as client,
+    ):
+        await client.call_tool("alpha_bug", {"text": "x"}, raise_on_error=False)
+    [record] = [r for r in caplog.records if r.name == "thalamus.interfaces.mcp.server"]
+    assert record.getMessage() == "tool alpha_bug failed: RuntimeError"
+    assert (record.exc_info is not None) is on
+    assert ("secret-detail" in caplog.text) is on
+    assert "secret-detail" not in "".join(capfd.readouterr())  # never FastMCP's own traceback
 
 
 async def test_a_failed_start_is_logged_and_the_other_sources_serve(log_path, caplog):

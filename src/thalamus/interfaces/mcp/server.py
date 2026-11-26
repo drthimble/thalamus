@@ -22,6 +22,7 @@ from fastmcp.server.lifespan import lifespan
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp.server.providers import Provider
 from fastmcp.tools import FunctionTool, Tool, ToolResult
+from fastmcp.utilities.exceptions import get_http_status_code, is_timeout_error
 from fastmcp.utilities.versions import VersionSpec
 
 from thalamus import __version__
@@ -162,8 +163,7 @@ class CallLogMiddleware(Middleware):
 
 
 def _log_job(log: CallLog, live: Live, job: Job) -> None:
-    """Call-log line for the end of a job, user and token only with `[server] log_queries`; details of unexpected
-    failures go to the log."""
+    """Call-log line for the end of a job, user and token only with `[server] log_queries`."""
     entry: dict = {"tool": job.tool, "source": _source_of(live, job.tool), "job": job.code}
     if log_queries():
         entry["user"], entry["token"] = job.owner
@@ -171,9 +171,7 @@ def _log_job(log: CallLog, live: Live, job: Job) -> None:
     if task.cancelled():
         entry["outcome"] = "cancelled"
     elif (exc := task.exception()) is not None:
-        entry.update(_failed(exc))
-        if not isinstance(exc, ToolError):
-            logger.error("job %s (%s) failed: %s", job.code, job.tool, type(exc).__name__, exc_info=exc_info(exc))
+        entry.update(_failed(exc))  # _call has logged an unexpected failure
     else:
         entry.update(_answered(task.result()))
     entry["ms"] = int((job.finished - job.started) * 1000)
@@ -232,7 +230,9 @@ def _summary(args: tuple, kwargs: dict) -> str:
 
 
 async def _call(cap: Capability, args: tuple, kwargs: dict) -> ToolResult:
-    """Run a handler. SourceError and the capability's time limit become messages for the client.
+    """Run a handler. SourceError and the capability's time limit become messages for the client; any other failure
+    is logged here, once for direct calls and jobs, and reaches the client masked as FastMCP would mask it. FastMCP
+    itself would log its text and traceback to stderr whatever `[server] log_queries` says.
 
     The limit is enforced here, before FastMCP's (see TIMEOUT_GRACE): FastMCP's masks the text."""
     limit = asyncio.timeout(cap.timeout)
@@ -241,11 +241,21 @@ async def _call(cap: Capability, args: tuple, kwargs: dict) -> ToolResult:
             envelope = await cap.handler(*args, **kwargs)
     except SourceError as exc:
         raise ToolError(str(exc)) from exc
-    except TimeoutError as exc:
-        if not limit.expired():
-            raise
-        raise ToolError(f"{cap.name} timed out after {cap.timeout:g} s") from exc
+    except Exception as exc:
+        if isinstance(exc, TimeoutError) and limit.expired():
+            raise ToolError(f"{cap.name} timed out after {cap.timeout:g} s") from exc
+        logger.error("tool %s failed: %s", cap.name, type(exc).__name__, exc_info=exc_info(exc))
+        raise ToolError(_masked(cap.name, exc)) from exc
     return to_tool_result(envelope)
+
+
+def _masked(tool: str, exc: Exception) -> str:
+    """The client's text for an unexpected failure, as FastMCP's masking words it (FastMCP.call_tool)."""
+    if get_http_status_code(exc) == 429:
+        return "Rate limited by upstream API, please retry later"
+    if is_timeout_error(exc):
+        return "Upstream request timed out, please retry"
+    return f"Error calling tool {tool!r}"
 
 
 def _result(tool: str, task: asyncio.Task[ToolResult]) -> ToolResult:
