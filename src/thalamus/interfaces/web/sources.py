@@ -2,8 +2,9 @@
 of sources_edit (plan 16, task 9), which return here with `?saved=1`.
 
 As Spine's queries/: the page's data comes from functions without a request (source_rows, connection_rows,
-file_settings); the route only renders. No token value ever reaches the page: a token is "set", "env:<NAME>" or
-absent. A URL is shown without its userinfo: `[semantic]` is not checked when the file loads."""
+file_settings); the route only renders. No token value ever reaches the page: only where a token comes from (set,
+from an environment variable, through the connection, none). A URL is shown without its userinfo: `[semantic]` is not
+checked when the file loads."""
 
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from starlette.routing import Route
 from thalamus.core.config import ENV_NAME, AppConfig, source_kind
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
 from thalamus.core.envelope import Trust
+from thalamus.core.resolve import SourceSpec
 from thalamus.core.source import SourceStatus, source_status
 from thalamus.core.stand import Live, Stand, rights_warnings
 from thalamus.interfaces.web.fields import flatten
@@ -28,6 +30,7 @@ from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import web_state
 
 FILE_SECTIONS = ("server", "semantic", "search_all")  # shown, never edited here: they are changed by hand
+_TOKEN_KEYS = ("token_env", "token_file")
 # The userinfo of a URL: whatever stands between "scheme://" (git and curl also read "scheme:///") and the last "@"
 # before the path.
 _USERINFO = re.compile(r"^([A-Za-z][A-Za-z0-9+.-]*://+)[^/?#]*@")
@@ -45,6 +48,9 @@ class SourceRow:
     active: bool  # in the live state
     reason: Literal["disabled", "inactive"] | None  # why not: `enabled = false`, else a warning above says why
     overridden: bool  # an included source the own file overrides
+    # Where its token comes from: "own" (its own section sets one), "env:<NAME>" (its own section names the
+    # variable), "connection" (it uses its connection's), "none"; "" for an inactive row.
+    token: str = ""
 
 
 @dataclass(frozen=True)
@@ -52,11 +58,31 @@ class ConnectionRow:
     kind: str  # "wikis", "hindsight", "lightrag"
     name: str
     origin: Path | None  # the included file; None = the own file
-    settings: dict[str, str]  # without token values: a `<x>token` key is "set" or "env:<NAME>", or absent
+    address: str  # web_url or url, without userinfo
+    chips: list[str]  # the forge, the branch, then the other settings as `key = value` (no address, no token)
+    token: str  # "set", "env:<NAME>" or "none": never its value
+
+
+@dataclass(frozen=True)
+class FileSection:
+    name: str  # "server", "semantic", "search_all"
+    present: bool  # the table is in the file ([server] always: its defaults count)
+    values: dict[str, str]  # as _settings shows them
 
 
 def _trust(value: Any) -> Trust | None:
     return Trust(value) if value in {trust.value for trust in Trust} else None
+
+
+def _source_token(own: Mapping[str, Any] | None, spec: SourceSpec) -> str:
+    """Where an active source's token comes from: its own section (an override's too) or its connection."""
+    own = own or {}
+    env = own.get("token_env")
+    if isinstance(env, str) and ENV_NAME.fullmatch(env):
+        return f"env:{env}"
+    if env or own.get("token_file"):  # a token_env that is no variable name may be the token itself
+        return "own"
+    return "connection" if any(spec.section.get(key) for key in _TOKEN_KEYS) else "none"
 
 
 def _included_source(stand: Stand, name: str) -> tuple[str, Path | None]:
@@ -88,6 +114,7 @@ async def source_rows(live: Live) -> list[SourceRow]:
             active=True,
             reason=None,
             overridden=stand.specs[name].origin is not None and name in sections,
+            token=_source_token(sections.get(name), stand.specs[name]),
         )
         for (name, source), status in zip(stand.sources.items(), statuses, strict=True)
     ]
@@ -144,23 +171,34 @@ def _settings(section: Mapping[str, Any]) -> dict[str, str]:
     return shown
 
 
+def _connection(kind: str, name: str, origin: Path | None, table: Mapping[str, Any]) -> ConnectionRow:
+    """A connection's row: its address on a line of its own, the forge and the branch as they are, the rest as
+    `key = value`."""
+    shown = _settings(table)
+    address = shown.pop("web_url", None) or shown.pop("url", "")
+    token = shown.pop("token", "none")
+    chips = [shown.pop(key) for key in ("forge", "branch") if key in shown]
+    chips += [f"{key} = {value}" for key, value in shown.items()]
+    return ConnectionRow(kind, name, origin, address, chips, token)
+
+
 def connection_rows(stand: Stand) -> list[ConnectionRow]:
     """The own connections (`config.connections`, by kind, in file order), then those of each included file."""
     rows = [
-        ConnectionRow(kind, name, None, _settings(table))
+        _connection(kind, name, None, table)
         for kind in CONNECTION_KINDS
         for name, table in stand.config.connections.get(kind, {}).items()
     ]
     for path, inc in stand.included.items():
         for kind, blocks in inc.connections.items():
-            rows.extend(ConnectionRow(kind, name, path, _settings(block)) for name, block in blocks.items())
+            rows.extend(_connection(kind, name, path, block) for name, block in blocks.items())
     return rows
 
 
-def file_settings(config: AppConfig) -> list[tuple[str, dict[str, str] | None]]:
-    """`[server]` (its effective values), `[semantic]` and `[search_all]` (as written; None if absent)."""
+def file_settings(config: AppConfig) -> dict[str, FileSection]:
+    """`[server]` (its effective values), `[semantic]` and `[search_all]` (as written; not present if absent)."""
     raw = {"server": config.server.model_dump(), "semantic": config.semantic, "search_all": config.search_all}
-    return [(name, None if raw[name] is None else _settings(raw[name])) for name in FILE_SECTIONS]
+    return {name: FileSection(name, raw[name] is not None, _settings(raw[name] or {})) for name in FILE_SECTIONS}
 
 
 async def page(request: Request) -> Response:

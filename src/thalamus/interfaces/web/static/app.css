@@ -193,8 +193,7 @@ table.list th{font-size:12px;font-weight:500;color:var(--muted);text-align:left;
 table.list td{padding:8px 10px;border-top:1px solid var(--line2);vertical-align:top}
 table.list th:first-child,table.list td:first-child{padding-left:16px;width:1%}
 table.list td.title{width:100%;min-width:12em;overflow-wrap:anywhere}
-table.list td.title .sub{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
-table.list td .act{display:block;margin-top:2px;font-size:12px}   /* a row's link to its form */
+table.list td.title .sub,.row .d .sub{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
 table.list td:not(.title):not(:first-child){white-space:nowrap;color:var(--muted)}
 
 /* --- a page without the sidebar: the locked page, the refused request ------------------------ */
