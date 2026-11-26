@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import httpx2
@@ -198,8 +199,9 @@ async def test_job_line_without_switch_has_no_user(log_path):
         ticket = await client.call_tool("alpha_whoami", {"text": "q_secret", "hold": True})
         code = ticket.structured_content["job"]
         source.release.set()
-        while (await client.call_tool("fetch_result", {"job": code})).structured_content.get("status") == "pending":
-            pass
+        async with asyncio.timeout(10):  # fails rather than hangs if the job never ends
+            while (await client.call_tool("fetch_result", {"job": code})).structured_content.get("status") == "pending":
+                pass
     [end] = [line for line in log_lines(log_path) if line.get("job") == code and line["outcome"] == "ok"]
     assert (end["tool"], end["source"], end["items"]) == ("alpha_whoami", "alpha", 1)
     assert set(end) == {"ts", "tool", "source", "job", "outcome", "ms", "items", "warnings", "stale"}

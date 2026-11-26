@@ -101,7 +101,6 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .row .d{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* A line that lists (the tools of a source) wraps rather than cut an entry off. */
 .row .d.list{white-space:normal;overflow-wrap:anywhere}
-.row.top-aligned{align-items:flex-start}
 .card-h form,.row form{margin:0}
 /* A row with buttons (acts, Spine's sink row): they wrap below its facts, as one group, rather
    than squeeze them. */

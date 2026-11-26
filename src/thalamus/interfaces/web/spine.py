@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -25,7 +26,6 @@ from thalamus.interfaces.web.state import web_state
 
 SPINE_TOML = "spine.toml"
 URL_TIMEOUT = 3.0  # seconds `spine-app --url` may take
-LOCAL = "http://127.0.0.1:"  # the only start URL taken: no open redirect to whatever the program prints
 
 
 def spine_config(config: AppConfig) -> Path | None:
@@ -46,6 +46,25 @@ def find_spine_app(argv0: str | None = None) -> Path | None:
     return None if found is None else Path(found)
 
 
+def local_url(text: str) -> bool:
+    """Whether `text` is the only kind of start URL taken, so the redirect never goes to whatever the program prints:
+    http to 127.0.0.1 with a port, no user or password, no whitespace (urlsplit drops a tab or newline silently)."""
+    if any(char.isspace() for char in text):
+        return False
+    try:
+        parts = urlsplit(text)
+        port = parts.port
+    except ValueError:  # a port that is no number or out of range
+        return False
+    return (
+        parts.scheme == "http"
+        and parts.hostname == "127.0.0.1"
+        and port is not None
+        and parts.username is None
+        and parts.password is None
+    )
+
+
 def running_url(exe: Path, config: Path) -> str | None:
     """The start URL of the Spine app running on `config` (`spine-app --url --config <config>`); None when none runs,
     or when the call fails, prints nothing but a local URL or does not answer within URL_TIMEOUT."""
@@ -64,7 +83,7 @@ def running_url(exe: Path, config: Path) -> str | None:
     except (subprocess.TimeoutExpired, OSError):
         return None
     url = done.stdout.strip()
-    return url if done.returncode == 0 and url.startswith(LOCAL) else None
+    return url if done.returncode == 0 and local_url(url) else None
 
 
 def _no_window() -> dict:

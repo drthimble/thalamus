@@ -148,8 +148,8 @@ class WikiSource:
         elif check is not None and check.count("error"):
             errors, others = check.count("error"), check.count("warning")
             warnings.append(f"check: {errors} errors, {others} warnings; list them with {self.name}_check")
-        detail = f"search ok ({len(hits)} hits) at {self.mirror.head[:10]}"
-        return SmokeResult(self.name, True, detail, elapsed_ms(started), warnings)
+        summary = f"search ok ({len(hits)} hits) at {self.mirror.head[:10]}"
+        return SmokeResult(self.name, True, summary, elapsed_ms(started), warnings)
 
 
 def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:

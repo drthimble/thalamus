@@ -19,7 +19,7 @@ stays out of the own file.
 
 As on the page itself, a form's data comes from a function without a request (connection_page, source_page,
 override_page); the routes check, save and render. The forms of `[semantic]` and `[search_all]` (settings_edit)
-use the same helpers."""
+use the same helpers, _page among them."""
 
 from __future__ import annotations
 
@@ -214,7 +214,7 @@ def _advanced(fields: list[FormField], section: Mapping[str, Any]) -> tuple[list
 
 def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict[str, Any] | None:
     """The form of the own source `name` (one with a connection key), or of a new source of `kind` (name None);
-    None if there is none."""
+    None if there is none. The token says when the effective one comes through the connection."""
     section: Mapping[str, Any] = {}
     if name is not None:
         section = stand.config.sources.get(name)  # type: ignore[assignment]
@@ -240,6 +240,8 @@ def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict
     if not values["connection"] and choices:
         values["connection"] = choices[0][0]
     advanced, adv_values = _advanced(advanced_fields(kind), section)
+    spec = stand.specs.get(name) if name is not None else None
+    via_connection = spec is not None and source_token(section, spec) == "connection"
     return {
         "what": "source",
         "kind": kind,
@@ -252,7 +254,7 @@ def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict
         "trusts": [trust.value for trust in Trust],
         "modes": WRITE_MODES,
         "advanced": advanced,
-        "token": _token_state(section),
+        "token": {**_token_state(section), "via_connection": via_connection},
         "values": {**values, **adv_values, **_token_values(section)},
     }
 
@@ -345,17 +347,26 @@ async def _form(request: Request) -> dict[str, str]:
     return {key: value for key, value in (await request.form()).items() if isinstance(value, str)}
 
 
-def _page(request: Request, page: dict[str, Any], refusal: Refusal | None = None, inputs=None) -> Response:
-    """A form page; refused, with status 400, the inputs filled in again and the message in the request's
-    language."""
-    values = {**page["values"], **(_inputs(inputs) if inputs is not None else {})}
+def _page(
+    request: Request,
+    page: dict[str, Any],
+    refusal: Refusal | None = None,
+    inputs: Mapping[str, str] | None = None,
+    *,
+    template: str = "source_form.html",
+    prefixes: tuple[str, ...] = ("",),
+) -> Response:
+    """A form page, of Sources or (`template` settings_form.html) of settings_edit; refused, with status 400, the
+    inputs filled in again (never a pasted token of `prefixes`) and the message in the request's language. An active
+    source or override can be checked from its form."""
+    values = {**page["values"], **(_inputs(inputs, prefixes) if inputs is not None else {})}
     form = Form(values, translated(request, refusal))
     status = 200 if refusal is None else 400
     state = web_state(request)
-    checkable = page["what"] != "connection" and page["name"] in state.live.current.sources
+    checkable = page.get("what") in ("source", "override") and page["name"] in state.live.current.sources
     return render(
         request,
-        "source_form.html",
+        template,
         status=status,
         nav="sources",
         form=form,

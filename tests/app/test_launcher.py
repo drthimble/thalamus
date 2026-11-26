@@ -20,6 +20,7 @@ from thalamus.app import instance as instance_module
 from thalamus.app import launcher
 from thalamus.app.instance import load_or_create_secret, open_instance
 from thalamus.app.launcher import PortTaken, bind_port, find_running, main, run_app, start_url, stop_running
+from thalamus.core.privacy import set_log_queries
 from thalamus.core.userdb import UserDb
 
 SOURCE = '\n[sources.alpha]\nwiki = "kp_fake"\npurpose = "Alpha."\n'
@@ -301,7 +302,8 @@ async def test_rights_change_applies_to_next_request(tmp_path, monkeypatch):
 async def test_first_user_not_named(tmp_path, monkeypatch, caplog):
     caplog.set_level(logging.INFO)
     monkeypatch.setattr(launcher, "_os_account", lambda: "q_secret")
-    instance, secret, port, task = await started(tmp_path, log_queries=True)  # not even with the switch
+    set_log_queries(True)  # on already when the user is made (Live sets it from the config only after that)
+    instance, secret, port, task = await started(tmp_path, log_queries=True)
     await stopped(instance, secret, task)
     assert "created the first user" in caplog.text
     assert "q_secret" not in caplog.text

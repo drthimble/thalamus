@@ -24,15 +24,15 @@ from thalamus.core.semantic import SemanticConfig
 from thalamus.core.stand import Stand
 from thalamus.core.toml_edit import remove_table, set_table
 from thalamus.interfaces.web.fields import REQUIRED, read_form, section_fields
-from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
+from thalamus.interfaces.web.forms import Refusal, Refused
 from thalamus.interfaces.web.language import current_language
-from thalamus.interfaces.web.render import render, text
+from thalamus.interfaces.web.render import text
 from thalamus.interfaces.web.sources_edit import (
     _advanced,
     _current,
     _form,
     _found,
-    _inputs,
+    _page,
     _Pending,
     _save,
     _token,
@@ -84,14 +84,11 @@ def settings_page(stand: Stand, section: str) -> dict[str, Any] | None:
     return page
 
 
-def _page(request: Request, page: dict[str, Any], refusal: Refusal | None = None, inputs=None) -> Response:
-    """The form page; refused, with status 400 and the inputs filled in again, never a pasted token of the
-    section's prefixes."""
-    values = {**page["values"], **(_inputs(inputs, page["tokens"]) if inputs is not None else {})}
-    form = Form(values, translated(request, refusal))
-    status = 200 if refusal is None else 400
-    check = web_state(request).check
-    return render(request, "settings_form.html", status=status, nav="sources", form=form, page=page, check=check)
+def _settings(
+    request: Request, page: dict[str, Any], refusal: Refusal | None = None, inputs: Mapping[str, str] | None = None
+) -> Response:
+    """The form page (sources_edit._page); refused, never a pasted token of the section's prefixes."""
+    return _page(request, page, refusal, inputs, template="settings_form.html", prefixes=page["tokens"])
 
 
 def _location(section: str) -> str:
@@ -100,7 +97,7 @@ def _location(section: str) -> str:
 
 async def settings_form(request: Request) -> Response:
     stand = web_state(request).live.current
-    return _page(request, _found(settings_page(stand, request.path_params["section"])))
+    return _settings(request, _found(settings_page(stand, request.path_params["section"])))
 
 
 async def save_settings(request: Request) -> Response:
@@ -111,7 +108,7 @@ async def save_settings(request: Request) -> Response:
     form = await _form(request)
 
     def refused(refusal: Refusal) -> Response:
-        return _page(request, page, refusal, form)
+        return _settings(request, page, refusal, form)
 
     values, errors = read_form(section_fields(model, _token_keys(tokens)), form)
     if errors:
@@ -140,7 +137,7 @@ async def delete_settings(request: Request) -> Response:
             raise Refused("settings.errors.search_all_needs_semantic")
         remove_table(doc, [section])
 
-    return await _save(request, change, _Pending(), _location(section), lambda r: _page(request, page, r))
+    return await _save(request, change, _Pending(), _location(section), lambda r: _settings(request, page, r))
 
 
 routes = [

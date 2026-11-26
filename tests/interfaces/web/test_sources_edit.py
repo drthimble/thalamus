@@ -404,3 +404,13 @@ async def test_every_core_field_has_its_help_line(make_web, login):
                 assert line and line.group(1).strip(), (lang, address, key)
     page = (await client.get("/sources/connection/new?kind=lightrag", headers={"Accept-Language": "de"})).text
     assert "Die Adresse des Servers mit Port, z. B. http://localhost:9621." in page
+
+
+async def test_own_source_token_via_connection(make_web, login):
+    toml = TOML.replace('forge = "forgejo"\n', 'forge = "forgejo"\ntoken_file = "tok.txt"\n', 1)
+    state, client, _ = await _open(make_web, login, toml=toml, files={"tok.txt": "t0psecret"})
+    form = (await client.get("/sources/source/facts_wiki")).text
+    assert "Token: set through the connection" in form and "Token: not set" not in form and "t0psecret" not in form
+    german = (await client.get("/sources/source/facts_wiki", headers={"Accept-Language": "de"})).text
+    assert "Token: über die Verbindung gesetzt" in german
+    assert "Token: not set" in (await client.get("/sources/source/hs")).text  # its connection has none

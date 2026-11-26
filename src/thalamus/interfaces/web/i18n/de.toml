@@ -120,8 +120,6 @@ host_hint = "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (source_form.html,
 # _source_forms.html).
 [sources.edit]
-edit = "Bearbeiten"
-override_link = "Überschreiben"
 new_source = "Neue Quelle:"
 new_connection = "Neue Verbindung:"
 add_connection = "Verbindung anlegen"
