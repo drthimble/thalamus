@@ -131,6 +131,7 @@ name_help = "Lowercase letters, digits and _, starting with a letter; at most 40
 trust = "Trust"
 trust_default = "Default ({trust})"
 default = "Default"
+inherited = "as included: {value}"
 enabled = "Active"
 yes = "yes"
 no = "no"
@@ -163,20 +164,22 @@ mode_default = "read (default)"
 
 [sources.edit.override]
 title = "Override of {name}"
-purpose_help = "For agents. Left as the included file has it, nothing is written."
+purpose_help = "For agents. Left empty, the included file's purpose applies (grey in the field)."
 help = "What equals the included file's value is left out of the own file; an override with nothing left is removed."
 
 # The token: how the form sets it. Never shown again once saved.
 [sources.edit.token]
 label = "Token: {state}"
 keep = "Keep"
-paste = "Paste a token"
-env = "From an environment variable"
+paste = "Local token"
+env = "From an environment variable (server)"
 none = "None"
 value = "Pasted token"
 variable = "Environment variable"
-help = "A pasted token is stored in secrets/ beside the file and never shown again."
-source_help = "A pasted token is stored in secrets/ beside the file and never shown again. Without a token of its own, the source uses its connection's."
+via_connection = "set through the connection"
+help_paste_html = "For the app on this computer. The token is then stored as a file in <code>secrets/</code> beside the configuration (readable only by you), is never shown again and takes effect at once."
+help_env_html = "For <code>thalamus serve</code> on a server or in a container. Thalamus reads the variable only at startup; a change needs a restart."
+source_help = "Without a token of its own, the source uses its connection's."
 
 # Why a form was not saved; none repeats a value.
 [sources.edit.errors]

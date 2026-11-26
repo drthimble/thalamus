@@ -131,6 +131,7 @@ name_help = "Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe; höchstens 40 
 trust = "Trust"
 trust_default = "Vorgabe ({trust})"
 default = "Vorgabe"
+inherited = "wie eingebunden: {value}"
 enabled = "Aktiv"
 yes = "ja"
 no = "nein"
@@ -163,20 +164,22 @@ mode_default = "read (Vorgabe)"
 
 [sources.edit.override]
 title = "Überschreibung von {name}"
-purpose_help = "Für Agenten. So belassen, wie die eingebundene Datei ihn hat, wird nichts geschrieben."
+purpose_help = "Für Agenten. Leer gelassen gilt der Zweck der eingebundenen Datei (grau im Feld)."
 help = "Was dem Wert der eingebundenen Datei entspricht, fehlt in der eigenen Datei; eine Überschreibung ohne Inhalt wird entfernt."
 
 # Das Token: wie das Formular es setzt. Nach dem Speichern nie wieder angezeigt.
 [sources.edit.token]
 label = "Token: {state}"
 keep = "Behalten"
-paste = "Token einfügen"
-env = "Aus einer Umgebungsvariable"
+paste = "Lokales Token"
+env = "Aus Umgebungsvariable (Server)"
 none = "Keins"
 value = "Eingefügtes Token"
 variable = "Umgebungsvariable"
-help = "Ein eingefügtes Token liegt danach in secrets/ neben der Datei und wird nie wieder angezeigt."
-source_help = "Ein eingefügtes Token liegt danach in secrets/ neben der Datei und wird nie wieder angezeigt. Ohne eigenes Token nimmt die Quelle das ihrer Verbindung."
+via_connection = "über die Verbindung gesetzt"
+help_paste_html = "Für die App auf diesem Rechner. Das Token liegt danach als Datei in <code>secrets/</code> neben der Konfiguration (nur für dich lesbar), wird nie wieder angezeigt und gilt sofort."
+help_env_html = "Für <code>thalamus serve</code> auf einem Server oder im Container. Thalamus liest die Variable nur beim Start; eine Änderung braucht einen Neustart."
+source_help = "Ohne eigenes Token nimmt die Quelle das ihrer Verbindung."
 
 # Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
 [sources.edit.errors]

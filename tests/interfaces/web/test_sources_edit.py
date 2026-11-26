@@ -8,9 +8,11 @@ import stat
 import tomllib
 
 from fakes import FakeSource
+from markupsafe import escape
 
 from thalamus.core.config import optional_secret
 from thalamus.core.envelope import Trust
+from thalamus.interfaces.web.sources_edit import _Pending, _Secret, _token
 
 TOML = """\
 # The proxy's own file: a comment that every save keeps.
@@ -191,7 +193,7 @@ async def test_override_included_source(make_web, login, post):
     spine = (path.parent / "spine.toml").read_bytes()
     default = state.live.current.sources["team"].purpose
     form = await client.get("/sources/override/team")
-    assert form.status_code == 200 and "Default (conversational)" in form.text
+    assert form.status_code == 200 and "as included: conversational" in form.text
     data = {"trust": "curated", "purpose": default, "enabled": "true", "token_mode": "none"}
     r = await post(client, "/sources/override/team", data)
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-team"
@@ -313,3 +315,64 @@ async def test_source_form_shows_advanced_part_and_links(make_web, login):
     assert 'href="/sources/source/hs"' in page and 'href="/sources/override/team"' in page
     assert 'href="/sources/connection/hindsight/mini"' in page and 'href="/sources/connection/new?kind=wikis"' in page
     assert 'href="/sources/connection/wikis/team"' not in page  # an included connection has no form
+
+
+async def test_override_shows_inherited_purpose_as_placeholder(make_web, login, post):
+    state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
+    inherited = state.live.current.sources["team"].purpose
+    form = (await client.get("/sources/override/team")).text
+    assert f'placeholder="{escape(inherited)}" aria-describedby="purpose-help"></textarea>' in form  # empty field
+    assert "as included: conversational" in form
+    r = await post(client, "/sources/override/team", {"trust": "", "purpose": "", "enabled": "", "token_mode": "none"})
+    assert r.status_code == 303 and "team" not in _doc(state)["sources"]
+
+
+async def test_override_token_via_connection(make_web, login):
+    spine = SPINE + 'token_file = "spine-tok.txt"\n'
+    files = {"spine.toml": spine, "spine-tok.txt": "t0psecret"}
+    state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files=files)
+    form = (await client.get("/sources/override/team")).text
+    assert "Token: set through the connection" in form and "Token: not set" not in form and "t0psecret" not in form
+    german = (await client.get("/sources/override/team", headers={"Accept-Language": "de"})).text
+    assert "über die Verbindung gesetzt" in german and "nicht gesetzt" not in german
+
+
+async def test_override_enabled_inherit_option(make_web, login, post):
+    state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
+    form = (await client.get("/sources/override/team")).text
+    assert '<select name="enabled"><option value="" selected>as included: yes</option>' in form
+    data = {"trust": "curated", "purpose": "", "token_mode": "none"}
+    r = await post(client, "/sources/override/team", {**data, "enabled": ""})
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated"}
+    r = await post(client, "/sources/override/team", {**data, "enabled": "true"})
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated"}  # true is the default
+    r = await post(client, "/sources/override/team", {**data, "enabled": "false"})
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated", "enabled": False}
+    form = (await client.get("/sources/override/team")).text
+    assert '<option value="false" selected>' in form
+
+
+async def test_token_texts(make_web, login):
+    state, client, _ = await _open(make_web, login)
+    german = (await client.get("/sources/source/hs", headers={"Accept-Language": "de"})).text
+    assert ">Lokales Token</option>" in german and ">Aus Umgebungsvariable (Server)</option>" in german
+    assert "Für die App auf diesem Rechner." in german and "eine Änderung braucht einen Neustart." in german
+    assert "Ohne eigenes Token nimmt die Quelle das ihrer Verbindung." in german
+    english = (await client.get("/sources/source/hs")).text
+    assert ">Local token</option>" in english and ">From an environment variable (server)</option>" in english
+    connection = (await client.get("/sources/connection/hindsight/mini", headers={"Accept-Language": "de"})).text
+    assert "Für die App auf diesem Rechner." in connection and "Ohne eigenes Token" not in connection
+
+
+def test_token_prefix_writes_own_file():
+    pending = _Pending()
+    form = {"embed_token_mode": "paste", "embed_token_value": "tok-embed", "token_mode": "none"}
+    token = _token(form, {}, "semantic", "", pending, prefix="embed_")
+    assert token == {"embed_token_file": "secrets/semantic-embed_token"}
+    assert pending.secrets == [_Secret("semantic-embed_token", "tok-embed")]
+    assert _token({"token_mode": "paste", "token_value": "t"}, {}, "sources", "hs", pending) == {
+        "token_file": "secrets/sources-hs-token"
+    }
+    keep = {"embed_token_mode": "keep"}
+    current = {"embed_token_env": "EMBED", "token_env": "OTHER"}
+    assert _token(keep, current, "semantic", "", _Pending(), prefix="embed_") == {"embed_token_env": "EMBED"}
