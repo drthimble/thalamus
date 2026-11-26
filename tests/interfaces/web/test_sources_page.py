@@ -5,6 +5,7 @@ import re
 from datetime import UTC, datetime
 
 from fakes import FakeSource
+from markupsafe import escape
 
 from thalamus.core import lan
 from thalamus.core.access import Rights
@@ -168,6 +169,20 @@ async def test_server_sections_read_only(make_web, login):
         assert f'<section class="card" id="settings-{section}"' in page
     main = page.split("<main", 1)[1]  # no field but the `back` of the "Check" buttons
     assert 'name="port"' not in page and main.count("<input") == main.count('<input type="hidden" name="back"')
+    assert 'data-hint="clients"' not in page  # the file has no [clients]
+
+
+async def test_clients_in_the_file_get_a_notice(make_web, login):
+    """`thalamus app` passes [clients.*] over unread: the page says so, the start does not fail."""
+    toml = TOML + '\n[clients.hermes]\ntoken_sha256 = "x"\nread = ["@all"]\n\n[clients.desktop]\nread = []\n'
+    state, client = await make_web(toml=toml)
+    await login(client, state)
+    assert state.live.current.config.clients == {}
+    server = _row((await client.get("/sources/search")).text, "server", "data-section")
+    hint = "(used by thalamus serve only; the app's tokens are on Access)"
+    assert f'<code>[clients]</code> hermes, desktop <span class="hint" data-hint="clients">{escape(hint)}</span>' in server
+    german = (await client.get("/sources/search", headers={"Accept-Language": "de"})).text
+    assert "gilt nur für thalamus serve; die Tokens der Oberfläche stehen unter Zugänge" in german
 
 
 async def test_connection_token_never_shown(make_web, login):

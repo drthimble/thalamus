@@ -66,6 +66,7 @@ async def render_tab(request: Request, tab: Tab, open: OpenForm | None = None, *
         sources=sources,
         connections=connection_rows(stand),
         settings=file_settings(stand.config),
+        skipped_clients=stand.config.skipped_clients,  # [clients.*] of the file: only `thalamus serve` reads them
         warnings=[*stand.warnings, *rights_warnings(live.access, stand.info)],  # rights change without a reload
         notices=live.notices[::-1],
         last_error=live.last_error,

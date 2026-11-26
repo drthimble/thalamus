@@ -131,6 +131,8 @@ log_queries_off = "log_queries aus"
 help = "Nur zur Ansicht: von Hand in der Datei geändert. Wirkt ab dem nächsten Start, log_queries sofort."
 # Neben [server] host: die Oberfläche lauscht immer auf 127.0.0.1.
 host_hint = "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1"
+# Neben den Namen der [clients.*] der Datei: die Oberfläche übergeht sie, ihre Tokens stehen unter Zugänge.
+clients_hint = "gilt nur für thalamus serve; die Tokens der Oberfläche stehen unter Zugänge"
 
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
 # _source_forms.html).

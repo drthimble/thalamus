@@ -197,6 +197,7 @@
   <div class="grow">
     <div class="t"><code>[server]</code><span class="chip" data-chip>{{ t("sources.server.port", port=server["port"]) }}</span><span class="chip" data-chip>{{ t("sources.server.name", name=server["name"]) }}</span><span class="chip" data-chip>{% if server["log_queries"] == "true" %}{{ t("sources.server.log_queries_on") }}{% else %}{{ t("sources.server.log_queries_off") }}{% endif %}</span></div>
     <div class="d list">{% for key, value in server.items() if key not in ("port", "name", "log_queries") %}{{ setting(key, value) }}{% if key == "host" %} <span class="hint" data-hint="host">({{ t("sources.server.host_hint") }})</span>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+    {% if skipped_clients %}<div class="d list"><code>[clients]</code> {{ skipped_clients|join(", ") }} <span class="hint" data-hint="clients">({{ t("sources.server.clients_hint") }})</span></div>{% endif %}
   </div>
 </div>
 <div class="help" data-help><p>{{ t("sources.server.help") }}</p></div>
