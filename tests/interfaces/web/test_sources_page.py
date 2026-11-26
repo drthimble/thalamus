@@ -213,7 +213,7 @@ async def test_url_credentials_never_shown(make_web, login):
     page = (await client.get("/sources/search")).text
     assert "base_url = https://emb.x/v1" in page and "s3cr3tpw" not in page and "someone" not in page
     semantic = _row(page, "semantic", "data-section")
-    change = '<a class="btn plain small" href="/sources/search?open=settings-semantic#settings-semantic">Change</a>'
+    change = '<a class="btn plain" href="/sources/search?open=settings-semantic#settings-semantic">Change</a>'
     assert _chips(semantic) == [] and change in semantic
 
 
@@ -313,7 +313,7 @@ async def test_semantic_card_unset(make_web, login):
     page = (await client.get("/sources/search", headers={"Accept-Language": "de"})).text
     semantic = _row(page, "semantic", "data-section")
     assert _chips(semantic) == ["nicht eingerichtet"]
-    set_up = '<a class="btn plain small" href="/sources/search?open=settings-semantic#settings-semantic">Einrichten</a>'
+    set_up = '<a class="btn plain" href="/sources/search?open=settings-semantic#settings-semantic">Einrichten</a>'
     assert set_up in semantic
     search_all = _row(page, "search_all", "data-section")
     assert _chips(search_all) == ["nicht eingerichtet"] and "open=settings-search_all" in search_all

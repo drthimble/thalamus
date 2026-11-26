@@ -45,7 +45,7 @@
 {% macro kind_adds(action, choices, label, kind_label, selected="") -%}
 <form class="row adds" method="get" action="{{ action }}"><label><span class="sr">{{ kind_label }}</span><select name="add">
   {%- for value, text in choices %}<option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
-  <button class="btn plain small" type="submit">{{ label }}</button></form>
+  <button class="btn plain" type="submit">{{ label }}</button></form>
 {%- endmacro %}
 
 {# "Cancel" of an open form: a link to `href` (its tab without the open form, back at its place). #}

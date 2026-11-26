@@ -202,7 +202,7 @@
     {{ cancel_link(cancel) }}
 </fieldset></form>
 {% if page.what == "source" and page.name %}<form id="reset" method="post" action="{{ page.action }}#{{ open.at }}"></form>{% endif %}
-{% if page.delete %}<form class="row form" method="post" action="{{ page.delete }}#{{ open.at }}"><fieldset><button class="btn plain small" type="submit">{{ t("settings.remove") if page.what == "settings" else t("sources.edit.delete") }}</button></fieldset></form>{% endif %}
+{% if page.delete %}<form class="row form" method="post" action="{{ page.delete }}#{{ open.at }}"><fieldset><button class="btn plain" type="submit">{{ t("settings.remove") if page.what == "settings" else t("sources.edit.delete") }}</button></fieldset></form>{% endif %}
 {% endif %}
 </div>
 {%- endmacro %}
