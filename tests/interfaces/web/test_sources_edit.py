@@ -74,7 +74,7 @@ async def test_create_connection_and_source(make_web, login, post):
     state, client, _ = await _open(make_web, login)
     form = await client.get("/sources/connections?add=wikis")
     assert form.status_code == 200 and 'name="web_url"' in form.text
-    assert 'action="/sources/connection/wikis/new"' in form.text
+    assert 'action="/sources/connection/wikis/new#' in form.text
     assert '<option value="forgejo" selected>Forgejo</option><option value="gitlab">GitLab</option>' in form.text
     r = await post(client, "/sources/connection/wikis/new", NEW_WIKI)
     assert r.status_code == 303 and r.headers["location"] == "/sources/connections?saved=1#connection-wikis-team2"
@@ -298,7 +298,7 @@ async def test_source_form_shows_advanced_part_and_links(make_web, login):
     form = (await client.get("/sources?open=source-hs")).text
     assert '<select name="adv.explore.prefer_observations"' in form and "Default: true" in form
     assert 'placeholder="1m"' in form and "Time limit of a reflect." in form and "Default (conversational)" in form
-    assert 'action="/sources/source/hs/delete"' in form
+    assert 'action="/sources/source/hs/delete#' in form
     german = (await client.get("/sources?open=source-hs", headers={"Accept-Language": "de"})).text
     assert "Erweitert" in german and "Vorgabe: 1m" in german
     page = (await client.get("/sources")).text
@@ -409,7 +409,7 @@ async def test_own_source_token_via_connection(make_web, login):
 
 # --- plan 20: one form, inline, with "Cancel" ---
 
-POST_FORMS = re.compile(r'<form[^>]* method="post" action="(/sources/(?:connection|source|override)/[^"]*)"')
+POST_FORMS = re.compile(r'<form[^>]* method="post" action="(/sources/(?:connection|source|override)/[^"#]*)[^"]*"')
 
 
 def _post_forms(page: str) -> list[str]:
@@ -429,8 +429,8 @@ async def test_edit_connection_opens_under_its_row(make_web, login):
     state, client, _ = await _open(make_web, login)
     page = (await client.get("/sources/connections?open=connection-hindsight-mini")).text
     assert _post_forms(page) == ["/sources/connection/hindsight/mini"]
-    assert page.index('data-connection="hindsight.mini"') < page.index('action="/sources/connection/hindsight/mini"')
-    assert 'action="/sources/connection/hindsight/mini/delete"' in page
+    assert page.index('data-connection="hindsight.mini"') < page.index('action="/sources/connection/hindsight/mini#')
+    assert 'action="/sources/connection/hindsight/mini/delete#' in page
     assert 'href="/sources/connections#connection-hindsight-mini">Cancel</a>' in page
 
 
@@ -482,3 +482,16 @@ async def test_old_form_pages_are_gone(make_web, login):
 async def test_select_shows_the_open_kind(make_web, login):
     state, client, _ = await _open(make_web, login)
     assert '<option value="lightrag" selected>' in (await client.get("/sources/connections?add=lightrag")).text
+
+
+async def test_refused_form_posts_to_its_place(make_web, login, post):
+    """A refused POST answers with the whole tab: the form's action carries its anchor, so the browser shows the form
+    and its message, not the top of a long list."""
+    state, client, _ = await _open(make_web, login)
+    source = {"new": "1", "kind": "wiki", "name": "", "connection": "w", "purpose": "P.", "trust": "", "enabled": "true"}
+    r = await post(client, "/sources/source/new", source)
+    assert 'action="/sources/source/new#new-source"' in r.text
+    page = (await client.get("/sources?open=source-hs")).text
+    assert 'action="/sources/source/hs#source-hs"' in page and 'action="/sources/source/hs/delete#source-hs"' in page
+    page = (await client.get("/sources/connections?open=connection-hindsight-mini")).text
+    assert 'action="/sources/connection/hindsight/mini#connection-hindsight-mini"' in page

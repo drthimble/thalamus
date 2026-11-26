@@ -38,7 +38,7 @@ async def _open(make_web, login, toml=TOML):
 async def test_semantic_form_creates_section(make_web, login, post):
     state, client, path = await _open(make_web, login)
     form = await client.get(f"/sources/search?open=settings-semantic")
-    assert form.status_code == 200 and 'action="/settings/semantic"' in form.text
+    assert form.status_code == 200 and 'action="/settings/semantic#' in form.text
     assert 'name="adv.embed_url"' in form.text and 'required' in form.text.split('name="adv.embed_url"')[1][:120]
     assert 'name="embed_token_mode"' in form.text and 'name="adv.embed_token_env"' not in form.text
     assert 'action="/settings/semantic/delete"' not in form.text  # nothing to remove yet
@@ -47,7 +47,7 @@ async def test_semantic_form_creates_section(make_web, login, post):
     assert _doc(path)["semantic"] == {"embed_url": EMBED, "rerank_url": RERANK}  # the defaults stay out
     assert state.live.current.config.semantic == {"embed_url": EMBED, "rerank_url": RERANK}
     form = (await client.get(f"/sources/search?open=settings-semantic")).text
-    assert f'value="{EMBED}"' in form and 'action="/settings/semantic/delete"' in form
+    assert f'value="{EMBED}"' in form and 'action="/settings/semantic/delete#' in form
 
 
 async def test_semantic_form_changes_and_removes(make_web, login, post):
@@ -160,7 +160,7 @@ async def test_sources_page_links_settings(make_web, login):
 async def test_semantic_form_opens_inline(make_web, login):
     state, client, _ = await _open(make_web, login)
     page = (await client.get("/sources/search?open=settings-semantic")).text
-    assert 'action="/settings/semantic"' in page and 'action="/settings/search_all"' not in page
+    assert 'action="/settings/semantic#' in page and 'action="/settings/search_all#' not in page
     assert 'href="/sources/search#settings-semantic">Cancel</a>' in page
     assert 'href="/sources/search?open=settings-search_all#settings-search_all"' in page
 
@@ -176,10 +176,16 @@ async def test_refused_settings_render_search_tab(make_web, login, post):
     before = path.read_bytes()
     r = await post(client, "/settings/semantic", {"embed_token_mode": "none", "rerank_token_mode": "none"})
     assert r.status_code == 400 and path.read_bytes() == before
-    assert 'href="/sources/search" aria-current="page"' in r.text and 'action="/settings/semantic"' in r.text
+    assert 'href="/sources/search" aria-current="page"' in r.text and 'action="/settings/semantic#' in r.text
     assert 'role="alert"' in r.text
 
 
 async def test_old_settings_pages_are_gone(make_web, login):
     state, client, _ = await _open(make_web, login)
     assert (await client.get("/settings/semantic")).status_code == 405
+
+
+async def test_settings_form_posts_to_its_card(make_web, login):
+    state, client, _ = await _open(make_web, login)
+    page = (await client.get("/sources/search?open=settings-semantic")).text
+    assert 'action="/settings/semantic#settings-semantic"' in page

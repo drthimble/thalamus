@@ -365,3 +365,18 @@ async def test_all_sources_box_first_in_words(make_web, login):
     page = (await client.get("/users?open=user-me", headers={"Accept-Language": "de"})).text
     boxes = re.findall(r'name="read" value="([^"]+)"', page)
     assert boxes[0] == "@all" and "Alle Quellen" in page and 'class="all-hint"' in page
+
+
+async def test_user_form_posts_to_its_row(make_web, login, post):
+    state, client = await _open(make_web, login)
+    page = (await client.get("/users?open=user-me")).text
+    assert 'action="/users/user#user-me"' in page and 'action="/users/user/me/delete#user-me"' in page
+    r = await post(client, "/users/group", {"name": "", "new": "1"})
+    assert r.status_code == 400 and 'action="/users/group#new-group"' in r.text
+
+
+async def test_reads_column_ignores_write_problems(make_web, login):
+    state, client = await _open(make_web, login)
+    state.db.save_group(Group("team", Rights(read=("alpha",), write=("notes",))))  # notes cannot be written
+    row = _tr((await client.get("/users/groups")).text, "data-group", "team")
+    assert _cells(row)[2] == "1"  # what it reads is fine: no "unknown" under Reads

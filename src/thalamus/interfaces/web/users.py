@@ -179,8 +179,11 @@ def _max_trust(rights: Rights) -> str:
 
 
 def read_summary(bundles: Sequence[Rights], info: Mapping[str, SourceInfo]) -> ReadSummary:
+    """What `bundles` read in effect; `unknown` only for a read entry that names no source (a write right that cannot
+    write is no reading problem)."""
     grant = resolve_rights(bundles, info)
-    return ReadSummary(bool(info) and grant.read == set(info), tuple(sorted(grant.read)), bool(grant.unknown))
+    unknown = any(entry != ALL and entry not in info for bundle in bundles for entry in bundle.read)
+    return ReadSummary(bool(info) and grant.read == set(info), tuple(sorted(grant.read)), unknown)
 
 
 def _matches(user: User, q: str) -> bool:

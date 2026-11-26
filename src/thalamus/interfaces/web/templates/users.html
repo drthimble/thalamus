@@ -35,7 +35,7 @@
 {% set title_key = keys ~ (".new" if new else ".title") %}
 <div class="row"><div class="t">{{ t(title_key, name=card.name) }}</div></div>
 {% if form.refusal %}{{ form_note(form.refusal, card.at) }}{% endif %}
-<form class="row form" method="post" action="/users/{{ card.what }}" data-form="{{ card.at }}"><fieldset>
+<form class="row form" method="post" action="/users/{{ card.what }}#{{ card.at }}" data-form="{{ card.at }}"><fieldset>
 {% if q %}    <input type="hidden" name="q" value="{{ q }}">{% endif %}
 {% if new %}
     <input type="hidden" name="new" value="1">
@@ -57,7 +57,7 @@
     {{ cancel_link(back(card.at)) }}
 </fieldset></form>
 {% if not new %}
-<form class="row form" method="post" action="/users/{{ card.what }}/{{ card.name }}/delete"><fieldset>
+<form class="row form" method="post" action="/users/{{ card.what }}/{{ card.name }}/delete#{{ card.at }}"><fieldset>
     <button class="btn plain small" type="submit">{{ t(delete_key) }}</button>
     <span class="hint check">{{ t(delete_help) }}</span>
 </fieldset></form>

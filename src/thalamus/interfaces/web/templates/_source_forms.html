@@ -184,7 +184,8 @@
 {%- endmacro %}
 
 {# The one open form of a tab (sources_render.OpenForm `open`), under its row or under the list: its message, the
-   form with "Save" and "Cancel" (`cancel`: the tab's address and anchor), the empty form "reset" of an own source's
+   form (each action carries the anchor `open.at`, so a refused POST, which answers with the whole tab, shows the
+   form and its message, not the top of the list) with "Save" and "Cancel" (`cancel`: the tab's address and anchor), the empty form "reset" of an own source's
    "Advanced" part, and "Delete" as a form of its own. A new source of a kind without a connection shows instead
    where to add one. #}
 {% macro edit_block(open, cancel) -%}
@@ -195,13 +196,13 @@
 {% if page.what == "source" and not page.name and not page.connections %}
 <div class="row"><div class="d list">{{ t("sources.edit.source.no_connection") }} <a href="/sources/connections?add={{ 'wikis' if page.kind == 'wiki' else page.kind }}#new-connection">{{ t("sources.edit.add_connection") }}</a></div><div class="acts">{{ cancel_link(cancel) }}</div></div>
 {% else %}
-<form class="row form" method="post" action="{{ page.action }}"><fieldset>
+<form class="row form" method="post" action="{{ page.action }}#{{ open.at }}"><fieldset>
 {% if page.what == "connection" %}{{ connection_fields(form, page) }}{% elif page.what == "source" %}{{ source_fields(form, page) }}{% elif page.what == "settings" %}{{ settings_fields(form, page) }}{% else %}{{ override_fields(form, page) }}{% endif %}
     <button class="btn primary" type="submit">{% if page.name or page.what == "settings" %}{{ t("sources.edit.save") }}{% else %}{{ t("sources.edit.add") }}{% endif %}</button>
     {{ cancel_link(cancel) }}
 </fieldset></form>
-{% if page.what == "source" and page.name %}<form id="reset" method="post" action="{{ page.action }}"></form>{% endif %}
-{% if page.delete %}<form class="row form" method="post" action="{{ page.delete }}"><fieldset><button class="btn plain small" type="submit">{{ t("settings.remove") if page.what == "settings" else t("sources.edit.delete") }}</button></fieldset></form>{% endif %}
+{% if page.what == "source" and page.name %}<form id="reset" method="post" action="{{ page.action }}#{{ open.at }}"></form>{% endif %}
+{% if page.delete %}<form class="row form" method="post" action="{{ page.delete }}#{{ open.at }}"><fieldset><button class="btn plain small" type="submit">{{ t("settings.remove") if page.what == "settings" else t("sources.edit.delete") }}</button></fieldset></form>{% endif %}
 {% endif %}
 </div>
 {%- endmacro %}

@@ -39,7 +39,7 @@
 {% if form.refusal %}{{ form_note(form.refusal, form.refusal.at) }}{% endif %}
 {% set connect = "tokens.connect." ~ page.kind %}{% set help = "tokens.new.help." ~ page.kind %}
 <div class="help"><p><b>{{ t(connect) }}.</b> {{ t(help) }}</p>{% if not page.users %}<p>{{ t("tokens.new.no_users") }}</p>{% endif %}</div>
-<form class="row form" method="post" action="/access/new"><fieldset>
+<form class="row form" method="post" action="/access/new#new-token"><fieldset>
     <input type="hidden" name="kind" value="{{ page.kind }}">
 {{ select_field(form, t("tokens.new.user"), "user", page.users) }}
 {{ text_field(form, t("tokens.new.name"), "name", also="name-help") }}
