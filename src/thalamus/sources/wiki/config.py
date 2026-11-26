@@ -8,6 +8,7 @@ from typing import Any, Literal
 from pydantic import Field, field_validator, model_validator
 
 from thalamus.core.config import Duration, StrictModel, no_credentials
+from thalamus.core.connections import branch_name
 from thalamus.core.envelope import Trust
 from thalamus.sources.wiki.forge import FORGES
 
@@ -53,7 +54,7 @@ class WikiConfig(StrictModel):
     purpose: str = Field(min_length=1)  # unset: default_purpose of its trust
     repo_url: str = Field(pattern=r"^(https?|file)://\S+$")  # file:// for tests
     page_url: str = Field(pattern=r"^https?://\S+$")  # page URL = page_url + quoted path
-    branch: str = Field("main", pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$")
+    branch: str = "main"  # from the connection, by its rule
     token_env: str | None = Field(None, min_length=1)  # optional without mode: a public repo needs no token
     token_file: str | None = Field(None, min_length=1)
     trust: Trust = Trust.CURATED
@@ -79,6 +80,7 @@ class WikiConfig(StrictModel):
     )
 
     _urls = field_validator("repo_url", "page_url")(no_credentials)
+    _branch = field_validator("branch")(branch_name)
 
     @classmethod
     def default_purpose(cls, trust: Trust) -> str:

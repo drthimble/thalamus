@@ -64,6 +64,26 @@ def clone_url(web_url: str) -> str:
     return f"{web_url}.git"
 
 
+_BAD_REF_CHARS = re.compile(r"[\x00-\x20\x7f~^:?*\[\\]")
+
+
+def branch_name(value: str) -> str:
+    """Field validator for a branch: what git takes as a branch name (git check-ref-format --branch), as in Spine:
+    no component that is empty or starts with "." or ends with ".lock", no "..", "@{" or character of
+    _BAD_REF_CHARS, no "." at the end, no "-" at the start, not "@" or "HEAD"."""
+    if (
+        value in ("", "@", "HEAD")
+        or value.startswith("-")
+        or value.endswith(".")
+        or ".." in value
+        or "@{" in value
+        or _BAD_REF_CHARS.search(value)
+        or not all(part and not part.startswith(".") and not part.endswith(".lock") for part in value.split("/"))
+    ):
+        raise ValueError(f"{value!r} is not a branch name")
+    return value
+
+
 def hindsight_mcp_url(url: str, bank: str) -> str:
     """The bank-scoped MCP endpoint of a Hindsight server: one connection serves every bank."""
     return f"{url.rstrip('/')}/mcp/{quote(bank, safe='')}/"
@@ -74,12 +94,13 @@ class WikiConnection(StrictModel):
 
     web_url: str  # the repository's page on the forge; API address, page links and clone_url derive from it
     forge: Literal["forgejo", "gitlab"]
-    branch: str = Field("main", pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$")
+    branch: str = "main"
     token_env: str | None = Field(None, min_length=1)  # optional: a public repo needs no token
     token_file: str | None = Field(None, min_length=1)
     description: str | None = None
 
     _web_url = field_validator("web_url")(no_credentials)
+    _branch = field_validator("branch")(branch_name)
 
     @model_validator(mode="after")
     def _web_url_fits_forge(self) -> WikiConnection:

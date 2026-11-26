@@ -25,6 +25,13 @@ def test_wiki_defaults():
     assert (cfg.forge.type, cfg.forge.api_url) == ("forgejo", FORGE["api_url"])  # always set: from the connection
 
 
+def test_branch_follows_the_connection_rule():
+    """The branch comes from the connection: the source takes every branch the connection takes (git's rules)."""
+    assert WikiConfig(**BASE, branch="release+1").branch == "release+1"
+    with pytest.raises(ValidationError, match="not a branch name"):
+        WikiConfig(**BASE, branch="a..b")
+
+
 def test_default_purpose_follows_trust():
     bare = {key: value for key, value in BASE.items() if key != "purpose"}
     assert WikiConfig(**bare).purpose == CURATED_PURPOSE == WikiConfig.default_purpose(Trust.CURATED)
