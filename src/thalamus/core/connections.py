@@ -1,7 +1,7 @@
 """Connection sections `[wikis.*]`, `[hindsight.*]`, `[lightrag.*]` (spec §5.2): where a source's data lives and
 how Thalamus reaches it. A wiki connection names its forge and its web page; the forge API address and the
-prefix of page links are derived from `web_url` by Spine's rules (spine/wiki/forge.py), so both tools read one
-`[wikis.<name>]` block the same way."""
+prefix of page links are derived from `web_url` by Spine's rules (spine/wiki/forge.py), the clone address too
+(clone_url), so both tools read one `[wikis.<name>]` block the same way."""
 
 from __future__ import annotations
 
@@ -19,7 +19,6 @@ _HOST = r"(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::[0-9]+)?"
 _NAME = r"[A-Za-z0-9_.-]+"
 _FORGEJO_URL = re.compile(rf"(https?)://({_HOST})/({_NAME})/({_NAME})")  # exactly owner/repo
 _GITLAB_URL = re.compile(rf"(https?)://({_HOST})/({_NAME}(?:/{_NAME})+)")  # group[/subgroup…]/project
-_REPO_URL = re.compile(r"(https?|file)://\S+")
 _FORGES = ("forgejo", "gitlab")
 
 
@@ -59,6 +58,12 @@ def forge_urls(forge: str, web_url: str, branch: str) -> tuple[str, str]:
     raise ValueError(f"unknown forge; known: {list(_FORGES)}")
 
 
+def clone_url(web_url: str) -> str:
+    """What both apps clone, fetch and push: the repository's page + ".git", the https form Forgejo and GitLab give
+    (spec plan 20 §5.1). Spine derives it by the same rule."""
+    return f"{web_url}.git"
+
+
 def hindsight_mcp_url(url: str, bank: str) -> str:
     """The bank-scoped MCP endpoint of a Hindsight server: one connection serves every bank."""
     return f"{url.rstrip('/')}/mcp/{quote(bank, safe='')}/"
@@ -67,8 +72,7 @@ def hindsight_mcp_url(url: str, bank: str) -> str:
 class WikiConnection(StrictModel):
     """`[wikis.<name>]`: a wiki repository on a forge."""
 
-    web_url: str  # the repository's page on the forge; API address and page links derive from it
-    repo_url: str  # what Thalamus clones; file:// for tests
+    web_url: str  # the repository's page on the forge; API address, page links and clone_url derive from it
     forge: Literal["forgejo", "gitlab"]
     branch: str = Field("main", pattern=r"^[A-Za-z0-9._][A-Za-z0-9._/-]*$")
     token_env: str | None = Field(None, min_length=1)  # optional: a public repo needs no token
@@ -76,14 +80,6 @@ class WikiConnection(StrictModel):
     description: str | None = None
 
     _web_url = field_validator("web_url")(no_credentials)
-
-    @field_validator("repo_url")
-    @classmethod
-    def _cloneable(cls, value: str) -> str:
-        # Checked before no_credentials, so an scp-style SSH address gets the message that says why.
-        if not _REPO_URL.fullmatch(value):
-            raise ValueError("repo_url must be an http(s):// or file:// address: Thalamus clones over http(s) only")
-        return no_credentials(value)
 
     @model_validator(mode="after")
     def _web_url_fits_forge(self) -> WikiConnection:

@@ -14,14 +14,13 @@ port = 8700
 
 [wikis.w]
 web_url = "https://g.x/a/w"
-repo_url = "https://g.x/a/w.git"
 forge = "forgejo"
 
 [sources.facts_wiki]
 wiki = "w"
 purpose = "Facts."
 """
-SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nrepo_url = "https://g.x/a/team.git"\nforge = "forgejo"\n'
+SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nforge = "forgejo"\n'
 WITH_SPINE = 'include = ["spine.toml"]\n\n' + TOML
 START = "http://127.0.0.1:47117/start?key=k"
 # The fake spine-app is a script with a shebang line, which Windows does not run.

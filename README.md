@@ -127,8 +127,8 @@ The example is the container's and does not start unchanged. In `thalamus.local.
 
 - `[server]`: `host = "127.0.0.1"`.
 - Connections: replace each `token_file = "/run/secrets/…"` with a variable: `token_env = "FACTS_WIKI_TOKEN"` in
-  `[wikis.facts]` (a Forgejo token with `read:repository`, `write:repository` with a write `mode`), whose `web_url` and
-  `repo_url` you point at your own repository, `token_env = "HINDSIGHT_TOKEN"` in `[hindsight.mini]`, whose `url` you
+  `[wikis.facts]` (a Forgejo token with `read:repository`, `write:repository` with a write `mode`), whose `web_url` you
+  point at your own repository, `token_env = "HINDSIGHT_TOKEN"` in `[hindsight.mini]`, whose `url` you
   set to your Hindsight server (its base address), and `rerank_token_env = "RERANK_TOKEN"` in `[semantic]`. If you keep
   LightRAG, set `url` in `[lightrag.books]` to its local address (e.g. `http://127.0.0.1:20005`) and
   `token_env = "LIGHTRAG_TOKEN"`.
@@ -164,7 +164,6 @@ port = 8700
 
 [wikis.facts]
 web_url = "https://git.example.com/tcgoellnitz/facts"
-repo_url = "https://git.example.com/tcgoellnitz/facts.git"
 forge = "forgejo"
 token_env = "FACTS_WIKI_TOKEN"
 
@@ -188,8 +187,8 @@ trust = "selected"
 
 Connections:
 
-- `[wikis.<name>]`: `web_url` (the repository's page on the forge; the API address and page links derive from
-  it), `repo_url` (what Thalamus clones: `https://`, `http://` or `file://` only), `forge` (`forgejo` or `gitlab`),
+- `[wikis.<name>]`: `web_url` (the repository's page on the forge; the API address, the page links and the clone
+  address `<web_url>.git` derive from it, cloned over https), `forge` (`forgejo` or `gitlab`),
   `branch` (default `main`), a token (optional for a public repository), `description` (optional).
 - `[hindsight.<name>]`: `url` (the server; each source's MCP address `<url>/mcp/<bank>/` is derived), a token
   (optional).
@@ -214,8 +213,7 @@ else, unknown keys inside these blocks too, is passed over, and its own `include
 
 - Each included wiki and each Hindsight bank becomes a source: named like the wiki, or like the first sink naming
   the bank; trust `conversational`, read only, the connection's token, a purpose from a template.
-- A block with an invalid value drops alone, with a warning. So does a wiki whose `repo_url` is SSH (`git@…`,
-  `ssh://`): Thalamus clones over http(s) only.
+- A block with an invalid value drops alone, with a warning. Keys Thalamus does not read are passed over.
 - An own connection or source of the same name wins, with a warning. An own source may use an included connection
   (a second bank on Spine's Hindsight server).
 - A `[sources.<name>]` without a connection key overrides a derived source. It may set only `trust`, `purpose`,

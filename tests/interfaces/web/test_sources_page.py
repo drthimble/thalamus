@@ -19,14 +19,13 @@ port = 8700
 
 [wikis.w]
 web_url = "https://g.x/a/w"
-repo_url = "https://g.x/a/w.git"
 forge = "forgejo"
 
 [sources.facts_wiki]
 wiki = "w"
 purpose = "Facts."
 """
-SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nrepo_url = "https://g.x/a/team.git"\nforge = "forgejo"\n'
+SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nforge = "forgejo"\n'
 WITH_SPINE = 'include = ["spine.toml"]\n\n' + TOML
 
 
@@ -182,14 +181,14 @@ async def test_connection_token_never_shown(make_web, login):
     await login(client, state)
     rows = connection_rows(state.live.current)
     assert [(row.kind, row.name) for row in rows] == [("wikis", "w"), ("hindsight", "mini"), ("wikis", "team")]
-    wiki = {"address": "https://g.x/a/w", "clone": "https://g.x/a/w.git", "forge": "Forgejo", "branch": "main"}
+    wiki = {"address": "https://g.x/a/w", "forge": "Forgejo", "branch": "main"}
     assert rows[0] == ConnectionRow("wikis", "w", None, **wiki, description="", token="set")
-    assert rows[1] == ConnectionRow("hindsight", "mini", None, "http://h:8888", "", "", "", "", "env:MINI_TOKEN")
+    assert rows[1] == ConnectionRow("hindsight", "mini", None, "http://h:8888", "", "", "", "env:MINI_TOKEN")
     assert rows[2].token == "set" and rows[2].origin is not None and rows[2].origin.name == "spine.toml"
     page = (await client.get("/sources")).text
     assert "s3cret" not in page and "t0psecret" not in page and "tok.txt" not in page
     assert "token from $MINI_TOKEN" in _chips(_row(page, "hindsight.mini", "data-connection"))
-    assert "Clone address: https://g.x/a/team.git" in _row(page, "wikis.team", "data-connection")
+    assert ".git" not in _row(page, "wikis.team", "data-connection")
 
 
 async def test_url_credentials_never_shown(make_web, login):
@@ -271,8 +270,7 @@ async def test_connection_row_shows_address_and_token_state(make_web, login):
     state, client = await make_web(toml=toml, files={"t.txt": "tok-value"})
     await login(client, state)
     row = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "wikis.w", "data-connection")
-    title = "https://g.x/a/w&#10;Klon-Adresse: https://g.x/a/w.git"
-    assert f'<div class="d"><span title="{title}">https://g.x/a/w</span> · Team notes.</div>' in row
+    assert '<div class="d">https://g.x/a/w · Team notes.</div>' in row
     assert _chips(row) == ["Wiki", "GitLab", "wiki", "Token gesetzt"]  # no `key = value`
     assert '<a href="/sources/connection/wikis/w">w</a>' in row and "tok-value" not in row
 

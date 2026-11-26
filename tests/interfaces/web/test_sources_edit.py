@@ -22,7 +22,6 @@ port = 8700
 
 [wikis.w]
 web_url = "https://g.x/a/w"
-repo_url = "https://g.x/a/w.git"
 forge = "forgejo"
 
 [hindsight.mini]
@@ -37,13 +36,12 @@ hindsight = "mini"
 bank = "knowledge"
 purpose = "Memory."  # the purpose of hs
 """
-SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nrepo_url = "https://g.x/a/team.git"\nforge = "forgejo"\n'
+SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nforge = "forgejo"\n'
 WITH_SPINE = 'include = ["spine.toml"]\n\n' + TOML
 NEW_WIKI = {
     "new": "1",
     "name": "team2",
     "web_url": "https://g.x/a/team2",
-    "repo_url": "https://g.x/a/team2.git",
     "forge": "forgejo",
     "branch": "",
     "description": "",
@@ -86,7 +84,7 @@ async def test_create_connection_and_source(make_web, login, post):
     r = await post(client, "/sources/source/new", {**source, "trust": "", "enabled": "true", "mode": "read"})
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-team2_wiki"
     doc = _doc(state)
-    team2 = {"web_url": "https://g.x/a/team2", "repo_url": "https://g.x/a/team2.git", "forge": "forgejo"}
+    team2 = {"web_url": "https://g.x/a/team2", "forge": "forgejo"}
     assert doc["wikis"]["team2"] == team2
     assert doc["sources"]["team2_wiki"] == {"wiki": "team2", "purpose": "Team wiki."}
     assert "team2_wiki" in state.live.current.sources
@@ -117,7 +115,7 @@ async def test_probe_refusal_shows_message_and_inputs(make_web, login, post):
     before = path.read_bytes()
     r = await post(client, "/sources/connection/wikis/new", {**NEW_WIKI, "web_url": "https://g.x/only-owner"})
     assert r.status_code == 400 and path.read_bytes() == before
-    assert "web_url must be the repository" in r.text and 'value="https://g.x/a/team2.git"' in r.text
+    assert "web_url must be the repository" in r.text and 'value="https://g.x/only-owner"' in r.text
     assert "errors.pydantic.dev" not in r.text
     r = await post(client, "/sources/connection/wikis/new", {**NEW_WIKI, "name": "Team"})
     assert r.status_code == 400 and 'aria-invalid="true"' in r.text and path.read_bytes() == before
@@ -382,7 +380,7 @@ def test_token_prefix_writes_own_file():
 
 
 FORM_HELP = {  # a form's address -> the core fields that have a help line under them
-    "/sources/connection/new?kind=wikis": ["web_url", "repo_url", "forge", "branch", "description"],
+    "/sources/connection/new?kind=wikis": ["web_url", "forge", "branch", "description"],
     "/sources/connection/new?kind=hindsight": ["url"],
     "/sources/connection/new?kind=lightrag": ["url"],
     "/sources/source/new?kind=wiki": ["connection", "trust", "enabled", "mode", "purpose"],

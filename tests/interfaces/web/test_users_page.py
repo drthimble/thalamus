@@ -19,7 +19,6 @@ port = 8700
 
 [wikis.w]
 web_url = "https://g.x/a/w"
-repo_url = "https://g.x/a/w.git"
 forge = "forgejo"
 
 [sources.alpha]

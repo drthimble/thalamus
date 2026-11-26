@@ -7,6 +7,7 @@ from thalamus.core.connections import (
     HindsightConnection,
     LightRagConnection,
     WikiConnection,
+    clone_url,
     forge_urls,
     hindsight_mcp_url,
 )
@@ -64,40 +65,39 @@ def test_unknown_forge():
         forge_urls("gitea", "https://git.x/a/b", "main")
 
 
+def test_clone_url_appends_git():
+    assert clone_url("https://git.example.org/me/wiki") == "https://git.example.org/me/wiki.git"
+    assert clone_url("https://gitlab.com/team/sub/docs") == "https://gitlab.com/team/sub/docs.git"
+
+
 def test_wiki_connection_defaults():
-    conn = WikiConnection(web_url="https://git.x/a/b", repo_url="https://git.x/a/b.git", forge="forgejo")
+    conn = WikiConnection(web_url="https://git.x/a/b", forge="forgejo")
     assert (conn.branch, conn.token_env, conn.token_file, conn.description) == ("main", None, None, None)
 
 
-def test_wiki_connection_rejects_ssh_repo_url():
-    with pytest.raises(ValidationError, match="Thalamus clones over http"):
-        WikiConnection(web_url="https://git.x/a/b", repo_url="git@git.x:a/b.git", forge="forgejo")
+def test_wiki_connection_has_no_repo_url():
+    assert "repo_url" not in WikiConnection.model_fields
+    with pytest.raises(ValidationError):
+        WikiConnection(web_url="https://g.x/a/w", forge="forgejo", repo_url="https://g.x/a/w.git")
 
 
-def test_wiki_connection_accepts_file_repo_url():
-    assert WikiConnection(web_url="https://git.x/a/b", repo_url="file:///tmp/repo", forge="forgejo").repo_url
-
-
-@pytest.mark.parametrize("field", ["repo_url", "web_url"])
-def test_wiki_connection_rejects_credentials_without_echo(field):
-    urls = {"web_url": "https://git.x/a/b", "repo_url": "https://git.x/a/b.git"}
-    urls[field] = urls[field].replace("https://", "https://user:s3cret@")
+def test_wiki_connection_rejects_credentials_without_echo():
     with pytest.raises(ValidationError) as exc:
-        WikiConnection(forge="forgejo", **urls)
+        WikiConnection(forge="forgejo", web_url="https://user:s3cret@git.x/a/b")
     assert "s3cret" not in str(exc.value)
 
 
 def test_wiki_connection_web_url_must_fit_forge():
     with pytest.raises(ValidationError, match="web_url"):
-        WikiConnection(web_url="https://gitlab.com/a/b/c", repo_url="https://gitlab.com/a/b/c.git", forge="forgejo")
-    assert WikiConnection(web_url="https://gitlab.com/a/b/c", repo_url="https://gitlab.com/a/b/c.git", forge="gitlab")
+        WikiConnection(web_url="https://gitlab.com/a/b/c", forge="forgejo")
+    assert WikiConnection(web_url="https://gitlab.com/a/b/c", forge="gitlab")
 
 
 def test_wiki_connection_rejects_bad_branch_and_unknown_keys():
     with pytest.raises(ValidationError):
-        WikiConnection(web_url="https://git.x/a/b", repo_url="https://git.x/a/b.git", forge="forgejo", branch="-x")
+        WikiConnection(web_url="https://git.x/a/b", forge="forgejo", branch="-x")
     with pytest.raises(ValidationError):
-        WikiConnection(web_url="https://git.x/a/b", repo_url="https://git.x/a/b.git", forge="forgejo", type="wiki")
+        WikiConnection(web_url="https://git.x/a/b", forge="forgejo", type="wiki")
 
 
 @pytest.mark.parametrize("model", [HindsightConnection, LightRagConnection])

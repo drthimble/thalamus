@@ -59,7 +59,7 @@ def clients(
     )
 
 
-SERVED = 'web_url = "https://g.x/a/kp_fake"\nrepo_url = "https://g.x/a/kp_fake.git"\nforge = "forgejo"\n'
+SERVED = 'web_url = "https://g.x/a/kp_fake"\nforge = "forgejo"\n'
 
 
 @contextlib.asynccontextmanager

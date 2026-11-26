@@ -18,7 +18,7 @@ from thalamus.core.stand import Live, Notice, rights_warnings
 
 HERMES = hash_token("tok-hermes")
 LAPTOP = hash_token("tok-laptop")
-REPO = 'web_url = "https://g.x/a/{n}"\nrepo_url = "https://g.x/a/{n}.git"\nforge = "forgejo"\n'
+REPO = 'web_url = "https://g.x/a/{n}"\nforge = "forgejo"\n'
 
 
 def wiki_block(name, **extra):

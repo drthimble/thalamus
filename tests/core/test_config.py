@@ -75,7 +75,7 @@ def test_top_level_v2(tmp_path):
     cfg = load(
         tmp_path,
         'include = ["../spine/spine.toml"]\n[wikis.facts]\nweb_url="https://g.x/a/b"\n'
-        'repo_url="https://g.x/a/b.git"\nforge="forgejo"\n[sources.facts_wiki]\nwiki="facts"\npurpose="p"\n',
+        'forge="forgejo"\n[sources.facts_wiki]\nwiki="facts"\npurpose="p"\n',
     )
     assert cfg.include == ((tmp_path / "../spine/spine.toml").resolve(),)
     assert cfg.connections["wikis"]["facts"]["forge"] == "forgejo"

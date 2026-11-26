@@ -63,7 +63,6 @@ class ConnectionRow:
     name: str
     origin: Path | None  # the included file; None = the own file
     address: str  # web_url or url, without userinfo
-    clone: str  # a wiki's repo_url without userinfo; "" for another kind
     description: str  # a wiki's description; "" without one
     forge: str  # a wiki's forge by its name (FORGE_NAMES); "" for another kind
     branch: str  # a wiki's branch, the default if the file sets none; "" for another kind
@@ -184,8 +183,8 @@ def _settings(section: Mapping[str, Any]) -> dict[str, str]:
 
 
 def _connection(kind: str, name: str, origin: Path | None, table: Mapping[str, Any]) -> ConnectionRow:
-    """A connection's row: its address (a wiki's clone address goes into its title, its description beside it), a
-    wiki's forge and branch, where its token comes from."""
+    """A connection's row: its address (a wiki's description beside it), a wiki's forge and branch, where its
+    token comes from."""
     shown = _settings(table)
     wiki = kind == "wikis"
     forge = shown.get("forge", "")
@@ -194,7 +193,6 @@ def _connection(kind: str, name: str, origin: Path | None, table: Mapping[str, A
         name,
         origin,
         address=shown.get("web_url") or shown.get("url", ""),
-        clone=shown.get("repo_url", ""),
         description=shown.get("description", ""),
         forge=FORGE_NAMES.get(forge, forge),
         branch=shown.get("branch", WikiConnection.model_fields["branch"].default) if wiki else "",

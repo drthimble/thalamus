@@ -6,8 +6,7 @@
    by hand; host says that only `thalamus serve` uses it), each with a help of its own.
    A row: the name, a link to its form (an own source or connection its own, an included source
    its override; an included connection has none), its chips, and one line below it (a source's
-   purpose, folded when long, and its tools; a connection's address, the whole of it and a wiki's
-   clone address in its title, and a wiki's description). A state that went wrong is
+   purpose, folded when long, and its tools; a connection's address and a wiki's description). A state that went wrong is
    a red chip. A token is never shown, only where it comes from. A row's anchor (source-<name>,
    connection-<kind>-<name>) is where a save returns to (?saved=1: the page says whether the
    reload took the file), a file card's is settings-<section>. An active source's row and the
@@ -147,7 +146,7 @@
       {%- if connection.branch %}{{ chip(connection.branch) }}{% endif %}
       {{- origin_chip(connection.origin) }}
       {{- token_chip(connection.token) }}</div>
-    <div class="d"><span title="{{ connection.address }}{% if connection.clone %}&#10;{{ t('sources.edit.connection.repo_url') }}: {{ connection.clone }}{% endif %}">{{ connection.address }}</span>{% if connection.description %} · {{ connection.description }}{% endif %}</div>
+    <div class="d">{{ connection.address }}{% if connection.description %} · {{ connection.description }}{% endif %}</div>
   </div>
 </div>
 {% else %}
