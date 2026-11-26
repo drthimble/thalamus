@@ -207,6 +207,21 @@ Die Feldhilfen kommen aus den Modellen: Was heute als Kommentar über den Felder
 Quelle wie „Erweitert“). Sie bleiben Englisch wie heute in „Erweitert“; die Kartenhilfe mit den API-Formaten steht in
 beiden Sprachen **(Claude)**.
 
+### 3.7 „Prüfen“ mit Ausgabe-Panel (Nachtrag, Nutzer 2026-11-26)
+
+**(Nutzer)** Prüf-Buttons wie in Spine, um Einstellungen direkt zu testen, mit dem Ausgabe-Panel, das Spine unter dem
+Seitenkopf zeigt (Spines `_run.html`: Titel, Zustand mit Zeit, „Kopieren“, Ausgabe aufklappbar, während des Laufs
+jede Sekunde neu geladen per htmx). Für Thalamus **(Claude, vom Nutzer bestätigt)**:
+
+- „Prüfen“ je Quelle (Zeile auf `/sources` und Formularseite) = `thalamus smoke` für diese Quelle, im laufenden
+  Prozess, gegen die Instanz des aktuellen Stands. Bei `[semantic]` (Karte und Formular): ein fester Probetext an
+  Embeddings und Reranker. Eine Verbindung wird über ihre Quellen geprüft (kein eigener Button).
+- Ausgabe: das Ergebnis im Format von `thalamus smoke` (`OK/WARN/FAIL name ms detail`, Warnungen darunter) und die
+  Log-Zeilen, die genau diese Prüfung erzeugt (nicht die gleichzeitiger Aufrufe anderer).
+- Fremde Fehlertexte zeigt das Panel vollständig, auch ohne `log_queries`: Eine Prüfung schickt nur feste Probetexte,
+  nichts Nutzerbezogenes. Dieselben Zeilen dürfen deshalb auch ungekürzt ins App-Log.
+- Eine Prüfung zur Zeit; das Panel steht auf `/sources` und den Formularseiten.
+
 ## 4. Ansätze
 
 | Frage | Gewählt | Verworfen |
