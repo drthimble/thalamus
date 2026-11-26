@@ -235,6 +235,31 @@ async def test_disable_and_reenable_included_source(make_web, login, post):
     assert "team" in state.live.current.sources
 
 
+async def test_delete_override_returns_to_the_included_source(make_web, login, post):
+    toml = WITH_SPINE + '\n[sources.team]\ntrust = "curated"\nenabled = false\n'
+    state, client, path = await _open(make_web, login, toml=toml, files={"spine.toml": SPINE})
+    spine = (path.parent / "spine.toml").read_bytes()
+    assert "team" not in state.live.current.sources
+    form = (await client.get("/sources?open=source-team")).text
+    assert 'action="/sources/override/team/delete#source-team"' in form
+    r = await post(client, "/sources/override/team/delete")
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1"
+    assert "team" not in _doc(state)["sources"] and (path.parent / "spine.toml").read_bytes() == spine
+    assert state.live.current.sources["team"].trust is Trust.CONVERSATIONAL  # the included trust again
+    form = (await client.get("/sources?open=source-team")).text
+    assert "/sources/override/team/delete" not in form  # nothing left to delete
+
+
+async def test_delete_override_refused_when_the_name_became_an_own_source(make_web, login, post):
+    toml = WITH_SPINE + '\n[sources.team]\ntrust = "curated"\n'
+    state, client, path = await _open(make_web, login, toml=toml, files={"spine.toml": SPINE})
+    # changed behind the page's back: now an own source of that name
+    path.write_text(WITH_SPINE + '\n[sources.team]\nwiki = "w"\npurpose = "Own."\n', encoding="utf-8")
+    before = path.read_bytes()
+    r = await post(client, "/sources/override/team/delete")
+    assert r.status_code == 400 and "The file has changed" in r.text and path.read_bytes() == before
+
+
 async def test_reset_advanced_field_removes_key(make_web, login, post):
     toml = TOML + 'timeout = "5s"\n\n[sources.hs.explore]\ntimeout = "30s"\n'
     state, client, path = await _open(make_web, login, toml=toml)
