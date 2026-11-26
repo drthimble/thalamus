@@ -4,6 +4,7 @@ state and returns to the page; a refusal shows the form again with the inputs an
 A pasted token goes to secrets/ and is never shown again."""
 
 import os
+import re
 import stat
 import tomllib
 
@@ -340,7 +341,7 @@ async def test_override_token_via_connection(make_web, login):
 async def test_override_enabled_inherit_option(make_web, login, post):
     state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
     form = (await client.get("/sources/override/team")).text
-    assert '<select name="enabled"><option value="" selected>as included: yes</option>' in form
+    assert '<select name="enabled" aria-describedby="enabled-help"><option value="" selected>as included: yes</option>' in form
     data = {"trust": "curated", "purpose": "", "token_mode": "none"}
     r = await post(client, "/sources/override/team", {**data, "enabled": ""})
     assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated"}
@@ -376,3 +377,28 @@ def test_token_prefix_writes_own_file():
     keep = {"embed_token_mode": "keep"}
     current = {"embed_token_env": "EMBED", "token_env": "OTHER"}
     assert _token(keep, current, "semantic", "", _Pending(), prefix="embed_") == {"embed_token_env": "EMBED"}
+
+
+FORM_HELP = {  # a form's address -> the core fields that have a help line under them
+    "/sources/connection/new?kind=wikis": ["web_url", "repo_url", "forge", "branch", "description"],
+    "/sources/connection/new?kind=hindsight": ["url"],
+    "/sources/connection/new?kind=lightrag": ["url"],
+    "/sources/source/new?kind=wiki": ["connection", "trust", "enabled", "mode", "purpose"],
+    "/sources/source/new?kind=hindsight": ["connection", "bank", "trust", "enabled", "purpose"],
+    "/sources/source/new?kind=lightrag": ["connection", "workspace", "trust", "enabled", "purpose"],
+    "/sources/override/team": ["trust", "enabled", "purpose"],
+}
+
+
+async def test_every_core_field_has_its_help_line(make_web, login):
+    state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
+    for lang in ("en", "de"):
+        for address, keys in FORM_HELP.items():
+            page = (await client.get(address, headers={"Accept-Language": lang})).text
+            for key in keys:
+                field = re.search(rf'name="{key}"[^>]*aria-describedby="([^"]*)"', page)
+                assert field and f"{key}-help" in field.group(1).split(), (lang, address, key)
+                line = re.search(rf'<span class="hint wide" id="{key}-help">([^<]+)</span>', page)
+                assert line and line.group(1).strip(), (lang, address, key)
+    page = (await client.get("/sources/connection/new?kind=lightrag", headers={"Accept-Language": "de"})).text
+    assert "Die Adresse des Servers mit Port, z. B. http://localhost:9621." in page

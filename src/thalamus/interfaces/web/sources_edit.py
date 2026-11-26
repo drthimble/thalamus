@@ -57,6 +57,7 @@ CONNECTION_FIELDS = {
     for kind, model in CONNECTION_KINDS.items()
 }
 FORGES = ("forgejo", "gitlab")
+URL_EXAMPLES = {"hindsight": "http://localhost:8888", "lightrag": "http://localhost:9621"}  # a server's usual address
 WRITE_MODES = ("pr_only", "direct_write")  # a wiki's modes beside the default "read"
 
 
@@ -176,6 +177,7 @@ def connection_page(stand: Stand, kind: str, name: str | None) -> dict[str, Any]
         "delete": f"/sources/connection/{kind}/{name}/delete" if name else None,
         "fields": CONNECTION_FIELDS[kind],
         "forges": [(forge, forge) for forge in FORGES],
+        "example": URL_EXAMPLES.get(kind, ""),
         "token": _token_state(table),
         "values": {"name": name or "", **values, **_token_values(table)},
     }

@@ -15,10 +15,11 @@
 {%- else %}{{ t("sources.edit.override.title", name=page.name) }}{% endif %}
 {%- endmacro %}
 
-{# A select whose first choice, "" (the key left out), names the default `default`; then `values`. #}
-{% macro default_select(form, label, name, default, values) -%}
+{# A select whose first choice, "" (the key left out), names the default `default`; then `values`;
+   `also` the id of its help line. #}
+{% macro default_select(form, label, name, default, values, also="") -%}
     <label class="field">{{ label }}
-      <select name="{{ name }}"{{ marked(form, name) }}><option value=""{% if not form[name] %} selected{% endif %}>{{ default }}</option>{% for value in values %}<option value="{{ value }}"{% if value == form[name] %} selected{% endif %}>{{ value }}</option>{% endfor %}</select>
+      <select name="{{ name }}"{{ marked(form, name, also) }}><option value=""{% if not form[name] %} selected{% endif %}>{{ default }}</option>{% for value in values %}<option value="{{ value }}"{% if value == form[name] %} selected{% endif %}>{{ value }}</option>{% endfor %}</select>
     </label>
 {%- endmacro %}
 
@@ -32,18 +33,25 @@
 {% endif %}
 {%- endmacro %}
 
+{# The help line under a field (`<key>-help`, which the field points at); `text` what it says. #}
+{% macro help_line(key, text) -%}
+    <span class="hint wide" id="{{ key }}-help">{{ text }}</span>
+{%- endmacro %}
+
 {# Trust: the first choice is the default, in an override the included file's trust. #}
 {% macro trust_field(form, page) -%}
 {% if page.what == "override" and page.default_trust %}{% set default = t("sources.edit.inherited", value=page.default_trust) %}
 {%- elif page.default_trust %}{% set default = t("sources.edit.trust_default", trust=page.default_trust) %}
 {%- else %}{% set default = t("sources.edit.default") %}{% endif %}
-{{ default_select(form, t("sources.edit.trust"), "trust", default, page.trusts) }}
+{{ default_select(form, t("sources.edit.trust"), "trust", default, page.trusts, also="trust-help") }}
+{{ help_line("trust", t("sources.edit.trust_help")) }}
 {%- endmacro %}
 
 {# Active: yes or no; in an override first "as included: yes" (value ""), which writes nothing. #}
 {% macro enabled_field(form, page) -%}
 {% set inherited = [("", t("sources.edit.inherited", value=t("sources.edit.yes")))] if page.what == "override" else [] %}
-{{ select_field(form, t("sources.edit.enabled"), "enabled", inherited + [("true", t("sources.edit.yes")), ("false", t("sources.edit.no"))]) }}
+{{ select_field(form, t("sources.edit.enabled"), "enabled", inherited + [("true", t("sources.edit.yes")), ("false", t("sources.edit.no"))], also="enabled-help") }}
+{{ help_line("enabled", t("sources.edit.enabled_help")) }}
 {%- endmacro %}
 
 {# The purpose; `placeholder` the included one while the field is empty. #}
@@ -77,13 +85,15 @@
 {% if help %}    <span class="hint wide" id="{{ ids.help }}">{{ help }}</span>{% endif %}
 {%- endmacro %}
 
-{# The fields of an own connection: those of its model, the token last. #}
+{# The fields of an own connection: those of its model, each with its help line, the token last. A
+   server's address has its kind's usual port as the example. #}
 {% macro connection_fields(form, page) -%}
 {{ name_field(form, page) }}
-{% for key in page.fields %}
-{% if key == "forge" %}{{ select_field(form, t("sources.edit.connection.forge"), "forge", page.forges) }}
-{% elif key == "branch" %}{{ text_field(form, t("sources.edit.connection.branch"), "branch", "main") }}
-{% else %}{% set label = "sources.edit.connection." ~ key %}{{ text_field(form, t(label), key, cls="grow") }}{% endif %}
+{% for key in page.fields %}{% set also = key ~ "-help" %}
+{% if key == "forge" %}{{ select_field(form, t("sources.edit.connection.forge"), "forge", page.forges, also=also) }}
+{% elif key == "branch" %}{{ text_field(form, t("sources.edit.connection.branch"), "branch", "main", also=also) }}
+{% else %}{% set label = "sources.edit.connection." ~ key %}{{ text_field(form, t(label), key, cls="grow", also=also) }}{% endif %}
+{% set help = "sources.edit.connection." ~ key ~ "_help" %}{{ help_line(key, t(help, example=page.example)) }}
 {% endfor %}
 {{ token_fields(form, page, "") }}
 {%- endmacro %}
@@ -125,15 +135,19 @@
 {% macro source_fields(form, page) -%}
 {{ name_field(form, page) }}
     <input type="hidden" name="kind" value="{{ page.kind }}">
-{{ select_field(form, t("sources.edit.source.connection"), "connection", page.connections) }}
+{{ select_field(form, t("sources.edit.source.connection"), "connection", page.connections, also="connection-help") }}
+{{ help_line("connection", t("sources.edit.source.connection_help")) }}
 {% if not page.connections %}
     <span class="hint wide">{{ t("sources.edit.source.no_connection") }} <a href="/sources/connection/new?kind={{ 'wikis' if page.kind == 'wiki' else page.kind }}">{{ t("sources.edit.add_connection") }}</a></span>
 {% endif %}
-{% if page.kind == "hindsight" %}{{ text_field(form, t("sources.edit.source.bank"), "bank") }}{% endif %}
-{% if page.kind == "lightrag" %}{{ text_field(form, t("sources.edit.source.workspace"), "workspace") }}{% endif %}
+{% if page.kind == "hindsight" %}{{ text_field(form, t("sources.edit.source.bank"), "bank", also="bank-help") }}
+{{ help_line("bank", t("sources.edit.source.bank_help")) }}{% endif %}
+{% if page.kind == "lightrag" %}{{ text_field(form, t("sources.edit.source.workspace"), "workspace", also="workspace-help") }}
+{{ help_line("workspace", t("sources.edit.source.workspace_help")) }}{% endif %}
 {{ trust_field(form, page) }}
 {{ enabled_field(form, page) }}
-{% if page.kind == "wiki" %}{{ default_select(form, t("sources.edit.source.mode"), "mode", t("sources.edit.source.mode_default"), page.modes) }}{% endif %}
+{% if page.kind == "wiki" %}{{ default_select(form, t("sources.edit.source.mode"), "mode", t("sources.edit.source.mode_default"), page.modes, also="mode-help") }}
+{{ help_line("mode", t("sources.edit.source.mode_help")) }}{% endif %}
 {{ purpose_field(form, t("sources.edit.purpose_help")) }}
 {{ token_fields(form, page, t("sources.edit.token.source_help")) }}
 {{ advanced(form, page) }}
