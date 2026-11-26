@@ -622,6 +622,52 @@ Karte „Menge“ (drei kleine Tabellen: Tage, Tools, Quellen; Zahl und Fehler) 
 
 ---
 
+### Task 11: Menüpunkt „Spine“
+
+Nachtrag des Nutzers (2026-11-26): Spine hat im Menü einen Link zu Thalamus (`GET /thalamus` in Spine fragt
+`thalamus app --url` und leitet weiter); Thalamus bekommt das Gegenstück. Spine bekommt dafür `spine-app --url
+[--config PATH]` (eigene Session im Repo `knowledge-pipeline`, eigener Branch): druckt die Start-Adresse der laufenden
+Spine-App, Exit 0; läuft keine, Exit 1 ohne Ausgabe. Thalamus liest nie Spines `secrets/app.secret` (verworfen).
+
+**Files:**
+- Create: `src/thalamus/interfaces/web/spine.py`, `templates/spine.html`, `tests/interfaces/web/test_spine.py`
+- Modify: `templates/base.html` (Menüpunkt), `src/thalamus/interfaces/web/__init__.py` (Route),
+  `i18n/de.toml`, `i18n/en.toml` (`[spine]`, `base.nav.spine`), `README.md` (ein Satz bei der Seite/Menü)
+
+**Interfaces:**
+- `spine.py`:
+  ```python
+  SPINE_TOML = "spine.toml"
+  URL_TIMEOUT = 3.0
+  def spine_config(config: AppConfig) -> Path | None   # das erste include, dessen Dateiname spine.toml ist
+  def find_spine_app(argv0: str | None = None) -> Path | None  # spine-app (Windows: spine-app.exe) im Ordner von sys.argv[0], sonst PATH
+  def running_url(exe: Path, config: Path) -> str | None  # `spine-app --url --config <config>`; None bei Exit ≠ 0, leerer Ausgabe, Zeitlimit, OSError
+  ```
+  `running_url` nimmt die Ausgabe nur, wenn sie mit `http://127.0.0.1:` beginnt (kein offener Weiterleiter).
+- Route `GET /spine`: ohne `spine_config` → 404; sonst `running_url` in `asyncio.to_thread` → 303 auf die URL; ohne
+  Programm oder ohne laufende App die Seite `spine.html` (200) mit einem Satz: „Spine ist nicht installiert“ bzw.
+  „Spine läuft nicht – starte es über seine Verknüpfung“ (en entsprechend).
+- `base.html`: Menüpunkt „Spine“ nach „Log“, nur wenn `spine_config(live.current.config)` gesetzt ist (Kontext aus
+  `render`), `target="_blank" rel="noreferrer"` wie Spines Thalamus-Link, mit Icon (nur Linien, wie die anderen) und
+  `title` im eingeklappten Zustand.
+
+- [ ] **Step 1: Failing tests schreiben** (`test_spine.py`; ein Fake-Programm als ausführbares Skript in `tmp_path`,
+  `find_spine_app` gepatcht)
+  - `test_nav_shows_spine_only_with_spine_include`: Config mit `include = ["…/spine.toml"]` → Menü hat
+    `href="/spine"` mit `target="_blank"`; ohne → kein Link.
+  - `test_spine_redirects_to_running_app`: Fake druckt `http://127.0.0.1:47117/start?key=k` → 303 mit dieser
+    `location`; das Fake bekam `--url --config <pfad der spine.toml>`.
+  - `test_spine_not_running_page`: Fake mit Exit 1 → 200, Satz „läuft nicht“ (de) / „not running“ (en).
+  - `test_spine_not_installed_page`: kein Programm → 200, „nicht installiert“.
+  - `test_spine_refuses_foreign_url`: Fake druckt `https://example.org/` → Seite „läuft nicht“, kein Redirect.
+  - `test_spine_without_include_404`.
+- [ ] **Step 2: Laufen lassen, Fehlschlag sehen** — Run: `rtk proxy uv run pytest -q tests/interfaces/web/test_spine.py` — Expected: FAIL
+- [ ] **Step 3: Umsetzen**
+- [ ] **Step 4: Tests grün** — Run: `rtk proxy uv run pytest -q` — Expected: PASS
+- [ ] **Step 5: Commit** `feat: the sidebar links to Spine through spine-app --url`
+
+---
+
 ## Entscheidungen dieses Plans
 
 1. **„Nicht erreichbar“ ist ein roter Chip** (`.chip.red`), kein gelber: Spine kennt nur grau, rot und blau; ein

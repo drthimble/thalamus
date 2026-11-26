@@ -222,6 +222,14 @@ jede Sekunde neu geladen per htmx). Für Thalamus **(Claude, vom Nutzer bestäti
   nichts Nutzerbezogenes. Dieselben Zeilen dürfen deshalb auch ungekürzt ins App-Log.
 - Eine Prüfung zur Zeit; das Panel steht auf `/sources` und den Formularseiten.
 
+### 3.8 Menüpunkt „Spine“ (Nachtrag, Nutzer 2026-11-26)
+
+**(Nutzer)** Spine hat im Menü einen Link zu Thalamus; Thalamus bekommt einen zu Spine. Spiegelbildlich zu Spines
+`GET /thalamus` (fragt `thalamus app --url`): Spine bekommt `spine-app --url [--config PATH]` (eigene Arbeit im Repo
+`knowledge-pipeline`), Thalamus zeigt „Spine“ im Menü, solange ein `include` auf eine `spine.toml` zeigt, und
+`GET /spine` leitet auf die Start-Adresse weiter, die `spine-app --url --config <diese Datei>` druckt. Thalamus liest
+nie Spines Geheimnis (`secrets/app.secret`) **(Claude, vom Nutzer bestätigt)**.
+
 ## 4. Ansätze
 
 | Frage | Gewählt | Verworfen |
