@@ -368,7 +368,7 @@ email = "Email"
 admin = "Admin"
 admin_help = "No effect locally; meant for running Thalamus in a container."
 groups = "Groups"
-no_groups = "No groups yet: create one below."
+no_groups = "No groups yet: create one on the tab Groups."
 delete = "Delete user"
 delete_help = "Its tokens go with it: a client that uses one is refused from its next request."
 

@@ -477,3 +477,8 @@ async def test_old_form_pages_are_gone(make_web, login):
     state, client, _ = await _open(make_web, login)
     for address in ("/sources/source/facts_wiki", "/sources/connection/new?kind=wikis", "/sources/override/team"):
         assert (await client.get(address)).status_code in (404, 405), address
+
+
+async def test_select_shows_the_open_kind(make_web, login):
+    state, client, _ = await _open(make_web, login)
+    assert '<option value="lightrag" selected>' in (await client.get("/sources/connections?add=lightrag")).text

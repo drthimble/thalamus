@@ -32,6 +32,8 @@
 {% set new = not card.name %}
 {% set keys = "users." ~ card.what %}
 {% set delete_key, delete_help = keys ~ ".delete", keys ~ ".delete_help" %}
+{% set title_key = keys ~ (".new" if new else ".title") %}
+<div class="row"><div class="t">{{ t(title_key, name=card.name) }}</div></div>
 {% if form.refusal %}{{ form_note(form.refusal, card.at) }}{% endif %}
 <form class="row form" method="post" action="/users/{{ card.what }}" data-form="{{ card.at }}"><fieldset>
 {% if q %}    <input type="hidden" name="q" value="{{ q }}">{% endif %}

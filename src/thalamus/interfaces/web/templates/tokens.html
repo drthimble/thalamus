@@ -32,7 +32,7 @@
 {% call card(t("tokens.list.title"), card="tokens", id="tokens") %}
 <div class="help"><p>{{ t("tokens.list.help") }}</p></div>
 {% set choices = [] %}{% for kind in kinds %}{% set _ = choices.append((kind, kind_label(kind))) %}{% endfor %}
-{{ kind_adds("/access#new-token", choices, t("tokens.new.add"), t("tokens.new.kind")) }}
+{{ kind_adds("/access#new-token", choices, t("tokens.new.add"), t("tokens.new.kind"), form_page.kind if form_page else "") }}
 {% if form_page %}
 {% set page = form_page %}
 <div class="edit-open" id="new-token" data-open="new-token">

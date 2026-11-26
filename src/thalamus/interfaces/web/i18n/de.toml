@@ -368,7 +368,7 @@ email = "E-Mail"
 admin = "Admin"
 admin_help = "Lokal ohne Wirkung; gedacht für Thalamus im Container."
 groups = "Gruppen"
-no_groups = "Noch keine Gruppen: lege unten eine an."
+no_groups = "Noch keine Gruppen: lege eine im Tab Gruppen an."
 delete = "Nutzer löschen"
 delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab seiner nächsten Anfrage abgewiesen."
 

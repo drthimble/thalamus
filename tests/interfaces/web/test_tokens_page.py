@@ -166,3 +166,9 @@ async def test_refused_token_form_renders_page(web, login, post):
     r = await post(client, "/access/new", {"kind": "hermes", "user": "me", "name": ""})
     assert r.status_code == 400 and 'action="/access/new"' in r.text and 'role="alert"' in r.text
     assert 'name="kind" value="hermes"' in r.text
+
+
+async def test_select_shows_the_open_kind(web, login):
+    _, client = await _open(web, login)
+    page = (await client.get("/access?add=hermes")).text
+    assert '<option value="hermes" selected>' in page and '<option value="claude_code" selected>' not in page

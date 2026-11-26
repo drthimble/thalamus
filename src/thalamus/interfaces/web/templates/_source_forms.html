@@ -9,7 +9,7 @@
 {% from "_forms.html" import text_field, select_field, secret_state, marked, form_note %}
 {% from "_ui.html" import cancel_link %}
 
-{# The page's title: what it edits, or what it adds. #}
+{# The open form's title: what it edits, or what it adds. #}
 {% macro title(page) -%}
 {% if page.what == "connection" %}{% if page.name %}{{ t("sources.edit.connection.title", name=page.name) }}{% else %}{{ t("sources.edit.connection.new", kind=page.label) }}{% endif %}
 {%- elif page.what == "source" %}{% if page.name %}{{ t("sources.edit.source.title", name=page.name) }}{% else %}{{ t("sources.edit.source.new", kind=page.label) }}{% endif %}
@@ -190,6 +190,7 @@
 {% macro edit_block(open, cancel) -%}
 {% set page, form = open.page, open.form %}
 <div class="edit-open"{% if open.at.startswith("new-") %} id="{{ open.at }}"{% endif %} data-open="{{ open.at }}">
+{% if page.what != "settings" %}<div class="row"><div class="t">{{ title(page) }}</div></div>{% endif %}
 {% if form.refusal %}{{ form_note(form.refusal, open.at) }}{% endif %}
 {% if page.what == "source" and not page.name and not page.connections %}
 <div class="row"><div class="d list">{{ t("sources.edit.source.no_connection") }} <a href="/sources/connections?add={{ 'wikis' if page.kind == 'wiki' else page.kind }}#new-connection">{{ t("sources.edit.add_connection") }}</a></div><div class="acts">{{ cancel_link(cancel) }}</div></div>

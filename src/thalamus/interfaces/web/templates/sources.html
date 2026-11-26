@@ -63,7 +63,8 @@
    below it while it is open. #}
 {% macro adds(href, table, at) -%}
 {% set choices = (("wikis" if table else "wiki", "Wiki"), ("hindsight", "Hindsight"), ("lightrag", "LightRAG")) %}
-{{ kind_adds(href ~ "#" ~ at, choices, t("sources.edit.add"), t("sources.edit.kind")) }}
+{% set selected = open.page.kind if open and open.at == at else "" %}
+{{ kind_adds(href ~ "#" ~ at, choices, t("sources.edit.add"), t("sources.edit.kind"), selected) }}
 {% if open and open.at == at %}{{ edit_block(open, href ~ "#" ~ at) }}{% endif %}
 {%- endmacro %}
 
