@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime
 from typing import Any
 
 from starlette.exceptions import HTTPException
@@ -42,26 +41,16 @@ class TokenView:
     name: str
     kind: str
     wait: str  # "40s"; "" = wait until the end
-    created: str  # local time, to the minute
-    last_used: str  # "" = never
+    created: str  # ISO time of the database (the template writes it in local time: local_time)
+    last_used: str  # likewise; "" = never
 
 
 def _seconds(wait: float | None) -> str:
     return "" if wait is None else f"{wait:g}s"
 
 
-def _when(stamp: str | None) -> str:
-    """An ISO time of the database in local time, to the minute; "" for none."""
-    if not stamp:
-        return ""
-    try:
-        return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M")
-    except ValueError:
-        return stamp
-
-
 def _view(row: TokenRow) -> TokenView:
-    return TokenView(row.user, row.name, row.kind, _seconds(row.wait), _when(row.created), _when(row.last_used))
+    return TokenView(row.user, row.name, row.kind, _seconds(row.wait), row.created or "", row.last_used or "")
 
 
 # --- the data of the page and its forms (no request; the template makes the texts) ---

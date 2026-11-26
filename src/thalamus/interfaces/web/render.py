@@ -3,8 +3,8 @@ a template what every page needs (Spine's context processors): t(), the request'
 lang>), where the switchers return to (`here`), whether the sidebar is folded (`folded`), the languages by their own
 names (`language_names`), whether the sidebar shows "Spine" (`spine_nav`: the config includes a spine.toml), the
 page the navigation marks (`nav`, None unless the route names one) and the release the sidebar names
-(`version_release`: _release()). The filter `since` writes the start of a state ("not reachable since …", "3× since
-…").
+(`version_release`: _release()). The filter `local_time` writes a moment as Spine's does ("26 November 2026, 21:03",
+format.time, in the page's language), `since` the start of a state ("not reachable since …", "3× since …").
 
 t() is a global of the environment, so imported macros have it without `with context`; it reads the language of the
 template being rendered, which render() sets for that call (rendering is synchronous, so no other request's
@@ -60,15 +60,33 @@ def t(key: str, /, count: int | None = None, **params) -> str:
     return text(_language.get(), key, count, **params)
 
 
+def local_time(moment: datetime | str, seconds: bool = False) -> str:
+    """`moment` (a datetime or an ISO timestamp, as the databases and logs hold them) in local time, "26 November 2026,
+    21:03" (format.time, the month's name from format.months), in the language of the page being rendered; with
+    `seconds` the time to the second. A text that is no ISO timestamp as it is."""
+    if isinstance(moment, str):
+        try:
+            moment = datetime.fromisoformat(moment)
+        except ValueError:
+            return moment
+    local = moment.astimezone()
+    # The catalog directly, as Spine's filters: t() has no list; the catalog tests guarantee the keys.
+    texts = catalog(_language.get())
+    month = texts.list("format.months")[local.month - 1]
+    hhmm = f"{local:%H:%M:%S}" if seconds else f"{local:%H:%M}"
+    return texts.t("format.time", day=local.day, month=month, year=local.year, hhmm=hhmm)
+
+
 def since(moment: datetime) -> str:
-    """`moment` in local time for "since …": the time alone today, with the date on another day."""
+    """`moment` in local time for "since …": the time alone today, on another day with the date (local_time)."""
     local = moment.astimezone()
     today = datetime.now().astimezone().date()
-    return local.strftime("%H:%M" if local.date() == today else "%Y-%m-%d %H:%M")
+    return f"{local:%H:%M}" if local.date() == today else local_time(local)
 
 
 env = Environment(loader=PackageLoader("thalamus.interfaces.web"), autoescape=True)
 env.globals["t"] = t
+env.filters["local_time"] = local_time
 env.filters["since"] = since
 env.globals["language_names"] = LANGUAGE_NAMES
 

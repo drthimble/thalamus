@@ -120,7 +120,7 @@ async def test_repeated_problem_since_yesterday_has_its_date(make_web, login):
     failed = [{**ENTRIES[1], "ts": first.isoformat()}, {**ENTRIES[1], "ts": NOW.isoformat()}]
     _, client = await _open(make_web, login, failed, toml=TOML)
     page = (await client.get("/log")).text
-    assert f"2× since {first:%Y-%m-%d %H:%M}<" in page
+    assert f"2× since {first.day} {first:%B %Y, %H:%M}<" in page
 
 
 async def test_problems_from_app_log(web, login):

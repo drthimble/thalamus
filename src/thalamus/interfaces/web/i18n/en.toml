@@ -30,7 +30,15 @@ more = "More"
 copy = "Copy"
 copied = "Copied"
 
+# Dates and times, as Spine's: the months by name, never from the system's locale.
+[format]
+months = ["January", "February", "March", "April", "May", "June", "July", "August",
+          "September", "October", "November", "December"]
+# A moment in local time, "14 November 2026, 09:41" ({hhmm} is the 24-hour time).
+time = "{day} {month} {year}, {hhmm}"
+
 # Whether a token is set (_forms.html).
+
 [forms.secret]
 env = "set (environment variable {name})"
 set = "set"

@@ -39,7 +39,7 @@
     <div class="v" data-count="sources">{{ tiles.sources.values()|sum }}</div>
     {% set sep = joiner(" · ") %}
     {% if tiles.sources.values()|sum %}<div class="s">{% for state, n in tiles.sources.items() if n %}{{ sep() }}{% set key = "log.tiles.state." ~ state %}<span{% if state in ("error", "unreachable") %} class="err"{% endif %} data-count="{{ state }}">{{ t(key, count=n) }}</span>{% endfor %}</div>{% endif %}
-    <div class="s">{{ t("log.tiles.switched", time=tiles.switched_at.strftime("%Y-%m-%d %H:%M")) }}</div>
+    <div class="s">{{ t("log.tiles.switched", time=tiles.switched_at|local_time) }}</div>
   </div>
   <div class="stat" data-tile="problems">
     <div class="k">{{ t("log.tiles.problems") }}</div>
@@ -63,7 +63,7 @@
   <tbody>
   {% for problem in problems %}
   <tr data-problem>
-    <td>{{ problem.last.strftime("%Y-%m-%d %H:%M:%S") }}</td>
+    <td>{{ problem.last|local_time(seconds=true) }}</td>
     <td><span class="chip" data-chip>{{ problem.where }}</span></td>
     <td><span class="chip{% if problem.kind != 'WARNING' %} red{% endif %}" data-chip>{{ problem.kind }}</span></td>
     <td class="title">{{ problem.text }}{% if problem.count > 1 %}<span class="sub">{{ t("log.problems.repeated", n=problem.count, time=problem.first|since) }}</span>{% endif %}</td>

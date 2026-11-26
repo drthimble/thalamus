@@ -5,7 +5,7 @@
    yet, or none matches the filters. More matching calls than rows: the last row says how many. #}
 {% for row in view.rows %}
 <tr data-call>
-  <td>{{ row.time }}</td>
+  <td>{{ row.time|local_time(seconds=true) }}</td>
   <td><b>{{ row.user }}</b></td>
   <td class="minor">{{ row.token }}</td>
   <td>{{ row.tool }}</td>

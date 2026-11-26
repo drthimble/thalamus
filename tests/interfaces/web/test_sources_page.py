@@ -249,7 +249,7 @@ async def test_unreachable_chip(make_web, login, monkeypatch):
     state, client = await make_web(builders=builders)
     await login(client, state)
     german = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "facts_wiki")
-    chip = '<span class="chip red" data-chip title="ConnectError">nicht erreichbar seit 2026-11-20 21:12</span>'
+    chip = '<span class="chip red" data-chip title="ConnectError">nicht erreichbar seit 20. November 2026, 21:12</span>'
     assert chip in german  # not today: with the date
     assert "bereit" not in german
     today = datetime.now().astimezone().replace(second=0, microsecond=0)

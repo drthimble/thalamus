@@ -61,8 +61,8 @@
     <td>{{ row.name }}</td>
     {% set kind = "tokens.kind." ~ row.kind %}<td>{{ t(kind) }}</td>
     <td>{{ row.wait or t("tokens.list.no_wait") }}</td>
-    <td class="minor">{{ row.created }}</td>
-    <td>{{ row.last_used or t("tokens.list.never") }}</td>
+    <td class="minor">{{ row.created|local_time }}</td>
+    <td>{{ row.last_used|local_time if row.last_used else t("tokens.list.never") }}</td>
     <td class="title"><form method="post" action="/access/{{ row.user }}/{{ row.name }}/delete"><button class="btn plain small" type="submit">{{ t("tokens.list.delete") }}</button></form></td>
   </tr>
   {% endfor %}

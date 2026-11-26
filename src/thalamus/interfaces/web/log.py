@@ -49,7 +49,7 @@ WARNING = "WARNING"  # the one kind of problem that is a warning; any other (a f
 class CallRow:
     """A call as the table shows it; "" where the entry has no value."""
 
-    time: str  # local time, to the second
+    time: str  # the entry's ISO time (the template writes it in local time: local_time)
     user: str
     token: str
     tool: str
@@ -74,14 +74,6 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def _time(stamp: Any) -> str:
-    """The entry's UTC time in local time, to the second; an unreadable one as it is."""
-    try:
-        return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M:%S")
-    except (TypeError, ValueError):
-        return _text(stamp)
-
-
 def _args(args: Any) -> str:
     if args is None:
         return ""
@@ -91,7 +83,7 @@ def _args(args: Any) -> str:
 
 def _row(entry: Mapping[str, Any]) -> CallRow:
     return CallRow(
-        time=_time(entry.get("ts")),
+        time=_text(entry.get("ts")),
         user=_text(entry.get("user")),
         token=_text(entry.get("token")),
         tool=_text(entry.get("tool")),

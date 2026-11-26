@@ -29,7 +29,15 @@ more = "Mehr dazu"
 copy = "Kopieren"
 copied = "Kopiert"
 
+# Daten und Uhrzeiten, wie Spines: die Monate beim Namen, nie aus dem Gebietsschema des Systems.
+[format]
+months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
+          "Oktober", "November", "Dezember"]
+# Ein Zeitpunkt in Ortszeit, „14. November 2026, 09:41“ ({hhmm} ist die Uhrzeit, 24 Stunden).
+time = "{day}. {month} {year}, {hhmm}"
+
 # Ob ein Token gesetzt ist (_forms.html).
+
 [forms.secret]
 env = "gesetzt (Umgebungsvariable {name})"
 set = "gesetzt"

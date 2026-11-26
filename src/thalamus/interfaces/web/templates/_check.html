@@ -15,7 +15,7 @@
   <div class="card-h">
     <h3>{{ t("check.title", what=check.title) }}</h3>
     <div class="run-head">
-      <div class="run-state" data-state>{{ words[check.state] }} · {{ t("check.started", time=check.started.astimezone().strftime("%H:%M:%S")) }}</div>
+      <div class="run-state" data-state>{{ words[check.state] }} · {{ t("check.started", time=check.started|local_time) }}</div>
       {{ copy_button("check-out") }}
     </div>
   </div>
