@@ -4,6 +4,12 @@
 # Der Rahmen jeder Seite (base.html): die Seitenleiste.
 [base]
 local = "lokal"
+# Unter dem Namen: die Release von Thalamus und der Build des Dr.Thimble-Pakets, aus dem es
+# installiert wurde; aus dem Quellcode gestartet hat es keinen Build, und die Zeile zeigt nur die
+# Release. Der Titel sagt, welche Nummer welche ist.
+version = "{release} · Build {build}"
+version_hint = "Release {release} von Thalamus, installiert aus Build {build} des Dr.Thimble-Pakets."
+version_source_hint = "Release {release} von Thalamus, aus dem Quellcode gestartet (ohne Build von Dr.Thimble)."
 quit = "Beenden"
 # Der Titel von „Beenden“: es beendet den ganzen Prozess, nicht nur diese Seite.
 quit_hint = "Beendet Thalamus: die Seiten und /mcp für alle Clients."
