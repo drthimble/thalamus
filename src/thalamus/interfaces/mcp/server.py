@@ -420,8 +420,9 @@ class LiveTools(Provider):
         if principal is None or principal.wait is None:
             raise ToolError("unknown tool")
         owner = _owner(principal)
-        if not job.strip():
-            return jobs_result(self.jobs.jobs(owner), self.jobs.clock())
+        if not job.strip():  # only jobs of tools the caller may still use, like a single fetch below
+            mine = [j for j in self.jobs.jobs(owner) if self._permitted(principal, j.tool) is not None]
+            return jobs_result(mine, self.jobs.clock())
         found = self.jobs.get(owner, job)
         unknown = f'unknown or expired job "{job.strip()}"; fetch_result() lists your jobs'
         # A job's result is only for a caller who may still use its tool: checked before the wait and after it, with

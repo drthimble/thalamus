@@ -331,6 +331,20 @@ async def test_fetch_result_refuses_a_job_whose_right_is_gone(config, running, b
     assert "anna" not in refused.content[0].text
 
 
+async def test_fetch_result_lists_only_jobs_of_tools_still_permitted(config, running, built):
+    store = Store({"tok-anna": principal("anna", "laptop")})
+    _, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}), access=store)
+    async with asgi_client(mcp, auth="tok-anna") as anna:
+        await anna.call_tool("alpha_whoami", {"text": "secret alpha query", "hold": True})
+        await anna.call_tool("beta_whoami", {"text": "beta query", "hold": True})
+        store._principals["tok-anna"] = Principal("anna", "laptop", WAIT, (Rights(read=("beta",)),))
+        listed = await anna.call_tool("fetch_result", {})
+        built.last("alpha").release.set()
+        built.last("beta").release.set()
+    assert [j["tool"] for j in listed.structured_content["jobs"]] == ["beta_whoami"]
+    assert "secret alpha query" not in listed.content[0].text
+
+
 async def test_fetch_result_drops_hits_of_sources_no_longer_readable(config, running):
     tei = TeiClient(
         SemanticConfig(embed_url="http://tei/v1/embeddings", rerank_url="http://rerank/v1/rerank"),
