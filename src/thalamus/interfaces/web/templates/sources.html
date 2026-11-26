@@ -16,7 +16,7 @@
 {% extends "base.html" %}
 {% from "_ui.html" import page_head, note, card, more, check_button, tabs, kind_adds %}
 {% from "_source_forms.html" import edit_block %}
-{% from "_check.html" import check_panel %}
+{% from "_check.html" import check_panel, check_live %}
 {% block title %}{% set tab_key = "sources.tabs." ~ tab %}{{ t(tab_key) }} · {{ t("sources.title") }}{% endblock %}
 {% block head %}
 {{ page_head(t("sources.title")) }}
@@ -27,6 +27,7 @@
 {%- set _ = chips.update({key: parts|join(", ")}) %}{% endfor %}
 {{ tabs([("connections", t("sources.tabs.connections"), "/sources/connections"), ("sources", t("sources.tabs.sources"), "/sources"), ("search", t("sources.tabs.search"), "/sources/search")], tab, chips, t("sources.tabs.label")) }}
 {{ check_panel(check) }}
+{{ check_live(check) }}
 {% endblock %}
 
 {% macro kind_name(kind) -%}

@@ -4,18 +4,27 @@
    lines, then its result lines, autoescaped text) folds under "Output": closed while it runs,
    open once it ended with a warning or a failure. While the check runs, htmx fetches the panel
    anew every second (GET /check renders this file alone: the call below) and replaces it.
-   Without a check the panel is an empty section. #}
+   Without a check the panel is an empty section. check_live is the live region beside the panel
+   (Spine's #run-live) while the check runs: app.js puts the panel's new state into it, so a
+   screen reader says it once. #}
 {% from "_ui.html" import copy_button %}
-{% macro check_panel(check) -%}
-{% if check %}
+{# The state in words with the time the check started. #}
+{% macro check_state(check) -%}
 {%- set words = {"running": t("check.state.running"), "ok": t("check.state.ok"),
                  "warn": t("check.state.warn"), "fail": t("check.state.fail")} -%}
+{{ words[check.state] }} · {{ t("check.started", time=check.started|local_time) }}
+{%- endmacro %}
+{% macro check_live(check) -%}
+{% if check and check.state == "running" %}<div class="sr" id="check-live" role="status" aria-live="polite">{{ check_state(check) }}</div>{% endif %}
+{%- endmacro %}
+{% macro check_panel(check) -%}
+{% if check %}
 {%- set running = check.state == "running" -%}
 <section class="card run" id="check" data-card="check" data-check="{{ check.state }}"{% if running %} hx-get="/check" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
   <div class="card-h">
     <h3>{{ t("check.title", what=check.title) }}</h3>
     <div class="run-head">
-      <div class="run-state" data-state>{{ words[check.state] }} · {{ t("check.started", time=check.started|local_time) }}</div>
+      <div class="run-state" data-state>{{ check_state(check) }}</div>
       {{ copy_button("check-out") }}
     </div>
   </div>

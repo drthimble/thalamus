@@ -4,6 +4,7 @@ panel under the page's head shows its result and the log lines of the check itse
 
 import asyncio
 import logging
+import re
 from pathlib import Path
 
 import httpx2
@@ -251,10 +252,14 @@ async def test_sources_rows_have_check_buttons(make_web, login):
 
 
 async def test_panel_has_the_hooks_of_app_js(make_web, login, post):
-    """app.js keeps the output open across the poll and holds the poll while text in the panel is selected: it finds
-    the panel by its id and the output by its class."""
+    """app.js keeps the output open across the poll, holds the poll while text in the panel is selected, its "Copy"
+    is in use or its "Output" pressed, and says a new state in the live region beside the panel while the check runs:
+    it finds the panel by its id, the output by its class, the state by data-state and the region by its id."""
     script = (Path(check.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
     assert 'getElementById("check")' in script and '"#check details.run-out"' in script
+    assert '"#check [data-copy]:hover"' in script and '"#check [data-copied]"' in script
+    assert '"#check details.run-out > summary"' in script
+    assert 'getElementById("check-live")' in script and '"#check [data-state]"' in script
     entered, release = asyncio.Event(), asyncio.Event()
 
     async def smoke(source):
@@ -268,8 +273,13 @@ async def test_panel_has_the_hooks_of_app_js(make_web, login, post):
     running = (await client.get("/check")).text
     assert '<section class="card run" id="check"' in running and '<details class="run-out">' in running
     assert 'hx-get="/check"' in running
+    page = (await client.get("/sources")).text
+    state_text = re.search(r'<div class="run-state" data-state>([^<]*)</div>', page).group(1)
+    live = f'<div class="sr" id="check-live" role="status" aria-live="polite">{state_text}</div>'
+    assert state_text.startswith("running · started ") and live in page
     release.set()
     await _finished(state, client)
+    assert 'id="check-live"' not in (await client.get("/sources")).text  # only while the check runs
 
 
 async def test_check_on_a_refused_form_returns_to_its_tab(make_web, login, post):
