@@ -119,6 +119,8 @@ summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .note ul{margin:6px 0 0;padding-left:20px}
 .note.inset{margin:0 16px 10px}
 .row .note.inset{margin:8px 0 0}
+/* A plain button in a note stands out from the note's own background. */
+.note .btn.plain{background:var(--win)}
 
 /* The tab bar under a page's head (Spine's settings): plain links, the page shown underlined. */
 .tabs{display:flex;flex-wrap:wrap;gap:0 22px;margin:-8px 0 22px;border-bottom:1px solid var(--line)}
@@ -135,7 +137,7 @@ form.inline fieldset{align-items:center;margin-top:8px}
 .field.grow{flex:1;min-width:180px}
 .field.wide{flex:1 1 100%}
 .field.check{flex-direction:row;align-items:center;gap:6px;padding-bottom:7px}
-input[type=text],input[type=password],input[type=number],select,textarea{font:inherit;font-size:13px;color:var(--text);padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--win);min-width:0}
+input[type=text],input[type=password],input[type=number],input[type=search],select,textarea{font:inherit;font-size:13px;color:var(--text);padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--win);min-width:0}
 textarea{font:12.5px/1.45 var(--mono);resize:vertical;width:100%;box-sizing:border-box}
 input[type=number]{width:90px}
 [aria-invalid=true]{border-color:var(--red);box-shadow:0 0 0 1px var(--red)}
@@ -194,7 +196,6 @@ details.fold[open]>summary .state{display:none}
 .field.boxes:has(label.all input:checked) label:not(.all){opacity:.5}
 .field.boxes:has(label.all input:checked) .all-hint{display:block}
 tr.edit-row>td{padding:0 0 8px}
-.row form.filter input[type=search]{font:inherit;font-size:13px;min-width:220px}
 form.row.adds{justify-content:flex-start;gap:8px}
 form.row.adds select{font:inherit;font-size:13px}
 details.edit>summary{padding:0 16px 8px;font-size:12px;color:var(--muted);cursor:pointer}
@@ -224,6 +225,8 @@ table.list th:first-child,table.list td:first-child{padding-left:16px;width:1%}
 table.list td.title{width:100%;min-width:12em;overflow-wrap:anywhere}
 table.list td.title .sub,.row .d .sub{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
 table.list td:not(.title):not(:first-child){white-space:nowrap;color:var(--muted)}
+/* Its first column is a name or a time (Spine's is a box): it keeps to one line, as the minor ones. */
+table.list td:first-child:not([colspan]){white-space:nowrap}
 
 /* --- a page without the sidebar: the locked page, the refused request ------------------------ */
 .notice{max-width:560px;margin:14vh auto 0;padding:0 24px}
