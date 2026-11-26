@@ -2,7 +2,7 @@
 a template what every page needs (Spine's context processors): t(), the request's language (`lang`, for <html
 lang>), where the switchers return to (`here`), whether the sidebar is folded (`folded`), the languages by their own
 names (`language_names`), the page the navigation marks (`nav`, None unless the route names one) and the version
-the sidebar names (`release`, `build`: _version()).
+the sidebar names (`version_release`, `version_build`: _version()).
 
 t() is a global of the environment, so imported macros have it without `with context`; it reads the language of the
 template being rendered, which render() sets for that call (rendering is synchronous, so no other request's
@@ -87,8 +87,8 @@ def render(
         "here": _here(request),
         "folded": is_folded(request),
         "nav": None,
-        "release": release,
-        "build": build,
+        "version_release": release,
+        "version_build": build,
         **context,
     }
     token = _language.set(lang)
