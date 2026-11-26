@@ -183,7 +183,8 @@ class SearchAll:
         size = self.tei.config.rerank_max_chars
         title = (item.title or "").strip()[: min(MAX_TITLE, size // 4)]
         prefix = f"{title}\n" if title else ""
-        shown = replace(item, trust=trust, trust_reason=reason, meta={"source": name, **item.meta})
+        # `source` last: the source's own name is the label fetch_result filters a job's hits by
+        shown = replace(item, trust=trust, trust_reason=reason, meta={**item.meta, "source": name})
         return _Hit(shown, name, prefix, windows(item.content, size - len(prefix)) or [""])
 
     async def _ask(
@@ -214,7 +215,7 @@ class SearchAll:
         for source, task in zip(sources, tasks):
             name = source.name
             if not task.done() or task.cancelled():
-                warnings.append(Notice("source_timeout", f"{name}: no answer within {self.config.timeout:g} s"))
+                warnings.append(Notice("source_timeout", f"{name}: no answer within {self.config.timeout:g} s", name))
                 report.append(f"{name} timeout")
                 continue
             if (exc := task.exception()) is not None:
@@ -223,12 +224,12 @@ class SearchAll:
                 else:  # masked like an unexpected tool error; the details go to the log
                     log.warning("%s: source %s failed: %s", TOOL, name, type(exc).__name__, exc_info=exc_info(exc))
                     message = f"{name}: failed"
-                warnings.append(Notice("source_failed", message))
+                warnings.append(Notice("source_failed", message, name))
                 report.append(f"{name} failed")
                 continue
             envelope, hits = task.result()
             stale = stale or envelope.stale
-            warnings += [Notice(w.code, f"{name}: {w.message}") for w in envelope.warnings]
+            warnings += [Notice(w.code, f"{name}: {w.message}", name) for w in envelope.warnings]
             groups.append(hits)
             report.append(f"{name} {times[name]} ms {len(hits)} hits")
         return groups, warnings, stale, report

@@ -84,14 +84,16 @@ def to_tool_result(envelope: Envelope) -> ToolResult:
 
 
 def only_sources(result: ToolResult, readable: frozenset[str]) -> ToolResult:
-    """`result` of a mixed-source tool (memory_search_all) without the items whose `meta.source` is not in
-    `readable`: a job's caller may have lost a right since the call started."""
+    """`result` of a mixed-source tool (memory_search_all) without the items whose `meta.source` and the warnings
+    whose `source` is not in `readable` (a warning about no source stays): a job's caller may have lost a right since
+    the call started."""
     data = result.structured_content if isinstance(result.structured_content, dict) else {}
-    items = data.get("items", [])
+    items, warnings = data.get("items", []), data.get("warnings", [])
     kept = [item for item in items if item.get("meta", {}).get("source") in readable]
-    if len(kept) == len(items):
+    told = [warning for warning in warnings if "source" not in warning or warning["source"] in readable]
+    if len(kept) == len(items) and len(told) == len(warnings):
         return result
-    data = {**data, "items": kept}
+    data = {**data, "items": kept, "warnings": told}
     return ToolResult(content=[TextContent(type="text", text=render_text(data))], structured_content=data)
 
 
