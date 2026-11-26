@@ -109,7 +109,8 @@ async def test_brand_and_nav(web, login):
     assert "Beenden" in page and 'name="next" value="/users"' in page
 
 
-async def test_sidebar_names_release_and_build(web, login, monkeypatch):
+async def test_sidebar_names_the_release_only(web, login, monkeypatch):
+    # The release under the name, never the build of the Dr.Thimble package (Spine's card Instance names that).
     state, client = web
     await login(client, state)
 
@@ -120,16 +121,20 @@ async def test_sidebar_names_release_and_build(web, login, monkeypatch):
 
     monkeypatch.setattr(thalamus, "__version__", "2.0.0rc1+26k26p07")
     shown = await label()
-    assert ">2.0.0rc1 · Build 26k26p07</small>" in shown
-    assert 'title="Release 2.0.0rc1 of Thalamus, installed from build 26k26p07 of the Dr.Thimble package."' in shown
+    assert ">2.0.0rc1</small>" in shown and "26k26p07" not in shown and "Build 2" not in shown
+    assert (
+        'title="Release 2.0.0rc1 of Thalamus. The Dr.Thimble build number is in Spine under Settings › Data &amp; '
+        'instance."' in shown
+    )
     shown = await label("de")
-    assert ">2.0.0rc1 · Build 26k26p07</small>" in shown
-    assert 'title="Release 2.0.0rc1 von Thalamus, installiert aus Build 26k26p07 des Dr.Thimble-Pakets."' in shown
+    assert ">2.0.0rc1</small>" in shown and "26k26p07" not in shown
+    assert (
+        'title="Release 2.0.0rc1 von Thalamus. Die Build-Nummer von Dr.Thimble steht in Spine unter Einstellungen › '
+        'Daten &amp; Instanz."' in shown
+    )
 
-    monkeypatch.setattr(thalamus, "__version__", "2.0.0rc1")  # started from the source code
-    shown = await label()
-    assert ">2.0.0rc1</small>" in shown and "Build" not in shown
-    assert 'title="Release 2.0.0rc1 of Thalamus, started from the source code (no Dr.Thimble build)."' in shown
+    monkeypatch.setattr(thalamus, "__version__", "2.0.0rc1")  # started from the source code: the same
+    assert ">2.0.0rc1</small>" in await label()
 
     monkeypatch.setattr(thalamus, "__version__", thalamus.UNKNOWN_VERSION)  # not installed: no number to explain
     shown = await label()
