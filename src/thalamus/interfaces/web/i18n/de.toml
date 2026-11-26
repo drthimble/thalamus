@@ -23,6 +23,7 @@ spine = "Spine"
 # Die Bausteine, die alle Seiten teilen (_ui.html).
 [ui]
 attention = "braucht Aufmerksamkeit"
+cancel = "Abbrechen"
 more = "Mehr dazu"
 # Ein Kopieren-Knopf, und was er kurz sagt, sobald er kopiert hat (app.js).
 copy = "Kopieren"
@@ -128,11 +129,12 @@ help = "Nur zur Ansicht: von Hand in der Datei geändert. Wirkt ab dem nächsten
 # Neben [server] host: die Oberfläche lauscht immer auf 127.0.0.1.
 host_hint = "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1"
 
-# Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (source_form.html,
+# Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
 # _source_forms.html).
 [sources.edit]
-new_source = "Neue Quelle:"
-new_connection = "Neue Verbindung:"
+add = "Hinzufügen"
+edit = "Bearbeiten"
+kind = "Art"
 add_connection = "Verbindung anlegen"
 save = "Speichern"
 delete = "Löschen"

@@ -6,7 +6,8 @@
    override it is "as included", and an empty purpose shows the included one as its placeholder.
    A token is never shown: the field says only whether it is set, and a pasted one is never
    filled in again. #}
-{% from "_forms.html" import text_field, select_field, secret_state, marked %}
+{% from "_forms.html" import text_field, select_field, secret_state, marked, form_note %}
+{% from "_ui.html" import cancel_link %}
 
 {# The page's title: what it edits, or what it adds. #}
 {% macro title(page) -%}
@@ -137,9 +138,6 @@
     <input type="hidden" name="kind" value="{{ page.kind }}">
 {{ select_field(form, t("sources.edit.source.connection"), "connection", page.connections, also="connection-help") }}
 {{ help_line("connection", t("sources.edit.source.connection_help")) }}
-{% if not page.connections %}
-    <span class="hint wide">{{ t("sources.edit.source.no_connection") }} <a href="/sources/connection/new?kind={{ 'wikis' if page.kind == 'wiki' else page.kind }}">{{ t("sources.edit.add_connection") }}</a></span>
-{% endif %}
 {% if page.kind == "hindsight" %}{{ text_field(form, t("sources.edit.source.bank"), "bank", also="bank-help") }}
 {{ help_line("bank", t("sources.edit.source.bank_help")) }}{% endif %}
 {% if page.kind == "lightrag" %}{{ text_field(form, t("sources.edit.source.workspace"), "workspace", also="workspace-help") }}
@@ -161,4 +159,26 @@
 {{ purpose_field(form, t("sources.edit.override.purpose_help"), page.defaults.purpose) }}
 {{ token_fields(form, page, t("sources.edit.token.source_help")) }}
     <span class="hint wide">{{ t("sources.edit.override.help") }}</span>
+{%- endmacro %}
+
+{# The one open form of a tab (sources_render.OpenForm `open`), under its row or under the list: its message, the
+   form with "Save" and "Cancel" (`cancel`: the tab's address and anchor), the empty form "reset" of an own source's
+   "Advanced" part, and "Delete" as a form of its own. A new source of a kind without a connection shows instead
+   where to add one. #}
+{% macro edit_block(open, cancel) -%}
+{% set page, form = open.page, open.form %}
+<div class="edit-open"{% if open.at.startswith("new-") %} id="{{ open.at }}"{% endif %} data-open="{{ open.at }}">
+{% if form.refusal %}{{ form_note(form.refusal, open.at) }}{% endif %}
+{% if page.what == "source" and not page.name and not page.connections %}
+<div class="row"><div class="d list">{{ t("sources.edit.source.no_connection") }} <a href="/sources/connections?add={{ 'wikis' if page.kind == 'wiki' else page.kind }}#new-connection">{{ t("sources.edit.add_connection") }}</a></div><div class="acts">{{ cancel_link(cancel) }}</div></div>
+{% else %}
+<form class="row form" method="post" action="{{ page.action }}"><fieldset>
+{% if page.what == "connection" %}{{ connection_fields(form, page) }}{% elif page.what == "source" %}{{ source_fields(form, page) }}{% else %}{{ override_fields(form, page) }}{% endif %}
+    <button class="btn primary" type="submit">{% if page.name %}{{ t("sources.edit.save") }}{% else %}{{ t("sources.edit.add") }}{% endif %}</button>
+    {{ cancel_link(cancel) }}
+</fieldset></form>
+{% if page.what == "source" and page.name %}<form id="reset" method="post" action="{{ page.action }}"></form>{% endif %}
+{% if page.delete %}<form class="row form" method="post" action="{{ page.delete }}"><fieldset><button class="btn plain small" type="submit">{{ t("sources.edit.delete") }}</button></fieldset></form>{% endif %}
+{% endif %}
+</div>
 {%- endmacro %}

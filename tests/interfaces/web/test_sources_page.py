@@ -73,8 +73,8 @@ async def test_lists_own_and_included_sources(make_web, login):
     page = (await client.get("/sources")).text
     assert _chips(_row(page, "facts_wiki")) == ["Wiki", "ready", "curated", "no token"]  # no origin: the own file
     assert "spine.toml" in _chips(_row(page, "team"))
-    assert '<a href="/sources/source/facts_wiki">facts_wiki</a>' in _row(page, "facts_wiki")
-    assert '<a href="/sources/override/team">team</a>' in _row(page, "team")
+    assert '<a href="/sources?open=source-facts_wiki#source-facts_wiki">facts_wiki</a>' in _row(page, "facts_wiki")
+    assert '<a href="/sources?open=source-team#source-team">team</a>' in _row(page, "team")
     assert '<span class="sub">facts_wiki_echo</span>' in _row(page, "facts_wiki")
     german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
     assert _chips(_row(german, "facts_wiki")) == ["Wiki", "bereit", "curated", "kein Token"]
@@ -272,7 +272,7 @@ async def test_connection_row_shows_address_and_token_state(make_web, login):
     row = _row((await client.get("/sources/connections", headers={"Accept-Language": "de"})).text, "wikis.w", "data-connection")
     assert '<div class="d">https://g.x/a/w · Team notes.</div>' in row
     assert _chips(row) == ["Wiki", "GitLab", "wiki", "Token gesetzt"]  # no `key = value`
-    assert '<a href="/sources/connection/wikis/w">w</a>' in row and "tok-value" not in row
+    assert '<a href="/sources/connections?open=connection-wikis-w#connection-wikis-w">w</a>' in row and "tok-value" not in row
 
 
 async def test_page_and_cards_have_help(make_web, login):

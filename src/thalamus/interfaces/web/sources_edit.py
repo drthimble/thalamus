@@ -1,12 +1,12 @@
-"""The forms of the page "Sources" (plan 16, task 9): own connections, own sources with their generated "Advanced"
-part (fields.advanced_fields) and overrides of included sources. Each form is a page of its own; the page Sources
-links to them.
+"""The forms of the page "Sources" (plan 16, task 9; inline since plan 20): own connections, own sources with their
+generated "Advanced" part (fields.advanced_fields) and overrides of included sources. A form opens in its tab of the
+page (sources_page.open_form, `?add=`/`?open=`); its POST routes are here.
 
 A save changes only the own file (state.instance.config_path, never an included one), under state.edit_lock: the
 change is applied to the file read afresh, probe-loaded against the live state's included files, written atomically
-(ConfigEditor), and the live state reloads; then back to the page Sources at the entry's anchor (`?saved=1`: the page
-says whether the reload took it). A refusal shows the form again with status 400, the inputs and the message, and
-the file stays as it was. A key whose value equals the default is left out of the file, so the default applies.
+(ConfigEditor), and the live state reloads; then back to the entry's tab at its anchor (`?saved=1`: the page says
+whether the reload took it). A refusal shows the tab again with that form open (sources_render.render_tab), status
+400, the inputs and the message, and the file stays as it was. A key whose value equals the default is left out of the file, so the default applies.
 
 Tokens: `token_mode` keeps the token, takes a pasted one, names an environment variable or sets none. A pasted token
 goes to `secrets/<table>-<name>-token` (write_secret) once the probe has accepted the draft, right before the file is
@@ -19,11 +19,11 @@ stays out of the own file.
 
 As on the page itself, a form's data comes from a function without a request (connection_page, source_page,
 override_page); the routes check, save and render. The forms of `[semantic]` and `[search_all]` (settings_edit)
-use the same helpers, _page among them."""
+use the same helpers."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any
@@ -46,6 +46,7 @@ from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, f
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.sources import FORGE_NAMES, env_name, source_token
+from thalamus.interfaces.web.sources_render import OpenForm, Tab, render_tab
 from thalamus.interfaces.web.state import WebState, web_state
 
 NEW = "new"  # the last part of the address a new entry's form posts to (with the field `new`)
@@ -323,7 +324,7 @@ async def _save(
     change: Callable[[tomlkit.TOMLDocument], None],
     pending: _Pending,
     location: str,
-    refused: Callable[[Refusal], Response],
+    refused: Callable[[Refusal], Awaitable[Response]],
 ) -> Response:
     """Apply `change` to the own file and reload the live state, then 303 to `location`; a refusal (of the form,
     the probe or the file system) is `refused`'s page and leaves the file as it was."""
@@ -333,12 +334,12 @@ async def _save(
         try:
             editor.update(change)
         except Refused as exc:
-            return refused(exc.refusal)
+            return await refused(exc.refusal)
         except ValueError as exc:  # a ConfigError of the probe, or a table set_table cannot change
-            return refused(Refusal(_reason(exc), core=True))
+            return await refused(Refusal(_reason(exc), core=True))
         except OSError as exc:
             reason = exc.strerror or type(exc).__name__
-            return refused(Refusal("sources.edit.errors.not_written", params={"reason": reason}))
+            return await refused(Refusal("sources.edit.errors.not_written", params={"reason": reason}))
         await state.live.reload()
     return RedirectResponse(location, status_code=303)
 
@@ -353,7 +354,7 @@ def _page(
     refusal: Refusal | None = None,
     inputs: Mapping[str, str] | None = None,
     *,
-    template: str = "source_form.html",
+    template: str = "settings_form.html",
     prefixes: tuple[str, ...] = ("",),
 ) -> Response:
     """A form page, of Sources or (`template` settings_form.html) of settings_edit; refused, with status 400, the
@@ -376,6 +377,23 @@ def _page(
     )
 
 
+async def _refused(
+    request: Request,
+    tab: Tab,
+    at: str,
+    page: dict[str, Any],
+    refusal: Refusal,
+    inputs: Mapping[str, str] | None = None,
+    prefixes: tuple[str, ...] = ("",),
+) -> Response:
+    """The tab `tab` with this form open at `at`, refused: status 400, the inputs filled in again (never a pasted
+    token of `prefixes`) and the message in the request's language at the form."""
+    values = {**page["values"], **(_inputs(inputs, prefixes) if inputs is not None else {})}
+    shown = translated(request, refusal)
+    shown = replace(shown, at=at) if shown is not None else None
+    return await render_tab(request, tab, OpenForm(at, page, Form(values, shown, at)), status=400)
+
+
 def _found(page: dict[str, Any] | None) -> dict[str, Any]:
     if page is None:
         raise HTTPException(404)
@@ -390,14 +408,6 @@ def _new_name(form: Mapping[str, str]) -> str:
 
 
 # --- connections ---
-
-
-async def connection_form(request: Request) -> Response:
-    stand = web_state(request).live.current
-    params = request.path_params
-    if "name" in params:
-        return _page(request, _found(connection_page(stand, params["kind"], params["name"])))
-    return _page(request, _found(connection_page(stand, request.query_params.get("kind", ""), None)))
 
 
 def _connection_values(kind: str, form: Mapping[str, str]) -> dict[str, Any]:
@@ -418,14 +428,15 @@ async def save_connection(request: Request) -> Response:
     form = await _form(request)
     new = form.get("new") == "1"
     page = _found(connection_page(stand, kind, None if new else path_name))
+    at = "new-connection" if new else f"connection-{kind}-{path_name}"
 
-    def refused(refusal: Refusal) -> Response:
-        return _page(request, page, refusal, form)
+    async def refused(refusal: Refusal) -> Response:
+        return await _refused(request, "connections", at, page, refusal, form)
 
     try:
         name = _new_name(form) if new else path_name
     except Refused as exc:
-        return refused(exc.refusal)
+        return await refused(exc.refusal)
     values = _connection_values(kind, form)
     pending = _Pending()
 
@@ -437,7 +448,7 @@ async def save_connection(request: Request) -> Response:
             raise Refused("sources.edit.errors.gone")
         set_table(doc, [kind, name], values | _token(form, current or {}, kind, name, pending))
 
-    return await _save(request, change, pending, f"/sources?saved=1#connection-{kind}-{name}", refused)
+    return await _save(request, change, pending, f"/sources/connections?saved=1#connection-{kind}-{name}", refused)
 
 
 def _derived_users(stand: Stand, kind: str, name: str) -> list[str]:
@@ -455,6 +466,9 @@ async def delete_connection(request: Request) -> Response:
     kind, name = request.path_params["kind"], request.path_params["name"]
     page = _found(connection_page(stand, kind, name))
 
+    async def refused(refusal: Refusal) -> Response:
+        return await _refused(request, "connections", f"connection-{kind}-{name}", page, refusal)
+
     def change(doc: tomlkit.TOMLDocument) -> None:
         sources = _current(doc, "sources") or {}
         users = [key for key, raw in sources.items() if isinstance(raw, Mapping) and raw.get(SOURCE_KEY[kind]) == name]
@@ -463,20 +477,10 @@ async def delete_connection(request: Request) -> Response:
             raise Refused("sources.edit.errors.connection_used", names=", ".join(users))
         remove_table(doc, [kind, name])
 
-    return await _save(request, change, _Pending(), "/sources?saved=1#connections", lambda r: _page(request, page, r))
+    return await _save(request, change, _Pending(), "/sources/connections?saved=1", refused)
 
 
 # --- own sources ---
-
-
-async def source_form(request: Request) -> Response:
-    """The form of a source; /sources/source/new?kind=<kind> that of a new one (a source named "new" is edited at
-    its address without `kind`)."""
-    stand = web_state(request).live.current
-    name = request.path_params["name"]
-    if name == NEW and "kind" in request.query_params:
-        return _page(request, _found(source_page(stand, None, request.query_params["kind"])))
-    return _page(request, _found(source_page(stand, name)))
 
 
 def _source_values(kind: str, form: Mapping[str, str], advanced: Mapping[str, Any]) -> dict[str, Any]:
@@ -514,9 +518,10 @@ async def save_source(request: Request) -> Response:
     new = form.get("new") == "1"
     page = _found(source_page(stand, None, form.get("kind", "")) if new else source_page(stand, path_name))
     kind = page["kind"]
+    at = "new-source" if new else f"source-{path_name}"
 
-    def refused(refusal: Refusal) -> Response:
-        return _page(request, page, refusal, form)
+    async def refused(refusal: Refusal) -> Response:
+        return await _refused(request, "sources", at, page, refusal, form)
 
     if "reset" in form and not new:
         return await _reset(request, path_name, kind, form["reset"], refused)
@@ -527,7 +532,7 @@ async def save_source(request: Request) -> Response:
         name = _new_name(form) if new else path_name
         values = _source_values(kind, form, advanced)
     except Refused as exc:
-        return refused(exc.refusal)
+        return await refused(exc.refusal)
     pending = _Pending()
 
     def change(doc: tomlkit.TOMLDocument) -> None:
@@ -549,11 +554,13 @@ def _before_tables(values: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-async def _reset(request: Request, name: str, kind: str, key: str, refused: Callable[[Refusal], Response]) -> Response:
+async def _reset(
+    request: Request, name: str, kind: str, key: str, refused: Callable[[Refusal], Awaitable[Response]]
+) -> Response:
     """Remove the "Advanced" key `key` of the source `name`; nothing else of the form is saved."""
     fields: dict[str, FormField] = {f.key: f for f in advanced_fields(kind)}
     if key not in fields:
-        return refused(Refusal("sources.edit.errors.reset_unknown"))
+        return await refused(Refusal("sources.edit.errors.reset_unknown"))
 
     def change(doc: tomlkit.TOMLDocument) -> None:
         current = _current(doc, "sources", name)
@@ -563,7 +570,7 @@ async def _reset(request: Request, name: str, kind: str, key: str, refused: Call
         flat.pop(key, None)
         set_table(doc, ["sources", name], nest(flat))
 
-    return await _save(request, change, _Pending(), f"/sources/source/{name}#advanced", refused)
+    return await _save(request, change, _Pending(), f"/sources?saved=1&open=source-{name}#advanced", refused)
 
 
 async def delete_source(request: Request) -> Response:
@@ -571,20 +578,19 @@ async def delete_source(request: Request) -> Response:
     name = request.path_params["name"]
     page = _found(source_page(stand, name))
 
+    async def refused(refusal: Refusal) -> Response:
+        return await _refused(request, "sources", f"source-{name}", page, refusal)
+
     def change(doc: tomlkit.TOMLDocument) -> None:
         current = _current(doc, "sources", name)
         if current is None or source_kind(current) is None:
             raise Refused("sources.edit.errors.gone")
         remove_table(doc, ["sources", name])
 
-    return await _save(request, change, _Pending(), "/sources?saved=1#sources", lambda r: _page(request, page, r))
+    return await _save(request, change, _Pending(), "/sources?saved=1", refused)
 
 
 # --- overrides of included sources ---
-
-
-async def override_form(request: Request) -> Response:
-    return _page(request, _found(override_page(web_state(request).live.current, request.path_params["name"])))
 
 
 async def save_override(request: Request) -> Response:
@@ -613,9 +619,10 @@ async def save_override(request: Request) -> Response:
         else:
             remove_table(doc, ["sources", name])
 
-    return await _save(
-        request, change, pending, f"/sources?saved=1#source-{name}", lambda r: _page(request, page, r, form)
-    )
+    async def refused(refusal: Refusal) -> Response:
+        return await _refused(request, "sources", f"source-{name}", page, refusal, form)
+
+    return await _save(request, change, pending, f"/sources?saved=1#source-{name}", refused)
 
 
 async def delete_override(request: Request) -> Response:
@@ -629,20 +636,17 @@ async def delete_override(request: Request) -> Response:
             raise Refused("sources.edit.errors.gone")
         remove_table(doc, ["sources", name])
 
-    return await _save(
-        request, change, _Pending(), f"/sources?saved=1#source-{name}", lambda r: _page(request, page, r)
-    )
+    async def refused(refusal: Refusal) -> Response:
+        return await _refused(request, "sources", f"source-{name}", page, refusal)
+
+    return await _save(request, change, _Pending(), "/sources?saved=1", refused)
 
 
 routes = [
-    Route("/sources/connection/new", connection_form),
-    Route("/sources/connection/{kind}/{name}", connection_form),
     Route("/sources/connection/{kind}/{name}", save_connection, methods=["POST"]),
     Route("/sources/connection/{kind}/{name}/delete", delete_connection, methods=["POST"]),
-    Route("/sources/source/{name}", source_form),
     Route("/sources/source/{name}", save_source, methods=["POST"]),
     Route("/sources/source/{name}/delete", delete_source, methods=["POST"]),
-    Route("/sources/override/{name}", override_form),
     Route("/sources/override/{name}", save_override, methods=["POST"]),
     Route("/sources/override/{name}/delete", delete_override, methods=["POST"]),
 ]

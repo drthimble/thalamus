@@ -24,6 +24,7 @@ spine = "Spine"
 # The building blocks every page shares (_ui.html).
 [ui]
 attention = "needs attention"
+cancel = "Cancel"
 more = "More"
 # A copy button, and what it says for a moment once it has copied (app.js).
 copy = "Copy"
@@ -129,10 +130,11 @@ help = "Shown only: changed by hand in the file. It takes effect from the next s
 # Beside [server] host: the app always listens on 127.0.0.1.
 host_hint = "used by thalamus serve; the app listens on 127.0.0.1 only"
 
-# The forms of own connections, own sources and overrides (source_form.html, _source_forms.html).
+# The forms of own connections, own sources and overrides (sources.html, _source_forms.html).
 [sources.edit]
-new_source = "New source:"
-new_connection = "New connection:"
+add = "Add"
+edit = "Edit"
+kind = "Kind"
 add_connection = "Add a connection"
 save = "Save"
 delete = "Delete"

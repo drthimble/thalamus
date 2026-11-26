@@ -107,14 +107,14 @@ async def save_settings(request: Request) -> Response:
     model, tokens = SECTIONS[section]
     form = await _form(request)
 
-    def refused(refusal: Refusal) -> Response:
+    async def refused(refusal: Refusal) -> Response:
         return _settings(request, page, refusal, form)
 
     values, errors = read_form(section_fields(model, _token_keys(tokens)), form)
     if errors:
         required = text(current_language(request), "settings.errors.required")
         errors = {key: required if error == REQUIRED else error for key, error in errors.items()}
-        return refused(Refusal("settings.errors.fields", errors=errors))
+        return await refused(Refusal("settings.errors.fields", errors=errors))
     pending = _Pending()
 
     def change(doc: tomlkit.TOMLDocument) -> None:
@@ -137,7 +137,10 @@ async def delete_settings(request: Request) -> Response:
             raise Refused("settings.errors.search_all_needs_semantic")
         remove_table(doc, [section])
 
-    return await _save(request, change, _Pending(), _location(section), lambda r: _settings(request, page, r))
+    async def refused(refusal: Refusal) -> Response:
+        return _settings(request, page, refusal)
+
+    return await _save(request, change, _Pending(), _location(section), refused)
 
 
 routes = [
