@@ -7,7 +7,7 @@ from fakes import FakeSource, app
 
 from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
-from thalamus.core.registry import accept_tools, build_source, build_sources, source_models, tool_owners
+from thalamus.core.registry import accept_tools, build_source, build_sources, source_models
 from thalamus.core.resolve import SourceSpec
 from thalamus.sources.hindsight.config import HindsightConfig
 from thalamus.sources.lightrag.config import LightRagConfig
@@ -76,19 +76,6 @@ def test_build_source_rejects_a_mismatched_source(tmp_path):
 def test_build_source_rejects_a_kind_without_builder(tmp_path):
     with pytest.raises(ConfigError, match="no builder for kind 'wiki'"):
         build_source(SourceSpec("alpha", "wiki", {}, None, "f"), app(tmp_path), builders={})
-
-
-def test_tool_collision():
-    with pytest.raises(ConfigError, match="offered by both"):
-        tool_owners([FakeSource("a"), FakeSource("a")])
-
-
-def test_tool_owners_maps_tools_to_sources_in_order():
-    assert tool_owners([FakeSource("a"), FakeSource("b")]) == {"a_echo": "a", "b_echo": "b"}
-    assert tool_owners([]) == {}
-    with pytest.raises(ConfigError) as exc:
-        tool_owners([FakeSource("a"), FakeSource("a_b"), Echo("x", "a_b_echo")])
-    assert "'a_b_echo' is offered by both 'a_b' and 'x'" in str(exc.value)
 
 
 def test_accept_tools_takes_free_tools_and_names_taken_ones():

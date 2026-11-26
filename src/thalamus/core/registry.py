@@ -4,7 +4,7 @@ places that name concrete sources."""
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
 from thalamus.core.config import AppConfig, ConfigError, StrictModel
@@ -107,15 +107,3 @@ def accept_tools(sources: Sequence[Source], taken: dict[str, str]) -> list[str]:
     if not clashes:
         taken |= offered
     return clashes
-
-
-def tool_owners(sources: Iterable[Source]) -> dict[str, str]:
-    """Tool name -> source name of `sources`, checked in the given order; a tool offered twice is a ConfigError."""
-    owners: dict[str, str] = {}
-    for source in sources:
-        clashes = accept_tools([source], owners)
-        if clashes:
-            first = owners.get(clashes[0], source.name)
-            raise ConfigError(f"tool {clashes[0]!r} is offered by both {first!r} and {source.name!r}")
-    return owners
-
