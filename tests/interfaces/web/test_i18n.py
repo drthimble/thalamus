@@ -3,6 +3,7 @@
 import logging
 import re
 import string
+from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
 
@@ -123,3 +124,12 @@ async def test_page_with_unknown_key_fails_when_strict(web, login, monkeypatch):
     monkeypatch.setattr(render_module, "STRICT", False)
     r = await client.get("/sources")
     assert r.status_code == 200 and "<h2>sources.title</h2>" in r.text
+
+
+def test_since_adds_the_date_when_not_today():
+    now = datetime.now().astimezone()
+    assert render_module.since(now) == now.strftime("%H:%M")
+    assert render_module.since(datetime(2026, 11, 20, 21, 12).astimezone()) == "2026-11-20 21:12"
+    assert render_module.since(datetime(2026, 11, 20, 20, 12, tzinfo=UTC)) == datetime(
+        2026, 11, 20, 20, 12, tzinfo=UTC
+    ).astimezone().strftime("%Y-%m-%d %H:%M")  # local time

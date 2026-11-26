@@ -57,7 +57,8 @@ async def test_a_changed_request_schema_adds_the_drift_notice(fake_lightrag, tmp
     assert [(n.code, n.message) for n in env.warnings] == [
         (
             "upstream_drift",
-            "Upstream tools changed (POST /query, POST /query/data): facade update due – thalamus upstream diff stories",
+            "Upstream tools changed (POST /query, POST /query/data): facade update due – "
+            "thalamus upstream diff stories",
         )
     ]
 

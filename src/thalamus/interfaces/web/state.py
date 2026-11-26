@@ -1,8 +1,7 @@
 """What the routes of one app share (Spine's AppState): its instance, the secret and the cookie value of this start,
 its port, the live state, the user database, the call log, how it quits, the lock of every edit and the last check
-(check.py). build_app keeps
-one WebState in `app.state.web`; a route reads it through web_state(request), so the routes are plain functions of
-their modules, not closures of a factory."""
+(check.py). build_app keeps one WebState in `app.state.web`; a route reads it through web_state(request), so the routes
+are plain functions of their modules, not closures of a factory."""
 
 from __future__ import annotations
 

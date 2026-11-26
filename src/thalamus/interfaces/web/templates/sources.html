@@ -39,12 +39,12 @@
 {%- endmacro %}
 
 {# An active source's state: an error a red chip with its detail beside it, an unreachable
-   service a red chip since the first failed check (local time; its exception's class in the
-   title); an inactive one's reason. #}
+   service a red chip since the first failed check (local time, with the date when not today; its
+   exception's class in the title); an inactive one's reason. #}
 {% macro state(row) -%}
 {% if not row.active %}<span class="chip" data-chip>{% if row.reason == "disabled" %}{{ t("sources.reason.disabled") }}{% else %}{{ t("sources.reason.inactive") }}{% endif %}</span>
 {%- elif row.status.state == "error" %}<span class="chip red" data-chip>{{ t("sources.state.error") }}</span>{% if row.status.detail %} <span class="hint" data-detail>{{ row.status.detail }}</span>{% endif %}
-{%- elif row.status.state == "unreachable" %}<span class="chip red" data-chip{% if row.status.detail %} title="{{ row.status.detail }}"{% endif %}>{{ t("sources.state.unreachable", time=row.status.since.astimezone().strftime("%H:%M")) }}</span>
+{%- elif row.status.state == "unreachable" %}<span class="chip red" data-chip{% if row.status.detail %} title="{{ row.status.detail }}"{% endif %}>{{ t("sources.state.unreachable", time=row.status.since|since) }}</span>
 {%- elif row.status.state == "warming" %}<span class="chip" data-chip>{{ t("sources.state.warming") }}</span>
 {%- else %}<span class="chip" data-chip>{{ t("sources.state.ready") }}</span>{% endif %}
 {%- endmacro %}

@@ -115,6 +115,15 @@ async def test_tiles_show_health_problems_calls(make_web, login):
     assert 'data-count="unreachable">1 nicht erreichbar<' in german and 'data-count="errors">2 Fehler<' in german
 
 
+async def test_repeated_problem_since_yesterday_has_its_date(make_web, login):
+    midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
+    first = midnight - timedelta(seconds=1)  # yesterday, within the last 24 hours
+    failed = [{**ENTRIES[1], "ts": first.isoformat()}, {**ENTRIES[1], "ts": NOW.isoformat()}]
+    _, client = await _open(make_web, login, failed, toml=TOML)
+    page = (await client.get("/log")).text
+    assert f"2× since {first:%Y-%m-%d %H:%M}<" in page
+
+
 async def test_problems_from_app_log(web, login):
     state, client = web
     await login(client, state)

@@ -401,7 +401,8 @@ async def test_a_failed_pull_request_names_the_pushed_branch(v2_remote, tmp_path
 
 
 def test_the_pull_request_body_counts_the_findings_it_leaves_out():
-    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, "not linked from any README.md or INDEX.md") for i in range(MAX_REPORT + 3)]
+    unlinked = "not linked from any README.md or INDEX.md"
+    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, unlinked) for i in range(MAX_REPORT + 3)]
     body = write_module._pr_body("", "laptop", ["p0.md"], issues)
     assert f"p{MAX_REPORT - 1}.md" in body and f"p{MAX_REPORT}.md" not in body
     assert "… and 3 more" in body

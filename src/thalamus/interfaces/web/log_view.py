@@ -16,6 +16,8 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from thalamus.core.observability import rotated_lines
+
 DAYS = 7  # days the amount covers, today among them
 LEVELS = ("WARNING", "ERROR", "CRITICAL")  # the app log's levels that count as a problem
 # The start of a record of thalamus.log ("%(asctime)s %(levelname)s %(name)s: %(message)s", local time); a line that
@@ -144,14 +146,6 @@ def amount(calls: list[dict], now: datetime) -> Amount:
 
 
 def read_app_log(path: Path) -> list[str]:
-    """The lines of the app log at `path` (thalamus.log), oldest first: from `<name>.1`, the newest rotated one (no
-    older one is read), then from the file. Empty lines are dropped; a missing file gives nothing, another OSError is
-    raised."""
-    lines: list[str] = []
-    for file in (path.with_name(f"{path.name}.1"), path):
-        try:
-            text = file.read_text(encoding="utf-8", errors="replace")
-        except FileNotFoundError:
-            continue
-        lines.extend(line for line in text.split("\n") if line)
-    return lines
+    """The lines of the app log at `path` (thalamus.log), oldest first, across its newest rotation (rotated_lines);
+    a missing file gives nothing, another OSError is raised."""
+    return rotated_lines(path)

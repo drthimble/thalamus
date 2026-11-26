@@ -66,7 +66,7 @@
     <td>{{ problem.last.strftime("%Y-%m-%d %H:%M:%S") }}</td>
     <td><span class="chip" data-chip>{{ problem.where }}</span></td>
     <td><span class="chip{% if problem.kind != 'WARNING' %} red{% endif %}" data-chip>{{ problem.kind }}</span></td>
-    <td class="title">{{ problem.text }}{% if problem.count > 1 %}<span class="sub">{{ t("log.problems.repeated", n=problem.count, time=problem.first.strftime("%H:%M")) }}</span>{% endif %}</td>
+    <td class="title">{{ problem.text }}{% if problem.count > 1 %}<span class="sub">{{ t("log.problems.repeated", n=problem.count, time=problem.first|since) }}</span>{% endif %}</td>
     <td>{% if problem.ms is not none %}{{ t("log.list.duration", ms=problem.ms) }}{% endif %}</td>
   </tr>
   {% else %}

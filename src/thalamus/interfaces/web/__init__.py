@@ -5,8 +5,9 @@ Each page has a module with its routes (`routes`, the counterpart of a Spine blu
 the health check, quitting), `language` (the switcher), `sidebar` (folding it), `sources`, `tokens`, `users`, `log`
 and `spine` (the sidebar's link to Spine's app); `sources_edit` holds the forms of the page Sources, `settings_edit`
 those of its `[semantic]` and `[search_all]`, `check` their "Check" buttons. Their routes are plain functions that
-read what the app shares from its WebState (`state`); `render` renders a template with the texts of the request's language, `security` holds the
-guard, `fields` the generated fields of a form ("Advanced", `[semantic]`, `[search_all]`)."""
+read what the app shares from its WebState (`state`); `render` renders a template with the texts of the request's
+language, `security` holds the guard, `fields` the generated fields of a form ("Advanced", `[semantic]`,
+`[search_all]`)."""
 
 from __future__ import annotations
 

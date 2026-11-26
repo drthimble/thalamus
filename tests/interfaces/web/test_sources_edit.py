@@ -342,7 +342,8 @@ async def test_override_token_via_connection(make_web, login):
 async def test_override_enabled_inherit_option(make_web, login, post):
     state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
     form = (await client.get("/sources/override/team")).text
-    assert '<select name="enabled" aria-describedby="enabled-help"><option value="" selected>as included: yes</option>' in form
+    select = '<select name="enabled" aria-describedby="enabled-help">'
+    assert select + '<option value="" selected>as included: yes</option>' in form
     data = {"trust": "curated", "purpose": "", "token_mode": "none"}
     r = await post(client, "/sources/override/team", {**data, "enabled": ""})
     assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated"}

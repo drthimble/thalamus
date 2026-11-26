@@ -2,7 +2,8 @@
 a template what every page needs (Spine's context processors): t(), the request's language (`lang`, for <html
 lang>), where the switchers return to (`here`), whether the sidebar is folded (`folded`), the languages by their own
 names (`language_names`), whether the sidebar shows "Spine" (`spine_nav`: the config includes a spine.toml) and the
-page the navigation marks (`nav`, None unless the route names one).
+page the navigation marks (`nav`, None unless the route names one). The filter `since` writes the start of a state
+("not reachable since …", "3× since …").
 
 t() is a global of the environment, so imported macros have it without `with context`; it reads the language of the
 template being rendered, which render() sets for that call (rendering is synchronous, so no other request's
@@ -13,6 +14,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping
 from contextvars import ContextVar
+from datetime import datetime
 
 from jinja2 import Environment, PackageLoader
 from markupsafe import Markup, escape
@@ -56,8 +58,16 @@ def t(key: str, /, count: int | None = None, **params) -> str:
     return text(_language.get(), key, count, **params)
 
 
+def since(moment: datetime) -> str:
+    """`moment` in local time for "since …": the time alone today, with the date on another day."""
+    local = moment.astimezone()
+    today = datetime.now().astimezone().date()
+    return local.strftime("%H:%M" if local.date() == today else "%Y-%m-%d %H:%M")
+
+
 env = Environment(loader=PackageLoader("thalamus.interfaces.web"), autoescape=True)
 env.globals["t"] = t
+env.filters["since"] = since
 env.globals["language_names"] = LANGUAGE_NAMES
 
 

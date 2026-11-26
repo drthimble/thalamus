@@ -37,10 +37,12 @@ class Broken(FakeSource):
 
 
 class Unreachable(FakeSource):
-    """A source whose upstream has not answered since 21:12 local time."""
+    """A source whose upstream has not answered since `since` (a test may set it)."""
+
+    since = datetime(2026, 11, 20, 21, 12).astimezone(UTC)
 
     async def status(self) -> SourceStatus:
-        return SourceStatus("unreachable", "ConnectError", datetime(2026, 11, 26, 21, 12).astimezone(UTC))
+        return SourceStatus("unreachable", "ConnectError", self.since)
 
 
 def _row(page: str, name: str, attr: str = "data-source") -> str:
@@ -226,15 +228,18 @@ async def test_source_token_states(make_web, login, monkeypatch):
     assert "token set" in _chips(_row(page, "mine")) and "token from $ENV_TOKEN" in _chips(_row(page, "env"))
 
 
-async def test_unreachable_chip(make_web, login):
+async def test_unreachable_chip(make_web, login, monkeypatch):
     builders = {kind: lambda name, section, app: Unreachable(name) for kind in ("wiki", "hindsight", "lightrag")}
     state, client = await make_web(builders=builders)
     await login(client, state)
     german = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "facts_wiki")
-    assert '<span class="chip red" data-chip title="ConnectError">nicht erreichbar seit 21:12</span>' in german
+    chip = '<span class="chip red" data-chip title="ConnectError">nicht erreichbar seit 2026-11-20 21:12</span>'
+    assert chip in german  # not today: with the date
     assert "bereit" not in german
+    today = datetime.now().astimezone().replace(second=0, microsecond=0)
+    monkeypatch.setattr(Unreachable, "since", today)  # today: the time alone
     english = _row((await client.get("/sources")).text, "facts_wiki")
-    assert "not reachable since 21:12" in english
+    assert f"not reachable since {today:%H:%M}<" in english
 
 
 async def test_connection_row_shows_address_and_token_state(make_web, login):
