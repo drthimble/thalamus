@@ -119,7 +119,7 @@
     <td><b>{{ group.name }}</b></td>
     <td><span title="{{ group.members|join(', ') }}">{{ group.members|length }}</span></td>
     <td>{{ reads(group.reads) }}</td>
-    <td>{{ group.writes }}</td>
+    <td><span title="{{ group.writes|join(', ') }}">{{ group.writes|length }}</span></td>
     <td class="title">{{ edit_link(at) }}</td>
   </tr>
   {{ edit_row(at, 5) }}

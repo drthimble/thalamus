@@ -350,6 +350,7 @@ async def test_groups_tab(make_web, login):
     page = (await client.get("/users/groups")).text
     assert _cells(_tr(page, "data-group", "team"))[:4] == ["team", "1", "1", "1"]
     assert 'title="anna"' in _tr(page, "data-group", "team") and 'href="/users/groups" aria-current="page"' in page
+    assert _tr(page, "data-group", "team").count('title="alpha"') == 2  # Reads and Writes name their sources
     assert "data-user=" not in page
 
 

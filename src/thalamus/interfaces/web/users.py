@@ -125,7 +125,7 @@ class GroupRow:
     name: str
     members: tuple[str, ...]
     reads: ReadSummary
-    writes: int  # the sources it may write
+    writes: tuple[str, ...]  # the sources it may write
 
 
 # --- the data of the page (no request; the template makes the texts) ---
@@ -213,7 +213,7 @@ def user_rows(db: UserDb, info: Mapping[str, SourceInfo], q: str = "") -> list[U
 
 
 def group_rows(db: UserDb, info: Mapping[str, SourceInfo]) -> list[GroupRow]:
-    """The groups by name with their members, what they read and how many sources they may write."""
+    """The groups by name with their members, what they read and the sources they may write."""
     members: dict[str, list[str]] = {}
     for user in db.users():
         for group in user.groups:
@@ -223,7 +223,7 @@ def group_rows(db: UserDb, info: Mapping[str, SourceInfo]) -> list[GroupRow]:
             group.name,
             tuple(members.get(group.name, ())),
             read_summary([group.rights], info),
-            len(resolve_rights([group.rights], info).write),
+            tuple(sorted(resolve_rights([group.rights], info).write)),
         )
         for group in db.groups()
     ]
