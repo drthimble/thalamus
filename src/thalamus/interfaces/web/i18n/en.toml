@@ -5,6 +5,12 @@
 # The frame of every page (base.html): the sidebar.
 [base]
 local = "local"
+# Under the name: the release of Thalamus and the build of the Dr.Thimble package it was installed
+# from; started from the source code it has no build, and the line shows the release alone. The
+# title says which number is which.
+version = "{release} · Build {build}"
+version_hint = "Release {release} of Thalamus, installed from build {build} of the Dr.Thimble package."
+version_source_hint = "Release {release} of Thalamus, started from the source code (no Dr.Thimble build)."
 quit = "Quit"
 # The title of "Quit": it ends the whole process, not only this page.
 quit_hint = "Stops Thalamus: the pages and /mcp for every client."

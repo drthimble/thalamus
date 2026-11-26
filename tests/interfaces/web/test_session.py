@@ -2,6 +2,7 @@
 
 import re
 
+import thalamus
 from thalamus.app.instance import health_proof
 from thalamus.interfaces.web.language import language_cookie, local_target
 from thalamus.interfaces.web.security import cookie_name
@@ -106,6 +107,33 @@ async def test_brand_and_nav(web, login):
     assert re.findall(r'href="([^"]+)"', nav) == ["/sources", "/access", "/users", "/log"]
     assert re.findall(r'class="on" aria-current="page" href="([^"]+)"', nav) == ["/users"]
     assert "Beenden" in page and 'name="next" value="/users"' in page
+
+
+async def test_sidebar_names_release_and_build(web, login, monkeypatch):
+    state, client = web
+    await login(client, state)
+
+    async def label(lang="en"):
+        page = await client.get("/log", headers={"Accept-Language": lang})
+        assert page.status_code == 200
+        return re.search(r'<div class="label">(.*?)</div>', page.text, re.S).group(1)  # hidden when folded
+
+    monkeypatch.setattr(thalamus, "__version__", "2.0.0rc1+26k26p07")
+    shown = await label()
+    assert ">2.0.0rc1 · Build 26k26p07</small>" in shown
+    assert 'title="Release 2.0.0rc1 of Thalamus, installed from build 26k26p07 of the Dr.Thimble package."' in shown
+    shown = await label("de")
+    assert ">2.0.0rc1 · Build 26k26p07</small>" in shown
+    assert 'title="Release 2.0.0rc1 von Thalamus, installiert aus Build 26k26p07 des Dr.Thimble-Pakets."' in shown
+
+    monkeypatch.setattr(thalamus, "__version__", "2.0.0rc1")  # started from the source code
+    shown = await label()
+    assert ">2.0.0rc1</small>" in shown and "Build" not in shown
+    assert 'title="Release 2.0.0rc1 of Thalamus, started from the source code (no Dr.Thimble build)."' in shown
+
+    monkeypatch.setattr(thalamus, "__version__", thalamus.UNKNOWN_VERSION)  # not installed: no number to explain
+    shown = await label()
+    assert shown.count("<small") == 1 and "unknown" not in shown
 
 
 async def test_each_page_has_its_head(web, login):
