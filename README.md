@@ -102,8 +102,16 @@ A taken port stops the start with exit 2 (`port 8700 is taken; change [server] p
 port: the clients know this one. All exit codes: see "Exit codes".
 
 Spine's card starts Thalamus with `thalamus app --include <spine.toml> --no-browser`, opens the output of
-`thalamus app --url` in a tab (exit 0 means running) and stops it with `thalamus app --quit`. These calls are the
-whole contract: Spine never reads or writes `thalamus.toml`.
+`thalamus app --url` in a tab (exit 0 means running) and stops it with `thalamus app --quit`. Spine never reads or
+writes `thalamus.toml`.
+
+What Spine and [Dr.Thimble](https://git.example.com/tcgoellnitz/drthimble) (the package that installs Spine and
+Thalamus together) rely on, so a change here needs a change there: the project and command name `thalamus`;
+`thalamus app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
+`--quit`; the instance folder above, which the installers name; and both tools in the same uv tool bin folder: a start
+from the bundle or the Start menu has no PATH with that folder, so Spine finds `thalamus`, and Thalamus finds
+`spine-app`, next to its own program first. Dr.Thimble's README lists its whole contract in "The contract with Spine
+and Thalamus".
 
 ## Quick start: thalamus serve
 
