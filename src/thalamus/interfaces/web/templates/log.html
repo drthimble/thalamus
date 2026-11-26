@@ -60,6 +60,7 @@
 </div>
 
 {% call card(t("log.problems.title"), card="problems", id="problems") %}
+{% if problems %}
 <div class="table-wrap"><table class="list">
   <thead><tr><th>{{ t("log.list.time") }}</th><th>{{ t("log.problems.where") }}</th><th>{{ t("log.problems.kind") }}</th><th class="title">{{ t("log.problems.text") }}</th><th>{{ t("log.list.ms") }}</th></tr></thead>
   <tbody>
@@ -71,11 +72,12 @@
     <td class="title">{{ problem.text }}{% if problem.count > 1 %}<span class="sub">{{ t("log.problems.repeated", n=problem.count, time=problem.first|since) }}</span>{% endif %}</td>
     <td>{% if problem.ms is not none %}{{ t("log.list.duration", ms=problem.ms) }}{% endif %}</td>
   </tr>
-  {% else %}
-  <tr><td class="title" colspan="5">{{ t("log.problems.none") }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
+{% else %}
+<div class="row"><div class="d">{{ t("log.problems.none") }}</div></div>
+{% endif %}
 {% endcall %}
 
 {% call card(t("log.amount.title"), card="amount", id="amount") %}

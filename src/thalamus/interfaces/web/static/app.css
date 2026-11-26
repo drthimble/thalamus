@@ -206,6 +206,8 @@ details.edit.add{border-top:1px solid var(--line2)}
 details.edit.add>summary{padding-top:10px}
 .help details.more{margin-top:8px}
 .help details.more>summary{width:max-content;max-width:100%;font-size:12px;color:var(--link);cursor:pointer}
+/* A long purpose in a source's row: its start, the whole folded out below it, the summary in details.more's look. */
+details.purpose>summary{width:max-content;max-width:100%;color:var(--link);cursor:pointer}
 
 /* --- tiles (Spine's overview): three in a row above the cards; a number each, lines below it --- */
 .stats{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:24px}
