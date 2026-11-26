@@ -181,13 +181,13 @@ rerank_texts = 64         # windows (of rerank_max_chars) per common rerank; low
 
 # --- Clients (thalamus serve only): one section per client, each with exactly one token. ---
 # Create a token with `thalamus token new <client>` and paste the hash here.
-# read: source names and the sets "@all" (every source) and "@included" (every source derived from an included file).
+# read: source names, or "@all" (every source, also those to come).
 # write: source names, only own wikis with a write `mode`; writing includes reading.
 # max_trust: hides the sources of `read` below this trust ("conversational" = trust 1 to 3).
 # A name no source has (a typo, a source gone) is a warning, never an error: the right works again once it is back.
 [clients.hermes]
 token_sha256 = "replace-with-the-hash-from-thalamus-token-new"
-read = ["hindsight", "facts_wiki"]      # add "@included" for the sources of the included spine.toml
+read = ["hindsight", "facts_wiki"]
 # max_trust = "conversational"
 # With a write mode in [sources.facts_wiki] and the agent wiki above:
 # write = ["facts_wiki", "agent_wiki"]

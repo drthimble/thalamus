@@ -4,7 +4,7 @@ read, what they write). At most one form is open (`?open=user-<name>`, `group-<n
 under its row, or above the table for a new one, with "Cancel"; a name that names nothing opens nothing. A user has an email (optional, for a later OAuth), `admin` (no effect locally, meant for the
 container), its groups and its own rights; a group has rights. A name is fixed: renaming is deleting and creating anew.
 
-The rights (rights_view) offer a box for `@all`, `@included` and each source of the live state in `read`, one for each
+The rights (rights_view) offer a box for `@all` ("All sources") and each source of the live state in `read`, one for each
 writable source in `write`, and `max_trust`. A saved name without such a source stays ticked and marked until it is
 unticked (spec §5.5: it works again once the source is back), so an unchanged save keeps it.
 
@@ -32,7 +32,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from thalamus.core.access import Rights, SourceInfo, resolve_rights
-from thalamus.core.config import ALL, INCLUDED, valid_name
+from thalamus.core.config import ALL, valid_name
 from thalamus.core.envelope import Trust
 from thalamus.core.userdb import DbError, Group, User, UserDb
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
@@ -141,12 +141,12 @@ def _boxes(offered: Mapping[str, str], chosen: Sequence[str], mark: Callable[[st
 def rights_view(
     read: Sequence[str], write: Sequence[str], max_trust: str, info: Mapping[str, SourceInfo]
 ) -> RightsView:
-    """The rights fields: `read` offers `@all`, `@included` and each source of `info` (the live state's, in its
+    """The rights fields: `read` offers `@all` and each source of `info` (the live state's, in its
     order), `write` each writable source; a saved name beyond these stays, ticked and marked."""
     sources = {name: source.trust.value for name, source in info.items()}
     writable = {name: trust for name, trust in sources.items() if info[name].writable}
     return RightsView(
-        read=_boxes({ALL: "", INCLUDED: "", **sources}, read, lambda _: "unknown"),
+        read=_boxes({ALL: "", **sources}, read, lambda _: "unknown"),
         write=_boxes(writable, write, lambda name: "not_writable" if name in info else "unknown"),
         max_trust=max_trust,
     )

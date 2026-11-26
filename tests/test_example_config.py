@@ -58,7 +58,7 @@ def test_example_config_sections_are_valid(tmp_path):
     names = {spec.name for spec in resolve(config, []).specs}
     for client in config.clients.values():
         assert client.read
-        assert set(client.read) - {"@all", "@included"} <= names  # no typo in an example right
+        assert set(client.read) - {"@all"} <= names  # no typo in an example right
     assert config.clients["desktop"].wait == 40.0
 
 

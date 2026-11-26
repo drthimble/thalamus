@@ -331,7 +331,7 @@ wait = "Give the wait as a duration above zero, e.g. 40s or 5m, or leave it empt
 
 [users]
 title = "Users & groups"
-help = "A user has its own rights and those of its groups; each of its tokens has these rights. A change takes effect with the next request of a client."
+help = "A user has its own rights and those of its groups; each of its tokens has these rights. Reading: all sources or a choice; writing includes reading. A change takes effect with the next request of a client."
 # Back from a save or "Delete".
 saved = "Saved. A change of rights takes effect with the next request."
 deleted = "Deleted."
@@ -381,8 +381,8 @@ delete_help = "Its users stay; they lose the group's rights."
 # The rights of a user or a group (rights_fields in _forms.html).
 [users.rights]
 read = "Read"
-all = "every source"
-included = "every source from an included file"
+all = "All sources"
+all_hint = "With \"All sources\" the single ticks change nothing."
 write = "Write (includes reading)"
 no_writable = "No source of the live state can be written."
 max_trust = "Read up to trust"

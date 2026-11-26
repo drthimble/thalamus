@@ -12,7 +12,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol
 
-from thalamus.core.config import ALL, INCLUDED, ClientConfig, ConfigError
+from thalamus.core.config import ALL, ClientConfig, ConfigError
 from thalamus.core.envelope import Trust
 
 
@@ -28,8 +28,8 @@ def new_token() -> tuple[str, str]:
 
 @dataclass(frozen=True)
 class Rights:
-    """One bundle of rights as configured (a client, later a user or a group): names, `@all` and `@included` in `read`,
-    names only in `write`; `max_trust` limits this bundle's `read` alone."""
+    """One bundle of rights as configured (a client, a user or a group): names and `@all` in `read`, names only in
+    `write`; `max_trust` limits this bundle's `read` alone."""
 
     read: tuple[str, ...] = ()
     write: tuple[str, ...] = ()
@@ -41,7 +41,6 @@ class SourceInfo:
     """What resolving rights needs to know of a source."""
 
     trust: Trust
-    included: bool  # derived from an included file: part of `@included`
     writable: bool  # offers a tool that needs the right to write (`<name>:write`)
 
 
@@ -64,11 +63,7 @@ GRANT: ContextVar[Grant | None] = ContextVar("thalamus_grant", default=None)
 
 
 def _names(entry: str, sources: Mapping[str, SourceInfo]) -> set[str]:
-    if entry == ALL:
-        return set(sources)
-    if entry == INCLUDED:
-        return {name for name, info in sources.items() if info.included}
-    return {entry}
+    return set(sources) if entry == ALL else {entry}
 
 
 def resolve_rights(bundles: Iterable[Rights], sources: Mapping[str, SourceInfo]) -> Grant:

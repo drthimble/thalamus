@@ -55,7 +55,6 @@ def test_readme_names_every_command(commands):
     assert not missing, "README.md does not name: " + ", ".join(f"thalamus {c}" for c in missing)
 
 
-@pytest.mark.xfail(strict=True, reason="plan 20 task 7 removes @included")
 def test_no_included_set_in_docs():
     found = [f"{path.relative_to(ROOT)}: {pat} -> {hint}" for path in DOCS for pat, hint in GONE.items()
              if re.search(pat, path.read_text(encoding="utf-8"))]

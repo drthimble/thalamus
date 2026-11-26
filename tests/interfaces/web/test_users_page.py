@@ -1,6 +1,6 @@
 """The page "Users & groups": the tables of users and groups in two tabs, each entry's form opened on its own (a
 user's email, admin, groups and own rights; a group's rights), "New user" and "New group" above the tables. The
-rights offer `@all`, `@included` and the sources of the live state; saved names without a source stay ticked and
+rights offer `@all` ("All sources") and the sources of the live state; saved names without a source stay ticked and
 marked until they are unticked (§5.5)."""
 
 import re
@@ -132,7 +132,8 @@ async def test_first_user_listed_with_all(web, login):
 async def test_rights_offer_sets_sources_and_writable(make_web, login):
     _, client = await _open(make_web, login)
     page = (await client.get("/users?open=user-me")).text
-    for value in ("@all", "@included", "alpha", "notes"):
+    assert 'name="read" value="@included"' not in page
+    for value in ("@all", "alpha", "notes"):
         assert f'name="read" value="{value}"' in page
     assert 'name="write" value="alpha"' in page and 'name="write" value="notes"' not in page
     assert "conversational" in page
@@ -157,16 +158,16 @@ async def test_create_group_and_member(make_web, login, post):
 
 async def test_save_user_rights_admin_and_max_trust(make_web, login, post):
     state, client = await _open(make_web, login)
-    form = {"name": "me", "admin": "1", "read": ["@included", "notes"], "write": ["alpha"], "max_trust": "selected"}
+    form = {"name": "me", "admin": "1", "read": ["alpha", "notes"], "write": ["alpha"], "max_trust": "selected"}
     r = await post(client, "/users/user", form)
     assert r.status_code == 303 and r.headers["location"] == "/users?saved=1#user-me"
     me = state.db.user("me")
     assert me.admin and me.email is None
-    assert me.rights == Rights(("@included", "notes"), ("alpha",), Trust.SELECTED)
+    assert me.rights == Rights(("alpha", "notes"), ("alpha",), Trust.SELECTED)
     page = await client.get(r.headers["location"])
     assert "takes effect with the next request" in page.text
     shown = form_of((await client.get("/users?open=user-me")).text, "user-me")
-    assert shown["read"] == ["@included", "notes"] and shown["write"] == ["alpha"]
+    assert shown["read"] == ["alpha", "notes"] and shown["write"] == ["alpha"]
     assert shown["max_trust"] == ["selected"] and shown["admin"] == ["1"]
 
 
@@ -188,18 +189,17 @@ async def test_unknown_right_marked_and_kept(make_web, login, post):
 
 def test_rights_view_marks_unknown_and_not_writable():
     info = {
-        "alpha": SourceInfo(Trust.CURATED, included=False, writable=True),
-        "notes": SourceInfo(Trust.CONVERSATIONAL, included=True, writable=False),
+        "alpha": SourceInfo(Trust.CURATED, writable=True),
+        "notes": SourceInfo(Trust.CONVERSATIONAL, writable=False),
     }
     view = rights_view(("@all", "old"), ("notes", "old_wiki"), "external", info)
     assert [(b.value, b.checked, b.mark) for b in view.read] == [
         ("@all", True, ""),
-        ("@included", False, ""),
         ("alpha", False, ""),
         ("notes", False, ""),
         ("old", True, "unknown"),
     ]
-    assert [b.trust for b in view.read][2:4] == ["curated", "conversational"]
+    assert [b.trust for b in view.read][1:3] == ["curated", "conversational"]
     assert [(b.value, b.checked, b.mark) for b in view.write] == [
         ("alpha", False, ""),
         ("notes", True, "not_writable"),
@@ -358,3 +358,10 @@ async def test_new_user_fields_in_one_row(make_web, login):
     assert list(forms_of(page)) == ["new-user"]
     assert '<label class="field">Email' in page  # not "field grow": name, email and admin share a row
     assert 'href="/users#new-user">Cancel</a>' in page
+
+
+async def test_all_sources_box_first_in_words(make_web, login):
+    state, client = await _open(make_web, login)
+    page = (await client.get("/users?open=user-me", headers={"Accept-Language": "de"})).text
+    boxes = re.findall(r'name="read" value="([^"]+)"', page)
+    assert boxes[0] == "@all" and "Alle Quellen" in page and 'class="all-hint"' in page

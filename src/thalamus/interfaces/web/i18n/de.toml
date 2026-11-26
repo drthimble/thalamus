@@ -331,7 +331,7 @@ wait = "Gib die Wartezeit als Dauer über null an, z. B. 40s oder 5m, oder lass 
 
 [users]
 title = "Nutzer & Gruppen"
-help = "Ein Nutzer hat eigene Rechte und die seiner Gruppen; jedes seiner Tokens hat diese Rechte. Eine Änderung wirkt mit der nächsten Anfrage eines Clients."
+help = "Ein Nutzer hat eigene Rechte und die seiner Gruppen; jedes seiner Tokens hat diese Rechte. Lesen: alle Quellen oder eine Auswahl; Schreiben schließt Lesen ein. Eine Änderung wirkt mit der nächsten Anfrage eines Clients."
 # Zurück vom Speichern oder „Löschen“.
 saved = "Gespeichert. Eine Änderung der Rechte wirkt mit der nächsten Anfrage."
 deleted = "Gelöscht."
@@ -381,8 +381,8 @@ delete_help = "Ihre Nutzer bleiben; sie verlieren die Rechte der Gruppe."
 # Die Rechte eines Nutzers oder einer Gruppe (rights_fields in _forms.html).
 [users.rights]
 read = "Lesen"
-all = "alle Quellen"
-included = "alle Quellen aus eingebundenen Dateien"
+all = "Alle Quellen"
+all_hint = "Mit „Alle Quellen“ ändern die einzelnen Haken nichts."
 write = "Schreiben (schließt Lesen ein)"
 no_writable = "Keine Quelle des Stands ist beschreibbar."
 max_trust = "Lesen bis Trust"

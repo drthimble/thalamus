@@ -13,10 +13,10 @@ from thalamus.core.config import ClientConfig, ConfigError
 from thalamus.core.envelope import Trust
 
 SOURCES = {
-    "facts": SourceInfo(Trust.CURATED, False, False),
-    "team": SourceInfo(Trust.CONVERSATIONAL, True, False),
-    "agent": SourceInfo(Trust.UNVERIFIED, False, True),
-    "web": SourceInfo(Trust.EXTERNAL, False, False),
+    "facts": SourceInfo(Trust.CURATED, False),
+    "team": SourceInfo(Trust.CONVERSATIONAL, False),
+    "agent": SourceInfo(Trust.UNVERIFIED, True),
+    "web": SourceInfo(Trust.EXTERNAL, False),
 }
 
 
@@ -38,10 +38,6 @@ def test_all_with_max_trust():
 def test_all_without_max_trust_is_every_source():
     g = resolve_rights([Rights(read=("@all",))], SOURCES)
     assert (g.read, g.write, g.unknown) == (set(SOURCES), set(), set())
-
-
-def test_included():
-    assert resolve_rights([Rights(read=("@included",))], SOURCES).read == {"team"}
 
 
 def test_max_trust_is_per_bundle():
@@ -68,7 +64,7 @@ def test_unknown_name_is_reported_not_raised():
 def test_no_bundles_grant_nothing():
     g = resolve_rights([], SOURCES)
     assert (g.read, g.write, g.unknown) == (set(), set(), set())
-    assert resolve_rights([Rights(read=("@all", "@included"))], {}).read == set()
+    assert resolve_rights([Rights(read=("@all",))], {}).read == set()
 
 
 def test_toml_clients_verify():

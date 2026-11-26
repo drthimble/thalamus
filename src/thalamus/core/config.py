@@ -29,9 +29,8 @@ NAME_RULE = "start with a lowercase letter, then lowercase letters, digits or '_
 _TOP_LEVEL = {"include", "server", "wikis", "hindsight", "lightrag", "sources", "clients", "semantic", "search_all"}
 # What a source section without a connection key may set: it overrides an included source (spec §5.3).
 OVERRIDE_KEYS = {"trust", "purpose", "enabled", "token_env", "token_file"}
-ALL = "@all"  # every source
-INCLUDED = "@included"  # every source derived from an included file (Spine's spine.toml)
-GROUPS = frozenset({ALL, INCLUDED})  # `read` entries naming several sources at once
+ALL = "@all"  # every source, also those to come
+GROUPS = frozenset({ALL})  # `read` entries naming several sources at once
 
 
 def parse_duration(value: Any) -> float:
@@ -107,7 +106,7 @@ class ClientConfig(StrictModel):
     """A client's token hash and rights: the sources it may read and write, and the lowest trust it is shown."""
 
     token_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")  # the hash printed by `thalamus token new`
-    read: list[str] = Field(default_factory=list)  # source names, or @all / @included
+    read: list[str] = Field(default_factory=list)  # source names, or @all
     write: list[str] = Field(default_factory=list)  # source names only: writing is granted one source at a time
     max_trust: Trust | None = None  # sources below this trust stay hidden; None = no limit
     wait: PositiveDuration | None = None  # slower calls return a job ticket; None = wait until the end

@@ -189,6 +189,10 @@ details.fold[open]>summary .state{display:none}
 /* An open form under its row or its list (plan 20: one per page), and the row that adds an entry of a kind. */
 .edit-open{border-top:1px solid var(--line2);padding-bottom:4px}
 .edit-open>.row{border-top:0}
+/* "All sources" ticked: the single sources fade and the hint says they change nothing (no script). */
+.field.boxes .all-hint{display:none;flex-basis:100%;font-size:12px;color:var(--muted)}
+.field.boxes:has(label.all input:checked) label:not(.all){opacity:.5}
+.field.boxes:has(label.all input:checked) .all-hint{display:block}
 tr.edit-row>td{padding:0 0 8px}
 .row form.filter input[type=search]{font:inherit;font-size:13px;min-width:220px}
 form.row.adds{justify-content:flex-start;gap:8px}

@@ -226,7 +226,7 @@ else, unknown keys inside these blocks too, is passed over, and its own `include
 
 One form for a group, a user and a client (`[clients.<name>]` under `serve`):
 
-- `read`: source names, `@all` (every source), `@included` (every source derived from an included file).
+- `read`: source names, or `@all` (every source, also those to come).
 - `max_trust` (optional): hides the sources of this `read` below that trust; `"conversational"` is trust 1 to 3.
   It limits only the `read` beside it.
 - `write`: source names only (no `@all`). Writing includes reading, and `max_trust` does not limit it. It works
