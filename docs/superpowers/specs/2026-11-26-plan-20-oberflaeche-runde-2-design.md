@@ -58,7 +58,6 @@ Die Apps unterscheiden sich funktional und dürfen deshalb vor allem in der Auft
 
 **Anti-Ziele** (wäre ein Fehlschlag, auch wenn es technisch läuft)
 
-- Eine bestehende Arbeitskopie von Spine wird neu geklont oder verworfen (lokale, ungepushte Commits gingen verloren).
 - Die beiden Apps lesen `[wikis.<n>]` wieder unterschiedlich.
 - Eine Seite braucht JavaScript, um zu funktionieren (beide Apps kommen heute für Formulare ohne aus: `details`,
   Links, POST).
@@ -105,27 +104,18 @@ Nutzer hat ihn bestätigt.
 
 - **`[wikis.<n>]` verliert `repo_url` (Nutzer).** Pflicht bleiben `web_url` und `forge`; `branch`, `token_env`/
   `token_file`, `description` wie bisher.
-- **Die Klon-Adresse leitet eine Regel je Forge aus `web_url` ab, in beiden Apps gleich (Claude):**
-  - Forgejo: `web_url` unverändert. Die Arbeitskopie des Nutzers in Spine hat heute `origin` = `web_url` (ohne
-    `.git`), und Spine prüft die Remote-Adresse exakt (`spine/wiki/remote.py`, `check_origin`); sie passt damit ohne
-    Änderung.
-  - GitLab: `web_url` + `.git`. So ist das Lesen von GitLab getestet (`sources/wiki/README.md`, gitlab.com,
-    2026-11-24); ohne `.git` antwortet GitLab mit einer Umleitung, auf die sich das Token nicht verlassen soll.
+- **Die Klon-Adresse ist `web_url` + `.git`, für beide Forges und in beiden Apps gleich (Claude).** Das ist die Form,
+  die Forgejo und GitLab für https-Klone angeben; mit ihr ist das Lesen von GitLab getestet
+  (`sources/wiki/README.md`, gitlab.com, 2026-11-24). Ohne `.git` antwortet GitLab mit einer Umleitung, auf die sich
+  das Token nicht verlassen soll.
   - Eine Funktion in jeder App (in Thalamus neben `forge_urls` in `core/connections.py`), die jede Stelle nutzt, die
-    klont, holt, pusht oder `origin` prüft. Dort setzen auch die Tests an (§7).
-- **Thalamus' eigene Klone** unter dem Daten-Ordner sind Zwischenspeicher; ein Schreibwerkzeug pusht sofort und hält
-  keine ungepushten Commits. Passt `origin` eines vorhandenen Klons nicht zur abgeleiteten Adresse (heute etwa
-  `facts.git` statt `facts`), klont Thalamus einmal neu, wie heute bei geänderter `repo_url` **(Claude)**.
+    klont, holt, pusht oder `origin` prüft (in Spine `check_origin`, das weiter exakt vergleicht). Dort setzen auch
+    die Tests an (§7).
 - `web_url` ist eine `http(s)://`-Adresse ohne Zugangsdaten, wie heute von `forge_urls` geprüft (Forgejo
   `host/owner/repo`, GitLab `host/group[/…]/project`, kein `.git`, kein `/` am Ende).
-- **Ein noch vorhandenes `repo_url` (Claude):** In einer eingebundenen Datei übergeht Thalamus es wie jeden
-  unbekannten Schlüssel (§5.3 des V2-Designs: nachsichtig). In der eigenen, strengen Datei jeder App wird es ebenfalls
-  übergangen, mit einer Warnung „repo_url wird nicht mehr gebraucht und beim nächsten Speichern entfernt“; das
-  Speichern der Verbindung in der App entfernt es (tomlkit, Kommentare bleiben). Kein Startfehler.
-- **Spine: Arbeitskopie mit anderer Remote-Adresse.** Eine Arbeitskopie, deren `origin` nicht `web_url` ist (etwa
-  `git@…` oder `….git`), wird **nie** neu geklont oder verworfen (Anti-Ziel). Spine meldet es wie heute als Fehler
-  der Wiki und sagt, was zu tun ist (die Remote-Adresse auf `web_url` stellen). Ob Spine das selbst anbietet (Knopf,
-  `git remote set-url`) oder nur den Befehl nennt, entscheidet der Plan für Spine.
+- **Keine Rücksicht auf alte Konfigurationen, Klone oder Arbeitskopien (Nutzer):** Am Ende wird alles neu angelegt.
+  Kein Übergang, keine Warnung, keine Migration für `repo_url`. In der eigenen, strengen Datei ist `repo_url` danach
+  ein unbekannter Schlüssel wie jeder andere; eingebundene Dateien übergehen Unbekanntes ohnehin (V2-Design §5.3).
 - **Spine verliert SSH.** Der SSH-Teil in `spine/wiki/git.py` (`GIT_SSH_COMMAND`, SSH-Optionen) und die
   scp-/`ssh://`-Formen in der Prüfung der Klon-Adresse entfallen. Spines lokale Wikis ohne Forge bleiben, wie sie
   sind.
@@ -203,16 +193,28 @@ Nutzer hat ihn bestätigt.
   „Kopieren“, darunter die Liste. Es wird nicht in der Adresse, im Cookie oder in der Sitzung gehalten: Die Antwort auf
   den POST rendert die Seite direkt (kein Redirect), ein Neuladen zeigt es nicht mehr **(Claude)**.
 - **Hermes Agent (Nutzer):** neue Art `hermes` in `userdb.Kind`, `snippets.KINDS` und `DEFAULT_WAIT`.
-  - Schnipsel: der Block für `~/.hermes/config.yaml` unter `mcp_servers`, `url` und `headers` mit
-    `Authorization: Bearer …`; dazu die Hinweise, wo die Datei liegt, und dass `/reload-mcp` in einer laufenden Sitzung
-    die Server neu lädt. Das Token kann über `${VAR}` aus `~/.hermes/.env` kommen; ob der Schnipsel das so vorschlägt
-    oder das Token direkt einsetzt, entscheidet der Plan nach der Doku.
-  - **Vor dem Bauen gegen die offizielle Hermes-Doku prüfen**
-    (hermes-agent.nousresearch.com, MCP und config-Referenz): Schlüsselnamen, Standard-`timeout` je Aufruf und ob ein
-    `timeout` in den Schnipsel gehört. Davon hängt auch `DEFAULT_WAIT["hermes"]` ab (wie Claude Desktop: unter dem
-    Zeitlimit des Clients bleiben).
-  - Die Adresse im Schnipsel ist wie bei den anderen Arten `http://127.0.0.1:<port>/mcp`. Läuft Hermes in einem
-    Container, braucht er die Adresse des Hosts; der Schnipsel sagt das in einem Hinweis, mehr nicht **(Claude)**.
+  - **Schnipsel nach der laufenden Hermes-Konfiguration des Nutzers (Nutzer, 2026-11-26)**, zwei Teile wie bei
+    Claude Desktop (Token getrennt vom Block):
+    1. Der Block für `~/.hermes/config.yaml`, unter `mcp_servers` einzufügen, Servername = `[server] name`:
+       ```yaml
+       mcp_servers:
+         <name>:
+           url: http://127.0.0.1:<port>/mcp
+           headers:
+             Authorization: Bearer ${<NAME>_API_KEY}
+           timeout: 300
+           connect_timeout: 30
+           enabled: true
+       ```
+    2. Die Zeile für `~/.hermes/.env`: `<NAME>_API_KEY=<token>`. Der Variablenname folgt dem Muster des Nutzers
+       (`MCP_KNOWLEDGE_PROXY_API_KEY`); die genaue Bildung aus `[server] name` (Großbuchstaben, `-` → `_`) legt der Plan
+       fest **(Claude)**.
+  - Hinweise unter dem Schnipsel: wo die Dateien liegen; `mcp_servers` nur ergänzen, falls es den Schlüssel schon
+    gibt; `/reload-mcp` in einer laufenden Sitzung lädt die Server neu. Läuft Hermes in einem Container, steht statt
+    `127.0.0.1` die Adresse, unter der der Container Thalamus erreicht (beim Nutzer heute `http://knowledge:8000/mcp`)
+    **(Claude)**.
+  - `DEFAULT_WAIT["hermes"]`: keine Vorgabe (bis zum Ende warten), wie bei Claude Code: Hermes wartet laut Schnipsel
+    300 s je Aufruf **(Claude)**.
 - Neue Arten kommen später nur über diese Liste dazu (Kind, Schnipsel, Texte), ohne Änderung an der Seite.
 
 ### 5.4 Nutzer & Gruppen
@@ -224,7 +226,7 @@ Nutzer hat ihn bestätigt.
 - Spalten: Name, E-Mail, Gruppen, Lesen, Admin, Tokens (Zahl). Über der Tabelle ein Filterfeld und „Hinzufügen“.
 - „Lesen“ zeigt die **wirksamen** Rechte (eigene und die der Gruppen, aufgelöst gegen den aktuellen Stand), weil das
   die Frage beantwortet, was der Nutzer sieht: „alle“ bei `@all`, sonst die Zahl der lesbaren Quellen, die Namen im
-  Titel. Unbekannte Namen (auch ein altes `@included`) zählen nicht mit; gibt es welche, steht ein Chip „unbekannt“
+  Titel. Unbekannte Namen zählen nicht mit; gibt es welche, steht ein Chip „unbekannt“
   daneben **(Claude)**. In der Gruppentabelle dasselbe für die Rechte der Gruppe.
 - Das Filterfeld filtert nach Name, E-Mail und Gruppe. Ohne JavaScript ist es ein GET-Formular (`?q=`), das der
   Server anwendet; mit dem vorhandenen htmx darf es beim Tippen nachladen **(Claude)**.
@@ -252,9 +254,7 @@ Nutzer hat ihn bestätigt.
 - **`@included` entfällt** in Oberfläche, Datenbank-Auswertung, `[clients.*]` von `thalamus serve` und Doku
   **(Nutzer)**. Mit ihm entfallen `INCLUDED` (`core/config.py`), das Feld `included` der Quelleninfo (`core/access.py`),
   soweit nur dafür gebraucht, und die Box in `users.py`/`_forms.html`.
-- **Ein gespeichertes `@included`** (Datenbank, `[clients.*]`) wird wie jeder unbekannte Name behandelt: Warnung, kein
-  Startfehler, in der Oberfläche als „unbekannt“ markiert und durch Abhaken entfernbar (V2-Design §5.5) **(Claude)**.
-  Keine Migration.
+- Keine Migration für gespeicherte `@included` (Nutzer: am Ende wird alles neu angelegt).
 - Schreiben und „Lesen bis Trust“ wie heute.
 - Der Seitentext erklärt kurz: Ein Nutzer hat die Rechte seiner Gruppen und seine eigenen; „Alle Quellen“ oder eine
   Auswahl; Schreiben schließt Lesen ein.
@@ -270,10 +270,8 @@ Repository.
 **Zwei Pläne:** dieser Plan 20 für Thalamus, ein eigener Plan im Spine-Repository für §5.5 **(Claude)**.
 
 **Keine Reihenfolge zwischen den Repos nötig (Claude):** Thalamus liest `spine.toml` nur und schreibt sie nie; Spine
-liest Thalamus' Datei nie (V2-Design §5.3). Thalamus übergeht `repo_url` beim Lesen, ob Spine es noch schreibt oder
-nicht, und Spine entfernt es erst mit seiner eigenen Änderung aus seiner eigenen Datei. Thalamus' Fixture
-`spine.toml.example` darf vor Spines Beispieldatei angepasst werden; Thalamus' Tests prüfen zusätzlich, dass eine
-`spine.toml` **mit** `repo_url` weiter gelesen wird.
+liest Thalamus' Datei nie (V2-Design §5.3), und eingebundene Dateien übergehen ein `repo_url` als unbekannten
+Schlüssel. Thalamus' Fixture `spine.toml.example` darf vor Spines Beispieldatei angepasst werden.
 
 Innerhalb von Thalamus:
 
@@ -289,7 +287,7 @@ Hinzufügen/Bearbeiten mit Abbrechen), die der erste von ihnen anlegt.
 
 - Wie die Tests die Ableitungsfunktion ersetzen (Fixture, Monkeypatch) (§5.1).
 - Ob Spine eine abweichende Remote-Adresse selbst umstellt oder nur den Befehl nennt (§5.1).
-- Das genaue Hermes-Schnipsel und `DEFAULT_WAIT["hermes"]` nach der Doku (§5.3).
+- Der Name der Umgebungsvariable im Hermes-Schnipsel (§5.3).
 - Wie die neuen Bausteine heißen und wo sie liegen (`_ui.html`, `_forms.html`); dass sie Spines Namen und Markup
   folgen, wo es geht.
 - Die genauen Texte (de/en), nach den bestehenden Katalogen.
