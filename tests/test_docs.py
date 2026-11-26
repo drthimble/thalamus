@@ -1,4 +1,4 @@
-"""Docs guard: no V1 terms in the docs, and the README names every command of the CLI."""
+"""Docs guard: no V1 (or later replaced) terms in the docs, and the README names every command of the CLI."""
 
 import re
 from pathlib import Path
@@ -27,8 +27,8 @@ V1 = {  # pattern -> what replaced it
     r"\bkp-(?!synced\b)[a-z]+": "thalamus-… (volume, smoke dir)",  # .git/kp-synced stays: an interior name
     r"knowledge[-_]proxy(?!-design\.md)": "thalamus",  # the V1 spec's file name stays a valid reference
     r"\brepo_url\s*=": "web_url (cloned as web_url + .git)",  # plan 20: one wiki address
+    r"@included": "@all or chosen sources",  # plan 20, task 7
 }
-GONE = {r"@included": "@all or chosen sources"}  # plan 20, task 7
 
 
 @pytest.fixture
@@ -54,8 +54,3 @@ def test_readme_names_every_command(commands):
     missing = [command for command in commands if f"thalamus {command}" not in readme]
     assert not missing, "README.md does not name: " + ", ".join(f"thalamus {c}" for c in missing)
 
-
-def test_no_included_set_in_docs():
-    found = [f"{path.relative_to(ROOT)}: {pat} -> {hint}" for path in DOCS for pat, hint in GONE.items()
-             if re.search(pat, path.read_text(encoding="utf-8"))]
-    assert not found, "\n".join(found)

@@ -3,18 +3,14 @@ import tomllib
 from pathlib import Path
 
 from thalamus.core.config import load_config
-from thalamus.core.registry import _builders
+from thalamus.core.registry import source_models
 from thalamus.core.resolve import read_includes, resolve
 from thalamus.core.search_all import SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
-from thalamus.sources.hindsight.config import HindsightConfig
-from thalamus.sources.lightrag.config import LightRagConfig
-from thalamus.sources.wiki.config import WikiConfig
 
 EXAMPLE = Path(__file__).parents[1] / "config.example.toml"
 PLACEHOLDER = "replace-with-the-hash-from-thalamus-token-new"
 
-MODELS = {"hindsight": HindsightConfig, "wiki": WikiConfig, "lightrag": LightRagConfig}  # source kind -> its section
 # "# key = value" and "# [table]" lose their "# "; prose (and a key's continuation lines) stays a comment.
 COMMENTED_KEY = re.compile(r"^# ?(\[[a-z_.]+\]|[a-z_]+ = .*)$")
 # What still looks like a commented key or table after the substitution: one COMMENTED_KEY missed.
@@ -36,16 +32,12 @@ def example(tmp_path):
     return load_config(write_with_hashes(tmp_path, EXAMPLE.read_text(encoding="utf-8")), env={})
 
 
-def test_every_source_kind_has_its_model_here():
-    assert set(MODELS) == set(_builders())  # a new kind in the registry needs its model above
-
-
 def test_example_config_resolves(tmp_path):
     resolved = resolve(example(tmp_path), [])
     assert [spec.name for spec in resolved.specs] == ["facts_wiki", "hindsight", "stories"]
     assert resolved.warnings == ()
     for spec in resolved.specs:  # every resolved section against the model its builder validates it with
-        MODELS[spec.kind](**spec.section)
+        source_models()[spec.kind](**spec.section)
 
 
 def test_example_config_sections_are_valid(tmp_path):
@@ -75,7 +67,7 @@ def test_example_loads_with_every_commented_key_enabled(tmp_path, monkeypatch):
     resolved = resolve(config, included)
     assert {spec.name for spec in resolved.specs} == {"facts_wiki", "hindsight", "agent_wiki", "stories"}
     for spec in resolved.specs:
-        MODELS[spec.kind](**spec.section)
+        source_models()[spec.kind](**spec.section)
     raw = tomllib.loads(text)
     SemanticConfig(**raw["semantic"])
     SearchAllConfig(**raw["search_all"])
