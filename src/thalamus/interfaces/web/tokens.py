@@ -1,12 +1,12 @@
-"""The page "Access" (GET /access): every user's tokens, with "Delete", and above them the select of the client
-(Claude Code, Claude Desktop, Hermes Agent, another) whose "Create" opens the form that makes one inline
-(GET /access?add=<kind>: user, name and `wait`, each with its default).
+"""The page "Access" (GET /access): every user's tokens, with "Delete", and under them per client (Claude Code, Claude
+Desktop, Hermes Agent, another) the form that makes one, folded under "Connect …" (user, name and `wait`, each with
+its default; new_form).
 
 A new token is shown once, on top of the page that answers its form (POST /access/new, `Cache-Control: no-store`), with
 the snippets that connect the client (snippets); the page lists only user, name, kind, `wait` and its times. The token
 is never logged, never in a URL and never stored: the database holds its SHA-256 (UserDb.add_token). Deleting a token
 (POST /access/<user>/<name>/delete) locks it out: the MCP server checks the database on every request, so the client is
-refused from its next one. A refused form comes back with status 400, its inputs and the message.
+refused from its next one. A refused form comes back unfolded with status 400, its inputs and the message.
 
 As on the other pages, the data comes from functions without a request (token_rows, new_form); the routes check,
 save and render."""
@@ -15,7 +15,6 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
-from datetime import datetime
 from typing import Any
 
 from starlette.exceptions import HTTPException
@@ -31,7 +30,6 @@ from thalamus.interfaces.web.snippets import DEFAULT_WAIT, KINDS, snippets
 from thalamus.interfaces.web.state import web_state
 
 NO_STORE = {"Cache-Control": "no-store"}  # the answer that shows a token: never kept by the browser
-AT = "new-token"  # the anchor of the open form and the place of its message
 
 
 @dataclass(frozen=True)
@@ -42,26 +40,16 @@ class TokenView:
     name: str
     kind: str
     wait: str  # "40s"; "" = wait until the end
-    created: str  # local time, to the minute
-    last_used: str  # "" = never
+    created: str  # ISO time of the database (the template writes it in local time: local_time)
+    last_used: str  # likewise; "" = never
 
 
 def _seconds(wait: float | None) -> str:
     return "" if wait is None else f"{wait:g}s"
 
 
-def _when(stamp: str | None) -> str:
-    """An ISO time of the database in local time, to the minute; "" for none."""
-    if not stamp:
-        return ""
-    try:
-        return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M")
-    except ValueError:
-        return stamp
-
-
 def _view(row: TokenRow) -> TokenView:
-    return TokenView(row.user, row.name, row.kind, _seconds(row.wait), _when(row.created), _when(row.last_used))
+    return TokenView(row.user, row.name, row.kind, _seconds(row.wait), row.created or "", row.last_used or "")
 
 
 # --- the data of the page and its forms (no request; the template makes the texts) ---
@@ -73,13 +61,16 @@ def token_rows(db: UserDb) -> list[TokenView]:
 
 
 def new_form(db: UserDb, kind: str) -> dict[str, Any] | None:
-    """The form that makes a token of `kind`: the users to choose from, the first one chosen, the kind as the name,
-    the kind's default `wait`; None for an unknown kind."""
-    if kind not in KINDS:
-        return None
-    users = [user.name for user in db.users()]
+    """The form that makes a token of `kind`; None for an unknown kind."""
+    return _form_of([user.name for user in db.users()], kind) if kind in KINDS else None
+
+
+def _form_of(users: list[str], kind: str) -> dict[str, Any]:
+    """The form that makes a token of `kind`: the `users` to choose from, the first one chosen, the kind as the name,
+    the kind's default `wait`; `at` its anchor, the place of its message and the start of its ids."""
     return {
         "kind": kind,
+        "at": f"new-token-{kind}",
         "users": [(name, name) for name in users],
         "values": {"kind": kind, "user": users[0] if users else "", "name": kind, "wait": _seconds(DEFAULT_WAIT[kind])},
     }
@@ -109,31 +100,33 @@ def _page(
     *,
     status: int = 200,
     headers: Mapping[str, str] | None = None,
-    form_data: dict[str, Any] | None = None,
-    form: Form | None = None,
+    refused: Form | None = None,
     created: dict[str, Any] | None = None,
 ) -> Response:
-    """The page: the token just made on top (`created`), the open form (`form_data`, `form`), the list."""
+    """The page: the token just made on top (`created`), the list, and per kind its form (`refused` in place of its
+    kind's, unfolded)."""
+    db = web_state(request).db
+    users = [user.name for user in db.users()]
+    forms = []
+    for form_data in (_form_of(users, kind) for kind in KINDS):
+        form = refused if refused is not None and refused.at == form_data["at"] else None
+        forms.append((form_data, form or Form(form_data["values"], at=form_data["at"])))
     return render(
         request,
         "tokens.html",
         status=status,
         headers=headers,
         nav="tokens",
-        tokens=token_rows(web_state(request).db),
-        kinds=KINDS,
+        tokens=token_rows(db),
         deleted=request.query_params.get("deleted") == "1",
-        form_page=form_data,
-        form=form,
+        forms=forms,
+        refused=refused.at if refused is not None else "",
         created=created,
     )
 
 
 async def page(request: Request) -> Response:
-    """The page; `?add=<kind>` opens the form of that kind (an unknown kind opens none)."""
-    form_data = new_form(web_state(request).db, request.query_params.get("add", ""))
-    form = Form(form_data["values"], at=AT) if form_data is not None else None
-    return _page(request, form_data=form_data, form=form)
+    return _page(request)
 
 
 def _found(form_data: dict[str, Any] | None) -> dict[str, Any]:
@@ -170,9 +163,10 @@ async def create(request: Request) -> Response:
 
 
 def _refused(request: Request, form_data: dict[str, Any], refusal: Refusal, inputs: Mapping[str, str]) -> Response:
+    at = form_data["at"]
     shown = translated(request, refusal)
-    shown = replace(shown, at=AT) if shown is not None else None
-    return _page(request, status=400, form_data=form_data, form=Form({**form_data["values"], **inputs}, shown, AT))
+    shown = replace(shown, at=at) if shown is not None else None
+    return _page(request, status=400, refused=Form({**form_data["values"], **inputs}, shown, at))
 
 
 async def delete(request: Request) -> Response:

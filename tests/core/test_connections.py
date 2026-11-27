@@ -7,6 +7,7 @@ from thalamus.core.connections import (
     HindsightConnection,
     LightRagConnection,
     WikiConnection,
+    branch_name,
     clone_url,
     forge_urls,
     hindsight_mcp_url,
@@ -93,9 +94,28 @@ def test_wiki_connection_web_url_must_fit_forge():
     assert WikiConnection(web_url="https://gitlab.com/a/b/c", forge="gitlab")
 
 
-def test_wiki_connection_rejects_bad_branch_and_unknown_keys():
+# The same vectors as Spine's test of its rule (tests/test_config.py): both apps read one [wikis.<name>] block.
+BAD_BRANCHES = (
+    *("", "-x", "a..b", "a/", "/a", "a//b", ".a", "a/.b", "a.lock", "a/b.lock", "a.", "a~b", "a^b", "a:b"),
+    *("a?b", "a*b", "a[b", "a\\b", "a@{b", "@", "HEAD", "a\tb", "a\x7fb", "a b"),
+)
+GOOD_BRANCHES = ("main", "spine/team", "release-1.0", "feature/a_b", "Wiki", "release+1", "feat@x", "über")
+
+
+@pytest.mark.parametrize("bad", BAD_BRANCHES)
+def test_branch_name_refuses_what_git_refuses(bad):
+    with pytest.raises(ValueError, match="not a branch name"):
+        branch_name(bad)
     with pytest.raises(ValidationError):
-        WikiConnection(web_url="https://git.x/a/b", forge="forgejo", branch="-x")
+        WikiConnection(web_url="https://git.x/a/b", forge="forgejo", branch=bad)
+
+
+@pytest.mark.parametrize("good", GOOD_BRANCHES)
+def test_branch_name_takes_what_git_takes(good):
+    assert WikiConnection(web_url="https://git.x/a/b", forge="forgejo", branch=good).branch == good
+
+
+def test_wiki_connection_rejects_unknown_keys():
     with pytest.raises(ValidationError):
         WikiConnection(web_url="https://git.x/a/b", forge="forgejo", type="wiki")
 

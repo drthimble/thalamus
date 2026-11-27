@@ -1,9 +1,9 @@
 # Source: Wiki
 
 Adapter for a Markdown wiki in a git repository on a forge (Forgejo or GitLab). A source `[sources.<name>]` names
-its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `forge`,
-`branch` and the token (see "Configuration" in the main README). Each wiki of an included file becomes a read-only
-source of its own. Read tools always; write tools only with `mode` in an own source (see "Write tools").
+its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `forge`, `branch` and
+the token (see [docs/configuration.md](../../../../docs/configuration.md)). Each wiki of an included file becomes a
+read-only source of its own. Read tools always; write tools only with `mode` in an own source (see "Write tools").
 
 The connection's `web_url` and `forge` give the forge API address and the page links (`core.connections.forge_urls`):
 Forgejo `http(s)://<host>/<owner>/<repo>` → API `http(s)://<host>/api/v1/repos/<owner>/<repo>`, page links
@@ -24,9 +24,13 @@ Only Forgejo opens pull requests (`pr_only`).
 | `<name>_write(message, changes, base="")` | `mode = "direct_write"`, only for those with the source in `write`: commit, changed paths, validator issues |
 
 Pages with `status: draft` are downgraded to `unverified` (`trust_reason: "draft"`; never upgraded), in
-`list` too. Pages matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed and never
-written, but can be read by path. A page path (`read` and the write tools, `pages.page_path`) is a `.md`
-file inside the wiki: no `..`, no `.git` in any letter case (on a case-insensitive file system `.Git` is the
+`list` too. Pages matching `ignore` are neither indexed nor listed and never written, but can be read by path.
+The default (`["**/_*", "**/_*/**"]`) is a convention: a path segment starting with `_` is infrastructure, not a
+page (`_template.md`, `_meta/review.md` that Spine writes, a forge's `_Sidebar.md`); `SCHEMA.md` stays searchable,
+since agents need the schema to search and to write. A set `ignore` replaces the default: keep `"**/_*", "**/_*/**"`
+in your own list. With them, `_…` paths of an agent wiki are neither listed nor writable. A page path (`read` and the
+write tools, `pages.page_path`)
+is a `.md` file inside the wiki: no `..`, no `.git` in any letter case (on a case-insensitive file system `.Git` is the
 repository's own directory), no control or format characters (Unicode Cc, Cf, Cs, Zl, Zp); `./`, `//` and a
 leading `/` are normalized away.
 
@@ -39,7 +43,7 @@ leading `/` are normalized away.
   `<name>.clone` first and then moved into place, so a killed clone is never adopted. The first
   sync of a process adopts an existing clone only if `HEAD` and `origin/<branch>` resolve and
   `remote.origin.url` equals `<web_url>.git`; otherwise it is deleted and cloned again. `last_sync` of an
-  adopted clone is the time of our marker `.git/kp-synced` (last successful sync; an internal name kept from V1).
+  adopted clone is the time of our marker `.git/thalamus-synced` (last successful sync).
 - Before a tool call: if the last attempt is older than `pull_ttl`, `git fetch` (15 s; a clone gets
   120 s) and `git reset --hard refs/remotes/origin/<branch>` under a lock; concurrent calls wait for
   that one pull. A sync runs to its end even if the tool call that started it is cancelled; only
@@ -50,8 +54,9 @@ leading `/` are normalized away.
 - Git runs isolated: no system/global config, no prompts, `-c credential.helper=`, no redirects
   (`http.followRedirects=false`), `GIT_CEILING_DIRECTORIES` (git never searches above the mirror).
   The token (`token_env`/`token_file` of the source or else of its connection, optional without a write `mode`)
-  travels only as `http.extraHeader` (`Authorization: Basic base64("kp:" + token)`, see `repo.auth_header`; the
-  user name `kp` is an internal name kept from V1), never in a URL, `.git/config` or the process list.
+  travels only as `http.extraHeader` (`Authorization: Basic base64("thalamus:" + token)`, see `repo.auth_header`;
+  Forgejo and GitLab take the user from the token, not from the name), never in a URL, `.git/config` or the process
+  list.
 - A missing or wrong token shows in the log as `could not read Username … terminal prompts disabled`
   (git has no prompt to fall back to), not as 401.
 - Run `thalamus smoke` only after the server logged `<name>: indexed N pages …`: two processes working on
@@ -155,9 +160,17 @@ age: the source's `purpose` tells agents how to read `updated`. With a write `mo
 outside the clone or the network. Heading anchors are checked the way the forge builds them: `anchors =
 "forgejo"` (default) or `"gitlab"`. `skip_rules` in `[types.<t>]` lists issue codes not reported for pages of
 that type (an unknown code is a schema error; index pages have no type). `managed_by = "spine"` marks a wiki
-that the knowledge-pipeline (Spine) writes. `ignore` in
+that Spine writes. `ignore` in
 `wiki-schema.toml` affects the validator and, with a write `mode`, the write tools (those paths are never written);
 for search, read and list only the source's own `ignore` (config) counts.
+
+Facts are list items with a bold key: `- **Key**: Value` (or `* `), optionally as a task item with `[ ]`, `[x]` or
+`[X]` before the key. Spine writes the hard facts of its chat files so, with front matter `updated: "<YYYY-MM-DD>"`
+(the date of the chat's last message): ``- [ ] **<topic> <key>**: `<value>` (<kind>; <scope>; <status>; <origin>)``.
+The key is the bold text without a trailing colon, the value the rest of the line as written (backticks and the
+group in parentheses included); the first item with a key wins, items in fenced code do not count. `read` returns
+them as `meta.facts`; the `keys` of a `[types.<t>]` in `wiki-schema.toml` warn (`KEYS`, case ignored) when an
+expected key is missing.
 
 ## Wiki check
 

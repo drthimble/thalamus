@@ -4,6 +4,7 @@ panel under the page's head shows its result and the log lines of the check itse
 
 import asyncio
 import logging
+import re
 from pathlib import Path
 
 import httpx2
@@ -204,7 +205,7 @@ async def test_check_semantic_probes_both(make_web, login, post, fake_tei, monke
     assert "OK   embeddings" in panel and "OK   reranker" in panel and "passed" in panel
     assert fake_tei.count("embed") == 1 and fake_tei.count("rerank") == 1
     assert fake_tei.bodies[0]["input"] == ["thalamus check"]
-    assert 'data-card="check"' in (await client.get("/sources/search?open=settings-semantic")).text
+    assert 'data-card="check"' in (await client.get("/sources/search")).text
 
     fake_tei.down.add("rerank")
     await post(client, "/check/semantic", {"back": "/sources"})
@@ -240,21 +241,22 @@ async def test_sources_rows_have_check_buttons(make_web, login):
     page = (await client.get("/sources")).text
     assert 'action="/check/source/facts_wiki"' in page and 'action="/check/source/off"' not in page
     assert 'action="/check/semantic"' not in page and 'data-card="check"' not in page  # no check yet
-    assert 'action="/check/source/facts_wiki"' in (await client.get("/sources?open=source-facts_wiki")).text
-    assert "/check/" not in (await client.get("/sources/connections?open=connection-wikis-w")).text
+    assert "/check/" not in (await client.get("/sources/connections")).text
 
     _, client = await _open(make_web, login, TOML + SEMANTIC)
-    assert 'action="/check/semantic"' in (await client.get("/sources/search")).text
-    assert 'action="/check/semantic"' in (await client.get("/sources/search?open=settings-semantic")).text
-    search_all = (await client.get("/sources/search?open=settings-search_all")).text
-    assert search_all.count('action="/check/') == 1  # only the row of [semantic]: [search_all] has none
+    page = (await client.get("/sources/search")).text
+    assert page.count('action="/check/') == 1 and 'action="/check/semantic"' in page  # [search_all] has none
 
 
 async def test_panel_has_the_hooks_of_app_js(make_web, login, post):
-    """app.js keeps the output open across the poll and holds the poll while text in the panel is selected: it finds
-    the panel by its id and the output by its class."""
+    """app.js keeps the output open across the poll, holds the poll while text in the panel is selected, its "Copy"
+    is in use or its "Output" pressed, and says a new state in the live region beside the panel while the check runs:
+    it finds the panel by its id, the output by its class, the state by data-state and the region by its id."""
     script = (Path(check.__file__).parent / "static" / "app.js").read_text(encoding="utf-8")
     assert 'getElementById("check")' in script and '"#check details.run-out"' in script
+    assert '"#check [data-copy]:hover"' in script and '"#check [data-copied]"' in script
+    assert '"#check details.run-out > summary"' in script
+    assert 'getElementById("check-live")' in script and '"#check [data-state]"' in script
     entered, release = asyncio.Event(), asyncio.Event()
 
     async def smoke(source):
@@ -268,8 +270,13 @@ async def test_panel_has_the_hooks_of_app_js(make_web, login, post):
     running = (await client.get("/check")).text
     assert '<section class="card run" id="check"' in running and '<details class="run-out">' in running
     assert 'hx-get="/check"' in running
+    page = (await client.get("/sources")).text
+    state_text = re.search(r'<div class="run-state" data-state>([^<]*)</div>', page).group(1)
+    live = f'<div class="sr" id="check-live" role="status" aria-live="polite">{state_text}</div>'
+    assert state_text.startswith("running · started ") and live in page
     release.set()
     await _finished(state, client)
+    assert 'id="check-live"' not in (await client.get("/sources")).text  # only while the check runs
 
 
 async def test_check_on_a_refused_form_returns_to_its_tab(make_web, login, post):

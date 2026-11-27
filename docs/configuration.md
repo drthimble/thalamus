@@ -1,0 +1,93 @@
+# Configuration
+
+One TOML file: **connections** say where data lives, **sources** what Thalamus offers from it. The key reference is
+[`config.example.toml`](../config.example.toml): it explains every key, with its default. Under `thalamus app` the
+page Sources edits the file and keeps your comments ([app.md](app.md)); under `thalamus serve` you edit it by hand.
+Either way a change takes effect while Thalamus runs ([architecture.md](architecture.md), "The live state").
+
+The own file is strict: an unknown section or key is an error. In short:
+
+```toml
+include = ["~/Library/Application Support/spine/spine.toml"]
+
+[server]
+port = 8700
+
+[wikis.facts]
+web_url = "https://git.example.com/tcgoellnitz/facts"
+forge = "forgejo"
+token_env = "FACTS_WIKI_TOKEN"
+
+[hindsight.mini]
+url = "http://hindsight:8888"
+token_file = "secrets/hindsight-token"
+
+[sources.facts_wiki]
+wiki = "facts"
+trust = "curated"
+purpose = """Authoritative, human-curated current facts: …"""
+
+[sources.hindsight]
+hindsight = "mini"
+bank = "knowledge"
+purpose = """Long-term memory distilled from all AI chats: …"""
+
+[sources.team_homelab]    # overrides a source derived from the included file
+trust = "selected"
+```
+
+## Connections
+
+- `[wikis.<name>]`: `web_url` (the repository's page on the forge; the API address, the page links and the clone
+  address `<web_url>.git` derive from it, no SSH), `forge` (`forgejo` or `gitlab`),
+  `branch` (default `main`), a token (optional for a public repository), `description` (optional).
+- `[hindsight.<name>]`: `url` (the server; each source's MCP address `<url>/mcp/<bank>/` is derived), a token
+  (optional).
+- `[lightrag.<name>]`: `url` (the API base), a token (optional).
+
+Spine's `spine.toml` uses the same `[wikis.*]` and `[hindsight.*]` blocks (a shared contract), so one block serves
+both programs.
+
+## Sources
+
+A source `[sources.<name>]` names exactly one connection: `wiki = "<name>"`, `hindsight = "<name>"` with `bank`, or
+`lightrag = "<name>"` with an optional `workspace`. `purpose` is the hand-curated routing text agents read; unset,
+the kind's default applies (a wiki's depends on its trust: curated facts, or else unreviewed notes). `trust`
+defaults to `curated` for a wiki, `conversational` for Hindsight, `selected` for LightRAG. A source's own token
+replaces its connection's; `enabled = false` switches it off. The other keys depend on the kind (`pull_ttl`,
+`ignore`, `mode`, `explore`, `timeout`, …): see the example and the README of each kind under
+`src/thalamus/sources/`. A source whose connection is missing is skipped with a warning.
+
+- Names of connections, sources and clients: `[a-z][a-z0-9_]{0,39}`. A source's name prefixes its tools.
+- Secrets never go into the file: a token is `token_file` or `token_env` (`embed_token_*` and `rerank_token_*` in
+  `[semantic]`), and a URL with credentials is refused. A relative `token_file` counts from the directory of the
+  file it stands in.
+- A write `mode` (`pr_only`, `direct_write`) exists only for own wiki sources, see "Wiki write tools" in
+  [tools.md](tools.md). A wiki whose `wiki-schema.toml` says `managed_by = "spine"` (a Spine wiki) is never written.
+
+## Included files
+
+`include` lists other files (Spine's `spine.toml`); `~` and paths relative to the own file work. From an included
+file Thalamus reads only `[wikis.*]`, `[hindsight.*]` and the `hindsight` + `bank` pairs of `[sinks.*]`; everything
+else, unknown keys inside these blocks too, is passed over, and its own `include` as well.
+
+- Each included wiki and each Hindsight bank becomes a source: named like the wiki, or like the first sink naming
+  the bank; trust `conversational`, read only, the connection's token, a purpose from a template.
+- A block with an invalid value drops alone, with a warning. Keys Thalamus does not read are passed over.
+- An own connection or source of the same name wins, with a warning. An own source may use an included connection
+  (a second bank on Spine's Hindsight server).
+- A `[sources.<name>]` without a connection key overrides a derived source. It may set only `trust`, `purpose`,
+  `enabled` and its token; other keys are an error. One that names no derived source is a warning.
+- A missing or broken included file is a warning, never an error.
+
+## Server, search and clients
+
+- `[server]`: `name` (the MCP server name clients see, default `thalamus`), `host`, `port`, `log_queries` and the
+  job limits (`job_ttl`, `max_running_jobs`, `max_jobs`; see [clients.md](clients.md)). It takes effect at the next
+  start, except `log_queries`, which takes effect at once.
+- `[semantic]` (optional): the embedding server and the reranker for the wiki search by meaning and for
+  `memory_search_all`.
+- `[search_all]` (optional, needs `[semantic]`): the tool `memory_search_all` ([tools.md](tools.md)).
+- `[clients.<name>]` (only `thalamus serve`): `token_sha256` from `thalamus token new <client>`, the rights `read`,
+  `write`, `max_trust` ([architecture.md](architecture.md), "Rights") and optionally `wait`. Under `thalamus app`
+  users, groups and tokens live in the instance's database instead, and `[clients.*]` is passed over.

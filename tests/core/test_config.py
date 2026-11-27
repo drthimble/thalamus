@@ -106,16 +106,6 @@ def test_relative_config_path_is_made_absolute(tmp_path, monkeypatch):
     assert cfg.include == ((tmp_path / "spine.toml").resolve(),)
 
 
-def test_type_key_is_gone(tmp_path):
-    with pytest.raises(ConfigError, match="type"):
-        load(tmp_path, '[sources.x]\ntype="wiki"\npurpose="p"\n')
-
-
-def test_type_key_is_gone_also_beside_a_connection(tmp_path):
-    with pytest.raises(ConfigError, match="'type'"):
-        load(tmp_path, '[sources.x]\nwiki="w"\ntype="wiki"\npurpose="p"\n')
-
-
 def test_override_may_set_only_labels_and_token(tmp_path):
     load(tmp_path, '[sources.team]\ntrust="selected"\nenabled=false\n')  # ok
     with pytest.raises(ConfigError, match="pull_ttl"):

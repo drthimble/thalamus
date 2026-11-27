@@ -1,13 +1,13 @@
-"""The forms of the page "Sources" (plan 16, task 9; inline since plan 20): own connections, own sources with their
-generated "Advanced" part (fields.advanced_fields) and overrides of included sources. A form opens in its tab of the
-page (sources_page.open_form, `?add=`/`?open=`); its POST routes are here.
+"""The forms of the page "Sources" (plan 16, task 9): own connections, own sources with their generated "Advanced"
+part (fields.advanced_fields) and overrides of included sources. Each folds under its row in its tab of the page, the
+forms that add one under the list (tab_forms); their POST routes are here.
 
 A save changes only the own file (state.instance.config_path, never an included one), under state.edit_lock: the change
 is applied to the file read afresh, probe-loaded against the live state's included files, written atomically
 (ConfigEditor), and the live state reloads; then back to the entry's tab at its anchor (`?saved=1`: the page says
-whether the reload took it). A refusal shows the tab again with that form open (sources_render.render_tab), status 400,
-the inputs and the message, and the file stays as it was. A key whose value equals the default is left out of the file,
-so the default applies.
+whether the reload took it). A refusal shows the tab again with that form unfolded (sources_render.render_tab),
+status 400, the inputs and the message, and the file stays as it was. A key whose value equals the default is left out
+of the file, so the default applies.
 
 Tokens: `token_mode` keeps the token, takes a pasted one, names an environment variable or sets none. A pasted token
 goes to `secrets/<table>-<name>-token` (write_secret) once the probe has accepted the draft, right before the file is
@@ -46,7 +46,7 @@ from thalamus.core.toml_edit import ConfigEditor, probe_config, remove_table, se
 from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
 from thalamus.interfaces.web.sources import FORGE_NAMES, env_name, source_token
-from thalamus.interfaces.web.sources_render import OpenForm, Tab, render_tab
+from thalamus.interfaces.web.sources_render import EntryForm, Tab, render_tab
 from thalamus.interfaces.web.state import WebState, web_state
 
 NEW = "new"  # the last part of the address a new entry's form posts to (with the field `new`)
@@ -309,6 +309,26 @@ def override_page(stand: Stand, name: str) -> dict[str, Any] | None:
     }
 
 
+def tab_forms(stand: Stand, tab: Tab) -> dict[str, EntryForm]:
+    """The forms of the tab Connections or Sources by anchor: each own connection's or each source's (an own one's,
+    else the override of an included one), then per kind the one that adds an entry. Not those of the tab Search &
+    server, which come from settings_edit.settings_forms (it imports this module, not the other way round): for that
+    tab this returns {}, so its refusals pass `forms=` to _refused."""
+    pages: dict[str, dict[str, Any] | None] = {}
+    if tab == "connections":
+        for kind in CONNECTION_KINDS:
+            for name in stand.config.connections.get(kind, {}):
+                pages[f"connection-{kind}-{name}"] = connection_page(stand, kind, name)
+        for kind in CONNECTION_KINDS:
+            pages[f"new-connection-{kind}"] = connection_page(stand, kind, None)
+    elif tab == "sources":
+        for name in dict.fromkeys([*stand.sources, *stand.config.sources]):
+            pages[f"source-{name}"] = source_page(stand, name) or override_page(stand, name)
+        for kind in TABLE:
+            pages[f"new-source-{kind}"] = source_page(stand, None, kind)
+    return {at: EntryForm(at, page, Form(page["values"], at=at)) for at, page in pages.items() if page is not None}
+
+
 # --- saving ---
 
 
@@ -362,13 +382,17 @@ async def _refused(
     refusal: Refusal,
     inputs: Mapping[str, str] | None = None,
     prefixes: tuple[str, ...] = ("",),
+    forms: dict[str, EntryForm] | None = None,
 ) -> Response:
-    """The tab `tab` with this form open at `at`, refused: status 400, the inputs filled in again (never a pasted
-    token of `prefixes`) and the message in the request's language at the form."""
+    """The tab `tab` with this form unfolded at `at`, refused: status 400, the inputs filled in again (never a pasted
+    token of `prefixes`) and the message in the request's language at the form; `forms` the tab's other forms
+    (tab_forms by default)."""
     values = {**page["values"], **(_inputs(inputs, prefixes) if inputs is not None else {})}
     shown = translated(request, refusal)
     shown = replace(shown, at=at) if shown is not None else None
-    return await render_tab(request, tab, OpenForm(at, page, Form(values, shown, at)), status=400)
+    if forms is None:
+        forms = tab_forms(web_state(request).live.current, tab)
+    return await render_tab(request, tab, forms, EntryForm(at, page, Form(values, shown, at)), status=400)
 
 
 def _found(page: dict[str, Any] | None) -> dict[str, Any]:
@@ -405,7 +429,7 @@ async def save_connection(request: Request) -> Response:
     form = await _form(request)
     new = form.get("new") == "1"
     page = _found(connection_page(stand, kind, None if new else path_name))
-    at = "new-connection" if new else f"connection-{kind}-{path_name}"
+    at = f"new-connection-{kind}" if new else f"connection-{kind}-{path_name}"
 
     async def refused(refusal: Refusal) -> Response:
         return await _refused(request, "connections", at, page, refusal, form)
@@ -494,7 +518,7 @@ async def save_source(request: Request) -> Response:
     new = form.get("new") == "1"
     page = _found(source_page(stand, None, form.get("kind", "")) if new else source_page(stand, path_name))
     kind = page["kind"]
-    at = "new-source" if new else f"source-{path_name}"
+    at = f"new-source-{kind}" if new else f"source-{path_name}"
 
     async def refused(refusal: Refusal) -> Response:
         return await _refused(request, "sources", at, page, refusal, form)
@@ -546,7 +570,7 @@ async def _reset(
         flat.pop(key, None)
         set_table(doc, ["sources", name], nest(flat))
 
-    return await _save(request, change, _Pending(), f"/sources?saved=1&open=source-{name}#advanced", refused)
+    return await _save(request, change, _Pending(), f"/sources?saved=1#source-{name}", refused)
 
 
 async def delete_source(request: Request) -> Response:

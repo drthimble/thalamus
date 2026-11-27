@@ -46,30 +46,6 @@ class CallLog:
         self.path.replace(self.path.with_name(f"{self.path.name}.1"))
 
 
-def read_recent(path: Path, limit: int = 500) -> list[dict[str, Any]]:
-    """The latest `limit` entries of the call log at `path`, newest first: from the file and, when it holds fewer,
-    from `<name>.1`, the newest rotated one (no older one is read). A line that is not a JSON object (cut off by a
-    crash, edited by hand) is skipped; a missing file gives nothing."""
-    entries: list[dict[str, Any]] = []
-    for file in (path, path.with_name(f"{path.name}.1")):
-        if len(entries) >= limit:
-            break
-        try:
-            text = file.read_text(encoding="utf-8", errors="replace")
-        except FileNotFoundError:
-            continue
-        for line in reversed(text.split("\n")):  # not splitlines(): it also splits on other separators
-            try:
-                entry = json.loads(line)
-            except ValueError:
-                continue
-            if isinstance(entry, dict):
-                entries.append(entry)
-                if len(entries) >= limit:
-                    break
-    return entries
-
-
 def rotated_lines(path: Path) -> list[str]:
     """The lines of the log at `path` (the call log or the app log), oldest first: from `<name>.1`, the newest rotated
     one (no older one is read), then from the file; empty ones dropped. A missing file gives nothing; another OSError
@@ -86,7 +62,7 @@ def rotated_lines(path: Path) -> list[str]:
 
 def read_all(path: Path) -> list[dict[str, Any]]:
     """Every entry of the call log at `path`, oldest first (rotated_lines). A line that is not a JSON object is
-    skipped and a missing file gives nothing, as in read_recent; another OSError is raised."""
+    skipped (cut off by a crash, edited by hand) and a missing file gives nothing; another OSError is raised."""
     entries: list[dict[str, Any]] = []
     for line in rotated_lines(path):
         try:

@@ -10,6 +10,7 @@ import tomllib
 
 from fakes import FakeSource
 from markupsafe import escape
+from pages import duplicate_ids, fold_of, folds, open_folds
 
 from thalamus.core.config import optional_secret
 from thalamus.core.envelope import Trust
@@ -49,6 +50,8 @@ NEW_WIKI = {
     "description": "",
     "token_mode": "none",
 }
+KINDS = ("wiki", "hindsight", "lightrag")  # the kinds of a source, as the forms that add one come
+TABLES = ("wikis", "hindsight", "lightrag")  # those of a connection
 HS = {"connection": "mini", "bank": "knowledge", "purpose": "Memory.", "trust": "", "enabled": "true"}
 
 
@@ -75,14 +78,15 @@ async def _open(make_web, login, toml=TOML, **kwargs):
 
 async def test_create_connection_and_source(make_web, login, post):
     state, client, _ = await _open(make_web, login)
-    form = await client.get("/sources/connections?add=wikis")
-    assert form.status_code == 200 and 'name="web_url"' in form.text
-    assert 'action="/sources/connection/wikis/new#' in form.text
-    assert '<option value="forgejo" selected>Forgejo</option><option value="gitlab">GitLab</option>' in form.text
+    page = await client.get("/sources/connections")
+    form = fold_of(page.text, "new-connection-wikis")
+    assert page.status_code == 200 and 'name="web_url"' in form
+    assert 'action="/sources/connection/wikis/new#new-connection-wikis"' in form
+    assert '<option value="forgejo" selected>Forgejo</option><option value="gitlab">GitLab</option>' in form
     r = await post(client, "/sources/connection/wikis/new", NEW_WIKI)
     assert r.status_code == 303 and r.headers["location"] == "/sources/connections?saved=1#connection-wikis-team2"
-    page = await client.get("/sources?add=wiki")
-    assert page.status_code == 200 and '<option value="team2"' in page.text and 'name="adv.pull_ttl"' in page.text
+    form = fold_of((await client.get("/sources")).text, "new-source-wiki")
+    assert '<option value="team2"' in form and 'name="adv.pull_ttl"' in form
     source = {"new": "1", "kind": "wiki", "name": "team2_wiki", "connection": "team2", "purpose": "Team wiki."}
     r = await post(client, "/sources/source/new", {**source, "trust": "", "enabled": "true", "mode": "read"})
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-team2_wiki"
@@ -98,14 +102,13 @@ async def test_create_connection_and_source(make_web, login, post):
 
 async def test_source_purpose_default(make_web, login, post):
     state, client, _ = await _open(make_web, login, toml=TOML + '\n[lightrag.books]\nurl = "http://rag:9621"\n')
-    form = (await client.get("/sources?add=wiki")).text
-    assert f'placeholder="{escape(CURATED_PURPOSE)}"' in form  # the default for the default trust
-    form = (await client.get("/sources?add=lightrag")).text
-    assert f'placeholder="{escape(LIGHTRAG_PURPOSE)}"' in form
+    page = (await client.get("/sources")).text
+    assert f'placeholder="{escape(CURATED_PURPOSE)}"' in fold_of(page, "new-source-wiki")  # the default trust's
+    assert f'placeholder="{escape(LIGHTRAG_PURPOSE)}"' in fold_of(page, "new-source-lightrag")
     base = {"connection": "w", "trust": "unverified", "enabled": "true", "mode": "read"}
     r = await post(client, "/sources/source/facts_wiki", {**base, "purpose": ""})  # empty: the default
     assert r.status_code == 303 and "purpose" not in _doc(state)["sources"]["facts_wiki"]
-    form = (await client.get("/sources?open=source-facts_wiki")).text
+    form = fold_of((await client.get("/sources")).text, "source-facts_wiki")
     assert f'placeholder="{escape(NOTES_PURPOSE)}"' in form  # the default for its trust
     r = await post(client, "/sources/source/facts_wiki", {**base, "purpose": NOTES_PURPOSE})  # equal: left out
     assert r.status_code == 303 and "purpose" not in _doc(state)["sources"]["facts_wiki"]
@@ -166,7 +169,7 @@ async def test_pasted_token_goes_to_secrets(make_web, login, post):
     if os.name != "nt":
         assert stat.S_IMODE(secret.stat().st_mode) == 0o600
     assert _doc(state)["wikis"]["team2"]["token_file"] == "secrets/wikis-team2-token"
-    form = (await client.get("/sources/connections?open=connection-wikis-team2")).text
+    form = fold_of((await client.get("/sources/connections")).text, "connection-wikis-team2")
     page = (await client.get("/sources")).text
     assert "tok-xyz" not in form and "tok-xyz" not in page and 'value="keep" selected' in form
     # A refused form with a pasted token never shows it again either.
@@ -213,8 +216,7 @@ async def test_override_included_source(make_web, login, post):
     state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
     spine = (path.parent / "spine.toml").read_bytes()
     default = state.live.current.sources["team"].purpose
-    form = await client.get("/sources?open=source-team")
-    assert form.status_code == 200 and "as included: conversational" in form.text
+    assert "as included: conversational" in fold_of((await client.get("/sources")).text, "source-team")
     data = {"trust": "curated", "purpose": default, "enabled": "true", "token_mode": "none"}
     r = await post(client, "/sources/override/team", data)
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-team"
@@ -229,19 +231,46 @@ async def test_disable_and_reenable_included_source(make_web, login, post):
     r = await post(client, "/sources/override/team", {**data, "enabled": "false"})
     assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"enabled": False}
     assert "team" not in state.live.current.sources
-    assert (await client.get("/sources?open=source-team")).status_code == 200  # disabled, still editable
+    assert 'data-entry="source-team"' in (await client.get("/sources")).text  # disabled, still editable
     r = await post(client, "/sources/override/team", {**data, "enabled": "true"})
     assert r.status_code == 303 and "team" not in _doc(state)["sources"]  # an empty override is gone
     assert "team" in state.live.current.sources
 
 
+async def test_delete_override_returns_to_the_included_source(make_web, login, post):
+    toml = WITH_SPINE + '\n[sources.team]\ntrust = "curated"\nenabled = false\n'
+    state, client, path = await _open(make_web, login, toml=toml, files={"spine.toml": SPINE})
+    spine = (path.parent / "spine.toml").read_bytes()
+    assert "team" not in state.live.current.sources
+    form = fold_of((await client.get("/sources")).text, "source-team")
+    assert 'action="/sources/override/team/delete#source-team"' in form
+    r = await post(client, "/sources/override/team/delete")
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1"
+    assert "team" not in _doc(state)["sources"] and (path.parent / "spine.toml").read_bytes() == spine
+    assert state.live.current.sources["team"].trust is Trust.CONVERSATIONAL  # the included trust again
+    form = fold_of((await client.get("/sources")).text, "source-team")
+    assert "/sources/override/team/delete" not in form  # nothing left to delete
+
+
+async def test_delete_override_refused_when_the_name_became_an_own_source(make_web, login, post):
+    toml = WITH_SPINE + '\n[sources.team]\ntrust = "curated"\n'
+    state, client, path = await _open(make_web, login, toml=toml, files={"spine.toml": SPINE})
+    # changed behind the page's back: now an own source of that name
+    path.write_text(WITH_SPINE + '\n[sources.team]\nwiki = "w"\npurpose = "Own."\n', encoding="utf-8")
+    before = path.read_bytes()
+    r = await post(client, "/sources/override/team/delete")
+    assert r.status_code == 400 and "The file has changed" in r.text and path.read_bytes() == before
+
+
 async def test_reset_advanced_field_removes_key(make_web, login, post):
     toml = TOML + 'timeout = "5s"\n\n[sources.hs.explore]\ntimeout = "30s"\n'
     state, client, path = await _open(make_web, login, toml=toml)
-    form = (await client.get("/sources?open=source-hs")).text
-    assert 'name="reset" value="explore.timeout"' in form and 'value="30s"' in form and "Default: 1m" in form
+    form = fold_of((await client.get("/sources")).text, "source-hs")
+    assert '<form id="source-hs-reset"' in form  # the ids of a form start with its anchor
+    assert 'form="source-hs-reset" name="reset" value="explore.timeout"' in form
+    assert 'value="30s"' in form and "Default: 1m" in form
     r = await post(client, "/sources/source/hs", {"reset": "explore.timeout"})
-    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-hs#advanced"
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-hs"  # the row: every browser
     hs = _doc(state)["sources"]["hs"]
     assert "explore" not in hs and hs["timeout"] == "5s" and hs["purpose"] == "Memory."
     r = await post(client, "/sources/source/hs", {"reset": "purpose"})
@@ -253,8 +282,7 @@ async def test_delete_own_source(make_web, login, post):
     r = await post(client, "/sources/source/facts_wiki/delete")
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1"
     assert "facts_wiki" not in _doc(state)["sources"] and "facts_wiki" not in state.live.current.sources
-    gone = await client.get("/sources?open=source-facts_wiki")
-    assert gone.status_code == 200 and "data-open=" not in gone.text  # a deleted entry opens nothing
+    assert 'data-entry="source-facts_wiki"' not in (await client.get("/sources")).text
 
 
 async def test_delete_connection(make_web, login, post):
@@ -315,25 +343,25 @@ async def test_post_without_session_changes_nothing(make_web, post):
 
 async def test_source_form_shows_advanced_part_and_links(make_web, login):
     state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
-    form = (await client.get("/sources?open=source-hs")).text
+    page = (await client.get("/sources")).text
+    form = fold_of(page, "source-hs")
     assert '<select name="adv.explore.prefer_observations"' in form and "Default: true" in form
     assert 'placeholder="1m"' in form and "Time limit of a reflect." in form and "Default (conversational)" in form
     assert 'action="/sources/source/hs/delete#' in form
-    german = (await client.get("/sources?open=source-hs", headers={"Accept-Language": "de"})).text
+    german = fold_of((await client.get("/sources", headers={"Accept-Language": "de"})).text, "source-hs")
     assert "Erweitert" in german and "Vorgabe: 1m" in german
-    page = (await client.get("/sources")).text
-    assert 'href="/sources?open=source-hs#source-hs"' in page and 'href="/sources?open=source-team#source-team"' in page
+    assert "source-team" in folds(page)  # an included source: its override
     page = (await client.get("/sources/connections")).text
-    assert 'href="/sources/connections?open=connection-hindsight-mini#connection-hindsight-mini"' in page
-    assert '<option value="wikis">Wiki</option>' in page
-    assert "open=connection-wikis-team" not in page  # an included connection has no form
+    assert "connection-hindsight-mini" in folds(page) and "new-connection-wikis" in folds(page)
+    assert "connection-wikis-team" not in folds(page)  # an included connection has no form
 
 
 async def test_override_shows_inherited_purpose_as_placeholder(make_web, login, post):
     state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
     inherited = state.live.current.sources["team"].purpose
-    form = (await client.get("/sources?open=source-team")).text
-    assert f'placeholder="{escape(inherited)}" aria-describedby="purpose-help"></textarea>' in form  # empty field
+    form = fold_of((await client.get("/sources")).text, "source-team")
+    empty_field = f'placeholder="{escape(inherited)}" aria-describedby="source-team-purpose-help"></textarea>'
+    assert empty_field in form
     assert "as included: conversational" in form
     r = await post(client, "/sources/override/team", {"trust": "", "purpose": "", "enabled": "", "token_mode": "none"})
     assert r.status_code == 303 and "team" not in _doc(state)["sources"]
@@ -343,16 +371,16 @@ async def test_override_token_via_connection(make_web, login):
     spine = SPINE + 'token_file = "spine-tok.txt"\n'
     files = {"spine.toml": spine, "spine-tok.txt": "t0psecret"}
     state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files=files)
-    form = (await client.get("/sources?open=source-team")).text
+    form = fold_of((await client.get("/sources")).text, "source-team")
     assert "Token: set through the connection" in form and "Token: not set" not in form and "t0psecret" not in form
-    german = (await client.get("/sources?open=source-team", headers={"Accept-Language": "de"})).text
+    german = fold_of((await client.get("/sources", headers={"Accept-Language": "de"})).text, "source-team")
     assert "über die Verbindung gesetzt" in german and "nicht gesetzt" not in german
 
 
 async def test_override_enabled_inherit_option(make_web, login, post):
     state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
-    form = (await client.get("/sources?open=source-team")).text
-    select = '<select name="enabled" aria-describedby="enabled-help">'
+    form = fold_of((await client.get("/sources")).text, "source-team")
+    select = '<select name="enabled" aria-describedby="source-team-enabled-help">'
     assert select + '<option value="" selected>as included: yes</option>' in form
     data = {"trust": "curated", "purpose": "", "token_mode": "none"}
     r = await post(client, "/sources/override/team", {**data, "enabled": ""})
@@ -361,20 +389,20 @@ async def test_override_enabled_inherit_option(make_web, login, post):
     assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated"}  # true is the default
     r = await post(client, "/sources/override/team", {**data, "enabled": "false"})
     assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated", "enabled": False}
-    form = (await client.get("/sources?open=source-team")).text
+    form = fold_of((await client.get("/sources")).text, "source-team")
     assert '<option value="false" selected>' in form
 
 
 async def test_token_texts(make_web, login):
     state, client, _ = await _open(make_web, login)
-    german = (await client.get("/sources?open=source-hs", headers={"Accept-Language": "de"})).text
+    german = fold_of((await client.get("/sources", headers={"Accept-Language": "de"})).text, "source-hs")
     assert ">Lokales Token</option>" in german and ">Aus Umgebungsvariable (Server)</option>" in german
     assert "Für die App auf diesem Rechner." in german and "eine Änderung braucht einen Neustart." in german
     assert "Ohne eigenes Token nimmt die Quelle das ihrer Verbindung." in german
-    english = (await client.get("/sources?open=source-hs")).text
+    english = fold_of((await client.get("/sources")).text, "source-hs")
     assert ">Local token</option>" in english and ">From an environment variable (server)</option>" in english
     de = {"Accept-Language": "de"}
-    connection = (await client.get("/sources/connections?open=connection-hindsight-mini", headers=de)).text
+    connection = fold_of((await client.get("/sources/connections", headers=de)).text, "connection-hindsight-mini")
     assert "Für die App auf diesem Rechner." in connection and "Ohne eigenes Token" not in connection
 
 
@@ -392,14 +420,14 @@ def test_token_prefix_writes_own_file():
     assert _token(keep, current, "semantic", "", _Pending(), prefix="embed_") == {"embed_token_env": "EMBED"}
 
 
-FORM_HELP = {  # a form's address -> the core fields that have a help line under them
-    "/sources/connections?add=wikis": ["web_url", "forge", "branch", "description"],
-    "/sources/connections?add=hindsight": ["url"],
-    "/sources/connections?add=lightrag": ["url"],
-    "/sources?add=wiki": ["connection", "trust", "enabled", "mode", "purpose"],
-    "/sources?add=hindsight": ["connection", "bank", "trust", "enabled", "purpose"],
-    "/sources?add=lightrag": ["connection", "workspace", "trust", "enabled", "purpose"],
-    "/sources?open=source-team": ["trust", "enabled", "purpose"],
+FORM_HELP = {  # a form's tab and anchor -> the core fields that have a help line under them
+    ("/sources/connections", "new-connection-wikis"): ["web_url", "forge", "branch", "description"],
+    ("/sources/connections", "new-connection-hindsight"): ["url"],
+    ("/sources/connections", "new-connection-lightrag"): ["url"],
+    ("/sources", "new-source-wiki"): ["connection", "trust", "enabled", "mode", "purpose"],
+    ("/sources", "new-source-hindsight"): ["connection", "bank", "trust", "enabled", "purpose"],
+    ("/sources", "new-source-lightrag"): ["connection", "workspace", "trust", "enabled", "purpose"],
+    ("/sources", "source-team"): ["trust", "enabled", "purpose"],
 }
 
 
@@ -407,72 +435,70 @@ async def test_every_core_field_has_its_help_line(make_web, login):
     toml = WITH_SPINE + '\n[lightrag.books]\nurl = "http://l:9621"\n'
     state, client, _ = await _open(make_web, login, toml=toml, files={"spine.toml": SPINE})
     for lang in ("en", "de"):
-        for address, keys in FORM_HELP.items():
-            page = (await client.get(address, headers={"Accept-Language": lang})).text
+        for (address, at), keys in FORM_HELP.items():
+            form = fold_of((await client.get(address, headers={"Accept-Language": lang})).text, at)
             for key in keys:
-                field = re.search(rf'name="{key}"[^>]*aria-describedby="([^"]*)"', page)
-                assert field and f"{key}-help" in field.group(1).split(), (lang, address, key)
-                line = re.search(rf'<span class="hint wide" id="{key}-help">([^<]+)</span>', page)
-                assert line and line.group(1).strip(), (lang, address, key)
-    page = (await client.get("/sources/connections?add=lightrag", headers={"Accept-Language": "de"})).text
-    assert "Die Adresse des Servers mit Port, z. B. http://localhost:9621." in page
+                field = re.search(rf'name="{key}"[^>]*aria-describedby="([^"]*)"', form)
+                assert field and f"{at}-{key}-help" in field.group(1).split(), (lang, at, key)
+                line = re.search(rf'<span class="hint wide" id="{at}-{key}-help">([^<]+)</span>', form)
+                assert line and line.group(1).strip(), (lang, at, key)
+    page = (await client.get("/sources/connections", headers={"Accept-Language": "de"})).text
+    assert "Die Adresse des Servers mit Port, z. B. http://localhost:9621." in fold_of(page, "new-connection-lightrag")
 
 
 async def test_own_source_token_via_connection(make_web, login):
     toml = TOML.replace('forge = "forgejo"\n', 'forge = "forgejo"\ntoken_file = "tok.txt"\n', 1)
     state, client, _ = await _open(make_web, login, toml=toml, files={"tok.txt": "t0psecret"})
-    form = (await client.get("/sources?open=source-facts_wiki")).text
-    assert "Token: set through the connection" in form and "Token: not set" not in form and "t0psecret" not in form
-    german = (await client.get("/sources?open=source-facts_wiki", headers={"Accept-Language": "de"})).text
+    page = (await client.get("/sources")).text
+    form = fold_of(page, "source-facts_wiki")
+    assert "Token: set through the connection" in form and "Token: not set" not in form and "t0psecret" not in page
+    german = fold_of((await client.get("/sources", headers={"Accept-Language": "de"})).text, "source-facts_wiki")
     assert "Token: über die Verbindung gesetzt" in german
-    assert "Token: not set" in (await client.get("/sources?open=source-hs")).text  # its connection has none
+    assert "Token: not set" in fold_of(page, "source-hs")  # its connection has none
 
 
-# --- plan 20: one form, inline, with "Cancel" ---
+# --- D8: every form folded under its row, the ones that add an entry under the list ---
 
-POST_FORMS = re.compile(r'<form[^>]* method="post" action="(/sources/(?:connection|source|override)/[^"#]*)[^"]*"')
+SAVES = r'/sources/(?:connection|source|override)/[^"#]*'  # the address of a save, without its anchor
+POST_FORMS = re.compile(rf'<form class="row form" method="post" action="({SAVES})')
 
 
 def _post_forms(page: str) -> list[str]:
-    """The addresses of the page's save forms (not "Delete", not "Check")."""
+    """The addresses of the page's save forms (not "Remove", "Reset" or "Check")."""
     return [action for action in POST_FORMS.findall(page) if not action.endswith("/delete")]
 
 
-async def test_add_connection_opens_form_inline(make_web, login):
-    state, client, _ = await _open(make_web, login)
-    page = (await client.get("/sources/connections?add=hindsight")).text
-    assert _post_forms(page) == ["/sources/connection/hindsight/new"]
-    assert 'href="/sources/connections#new-connection">Cancel</a>' in page
-    assert '<select name="add">' in page and 'action="/sources/connections#new-connection"' in page
-
-
-async def test_edit_connection_opens_under_its_row(make_web, login):
-    state, client, _ = await _open(make_web, login)
-    page = (await client.get("/sources/connections?open=connection-hindsight-mini")).text
-    assert _post_forms(page) == ["/sources/connection/hindsight/mini"]
-    assert page.index('data-connection="hindsight.mini"') < page.index('action="/sources/connection/hindsight/mini#')
-    assert 'action="/sources/connection/hindsight/mini/delete#' in page
-    assert 'href="/sources/connections#connection-hindsight-mini">Cancel</a>' in page
-
-
-async def test_edit_links_in_rows(make_web, login):
+async def test_every_form_folds_closed_under_its_row(make_web, login):
     state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
     page = (await client.get("/sources")).text
-    assert 'href="/sources?open=source-hs#source-hs"' in page and 'href="/sources?open=source-team#source-team"' in page
-    assert _post_forms(page) == []
+    assert folds(page) == ["source-facts_wiki", "source-hs", "source-team", *(f"new-source-{k}" for k in KINDS)]
+    assert open_folds(page) == [] and duplicate_ids(page) == []
+    assert _post_forms(page) == [
+        "/sources/source/facts_wiki", "/sources/source/hs", "/sources/override/team", *["/sources/source/new"] * 2
+    ]  # no new LightRAG source without a LightRAG connection
+    assert page.index('data-source="hs"') < page.index('data-entry="source-hs"') < page.index('data-source="team"')
+    assert '<summary>Edit</summary>' in fold_of(page, "source-hs") and "?open=" not in page and "?add=" not in page
     page = (await client.get("/sources/connections")).text
-    assert 'href="/sources/connections?open=connection-hindsight-mini#connection-hindsight-mini"' in page
-    assert "open=connection-wikis-team" not in page  # an included connection has no form
+    assert folds(page) == ["connection-wikis-w", "connection-hindsight-mini", *(f"new-connection-{k}" for k in TABLES)]
+    assert open_folds(page) == [] and duplicate_ids(page) == []  # an included connection has no form
+    form = fold_of(page, "connection-hindsight-mini")
+    assert 'action="/sources/connection/hindsight/mini#connection-hindsight-mini"' in form
+    assert 'action="/sources/connection/hindsight/mini/delete#connection-hindsight-mini"' in form
 
 
-async def test_open_unknown_entry_shows_tab(make_web, login):
+async def test_add_forms_fold_under_the_list(make_web, login):
     state, client, _ = await _open(make_web, login)
-    for address in ("/sources?open=source-nope", "/sources?add=nope", "/sources/connections?open=connection-wikis-x"):
-        r = await client.get(address)
-        assert r.status_code == 200 and _post_forms(r.text) == [], address
+    for lang, adds in (("en", "Add Hindsight connection"), ("de", "Hindsight-Verbindung hinzufügen")):
+        page = (await client.get("/sources/connections", headers={"Accept-Language": lang})).text
+        form = fold_of(page, "new-connection-hindsight")
+        assert form.startswith('<details class="edit add" id="new-connection-hindsight"')
+        assert f"<summary>{adds}</summary>" in form and _post_forms(form) == ["/sources/connection/hindsight/new"]
+        assert page.index('data-connection="hindsight.mini"') < page.index('data-entry="new-connection-wikis"')
+    page = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    assert "<summary>LightRAG-Quelle hinzufügen</summary>" in fold_of(page, "new-source-lightrag")
 
 
-async def test_refused_new_source_renders_tab_with_open_form(make_web, login, post):
+async def test_refused_new_source_unfolds_its_form(make_web, login, post):
     state, client, path = await _open(make_web, login)
     before = path.read_bytes()
     source = {
@@ -480,8 +506,19 @@ async def test_refused_new_source_renders_tab_with_open_form(make_web, login, po
     }
     r = await post(client, "/sources/source/new", source)
     assert r.status_code == 400 and path.read_bytes() == before
-    assert _post_forms(r.text) == ["/sources/source/new"] and 'role="alert"' in r.text
+    assert open_folds(r.text) == ["new-source-wiki"] and duplicate_ids(r.text) == []
+    form = fold_of(r.text, "new-source-wiki")
+    assert 'role="alert"' in form and 'value="P."' not in form and ">P.</textarea>" in form  # the inputs again
     assert 'href="/sources" aria-current="page"' in r.text  # the tab Sources
+
+
+async def test_refused_edit_unfolds_only_its_form(make_web, login, post):
+    state, client, _ = await _open(make_web, login)
+    r = await post(client, "/sources/source/hs", {**HS, "adv.timeout": "abc"})
+    assert r.status_code == 400 and open_folds(r.text) == ["source-hs"]
+    form = fold_of(r.text, "source-hs")
+    assert 'id="source-hs_error"' in form and 'value="abc"' in form
+    assert 'value="abc"' not in fold_of(r.text, "source-facts_wiki")  # the others as the file has them
 
 
 async def test_saved_connection_returns_to_connections_tab(make_web, login, post):
@@ -492,19 +529,15 @@ async def test_saved_connection_returns_to_connections_tab(make_web, login, post
 
 async def test_source_without_connection_points_to_connections(make_web, login):
     state, client, _ = await _open(make_web, login)
-    page = (await client.get("/sources?add=lightrag")).text
-    assert 'href="/sources/connections?add=lightrag#new-connection"' in page and 'name="purpose"' not in page
+    form = fold_of((await client.get("/sources")).text, "new-source-lightrag")
+    assert 'href="/sources/connections#new-connection-lightrag">Add LightRAG connection</a>' in form
+    assert 'name="purpose"' not in form
 
 
 async def test_old_form_pages_are_gone(make_web, login):
     state, client, _ = await _open(make_web, login)
     for address in ("/sources/source/facts_wiki", "/sources/connection/new?kind=wikis", "/sources/override/team"):
         assert (await client.get(address)).status_code in (404, 405), address
-
-
-async def test_select_shows_the_open_kind(make_web, login):
-    state, client, _ = await _open(make_web, login)
-    assert '<option value="lightrag" selected>' in (await client.get("/sources/connections?add=lightrag")).text
 
 
 async def test_refused_form_posts_to_its_place(make_web, login, post):
@@ -515,8 +548,8 @@ async def test_refused_form_posts_to_its_place(make_web, login, post):
         "new": "1", "kind": "wiki", "name": "", "connection": "w", "purpose": "P.", "trust": "", "enabled": "true"
     }
     r = await post(client, "/sources/source/new", source)
-    assert 'action="/sources/source/new#new-source"' in r.text
-    page = (await client.get("/sources?open=source-hs")).text
-    assert 'action="/sources/source/hs#source-hs"' in page and 'action="/sources/source/hs/delete#source-hs"' in page
-    page = (await client.get("/sources/connections?open=connection-hindsight-mini")).text
-    assert 'action="/sources/connection/hindsight/mini#connection-hindsight-mini"' in page
+    form = fold_of(r.text, "new-source-wiki")
+    assert 'action="/sources/source/new#new-source-wiki"' in form
+    assert '<button class="btn primary" type="submit">Save</button>' in form  # a new entry is saved, as in Spine
+    form = fold_of((await client.get("/sources")).text, "source-hs")
+    assert 'action="/sources/source/hs#source-hs"' in form and 'action="/sources/source/hs/delete#source-hs"' in form

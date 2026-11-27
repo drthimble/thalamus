@@ -211,7 +211,7 @@ def fake_builders(monkeypatch):
 
 def test_serve_refuses_broken_own_file(tmp_path, capsys):
     path = tmp_path / "kp.toml"
-    path.write_text('[sources.fake]\ntype = "wiki"\npurpose = "-"\n')  # V1 form: `type` is gone
+    path.write_text('[sources.fake]\ntype = "wiki"\npurpose = "-"\n')  # no connection: an override, which takes no `type`
     assert main(["--config", str(path), "serve"]) == 1
     assert "config error:" in capsys.readouterr().err
 

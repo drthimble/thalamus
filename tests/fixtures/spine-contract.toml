@@ -1,0 +1,73 @@
+# The contract with Spine's spine.toml, as Thalamus reads it (core/include.py, spec §5.3): `[wikis.*]`,
+# `[hindsight.*]` and the `hindsight` + `bank` pairs of `[sinks.*]`. Every other block and key is Spine's and must
+# be passed over without a warning; the blocks below the line stand for them. Spine's own spine.toml.example lists
+# every key it takes.
+
+db = "knowledge/spine.db"
+author = "Your Name"
+
+[hindsight.server]
+url        = "http://hindsight.example:8989"
+token_file = "secrets/hindsight.key"            # relative: against this file's folder
+
+[wikis.wiki]
+web_url     = "https://git.example/you/wiki"
+forge       = "forgejo"
+branch      = "main"
+token_env   = "SPINE_WIKI_TOKEN"
+description = "My notes, written from my chats"
+
+[wikis.team_wiki]
+web_url    = "https://git.example/team/wiki"
+forge      = "gitlab"
+token_file = ".team-wiki-token"
+
+[sinks.main]                                    # a Hindsight bank: one source "main"
+provider      = "hindsight"
+hindsight     = "server"
+bank          = "knowledge"
+async_sources = ["claude-code"]                 # Spine's keys: passed over
+tags          = ["medai"]
+
+[sinks.again]                                   # the same bank again: only the first sink names it
+provider  = "hindsight"
+hindsight = "server"
+bank      = "knowledge"
+
+[sinks.team]
+provider  = "hindsight"
+hindsight = "server"
+bank      = "team"
+approval  = "manual"
+
+# ---- Spine's alone: passed over ----
+
+[[sources]]
+path   = "knowledge/chatgpt"
+format = "chatgpt"
+
+[sinks.radar]                                   # a bank, but no hindsight: the radar's, not a Hindsight bank
+provider = "radar"
+base_url = "http://radar.example:8765"
+bank     = "radar"
+
+[sinks.home]
+provider = "wiki"
+repo     = "wikis/home"
+home     = true
+
+[sinks.notes]
+provider = "wiki"
+wiki     = "wiki"
+repo     = "~/wiki"
+
+[enrich]
+base_url = "http://localhost:4000/v1"
+model    = "qwen3-32b"
+tags     = "tags.txt"
+
+[archive]
+path = "knowledge/archive"
+
+[app]
+port = 47117

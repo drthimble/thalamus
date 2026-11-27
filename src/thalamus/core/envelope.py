@@ -37,6 +37,7 @@ def worst(a: Trust, b: Trust) -> Trust:
 class Notice:
     code: str
     message: str
+    source: str | None = None  # in a mixed envelope (memory_search_all): the source the notice is about
 
 
 @dataclass
@@ -74,9 +75,14 @@ class Envelope:
             "source": self.source,
             "trust": None if self.trust is None else self.trust.as_dict(),
             "freshness": {"as_of": self.as_of.isoformat(timespec="seconds"), "stale": self.stale},
-            "warnings": [{"code": w.code, "message": w.message} for w in self.warnings],
+            "warnings": [self._notice_dict(w) for w in self.warnings],
             "items": [self._item_dict(item) for item in self.items],
         }
+
+    @staticmethod
+    def _notice_dict(notice: Notice) -> dict[str, Any]:
+        data = {"code": notice.code, "message": notice.message}
+        return data if notice.source is None else data | {"source": notice.source}
 
     def _item_dict(self, item: Item) -> dict[str, Any]:
         """Only what says something: no empty fields, the item's trust only where it differs from the source's."""

@@ -1,0 +1,91 @@
+# The app
+
+`thalamus app` serves `/mcp` and four pages in the browser, on `127.0.0.1`, in English or German. Its users, groups
+and tokens live in the instance's database, so a client gets its token on a page, not from the config file.
+
+## Starting and stopping
+
+`thalamus app [--config PATH] [--include PATH] [--no-browser | --quit | --url]`:
+
+- without options it serves the pages and `/mcp` on `127.0.0.1:<port>` and opens the browser; if the app of this
+  instance runs already, it opens that one (not with `--no-browser`), prints its address and exits.
+- `--config PATH`: the instance of that file (it must exist) instead of the user's instance folder.
+- `--include PATH`: adds PATH to `include` of the instance's `thalamus.toml` unless it is there (a running app
+  picks it up too).
+- `--no-browser`: starts without opening the browser.
+- `--quit`: stops the running app and waits until it has stopped (up to 15 s).
+- `--url`: prints the start URL of the running app. `--quit` and `--url` create nothing.
+
+"Quit" in the sidebar stops Thalamus, the pages and `/mcp`. The browser opens a start URL with a key; a tab without
+it shows "Locked": run `thalamus app` again.
+
+A taken port stops the start with exit 2 (`port 8700 is taken; change [server] port in …`). There is no fallback
+port: the clients know this one. All exit codes: [operations.md](operations.md).
+
+## The instance folder
+
+Without `--config` the instance folder is `~/Library/Application Support/thalamus` on macOS,
+`%LOCALAPPDATA%\thalamus` on Windows, and `$XDG_DATA_HOME/thalamus` or `~/.local/share/thalamus` elsewhere. It holds
+`thalamus.toml` (created on the first start with `[server] port = 8700`; the pages edit it and keep your comments),
+`thalamus.db` (users, groups, token hashes), `secrets/` (mode 0700: the app's secret and upstream tokens pasted on
+the pages), `data/` (wiki clones, caches, the call log `data/logs/calls.jsonl`) and `logs/` (`thalamus.log`).
+Whenever the database has no user, the start creates one named after your OS account (`me` if that name breaks the
+name rule) who reads `@all`.
+
+A new instance has no sources: add a connection and a source on Sources (or `--include` Spine's file), then connect
+a client on Access.
+
+## The pages
+
+- **Sources**: three tabs. **Sources** lists the own and included sources, one row each with chips for state
+  (ready, warming up, error, "not reachable since …"), trust, token and the like, with purpose, warnings, notices
+  and a line of help. **Connections** lists the connections. **Search & server** holds the cards of `[semantic]`,
+  `[search_all]` and `[server]`. "Edit" folds out the form of an own connection or source, or the override of an
+  included source, under its row (an inherited or default value shows grey in the field); the forms that add one
+  ("Add Wiki source", "Add Hindsight connection" etc.) fold out under the list. "Save" saves a new entry and a
+  change alike; "Remove" takes an own entry out of the file. A token is set as "Local token" (pasted; stored as a
+  file in `secrets/`, taken over at once) or "From an environment variable (server)" (the variable's name; for
+  `thalamus serve`, read only at the start). The forms of `[semantic]` and `[search_all]` fold out in their cards
+  (the help names the HTTP APIs the endpoints must speak); `[server]` is only shown: change it by hand in the file.
+  Every field of a form has a line of help.
+- **Check** (a button on Sources for each active source and for `[semantic]`): runs the source's smoke test (as
+  `thalamus smoke`) or one embedding and one rerank of a fixed probe text, in the running app; a panel at the top of
+  the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
+  so the panel shows foreign error texts (an upstream's answer) in full even with `[server] log_queries` off, and
+  these lines reach the app log unshortened as well.
+- **Access**: the tokens; under them, per client (Claude Code, Claude Desktop, Hermes Agent, another client),
+  "Connect …" folds out the form that makes one ("Create token"; see [clients.md](clients.md)). "Delete" revokes a
+  token from the next request on.
+- **Users & groups**: two tabs, the users (a table with a filter by name, email or group) and the groups, each with
+  what it reads and writes in effect. "Edit" opens an entry's own page with its form (`/users/user/<name>`,
+  `/users/group/<name>`); "Add user" and "Add group" open an empty one. A name cannot be changed: delete the entry
+  and create it anew. Deleting goes through a page that says what it costs first: a user's tokens, whose agents lose
+  access at once, or per member of a group the rights it loses; "Delete permanently" does it. Rights:
+  [architecture.md](architecture.md).
+- **Log**: how Thalamus is doing. Tiles: the sources by state (with "not reachable since …") and the last reload, the
+  problems of the last 24 hours, the calls today and yesterday; the problems of the last 24 hours bundled (failed
+  calls and the app log's warnings and errors); the amount of calls of the last 7 days by day, tool and source. Only
+  with `[server] log_queries` a banner says "Queries are logged" and a list shows the latest calls: who called which
+  tool with which arguments, outcome, items, duration; never results (see "Call log" in
+  [operations.md](operations.md)).
+- **Spine** (only while the config includes a `spine.toml`): opens the running Spine app in a new tab, through
+  `spine-app --url --config <spine.toml>` (a Spine version with `--url` is needed); if Spine is not installed or not
+  running, a page says so.
+
+The pages follow the system's light or dark mode. Their texts are in the catalogs
+`src/thalamus/interfaces/web/i18n/en.toml` and `de.toml`.
+
+## Spine and Dr.Thimble
+
+Thalamus' row on Spine's card "Companion apps" starts Thalamus with
+`thalamus app --include <spine.toml> --no-browser`, opens the output of `thalamus app --url` in a tab (exit 0 means
+running) and stops it with `thalamus app --quit`. Spine never reads or writes `thalamus.toml`.
+
+What Spine and [Dr.Thimble](https://git.example.com/tcgoellnitz/drthimble) (the package that installs Spine and
+Thalamus together) rely on, so a change here needs a change there: the project and command name `thalamus`;
+`thalamus app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
+`--quit`; the instance folder above, which the installers name; the connection blocks `[wikis.*]` and
+`[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; `static/base.css` and `static/htmx.min.js`,
+byte-identical with Spine's; and both tools in the same uv tool bin folder: a start from the bundle or the Start menu
+has no PATH with that folder, so Spine finds `thalamus`, and Thalamus finds `spine-app`, next to its own program
+first. Dr.Thimble's README lists its whole contract in "The contract with Spine and Thalamus".

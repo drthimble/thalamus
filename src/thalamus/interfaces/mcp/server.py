@@ -26,7 +26,7 @@ from fastmcp.utilities.exceptions import get_http_status_code, is_timeout_error
 from fastmcp.utilities.versions import VersionSpec
 
 from thalamus import __version__
-from thalamus.core.access import CLIENT, GRANT, AccessStore, Grant, Principal, resolve_rights
+from thalamus.core.access import CLIENT, GRANT, AccessStore, Grant, Principal, hash_token, resolve_rights
 from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Trust
@@ -36,7 +36,7 @@ from thalamus.core.search_all import TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
 from thalamus.core.stand import Live, Stand
 from thalamus.interfaces.mcp.jobs import Job, JobStore, Owner
-from thalamus.interfaces.mcp.render import jobs_result, ticket_result, to_tool_result
+from thalamus.interfaces.mcp.render import jobs_result, only_sources, ticket_result, to_tool_result
 
 logger = logging.getLogger(__name__)
 
@@ -74,8 +74,15 @@ def _principal() -> Principal | None:
     return principal if isinstance(principal, Principal) else None
 
 
+def _token() -> str:
+    """This request's bearer token ("" without one)."""
+    token = get_access_token()
+    return token.token if token is not None else ""
+
+
 def _owner(principal: Principal) -> Owner:
-    return principal.user, principal.token
+    """The owner of the request's jobs: the token itself, by its hash, beside its user and name."""
+    return principal.user, principal.token, hash_token(_token())
 
 
 def _shorten(value: object) -> object:
@@ -166,7 +173,7 @@ def _log_job(log: CallLog, live: Live, job: Job) -> None:
     """Call-log line for the end of a job, user and token only with `[server] log_queries`."""
     entry: dict = {"tool": job.tool, "source": _source_of(live, job.tool), "job": job.code}
     if log_queries():
-        entry["user"], entry["token"] = job.owner
+        entry["user"], entry["token"], _ = job.owner
     task = job.task
     if task.cancelled():
         entry["outcome"] = "cancelled"
@@ -287,10 +294,11 @@ class LiveTools(Provider):
     """The tools per request: what the caller may use on the current Stand, plus fetch_result for a token with
     `wait`. Holds the jobs and the tool objects of each Stand."""
 
-    def __init__(self, live: Live, jobs: JobStore):
+    def __init__(self, live: Live, jobs: JobStore, access: Callable[[], AccessStore]):
         super().__init__()
         self.live = live
         self.jobs = jobs
+        self._access = access
         self.waiting: collections.Counter[Owner] = collections.Counter()  # calls still inside their `wait`
         # Built on first use and dropped with their Stand, which stays free of FastMCP.
         self._offers: weakref.WeakKeyDictionary[Stand, dict[str, _Offer]] = weakref.WeakKeyDictionary()
@@ -400,21 +408,38 @@ class LiveTools(Provider):
         job = jobs.add(owner, cap.name, _summary(args, kwargs), task, started)
         return ticket_result(job, jobs.clock() - started, jobs.ttl)
 
+    def _permitted(self, principal: Principal, tool: str) -> tuple[_Offer, Grant] | None:
+        """The offer of `tool` on the current Stand and `principal`'s grant there; None if it may not use the tool."""
+        stand = self.live.current
+        offer = self._offers_of(stand).get(tool)
+        grant = resolve_rights(principal.bundles, stand.info)
+        return (offer, grant) if offer is not None and offer.permitted(grant) else None
+
     async def _fetch_result(self, job: str = "") -> ToolResult:
         principal = _principal()
         if principal is None or principal.wait is None:
             raise ToolError("unknown tool")
         owner = _owner(principal)
-        if not job.strip():
-            return jobs_result(self.jobs.jobs(owner), self.jobs.clock())
+        if not job.strip():  # only jobs of tools the caller may still use, like a single fetch below
+            mine = [j for j in self.jobs.jobs(owner) if self._permitted(principal, j.tool) is not None]
+            return jobs_result(mine, self.jobs.clock())
         found = self.jobs.get(owner, job)
-        if found is None:
-            raise ToolError(f'unknown or expired job "{job.strip()}"; fetch_result() lists your jobs')
+        unknown = f'unknown or expired job "{job.strip()}"; fetch_result() lists your jobs'
+        # A job's result is only for a caller who may still use its tool: checked before the wait and after it, with
+        # the token verified again (a right may be revoked meanwhile).
+        if found is None or self._permitted(principal, found.tool) is None:
+            raise ToolError(unknown)
         await asyncio.wait({found.task}, timeout=principal.wait)
         if not found.task.done():
             return ticket_result(found, self.jobs.clock() - found.started, self.jobs.ttl)
+        current = self._access().verify(_token())
+        permitted = self._permitted(current, found.tool) if current is not None else None
+        if permitted is None:
+            raise ToolError(unknown)
+        offer, grant = permitted
         try:
-            return _result(found.tool, found.task)  # jobs close only with the server: a cancel is the guard's
+            result = _result(found.tool, found.task)  # jobs close only with the server: a cancel is the guard's
+            return result if offer.source is not None else only_sources(result, grant.read)
         except ToolError:
             raise
         except Exception as exc:  # masked like a direct call; details logged at job end
@@ -447,7 +472,7 @@ def build_server(
         version=__version__,
         auth=AccessVerifier(access),
         middleware=[InstructionsMiddleware(live), CallLogMiddleware(call_log, live)],
-        providers=[LiveTools(live, jobs)],
+        providers=[LiveTools(live, jobs, access)],
         lifespan=close_jobs,
         mask_error_details=True,
     )

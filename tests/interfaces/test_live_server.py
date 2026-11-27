@@ -1,18 +1,25 @@
 """The MCP server on a live state: tools, rights and instructions per request, calls and jobs across a swap."""
 
 import asyncio
+import dataclasses
 import json
 import logging
 
+import httpx2
 import pytest
-from fakes import WhoAmISource
+from fake_tei import FakeTei, count_matches
+from fakes import HitSource, WhoAmISource
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
 from thalamus.core import stand as stand_module
 from thalamus.core.access import Principal, Rights, TomlClients, hash_token
 from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
+from thalamus.core.envelope import Item, Notice, Trust
 from thalamus.core.observability import CallLog
+from thalamus.core.search_all import SearchAll, SearchAllConfig
+from thalamus.core.semantic import SemanticConfig, TeiClient
+from thalamus.core.source import SourceError
 from thalamus.core.stand import Live, rights_warnings
 from thalamus.interfaces.mcp.server import build_server
 
@@ -309,6 +316,90 @@ async def test_jobs_are_per_user_and_token(config, running, built):
         source.release.set()
         fetched = await anna.call_tool("fetch_result", {"job": code})
     assert fetched.structured_content["items"][0]["content"] == "anna"
+
+
+async def test_fetch_result_refuses_a_job_whose_right_is_gone(config, running, built):
+    store = Store({"tok-anna": principal("anna", "laptop")})
+    _, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}), access=store)
+    source = built.last("alpha")
+    async with asgi_client(mcp, auth="tok-anna") as anna:
+        code = (await anna.call_tool("alpha_whoami", {"text": "x", "hold": True})).structured_content["job"]
+        store._principals["tok-anna"] = Principal("anna", "laptop", WAIT, (Rights(read=("beta",)),))
+        source.release.set()
+        refused = await anna.call_tool("fetch_result", {"job": code}, raise_on_error=False)
+    assert refused.is_error and "unknown or expired job" in refused.content[0].text
+    assert "anna" not in refused.content[0].text
+
+
+async def test_fetch_result_lists_only_jobs_of_tools_still_permitted(config, running, built):
+    store = Store({"tok-anna": principal("anna", "laptop")})
+    _, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}), access=store)
+    async with asgi_client(mcp, auth="tok-anna") as anna:
+        await anna.call_tool("alpha_whoami", {"text": "secret alpha query", "hold": True})
+        await anna.call_tool("beta_whoami", {"text": "beta query", "hold": True})
+        store._principals["tok-anna"] = Principal("anna", "laptop", WAIT, (Rights(read=("beta",)),))
+        listed = await anna.call_tool("fetch_result", {})
+        built.last("alpha").release.set()
+        built.last("beta").release.set()
+    assert [j["tool"] for j in listed.structured_content["jobs"]] == ["beta_whoami"]
+    assert "secret alpha query" not in listed.content[0].text
+
+
+async def test_fetch_result_drops_hits_of_sources_no_longer_readable(config, running):
+    tei = TeiClient(
+        SemanticConfig(embed_url="http://tei/v1/embeddings", rerank_url="http://rerank/v1/rerank"),
+        transport=httpx2.MockTransport(FakeTei(score=count_matches).handler),
+    )
+    alpha = HitSource("alpha", items=[Item(ref="a", content="match")], delay=0.3)
+    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b", content="match match")])
+    beta.warnings = [Notice("draft", "Beta's secret draft title")]
+    gamma = HitSource("gamma", error=SourceError("gamma's upstream down"))  # no hits, only its warning
+    search_all = SearchAll(SearchAllConfig(purpose="When unsure, search all."), [alpha, beta, gamma], tei)
+    store = Store({"tok-anna": principal("anna", "laptop")})
+    live, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta.", "gamma": "Gamma."}), access=store)
+    live.current = dataclasses.replace(live.current, search_all=search_all)  # closed with live
+    async with asgi_client(mcp, auth="tok-anna") as anna:
+        first = await anna.call_tool("memory_search_all", {"query": "apple tree"})
+        assert first.structured_content["status"] == "pending"
+        store._principals["tok-anna"] = Principal("anna", "laptop", WAIT, (Rights(read=("alpha",)),))
+        job = {"job": first.structured_content["job"]}
+        while (result := await anna.call_tool("fetch_result", job)).structured_content.get("status") == "pending":
+            pass
+    assert beta.queries == ["apple tree"]  # beta was searched while anna could read it
+    assert [i["ref"] for i in result.structured_content["items"]] == ["a"]
+    assert 'ref="b"' not in result.content[0].text and 'ref="a"' in result.content[0].text
+    assert result.structured_content["warnings"] == []  # neither beta's own warning nor gamma's failure
+    assert "secret" not in result.content[0].text and "gamma" not in result.content[0].text
+
+
+async def test_fetch_result_counts_a_revocation_during_its_wait(config, running, built):
+    store = Store({"tok-anna": principal("anna", "laptop", wait=0.5)})
+    _, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}), access=store)
+    source = built.last("alpha")
+    async with asgi_client(mcp, auth="tok-anna") as anna:
+        code = (await anna.call_tool("alpha_whoami", {"text": "x", "hold": True})).structured_content["job"]
+        fetch = asyncio.create_task(anna.call_tool("fetch_result", {"job": code}, raise_on_error=False))
+        await asyncio.sleep(0.1)  # the fetch waits for the job now, its rights checked once
+        store._principals["tok-anna"] = Principal("anna", "laptop", 0.5, (Rights(read=("beta",)),))
+        source.release.set()
+        refused = await fetch
+    assert refused.is_error and "unknown or expired job" in refused.content[0].text
+
+
+async def test_a_new_token_of_the_same_names_sees_no_old_jobs(config, running, built):
+    """A user deleted and made anew, with a token of the same name: the new token is another owner."""
+    store = Store({"tok-anna": principal("anna", "laptop")})
+    _, mcp = await running(config({"alpha": "Alpha."}), access=store)
+    async with asgi_server(mcp) as srv:
+        async with srv.client(auth="tok-anna") as old:
+            code = (await old.call_tool("alpha_whoami", {"text": "x", "hold": True})).structured_content["job"]
+        store._principals = {"tok-anna-new": principal("anna", "laptop")}
+        async with srv.client(auth="tok-anna-new") as new:
+            listed = await new.call_tool("fetch_result", {})
+            foreign = await new.call_tool("fetch_result", {"job": code}, raise_on_error=False)
+        built.last("alpha").release.set()
+    assert listed.structured_content["jobs"] == []
+    assert foreign.is_error and "unknown or expired job" in foreign.content[0].text
 
 
 async def test_requests_without_a_principal_see_no_tools(config, running):

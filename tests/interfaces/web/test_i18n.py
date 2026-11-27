@@ -129,7 +129,35 @@ async def test_page_with_unknown_key_fails_when_strict(web, login, monkeypatch):
 def test_since_adds_the_date_when_not_today():
     now = datetime.now().astimezone()
     assert render_module.since(now) == now.strftime("%H:%M")
-    assert render_module.since(datetime(2026, 11, 20, 21, 12).astimezone()) == "2026-11-20 21:12"
-    assert render_module.since(datetime(2026, 11, 20, 20, 12, tzinfo=UTC)) == datetime(
-        2026, 11, 20, 20, 12, tzinfo=UTC
-    ).astimezone().strftime("%Y-%m-%d %H:%M")  # local time
+    assert render_module.since(datetime(2026, 11, 20, 21, 12).astimezone()) == "20 November 2026, 21:12"
+    utc = datetime(2026, 11, 20, 20, 12, tzinfo=UTC)
+    assert render_module.since(utc) == render_module.local_time(utc.astimezone())  # local time
+
+
+def test_local_time_in_the_page_language():
+    moment = datetime(2026, 3, 4, 9, 5, 7).astimezone()
+    assert render_module.local_time(moment) == "4 March 2026, 09:05"
+    assert render_module.local_time(moment.isoformat(), seconds=True) == "4 March 2026, 09:05:07"
+    assert render_module.local_time("not a time") == "not a time"
+    for edge in ("0001-01-01T00:00:00", "9999-12-31T23:59:59"):  # naive edge times: no local time exists for them
+        assert render_module.local_time(edge) == edge
+    token = render_module._language.set("de")
+    try:
+        assert render_module.local_time(moment) == "4. März 2026, 09:05"
+    finally:
+        render_module._language.reset(token)
+
+
+def test_catalogs_have_the_same_lists():
+    english, german = catalog("en").lists, catalog("de").lists
+    assert set(german) == set(english) and len(english["format.months"]) == 12
+    assert all(len(german[key]) == len(items) for key, items in english.items())
+    assert catalog("en").list("format.months")[0] == "January"
+    with pytest.raises(MissingKey):
+        catalog("en").list("format.time")  # a text, no list
+
+
+def test_code_spans_escape_and_mark_code():
+    shown = render_module.code_spans("Sent as `model` <b>, `a<b>` and a lone ` tick")
+    assert shown == "Sent as <code>model</code> &lt;b&gt;, <code>a&lt;b&gt;</code> and a lone ` tick"
+    assert isinstance(shown, Markup)

@@ -62,9 +62,13 @@ async def test_wrong_cookie_locked(web):
 async def test_open_paths_without_cookie(web):
     _, client = web
     assert (await client.get("/health")).status_code == 200
-    r = await client.get("/static/app.css")
-    assert r.status_code == 200 and r.headers["X-Frame-Options"] == "DENY"
+    for name in ("base.css", "app.css"):
+        r = await client.get(f"/static/{name}")
+        assert r.status_code == 200 and r.headers["X-Frame-Options"] == "DENY"
+        assert r.headers["content-type"].startswith("text/css") and r.text.strip()
     assert (await client.get("/static/thalamus-logo.svg")).status_code == 200
+    ico = await client.get("/static/thalamus.ico")
+    assert ico.status_code == 200 and ico.content[:4] == b"\x00\x00\x01\x00"  # an icon file (ICONDIR)
 
 
 async def test_every_answer_forbids_framing(web, login):

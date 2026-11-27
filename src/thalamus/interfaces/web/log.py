@@ -11,7 +11,7 @@ duration. "Refresh" fetches the rows alone (GET /log/rows, same filters) with ht
 
 The log holds no results and no secrets: a client's token by its name, the arguments as the server shortened them.
 They come from the clients and are shown as text (autoescaped). As on the other pages, the data comes from functions
-without a request (log_view, read_logs, tiles); the routes only render."""
+without a request (read_calls, log_view, read_logs, tiles); the routes only render."""
 
 from __future__ import annotations
 
@@ -29,7 +29,7 @@ from starlette.responses import Response
 from starlette.routing import Route
 
 from thalamus.app.instance import LOG_NAME
-from thalamus.core.observability import read_all, read_recent
+from thalamus.core.observability import read_all
 from thalamus.core.source import SourceStatus, source_status
 from thalamus.core.stand import rights_warnings
 from thalamus.interfaces.web.log_view import Amount, Problem, amount, problems, read_app_log
@@ -49,7 +49,7 @@ WARNING = "WARNING"  # the one kind of problem that is a warning; any other (a f
 class CallRow:
     """A call as the table shows it; "" where the entry has no value."""
 
-    time: str  # local time, to the second
+    time: str  # the entry's ISO time (the template writes it in local time: local_time)
     user: str
     token: str
     tool: str
@@ -74,14 +74,6 @@ def _text(value: Any) -> str:
     return "" if value is None else str(value)
 
 
-def _time(stamp: Any) -> str:
-    """The entry's UTC time in local time, to the second; an unreadable one as it is."""
-    try:
-        return datetime.fromisoformat(stamp).astimezone().strftime("%Y-%m-%d %H:%M:%S")
-    except (TypeError, ValueError):
-        return _text(stamp)
-
-
 def _args(args: Any) -> str:
     if args is None:
         return ""
@@ -91,7 +83,7 @@ def _args(args: Any) -> str:
 
 def _row(entry: Mapping[str, Any]) -> CallRow:
     return CallRow(
-        time=_time(entry.get("ts")),
+        time=_text(entry.get("ts")),
         user=_text(entry.get("user")),
         token=_text(entry.get("token")),
         tool=_text(entry.get("tool")),
@@ -103,14 +95,21 @@ def _row(entry: Mapping[str, Any]) -> CallRow:
     )
 
 
-def log_view(path: Path, chosen: Mapping[str, str]) -> LogView:
-    """The latest READ entries of the call log at `path`, filtered by `chosen` (filter -> value, "" or missing = any):
-    at most MAX_ROWS rows, newest first, and the values each filter offers, a chosen one among them. Reads the file:
-    the routes call it in a thread, off the loop that serves /mcp."""
+def read_calls(path: Path) -> tuple[list[dict[str, Any]], bool]:
+    """The entries of the call log at `path`, oldest first (read_all), and whether it is there but cannot be read
+    (then there are none; a missing log is no error). Reads the file: the routes call it in a thread, off the loop
+    that serves /mcp."""
     try:
-        entries, unreadable = read_recent(path, READ), False
-    except OSError:  # a missing log is no error (read_recent gives nothing); this one is there and fails
-        entries, unreadable = [], True
+        return read_all(path), False
+    except OSError:
+        return [], True
+
+
+def log_view(calls: list[dict[str, Any]], chosen: Mapping[str, str], unreadable: bool = False) -> LogView:
+    """The latest READ of `calls` (the call log's entries, oldest first), filtered by `chosen` (filter -> value, "" or
+    missing = any): at most MAX_ROWS rows, newest first, and the values each filter offers, a chosen one among them.
+    `unreadable`: the call log is there but cannot be read."""
+    entries = calls[-READ:][::-1]  # newest first
     picked = {name: chosen.get(name, "") for name in FILTERS}
     options = {}
     for name in FILTERS:
@@ -128,6 +127,7 @@ class Logs:
 
     problems: list[Problem]
     amount: Amount
+    calls: list[dict[str, Any]]  # the call log's entries, oldest first
     calls_unreadable: bool  # calls.jsonl is there and cannot be read: no calls
     app_unreadable: bool  # thalamus.log likewise: no records
 
@@ -147,15 +147,13 @@ def read_logs(call_log: Path, app_log: Path, now: datetime, messages: bool) -> L
     `call_log` and the app log at `app_log`. `messages` ([server] log_queries) lets a failed call's message into the
     problems. A log that cannot be read counts as empty and is marked. Reads the files: the route calls it in a
     thread, off the loop that serves /mcp."""
-    try:
-        calls, calls_unreadable = read_all(call_log), False
-    except OSError:
-        calls, calls_unreadable = [], True
+    calls, calls_unreadable = read_calls(call_log)
     try:
         lines, app_unreadable = read_app_log(app_log), False
     except OSError:
         lines, app_unreadable = [], True
-    return Logs(problems(calls, lines, now, messages=messages), amount(calls, now), calls_unreadable, app_unreadable)
+    found = problems(calls, lines, now, messages=messages)
+    return Logs(found, amount(calls, now), calls, calls_unreadable, app_unreadable)
 
 
 def tiles(statuses: list[SourceStatus], switched_at: datetime, logs: Logs) -> Tiles:
@@ -177,11 +175,6 @@ def tiles(statuses: list[SourceStatus], switched_at: datetime, logs: Logs) -> Ti
 # --- the routes ---
 
 
-async def _view(request: Request) -> LogView:
-    """The view of the request's filters, read in a thread: a long log must not hold up the loop that serves /mcp."""
-    return await asyncio.to_thread(log_view, web_state(request).call_log, dict(request.query_params))
-
-
 async def page(request: Request) -> Response:
     state = web_state(request)
     live = state.live
@@ -201,7 +194,7 @@ async def page(request: Request) -> Response:
         amount=logs.amount,
         calls_unreadable=logs.calls_unreadable,
         app_unreadable=logs.app_unreadable,
-        view=await _view(request) if queries else None,
+        view=log_view(logs.calls, dict(request.query_params), logs.calls_unreadable) if queries else None,
         outcomes=OUTCOMES,
     )
 
@@ -210,7 +203,9 @@ async def rows(request: Request) -> Response:
     """The table's rows alone, for htmx's "Refresh"; only with [server] log_queries."""
     if not web_state(request).live.current.config.server.log_queries:
         raise HTTPException(404)
-    return render(request, "_log_rows.html", view=await _view(request), outcomes=OUTCOMES)
+    calls, unreadable = await asyncio.to_thread(read_calls, web_state(request).call_log)  # off the loop of /mcp
+    view = log_view(calls, dict(request.query_params), unreadable)
+    return render(request, "_log_rows.html", view=view, outcomes=OUTCOMES)
 
 
 routes = [Route("/log", page), Route("/log/rows", rows)]

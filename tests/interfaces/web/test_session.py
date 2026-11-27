@@ -1,6 +1,7 @@
 """The session of one start: start URL, health check, quitting, language, sidebar and the frame of every page."""
 
 import re
+from pathlib import Path
 
 import thalamus
 from thalamus.app.instance import health_proof
@@ -102,7 +103,10 @@ async def test_brand_and_nav(web, login):
     await login(client, state)
     page = (await client.get("/users", headers={"Accept-Language": "de"})).text
     assert "<b>Thalamus</b>" in page and "lokal" in page
-    assert 'src="/static/thalamus-logo.svg"' in page and 'href="/static/app.css"' in page
+    assert 'src="/static/thalamus-logo.svg"' in page
+    # base.css (shared with Spine) first: app.css builds on its tokens, and a rule of the same weight wins when later
+    assert re.findall(r'<link rel="stylesheet" href="([^"]+)">', page) == ["/static/base.css", "/static/app.css"]
+    assert '<link rel="icon" href="/static/thalamus.ico" sizes="any">' in page  # for browsers without SVG favicons
     nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.S).group(1)
     assert re.findall(r'href="([^"]+)"', nav) == ["/sources", "/access", "/users", "/log"]
     assert re.findall(r'class="on" aria-current="page" href="([^"]+)"', nav) == ["/users"]
@@ -144,7 +148,40 @@ async def test_sidebar_names_the_release_only(web, login, monkeypatch):
 async def test_each_page_has_its_head(web, login):
     state, client = web
     await login(client, state)
-    for path, title in (("/sources", "Sources"), ("/access", "Access"), ("/users", "Users &amp; groups"),
-                        ("/log", "Log")):
+    for path, title, tab in (("/sources", "Sources", "Sources · "), ("/sources/connections", "Sources", "Connections · "),
+                             ("/access", "Access", ""), ("/users", "Users &amp; groups", "Users · "),
+                             ("/users/groups", "Users &amp; groups", "Groups · "), ("/log", "Log", "")):
         r = await client.get(path)
-        assert r.status_code == 200 and f"<h2>{title}</h2>" in r.text and f"<title>{title} · Thalamus" in r.text
+        assert r.status_code == 200 and f"<h2>{title}</h2>" in r.text and f"<title>{tab}{title} · Thalamus" in r.text
+
+
+def test_every_colour_is_a_token():
+    web = Path(thalamus.__file__).parent / "interfaces" / "web"
+    files = [web / "static" / "base.css", web / "static" / "app.css", web / "static" / "app.js",
+             *sorted((web / "templates").glob("*.html"))]
+    # Dark mode overrides base.css's tokens; a colour named anywhere else would stay light. So a
+    # colour (hex, rgb(), hsl(), white, black) is only allowed inside a :root{…} block, the
+    # tokens; currentColor and transparent are no colours of their own. A hex needs a value's
+    # place: an anchor (href="#add") or an entity (&#160;) is none.
+    colour = re.compile(r"(?<![&\w\"'/])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b"
+                        r"|\brgba?\(|\bhsla?\(|:\s*(?:white|black)\b(?!-)")
+    roots = re.compile(r":root\{[^}]*\}")
+    found = {path.name: colour.findall(roots.sub("", path.read_text(encoding="utf-8"))) for path in files}
+    assert {name: hits for name, hits in found.items() if hits} == {}
+    assert colour.findall("a{color:white}") and not colour.findall('<a href="#add">&#160;')
+
+    # base.css names the tokens for light and for dark; bye.html, which loads no stylesheet, copies
+    # the few it needs, with the same values.
+    def tokens(text):
+        light, dark = re.findall(r":root\{([^}]*)\}", text)
+        return [dict(re.findall(r"(--[\w-]+):([^;]+)", block)) for block in (light, dark)]
+
+    base, bye = ((web / name).read_text(encoding="utf-8") for name in ("static/base.css", "templates/bye.html"))
+    for text in (base, bye):
+        assert "color-scheme:light dark" in text and "@media (prefers-color-scheme:dark){" in text
+    # Every page (bye.html too) tells the browser before the stylesheet comes, so it does not
+    # flash light.
+    head = (web / "templates" / "base.html").read_text(encoding="utf-8")
+    assert '<meta name="color-scheme" content="light dark">' in head
+    for base_mode, bye_mode in zip(tokens(base), tokens(bye)):
+        assert bye_mode and {name: base_mode.get(name) for name in bye_mode} == bye_mode

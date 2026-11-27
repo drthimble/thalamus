@@ -23,7 +23,7 @@
 host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs
 port = 8000
 # log_queries = false   # true: the call log keeps who asked what (user, token name, arguments); takes effect at once
-# Slow tools: a client with `wait` gets a job ticket instead of a timeout (README: Clients and slow tools).
+# Slow tools: a client with `wait` gets a job ticket instead of a timeout (docs/clients.md: Clients and slow tools).
 job_ttl = "1h"          # a finished result stays fetchable this long
 max_running_jobs = 3    # calls running at once per client with `wait`; more fail until one has ended
 max_jobs = 20           # stored jobs per client; above it the oldest finished job is dropped
@@ -77,11 +77,12 @@ two years; recipes do not age) may be outdated, say so."""
 trust = "curated"
 pull_ttl = "5m"
 smoke_query = "ports"
-ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed, never written (still readable by path)
-# Write tools (README "Wiki write tools"), off by default, only for wikis of this file. pr_only: agents
+ignore = ["skill/**", "**/_*", "**/_*/**"]    # not indexed, not listed, never written (still readable by path);
+                                              # the default is the last two: a path segment starting with "_"
+# Write tools (docs/tools.md: Wiki write tools), off by default, only for wikis of this file. pr_only: agents
 # propose changes as pull requests, you merge; the token then needs write:repository, the connection's forge must be
 # forgejo, and clients need the source in `write`. A write mode needs a token; otherwise the file is in error
-# (README "Live changes").
+# (docs/architecture.md: The live state).
 # The repository needs a valid wiki-schema.toml; without one every write is refused.
 # mode = "pr_only"
 # max_changes = 20                             # changes per call
@@ -164,7 +165,7 @@ index_timeout = "120s"                              # background embedding, per 
 rerank_candidates = 20                              # FTS top 10 (best section per page) plus vector top 10
 rerank_max_chars = 1000                             # query, candidates cut to this; raise both with a faster reranker
 
-# Optional: memory_search_all (README "Searching all sources"), one search over every source a client may read,
+# Optional: memory_search_all (docs/tools.md: Searching all sources), one search over every source a client may read,
 # reranked together.
 # Needs [semantic]. Every client that may read at least one source gets the tool, over exactly its sources.
 [search_all]
@@ -178,7 +179,7 @@ rerank_timeout = "15s"    # the common rerank of up to rerank_texts windows
 rerank_texts = 64         # windows (of rerank_max_chars) per common rerank; lower it for a slow reranker
 # source_min_score: every answering source's best hit appears if it scores at least this; unset: pure score order.
 # The scale depends on the reranker: 0.1 suits bge-reranker-v2-m3 via vLLM/LiteLLM (scores 0-1); llama-server gives
-# raw values: remove or reset it when switching (README "Switching the reranker").
+# raw values: remove or reset it when switching (docs/operations.md: Switching the reranker).
 # source_min_score = 0.1
 
 # --- Clients (thalamus serve only): one section per client, each with exactly one token. ---
@@ -195,7 +196,7 @@ read = ["hindsight", "facts_wiki"]
 # write = ["facts_wiki", "agent_wiki"]
 
 # Claude Desktop cancels every request after 60 s: give it its own token and a `wait` below that.
-# Claude Code and Hermes get a long per-server timeout instead (README) and need no `wait`.
+# Claude Code and Hermes get a long per-server timeout instead (docs/clients.md) and need no `wait`.
 [clients.desktop]
 token_sha256 = "replace-with-the-hash-from-thalamus-token-new"
 read = ["@all"]

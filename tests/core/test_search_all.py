@@ -409,10 +409,17 @@ async def test_source_errors_warnings_and_stale_are_passed_on(make):
     beta = HitSource("beta", Trust.CONVERSATIONAL, error=SourceError("hindsight recall failed (upstream error)"))
     result = await run(make(alpha, beta))
     assert result.stale and result.items == []
-    assert [(w.code, w.message) for w in result.warnings] == [
-        ("upstream_drift", "alpha: update due"),
-        ("source_failed", "beta: hindsight recall failed (upstream error)"),
+    assert [(w.code, w.message, w.source) for w in result.warnings] == [
+        ("upstream_drift", "alpha: update due", "alpha"),
+        ("source_failed", "beta: hindsight recall failed (upstream error)", "beta"),
     ]
+
+
+async def test_a_hit_cannot_name_another_source(make):
+    """`meta.source` is what fetch_result filters a job's hits by: the source's own name wins over the item's."""
+    beta = HitSource("beta", items=[Item(ref="b", content="match", meta={"source": "alpha"})])
+    result = await run(make(beta))
+    assert texts(result) == [("beta", "match")]
 
 
 async def test_the_log_line_names_times_and_hits_without_the_query(make, caplog):

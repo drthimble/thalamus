@@ -10,9 +10,10 @@ furrow plus offset highlight), edges are displaced, the whole art is softened
 like an upscaled 64 px texture.
 
     python3 icon/thalamus_logo.py icon/thalamus-logo.svg
-    python3 icon/thalamus_logo.py icon/thalamus-logo-violet.svg violet
+    python3 icon/thalamus_logo.py thalamus-logo-violet.svg violet
 
 The optional second argument picks the glow: mint (default) or violet (405 nm).
+Only the mint logo is kept in the repo; make the violet one when you need it.
 """
 import math
 import random

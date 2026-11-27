@@ -6,8 +6,8 @@
 {% from "_ui.html" import note %}
 
 {# The attributes of the field `name` of `form`: marked (aria-invalid) while its refusal is about
-   it, pointing at the message (its id "<at>_error": no anchor has a "_", so none is taken twice)
-   and at `also`, the id of a help paragraph. #}
+   it, pointing at the message (its id "<at>_error": one per form, as its anchor is) and at
+   `also`, the id of a help paragraph. #}
 {% macro marked(form, name, also="") -%}
 {%- set marked = form.refusal and form.refusal.field == name %}
 {%- set ids = ([form.at ~ "_error"] if marked else []) + ([also] if also else []) %}

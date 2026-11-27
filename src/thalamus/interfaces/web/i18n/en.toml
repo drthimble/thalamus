@@ -23,12 +23,19 @@ spine = "Spine"
 
 # The building blocks every page shares (_ui.html).
 [ui]
-attention = "needs attention"
+attention = "Needs attention"
 cancel = "Cancel"
 more = "More"
 # A copy button, and what it says for a moment once it has copied (app.js).
 copy = "Copy"
 copied = "Copied"
+
+# Dates and times, as Spine's: the months by name, never from the system's locale.
+[format]
+months = ["January", "February", "March", "April", "May", "June", "July", "August",
+          "September", "October", "November", "December"]
+# A moment in local time, "14 November 2026, 09:41" ({hhmm} is the 24-hour time).
+time = "{day} {month} {year}, {hhmm}"
 
 # Whether a token is set (_forms.html).
 [forms.secret]
@@ -47,7 +54,7 @@ notices = "Notices"
 # Back from a form whose save the reload took.
 saved = "Saved and applied."
 # The page's help above the cards; the details fold under "More" (sources.more).
-help = "What Thalamus offers the agents. A connection says how Thalamus reaches a service; a source, what it offers from it: its tools, its purpose and how far to trust it."
+help = "What Thalamus offers the agents. A connection says how Thalamus reaches a service; a source, what it offers from it: its tools, its purpose and how far to trust it. Spine writes these wikis and banks (there: sinks); here agents read them."
 
 [sources.tabs]
 label = "Parts of the page Sources"
@@ -78,7 +85,7 @@ broken = "The file has an error; the last good state stays"
 [sources.list]
 title = "Sources"
 none = "No sources yet."
-help = "Each source gives the agents its tools. Its name opens its form; an included source's name opens its override."
+help = "Each source gives the agents its tools. \"Edit\" under a source folds out its form; under an included source, its override."
 states = "Ready: it answers. Warming up: it builds its index. Error: it could not start, or its last check found problems. Not reachable: its service has not answered since that time. Disabled: enabled = false. Inactive: a warning above says why."
 
 # The state chip of an active source; `time` is the local time of the first failed check.
@@ -113,7 +120,6 @@ more = "A wiki connection names its repository (the address shown; the clone add
 [sources.settings]
 unset = "not set up"
 set_up = "Set up"
-change = "Change"
 
 [sources.semantic]
 title = "Semantic search"
@@ -132,15 +138,19 @@ log_queries_off = "log_queries off"
 help = "Shown only: changed by hand in the file. It takes effect from the next start; log_queries at once."
 # Beside [server] host: the app always listens on 127.0.0.1.
 host_hint = "used by thalamus serve; the app listens on 127.0.0.1 only"
+# Beside the names of the file's [clients.*]: the app passes them over, its tokens are on the page Access.
+clients_hint = "used by thalamus serve only; the app's tokens are on Access"
 
 # The forms of own connections, own sources and overrides (sources.html, _source_forms.html).
 [sources.edit]
-add = "Add"
+# "Add Wiki source" etc. (`kind` Wiki, Hindsight or LightRAG): under the list, its form folds out under it;
+# "Save" submits a new entry and a change alike.
+add_source = "Add {kind} source"
+add_connection = "Add {kind} connection"
 edit = "Edit"
-kind = "Kind"
-add_connection = "Add a connection"
 save = "Save"
-delete = "Delete"
+# A source or connection is a table of the file: it is removed from it (as Spine's sinks).
+delete = "Remove"
 name = "Name"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. It cannot be changed later."
 trust = "Trust"
@@ -160,8 +170,6 @@ reset = "Reset"
 default_is = "Default: {value}"
 
 [sources.edit.connection]
-title = "Connection {name}"
-new = "New connection ({kind})"
 web_url = "Web address of the repository (https)"
 forge = "Forge"
 branch = "Branch"
@@ -175,8 +183,6 @@ description_help = "Optional: one sentence about the wiki, in English; it goes i
 url_help = "The server's address with its port, e.g. {example}."
 
 [sources.edit.source]
-title = "Source {name}"
-new = "New source ({kind})"
 connection = "Connection"
 connection_help = "How Thalamus reaches the service; several sources can share one connection."
 no_connection = "There is no connection of this kind yet."
@@ -189,7 +195,6 @@ mode_default = "read (default)"
 mode_help = "read: agents only read. pr_only: agents propose changes as a pull request that a person merges. direct_write: agents commit straight to the branch."
 
 [sources.edit.override]
-title = "Override of {name}"
 purpose_help = "For agents. Left empty, the included file's purpose applies (grey in the field)."
 help = "What equals the included file's value is left out of the own file; an override with nothing left is removed."
 
@@ -226,7 +231,7 @@ connection_used = "Sources still use this connection: {names}"
 reset_unknown = "There is no such advanced setting."
 
 # The forms of [semantic] and [search_all] (settings_form.html); their titles are those of the
-# cards on the page Sources, the fields' help the model's description.
+# cards on the page Sources, the fields' help in [fields.semantic] and [fields.search_all].
 [settings]
 remove = "Remove"
 fields_help = "Left empty, the default applies (grey in the field); only what differs from it is written to the file."
@@ -250,12 +255,12 @@ title = "Access"
 # Back from "Delete".
 deleted = "Token deleted. A client that uses it is refused from its next request."
 
-# The ways to connect a client: the choices of the page's select, the title of each form.
+# The ways to connect a client: under the list, each folds out its form.
 [tokens.connect]
 claude_code = "Connect Claude Code"
 claude_desktop = "Connect Claude Desktop"
 hermes = "Connect Hermes Agent"
-other = "Other client"
+other = "Connect another client"
 
 [tokens.kind]
 claude_code = "Claude Code"
@@ -277,10 +282,8 @@ last_used = "Last used"
 never = "never"
 delete = "Delete"
 
-# The form that makes a token (tokens.html), opened by the select of the client and "Create".
+# The form that makes a token (tokens.html), one per client.
 [tokens.new]
-kind = "Client"
-add = "Create"
 user = "User"
 name = "Name of the token"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters; one name per user."
@@ -340,8 +343,6 @@ deleted = "Deleted."
 name = "Name"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. A name cannot be changed: delete the entry and create it anew."
 save = "Save"
-create = "Create"
-
 edit = "Edit"
 
 [users.tabs]
@@ -356,16 +357,19 @@ tokens = "Tokens"
 members = "Members"
 writes = "Writes"
 none = "No user matches the filter."
+no_users = "No users yet."
 no_groups = "No groups yet."
 
 [users.filter]
 label = "Filter users"
 placeholder = "Name, email or group"
 button = "Filter"
+reset = "No filter"
 
 [users.user]
 title = "User {name}"
 new = "New user"
+add = "Add user"
 email = "Email"
 admin = "Admin"
 admin_help = "No effect locally; meant for running Thalamus in a container."
@@ -377,8 +381,31 @@ delete_help = "Its tokens go with it: a client that uses one is refused from its
 [users.group]
 title = "Group {name}"
 new = "New group"
+add = "Add group"
 delete = "Delete group"
 delete_help = "Its users stay; they lose the group's rights."
+
+# The pages that say what deleting costs, before it happens (users_delete.html).
+[users.delete_page]
+confirm = "Delete permanently"
+
+[users.user.delete_page]
+title = "Delete user {name}?"
+tokens = "Tokens"
+no_tokens = "{name} has no tokens."
+lose_access = "Agents that use these tokens lose access at once: they are deleted with the user."
+
+# Per member what it loses: "loses reading a, b; writing c" (`what` the parts joined by "; ").
+[users.group.delete_page]
+title = "Delete group {name}?"
+members = "Members"
+no_members = "No user is in this group."
+loses = "loses {what}"
+read = "reading {names}"
+write = "writing {names}"
+has_them = "loses nothing (has these rights itself or through another group)"
+nothing = "loses nothing (the group grants no right to a source of the live state)"
+stays = "The users stay; what they lose takes effect with their next request."
 
 # The rights of a user or a group (rights_fields in _forms.html).
 [users.rights]
@@ -540,3 +567,55 @@ text = "Run thalamus app again: it opens this page with its key. Thalamus only a
 title = "Quit"
 heading = "Thalamus has quit."
 text = "You can close this tab. Clients connected through Thalamus are cut off until it runs again."
+
+# The help line of each field of a source's "Advanced" part and of the forms [semantic] and [search_all], by the
+# source kind or section and the field's key (fields.py; nested keys as explore.timeout). `x` in backticks shows as
+# code.
+[fields.wiki]
+pull_ttl = "How long the fetched repository stays current before a call fetches it again; 0 = fetch before every call."
+smoke_query = "Search query the smoke test runs; it must find at least one page."
+ignore = "Glob patterns of pages that are not indexed, listed or writable."
+max_changes = "Largest number of page changes in one write call."
+max_page_kb = "Largest size in KB of a changed page after the change."
+
+[fields.hindsight]
+smoke_query = "Recall query the smoke test runs against the bank."
+timeout = "Time limit of recalls, the pages tools and the contract check."
+reflect_timeout = "Time limit of a reflect."
+sources_max_tokens = "Token limit of the source facts that a recall with sources returns."
+drift_check_interval = "How often at most the source checks that Hindsight's tools still match."
+explore.reflect_budget = "Hindsight budget of the orienting reflect."
+explore.reflect_max_tokens = "Token limit of the orienting reflect's answer."
+explore.max_followups = "Most follow-up recalls the reflect may suggest."
+explore.followup_budget = "Hindsight budget of each follow-up recall."
+explore.prefer_observations = "Leave out world facts that an observation already restates."
+explore.timeout = "Time limit of the orienting reflect of an explore; its follow-up recalls use the source's timeout."
+
+[fields.lightrag]
+timeout = "Time limit of searches, document lists and the contract check."
+ask_timeout = "Time limit of a question that LightRAG's own LLM answers."
+max_tokens = "Default token budget of a search result."
+smoke_query = "Search query the smoke test runs; it must find something."
+drift_check_interval = "How often at most the source checks that LightRAG's API still matches."
+
+[fields.semantic]
+embed_url = "The full endpoint, posted to as given: TEI or LiteLLM `.../v1/embeddings`, OpenAI embeddings API."
+embed_model = "Sent as `model` in every embed request and the model part of the cache key; unset (TEI): the model the server reports for a probe, once per process."
+embed_token_env = "API key of the embedding server (LiteLLM); sent as Bearer to embed_url only, never to rerank_url."
+embed_max_chars = "Every text is cut to this before embedding: the OpenAI API cannot ask the server to truncate. 8000 characters fit 8k-token models (bge-m3, text-embedding-3); lower it for a smaller context (512 tokens: about 1000)."
+rerank_url = "The full endpoint, posted to as given: llama-server or LiteLLM `.../v1/rerank`, Cohere/Jina API."
+rerank_model = "Sent as `model` in every rerank request: LiteLLM/vLLM route by it; unset for a single-model llama-server."
+rerank_token_env = "API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to embed_url."
+batch_size = "= max_client_batch_size of TEI; the reranker gets the same chunks."
+max_concurrent = "Per endpoint and per client (each wiki, memory_search_all)."
+query_timeout = "Each embed and rerank request of a wiki search."
+index_timeout = "Each embed request (one chunk) while a wiki fills its index."
+rerank_candidates = "FTS top N/2 plus vector top N/2. Defaults sized for the current CPU reranker (~0.65 ms per token): 20 x 1000 chars ≈ 3 s. Raise both with a faster reranker."
+rerank_max_chars = "Each candidate text is cut to this length. Defaults sized for the current CPU reranker (~0.65 ms per token): 20 x 1000 chars ≈ 3 s. Raise both with a faster reranker."
+
+[fields.search_all]
+purpose = "Hand-curated like a source purpose: the tool description and instructions of memory_search_all."
+timeout = "Per source; Hindsight and LightRAG rerank internally."
+rerank_timeout = "The common rerank (~64 texts instead of the wiki search's 20)."
+rerank_texts = "Texts per common rerank; lower it for a slow reranker."
+source_min_score = "Unset: pure score order. Set: after the common rerank each source that answered but has no hit among the `limit` results gets its best hit in, if that scores at least this (it replaces the lowest result of a source with several). No bounds: the scales of rerankers differ (0-1 for bge-reranker-v2-m3 via vLLM/LiteLLM, raw elsewhere)."

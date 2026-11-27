@@ -133,6 +133,7 @@ class AppConfig:
     sources: dict[str, dict[str, Any]]  # raw sections; a source with a connection key, or an override
     clients: dict[str, ClientConfig]
     data_dir: Path
+    skipped_clients: tuple[str, ...] = ()  # names of the file's [clients.*] that clients=False passed over
     semantic: dict[str, Any] | None = None  # raw [semantic] section; core.semantic validates it
     search_all: dict[str, Any] | None = None  # raw [search_all] section; core.search_all validates it
 
@@ -189,8 +190,6 @@ def _check_source(name: str, section: Any) -> None:
 
     where = f"source {name!r}"
     section = _table(section, where)
-    if "type" in section:
-        raise ConfigError(f"{where}: 'type' is gone; name the connection with one of {sorted(SOURCE_KEY.values())}")
     keys = [key for key in SOURCE_KEY.values() if key in section]
     if len(keys) > 1:
         raise ConfigError(f"{where}: name exactly one connection, not {keys}")
@@ -210,7 +209,7 @@ def load_config(
     path: str | Path | None = None, env: Mapping[str, str] | None = None, *, clients: bool = True
 ) -> AppConfig:
     """`clients=False` (`thalamus app`, whose users live in its database): `[clients]` is neither checked nor read,
-    `AppConfig.clients` is empty."""
+    `AppConfig.clients` is empty; only its names go to `skipped_clients`, for the page to say so."""
     env = os.environ if env is None else env
     path = Path(path or env.get("THALAMUS_CONFIG") or "thalamus.toml").resolve()
     try:
@@ -234,6 +233,7 @@ def load_config(
         _check_source(name, section)
     client_configs = {}
     raw_clients = _table(raw.get("clients", {}), "[clients]") if clients else {}
+    skipped = raw.get("clients", {}) if not clients else {}
     for name, section in raw_clients.items():
         if not valid_name(name):
             raise ConfigError(f"invalid client name {name!r}: {NAME_RULE}")
@@ -251,6 +251,7 @@ def load_config(
         sources=sources,
         clients=client_configs,
         data_dir=data_dir,
+        skipped_clients=tuple(skipped) if isinstance(skipped, dict) else (),
         semantic=semantic,
         search_all=search_all,
     )

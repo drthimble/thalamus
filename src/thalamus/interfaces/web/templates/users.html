@@ -1,27 +1,19 @@
-{# The page Users & groups (web.users), in two tabs (plan 20, §5.4): the table of users with a filter (`q`, a GET
-   form; with htmx it also reloads the table while one types), the table of groups. "Add" and a row's "Edit" open
-   the one form (`card`, `form`): a new one above the table, an entry's in a row of its own under its row, each with
-   "Cancel" (a link back, the filter kept); "Delete" is a form of its own. A user's form: name (fixed; a new one's
-   typed in), email and admin in one row, its groups and its own rights; a group's: its rights. "Reads" is what a
-   user or group reads in effect (users.read_summary). #}
+{# The page Users & groups (web.users), in two tabs (plan 20, §5.4; the tab named in the page's title), the page's
+   help first: the table of users with a filter above its card as Spine's filter_form (`q`, a GET form; with htmx it
+   also reloads the table while one types), the table of groups; without an entry a row says so. "Add user"/"Add
+   group" and a row's "Edit" lead to the entry's own page (users_entry.html; "Edit", in the table the live filter
+   swaps, passes the filter on). "Reads" is what a user or group reads in effect (users.read_summary), "Writes" what it may write (with a
+   user's groups). #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, note, tabs, cancel_link %}
-{% from "_forms.html" import form_note, text_field, boxes, rights_fields %}
-{% block title %}{{ t("users.title") }}{% endblock %}
+{% from "_ui.html" import page_head, note, tabs %}
+{% block title %}{% set tab_key = "users.tabs." ~ tab %}{{ t(tab_key) }} · {{ t("users.title") }}{% endblock %}
 {% block head %}
 {{ page_head(t("users.title")) }}
 {{ tabs([("users", t("users.tabs.users"), "/users"), ("groups", t("users.tabs.groups"), "/users/groups")], tab, {}, t("users.tabs.label")) }}
 {% endblock %}
 
-{# Back to the tab, the filter kept, at `at`. #}
-{% macro back(at) -%}
-{{ tab_urls[tab] }}{% if q %}?q={{ q|urlencode }}{% endif %}#{{ at }}
-{%- endmacro %}
-
-{# "Edit" of the row `at`. #}
-{% macro edit_link(at) -%}
-<a class="btn plain small" href="{{ tab_urls[tab] }}?open={{ at }}{% if q %}&amp;q={{ q|urlencode }}{% endif %}#{{ at }}">{{ t("users.edit") }}</a>
-{%- endmacro %}
+{# The filter as the query of a link: "?q=…", or nothing without one. #}
+{% macro with_q() -%}{% if q %}?q={{ q|urlencode }}{% endif %}{%- endmacro %}
 
 {# What a user or group reads: "all", or the number with the names in its title; "unknown" while a saved name names
    no source. #}
@@ -30,65 +22,24 @@
 {%- if summary.unknown %} <span class="chip red" data-chip>{{ t("users.rights.unknown") }}</span>{% endif %}
 {%- endmacro %}
 
-{# The open form (`card`, `form`). #}
-{% macro entry() -%}
-{% set new = not card.name %}
-{% set keys = "users." ~ card.what %}
-{% set delete_key, delete_help = keys ~ ".delete", keys ~ ".delete_help" %}
-{% set title_key = keys ~ (".new" if new else ".title") %}
-<div class="row"><div class="t">{{ t(title_key, name=card.name) }}</div></div>
-{% if form.refusal %}{{ form_note(form.refusal, card.at) }}{% endif %}
-<form class="row form" method="post" action="/users/{{ card.what }}#{{ card.at }}" data-form="{{ card.at }}"><fieldset>
-{% if q %}    <input type="hidden" name="q" value="{{ q }}">{% endif %}
-{% if new %}
-    <input type="hidden" name="new" value="1">
-{{ text_field(form, t("users.name"), "name", also=card.at ~ "-name-help") }}
-{% else %}
-    <input type="hidden" name="name" value="{{ card.name }}">
-{% endif %}
-{% if card.what == "user" %}
-{{ text_field(form, t("users.user.email"), "email") }}
-    <label class="field check"><input type="checkbox" name="admin" value="1"{% if form["admin"] %} checked{% endif %}> {{ t("users.user.admin") }}</label>
-{% endif %}
-{% if new %}    <span class="hint wide" id="{{ card.at }}-name-help">{{ t("users.name_help") }}</span>{% endif %}
-{% if card.what == "user" %}
-    <span class="hint wide">{{ t("users.user.admin_help") }}</span>
-{{ boxes(form, t("users.user.groups"), "groups", card.groups, t("users.user.no_groups")) }}
-{% endif %}
-{{ rights_fields(form, card.rights, trusts) }}
-    <button class="btn primary" type="submit">{{ t("users.create") if new else t("users.save") }}</button>
-    {{ cancel_link(back(card.at)) }}
-</fieldset></form>
-{% if not new %}
-<form class="row form" method="post" action="/users/{{ card.what }}/{{ card.name }}/delete#{{ card.at }}"><fieldset>
-    <button class="btn plain small" type="submit">{{ t(delete_key) }}</button>
-    <span class="hint check">{{ t(delete_help) }}</span>
-</fieldset></form>
-{% endif %}
-{%- endmacro %}
-
-{# The form of a new entry above the table, while it is open. #}
-{% macro new_block(at) -%}
-{% if card and card.at == at %}<div class="edit-open" id="{{ at }}" data-open="{{ at }}">{{ entry() }}</div>{% endif %}
-{%- endmacro %}
-
-{# An entry's form in a row of its own under the entry's row, while it is open. #}
-{% macro edit_row(at, columns) -%}
-{% if card and card.at == at %}<tr class="edit-row" data-open="{{ at }}"><td colspan="{{ columns }}">{{ entry() }}</td></tr>{% endif %}
-{%- endmacro %}
-
 {% block main %}
 {% if saved %}{{ note("ok", t("users.saved")) }}{% elif deleted %}{{ note("ok", t("users.deleted")) }}{% endif %}
-<div class="help"><p>{{ t("users.help") }}</p></div>
-<section class="card" data-card="{{ tab }}">
+{% set help %}<div class="help plain" data-help><p>{{ t("users.help") }}</p></div>{% endset %}
 {% if tab == "users" %}
-<div class="row">
-  <form class="filter" method="get" action="/users" role="search"><label><span class="sr">{{ t("users.filter.label") }}</span><input type="search" name="q" value="{{ q }}" placeholder="{{ t('users.filter.placeholder') }}" hx-get="/users" hx-trigger="keyup changed delay:300ms" hx-target="#users-table" hx-select="#users-table" hx-swap="outerHTML" hx-push-url="true"></label> <button class="btn plain small" type="submit">{{ t("users.filter.button") }}</button></form>
-  <div class="acts"><a class="btn plain small" href="/users?open=new-user{% if q %}&amp;q={{ q|urlencode }}{% endif %}#new-user">{{ t("users.user.new") }}</a></div>
-</div>
-{{ new_block("new-user") }}
+{{ help }}
+<form class="filter" method="get" action="/users" role="search"><fieldset>
+  <label class="field grow">{{ t("users.filter.label") }}
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ t('users.filter.placeholder') }}" hx-get="/users" hx-trigger="keyup changed delay:300ms" hx-target="#users-table" hx-select="#users-table" hx-select-oob="#users-reset" hx-swap="outerHTML" hx-push-url="true">
+  </label>
+  <button class="btn plain" type="submit">{{ t("users.filter.button") }}</button>
+  {#- "No filter" while one is set; the live filter swaps it with the table, so it follows the typing. #}
+  <span id="users-reset">{% if q %}<a class="btn plain" href="/users">{{ t("users.filter.reset") }}</a>{% endif %}</span>
+</fieldset></form>
+<section class="card" data-card="users">
+<div class="row"><div class="grow"></div><div class="acts"><a class="btn plain" href="/users/user">{{ t("users.user.add") }}</a></div></div>
+{% if users %}
 <div class="table-wrap" id="users-table"><table class="list">
-  <thead><tr><th>{{ t("users.name") }}</th><th>{{ t("users.user.email") }}</th><th>{{ t("users.user.groups") }}</th><th>{{ t("users.list.reads") }}</th><th>{{ t("users.user.admin") }}</th><th>{{ t("users.list.tokens") }}</th><th class="title"></th></tr></thead>
+  <thead><tr><th>{{ t("users.name") }}</th><th>{{ t("users.user.email") }}</th><th>{{ t("users.user.groups") }}</th><th>{{ t("users.list.reads") }}</th><th>{{ t("users.list.writes") }}</th><th>{{ t("users.user.admin") }}</th><th>{{ t("users.list.tokens") }}</th><th class="title"></th></tr></thead>
   <tbody>
   {% for user in users %}
   {% set at = "user-" ~ user.name %}
@@ -97,19 +48,24 @@
     <td>{{ user.email }}</td>
     <td>{{ user.groups|join(", ") }}</td>
     <td>{{ reads(user.reads) }}</td>
+    <td><span title="{{ user.writes|join(', ') }}">{{ user.writes|length }}</span></td>
     <td>{% if user.admin %}{{ t("users.user.admin") }}{% endif %}</td>
     <td>{{ user.tokens }}</td>
-    <td class="title">{{ edit_link(at) }}</td>
+    <td class="title"><a class="btn plain" href="/users/user/{{ user.name }}{{ with_q() }}">{{ t("users.edit") }}</a></td>
   </tr>
-  {{ edit_row(at, 7) }}
-  {% else %}
-  <tr><td colspan="7">{{ t("users.list.none") }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
 {% else %}
-<div class="row"><div class="grow"></div><div class="acts"><a class="btn plain small" href="/users/groups?open=new-group#new-group">{{ t("users.group.new") }}</a></div></div>
-{{ new_block("new-group") }}
+<div class="row" id="users-table"><div class="d">{{ t("users.list.none") if q else t("users.list.no_users") }}</div></div>
+{% endif %}
+</section>
+{% else %}
+<div class="stack">
+{{ help }}
+<section class="card" data-card="groups">
+<div class="row"><div class="grow"></div><div class="acts"><a class="btn plain" href="/users/group">{{ t("users.group.add") }}</a></div></div>
+{% if groups %}
 <div class="table-wrap"><table class="list">
   <thead><tr><th>{{ t("users.name") }}</th><th>{{ t("users.list.members") }}</th><th>{{ t("users.list.reads") }}</th><th>{{ t("users.list.writes") }}</th><th class="title"></th></tr></thead>
   <tbody>
@@ -119,15 +75,16 @@
     <td><b>{{ group.name }}</b></td>
     <td><span title="{{ group.members|join(', ') }}">{{ group.members|length }}</span></td>
     <td>{{ reads(group.reads) }}</td>
-    <td>{{ group.writes }}</td>
-    <td class="title">{{ edit_link(at) }}</td>
+    <td><span title="{{ group.writes|join(', ') }}">{{ group.writes|length }}</span></td>
+    <td class="title"><a class="btn plain" href="/users/group/{{ group.name }}">{{ t("users.edit") }}</a></td>
   </tr>
-  {{ edit_row(at, 5) }}
-  {% else %}
-  <tr><td colspan="5">{{ t("users.list.no_groups") }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
+{% else %}
+<div class="row"><div class="d">{{ t("users.list.no_groups") }}</div></div>
 {% endif %}
 </section>
+</div>
+{% endif %}
 {% endblock %}

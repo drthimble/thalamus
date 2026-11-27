@@ -10,7 +10,7 @@ from fakes import FakeSource
 from markupsafe import escape
 
 from thalamus.app.instance import LOG_NAME
-from thalamus.core.observability import read_all, read_recent
+from thalamus.core.observability import read_all
 from thalamus.core.source import SourceStatus
 from thalamus.interfaces.web import log
 
@@ -120,7 +120,7 @@ async def test_repeated_problem_since_yesterday_has_its_date(make_web, login):
     failed = [{**ENTRIES[1], "ts": first.isoformat()}, {**ENTRIES[1], "ts": NOW.isoformat()}]
     _, client = await _open(make_web, login, failed, toml=TOML)
     page = (await client.get("/log")).text
-    assert f"2× since {first:%Y-%m-%d %H:%M}<" in page
+    assert f"2× since {first.day} {first:%B %Y, %H:%M}<" in page
 
 
 async def test_problems_from_app_log(web, login):
@@ -167,6 +167,14 @@ async def test_log_page_escapes_arguments(make_web, login):
     _, client = await _open(make_web, login, [{**ENTRIES[0], "args": {"q": "<script>x</script>"}}])
     page = await client.get("/log")
     assert "&lt;script&gt;" in page.text and "<script>x" not in page.text
+
+
+async def test_a_corrupt_edge_time_shows_as_it_is(make_web, login):
+    """A call-log line with a naive edge time (no local time exists for it) shows its text; the page stays up."""
+    edge = {**ENTRIES[0], "ts": "9999-12-31T23:59:59"}
+    _, client = await _open(make_web, login, [edge, ENTRIES[2]])
+    page = await client.get("/log")
+    assert page.status_code == 200 and "<td>9999-12-31T23:59:59</td>" in page.text
 
 
 async def test_long_arguments_are_shortened(make_web, login):
@@ -219,15 +227,16 @@ async def test_log_read_off_the_event_loop(make_web, login, monkeypatch):
     _, client = await _open(make_web, login)
     threads = []
 
-    def recent(path, limit):
-        threads.append(threading.current_thread())
-        return read_recent(path, limit)
-
     def every(path):
         threads.append(threading.current_thread())
         return read_all(path)
 
-    monkeypatch.setattr(log, "read_recent", recent)
     monkeypatch.setattr(log, "read_all", every)
     assert "q_first" in (await client.get("/log")).text and "q_first" in (await client.get("/log/rows")).text
-    assert len(threads) == 3 and threading.main_thread() not in threads  # /mcp is served on the loop meanwhile
+    assert len(threads) == 2 and threading.main_thread() not in threads  # /mcp is served on the loop meanwhile
+
+
+def test_log_view_takes_the_latest_entries_newest_first(monkeypatch):
+    monkeypatch.setattr(log, "READ", 3)
+    view = log.log_view([{"tool": f"t{i}"} for i in range(5)], {})
+    assert [row.tool for row in view.rows] == ["t4", "t3", "t2"] and view.read == 3 and not view.unreadable

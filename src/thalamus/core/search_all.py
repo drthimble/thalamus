@@ -56,25 +56,11 @@ class Searchable(Protocol):
 class SearchAllConfig(StrictModel):
     """The optional `[search_all]` section."""
 
-    purpose: str = Field(
-        DEFAULT_PURPOSE,
-        min_length=1,
-        description="Hand-curated like a source purpose: the tool description and instructions of memory_search_all.",
-    )
-    timeout: PositiveDuration = Field(20.0, description="Per source; Hindsight and LightRAG rerank internally.")
-    rerank_timeout: PositiveDuration = Field(
-        15.0, description="The common rerank (~64 texts instead of the wiki search's 20)."
-    )
-    rerank_texts: int = Field(
-        64, ge=1, le=256, description="Texts per common rerank; lower it for a slow reranker."
-    )
-    source_min_score: float | None = Field(
-        None,
-        description="Unset: pure score order. Set: after the common rerank each source that answered but has no hit "
-        "among the `limit` results gets its best hit in, if that scores at least this (it replaces the lowest result "
-        "of a source with several). No bounds: the scales of rerankers differ (0-1 for bge-reranker-v2-m3 via "
-        "vLLM/LiteLLM, raw elsewhere).",
-    )
+    purpose: str = Field(DEFAULT_PURPOSE, min_length=1)
+    timeout: PositiveDuration = 20.0
+    rerank_timeout: PositiveDuration = 15.0
+    rerank_texts: int = Field(64, ge=1, le=256)
+    source_min_score: float | None = None
 
 
 def windows(text: str, size: int) -> list[str]:
@@ -183,7 +169,8 @@ class SearchAll:
         size = self.tei.config.rerank_max_chars
         title = (item.title or "").strip()[: min(MAX_TITLE, size // 4)]
         prefix = f"{title}\n" if title else ""
-        shown = replace(item, trust=trust, trust_reason=reason, meta={"source": name, **item.meta})
+        # `source` last: the source's own name is the label fetch_result filters a job's hits by
+        shown = replace(item, trust=trust, trust_reason=reason, meta={**item.meta, "source": name})
         return _Hit(shown, name, prefix, windows(item.content, size - len(prefix)) or [""])
 
     async def _ask(
@@ -214,7 +201,7 @@ class SearchAll:
         for source, task in zip(sources, tasks):
             name = source.name
             if not task.done() or task.cancelled():
-                warnings.append(Notice("source_timeout", f"{name}: no answer within {self.config.timeout:g} s"))
+                warnings.append(Notice("source_timeout", f"{name}: no answer within {self.config.timeout:g} s", name))
                 report.append(f"{name} timeout")
                 continue
             if (exc := task.exception()) is not None:
@@ -223,12 +210,12 @@ class SearchAll:
                 else:  # masked like an unexpected tool error; the details go to the log
                     log.warning("%s: source %s failed: %s", TOOL, name, type(exc).__name__, exc_info=exc_info(exc))
                     message = f"{name}: failed"
-                warnings.append(Notice("source_failed", message))
+                warnings.append(Notice("source_failed", message, name))
                 report.append(f"{name} failed")
                 continue
             envelope, hits = task.result()
             stale = stale or envelope.stale
-            warnings += [Notice(w.code, f"{name}: {w.message}") for w in envelope.warnings]
+            warnings += [Notice(w.code, f"{name}: {w.message}", name) for w in envelope.warnings]
             groups.append(hits)
             report.append(f"{name} {times[name]} ms {len(hits)} hits")
         return groups, warnings, stale, report

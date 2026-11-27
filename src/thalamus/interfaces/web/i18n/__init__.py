@@ -3,7 +3,8 @@ keys and placeholders), read once, and the choice of a browser's language. Copie
 
 A catalog's TOML tables name its keys (`[base.nav]` `sources = "Sources"` is the key "base.nav.sources"). A text is
 plain text with named placeholders (`{name}`); a key ending in `_html` may carry markup, whose parameters the web
-layer escapes all the same. A plural is a table of the forms `one` and `other`, chosen by t(…, count=n). Which
+layer escapes all the same. A plural is a table of the forms `one` and `other`, chosen by t(…, count=n). A list of
+texts (the names of the months) is read with list(). Which
 language a request gets, and what a missing key does there, is the web layer's (language.py, render.py); this
 module needs no request."""
 
@@ -25,11 +26,13 @@ class MissingKey(KeyError):
 
 
 class Catalog:
-    """The texts of one language: `texts` maps each dotted key to its text."""
+    """The texts of one language: `texts` maps each dotted key to its text, `lists` each key of a list (a TOML array of
+    texts) to its texts."""
 
     def __init__(self, lang: str, tree: Mapping[str, object]) -> None:
         self.lang = lang
         self.texts: dict[str, str] = {}
+        self.lists: dict[str, tuple[str, ...]] = {}
         self._flatten(tree, "")
 
     def _flatten(self, tree: Mapping[str, object], prefix: str) -> None:
@@ -39,8 +42,10 @@ class Catalog:
                 self._flatten(value, key + ".")
             elif isinstance(value, str):
                 self.texts[key] = value
+            elif isinstance(value, list) and all(isinstance(item, str) for item in value):
+                self.lists[key] = tuple(value)
             else:
-                raise TypeError(f"{self.lang}: {key} is no text and no table")
+                raise TypeError(f"{self.lang}: {key} is no text, no table and no list of texts")
 
     def t(self, key: str, /, count: int | None = None, **params) -> str:
         """The text of `key` with `params` filled in, each as str(); braces in a value stay as they are. With
@@ -54,6 +59,14 @@ class Catalog:
         except KeyError:
             raise MissingKey(f"{key} (not in {self.lang}.toml)") from None
         return text.format_map({name: str(value) for name, value in params.items()})
+
+    def list(self, key: str, /) -> list[str]:
+        """The texts of the list `key`, in their order (a copy). MissingKey when there is no such list (a key of a text
+        included)."""
+        try:
+            return [*self.lists[key]]
+        except KeyError:
+            raise MissingKey(f"{key} (no list in {self.lang}.toml)") from None
 
 
 @cache

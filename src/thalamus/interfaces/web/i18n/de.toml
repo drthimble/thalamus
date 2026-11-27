@@ -22,12 +22,19 @@ spine = "Spine"
 
 # Die Bausteine, die alle Seiten teilen (_ui.html).
 [ui]
-attention = "braucht Aufmerksamkeit"
+attention = "Braucht Aufmerksamkeit"
 cancel = "Abbrechen"
 more = "Mehr dazu"
 # Ein Kopieren-Knopf, und was er kurz sagt, sobald er kopiert hat (app.js).
 copy = "Kopieren"
 copied = "Kopiert"
+
+# Daten und Uhrzeiten, wie Spines: die Monate beim Namen, nie aus dem Gebietsschema des Systems.
+[format]
+months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
+          "Oktober", "November", "Dezember"]
+# Ein Zeitpunkt in Ortszeit, „14. November 2026, 09:41“ ({hhmm} ist die Uhrzeit, 24 Stunden).
+time = "{day}. {month} {year}, {hhmm}"
 
 # Ob ein Token gesetzt ist (_forms.html).
 [forms.secret]
@@ -46,7 +53,7 @@ notices = "Hinweise"
 # Zurück von einem Formular, dessen Speichern das Neuladen übernommen hat.
 saved = "Gespeichert und übernommen."
 # Die Hilfe der Seite über den Karten; die Einzelheiten klappen unter „Mehr dazu“ (sources.more).
-help = "Was Thalamus den Agenten anbietet. Eine Verbindung sagt, wie Thalamus einen Dienst erreicht; eine Quelle, was es daraus anbietet: ihre Werkzeuge, ihren Zweck und wie weit man ihr traut."
+help = "Was Thalamus den Agenten anbietet. Eine Verbindung sagt, wie Thalamus einen Dienst erreicht; eine Quelle, was es daraus anbietet: ihre Werkzeuge, ihren Zweck und wie weit man ihr traut. Spine schreibt diese Wikis und Banken (dort: Ziele), hier lesen Agenten sie."
 
 [sources.tabs]
 label = "Bereiche der Seite Quellen"
@@ -77,7 +84,7 @@ broken = "Datei fehlerhaft, der letzte gute Stand bleibt"
 [sources.list]
 title = "Quellen"
 none = "Noch keine Quellen."
-help = "Jede Quelle gibt den Agenten ihre Werkzeuge. Ihr Name öffnet ihr Formular, bei einer eingebundenen Quelle ihren Override."
+help = "Jede Quelle gibt den Agenten ihre Werkzeuge. „Ändern“ unter einer Quelle klappt ihr Formular auf, unter einer eingebundenen Quelle ihren Override."
 states = "Bereit: sie antwortet. Wärmt auf: sie baut ihren Index. Fehler: sie konnte nicht starten, oder ihre letzte Prüfung fand Probleme. Nicht erreichbar: ihr Dienst antwortet seit dieser Zeit nicht. Deaktiviert: enabled = false. Inaktiv: eine Warnung oben sagt, warum."
 
 # Der Zustands-Chip einer aktiven Quelle; `time` ist die Ortszeit der ersten fehlgeschlagenen Prüfung.
@@ -112,7 +119,6 @@ more = "Eine Wiki-Verbindung nennt ihr Repository (die gezeigte Adresse; die Klo
 [sources.settings]
 unset = "nicht eingerichtet"
 set_up = "Einrichten"
-change = "Ändern"
 
 [sources.semantic]
 title = "Semantische Suche"
@@ -131,16 +137,20 @@ log_queries_off = "log_queries aus"
 help = "Nur zur Ansicht: von Hand in der Datei geändert. Wirkt ab dem nächsten Start, log_queries sofort."
 # Neben [server] host: die Oberfläche lauscht immer auf 127.0.0.1.
 host_hint = "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1"
+# Neben den Namen der [clients.*] der Datei: die Oberfläche übergeht sie, ihre Tokens stehen unter Zugänge.
+clients_hint = "gilt nur für thalamus serve; die Tokens der Oberfläche stehen unter Zugänge"
 
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
 # _source_forms.html).
 [sources.edit]
-add = "Hinzufügen"
-edit = "Bearbeiten"
-kind = "Art"
-add_connection = "Verbindung anlegen"
+# „Wiki-Quelle hinzufügen“ usw. (`kind` Wiki, Hindsight oder LightRAG): unter der Liste, sein Formular klappt
+# darunter auf; „Speichern“ sendet einen neuen Eintrag wie eine Änderung ab.
+add_source = "{kind}-Quelle hinzufügen"
+edit = "Ändern"
+add_connection = "{kind}-Verbindung hinzufügen"
 save = "Speichern"
-delete = "Löschen"
+# Eine Quelle oder Verbindung ist eine Tabelle der Datei: Sie wird daraus entfernt (wie Spines Ziele).
+delete = "Entfernen"
 name = "Name"
 name_help = "Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe; höchstens 40 Zeichen. Später nicht änderbar."
 trust = "Trust"
@@ -160,8 +170,6 @@ reset = "Zurücksetzen"
 default_is = "Vorgabe: {value}"
 
 [sources.edit.connection]
-title = "Verbindung {name}"
-new = "Neue Verbindung ({kind})"
 web_url = "Webadresse des Repositorys (https)"
 forge = "Forge"
 branch = "Branch"
@@ -175,8 +183,6 @@ description_help = "Optional: ein Satz über das Wiki, auf Englisch; er geht in 
 url_help = "Die Adresse des Servers mit Port, z. B. {example}."
 
 [sources.edit.source]
-title = "Quelle {name}"
-new = "Neue Quelle ({kind})"
 connection = "Verbindung"
 connection_help = "Wie Thalamus den Dienst erreicht; mehrere Quellen können eine Verbindung teilen."
 no_connection = "Es gibt noch keine Verbindung dieser Art."
@@ -189,7 +195,6 @@ mode_default = "read (Vorgabe)"
 mode_help = "read: Agenten lesen nur. pr_only: Agenten schlagen Änderungen als Pull-Request vor, den ein Mensch übernimmt. direct_write: Agenten schreiben direkt in den Branch."
 
 [sources.edit.override]
-title = "Überschreibung von {name}"
 purpose_help = "Für Agenten. Leer gelassen gilt der Zweck der eingebundenen Datei (grau im Feld)."
 help = "Was dem Wert der eingebundenen Datei entspricht, fehlt in der eigenen Datei; eine Überschreibung ohne Inhalt wird entfernt."
 
@@ -226,7 +231,7 @@ connection_used = "Quellen nutzen diese Verbindung noch: {names}"
 reset_unknown = "Diese erweiterte Einstellung gibt es nicht."
 
 # Die Formulare von [semantic] und [search_all] (settings_form.html); ihre Titel sind die der
-# Karten auf der Seite Quellen, die Hilfe der Felder die Beschreibung im Modell (Englisch).
+# Karten auf der Seite Quellen, die Hilfe der Felder in [fields.semantic] und [fields.search_all].
 [settings]
 remove = "Entfernen"
 fields_help = "Leer gelassen gilt die Vorgabe (grau im Feld); nur was davon abweicht, steht in der Datei."
@@ -250,12 +255,12 @@ title = "Zugänge"
 # Zurück von „Löschen“.
 deleted = "Token gelöscht. Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
 
-# Die Wege, einen Client anzubinden: die Auswahl der Seite, der Titel jedes Formulars.
+# Die Wege, einen Client anzubinden: unter der Liste klappt jeder sein Formular auf.
 [tokens.connect]
 claude_code = "Claude Code anbinden"
 claude_desktop = "Claude Desktop anbinden"
 hermes = "Hermes Agent anbinden"
-other = "Anderer Client"
+other = "Anderen Client anbinden"
 
 [tokens.kind]
 claude_code = "Claude Code"
@@ -277,10 +282,8 @@ last_used = "Zuletzt benutzt"
 never = "nie"
 delete = "Löschen"
 
-# Das Formular, das ein Token erzeugt (tokens.html), geöffnet mit der Auswahl des Clients und „Erstellen“.
+# Das Formular, das ein Token erzeugt (tokens.html), eines je Client.
 [tokens.new]
-kind = "Client"
-add = "Erstellen"
 user = "Nutzer"
 name = "Name des Tokens"
 name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen; je Nutzer ein Name einmal."
@@ -340,9 +343,7 @@ deleted = "Gelöscht."
 name = "Name"
 name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen. Ein Name lässt sich nicht ändern: den Eintrag löschen und neu anlegen."
 save = "Speichern"
-create = "Anlegen"
-
-edit = "Bearbeiten"
+edit = "Ändern"
 
 [users.tabs]
 label = "Bereiche der Seite Nutzer & Gruppen"
@@ -356,16 +357,19 @@ tokens = "Tokens"
 members = "Mitglieder"
 writes = "Schreibt"
 none = "Kein Nutzer passt zum Filter."
+no_users = "Noch keine Nutzer."
 no_groups = "Noch keine Gruppen."
 
 [users.filter]
 label = "Nutzer filtern"
 placeholder = "Name, E-Mail oder Gruppe"
 button = "Filtern"
+reset = "Ohne Filter"
 
 [users.user]
 title = "Nutzer {name}"
 new = "Neuer Nutzer"
+add = "Nutzer hinzufügen"
 email = "E-Mail"
 admin = "Admin"
 admin_help = "Lokal ohne Wirkung; gedacht für Thalamus im Container."
@@ -377,8 +381,31 @@ delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab sein
 [users.group]
 title = "Gruppe {name}"
 new = "Neue Gruppe"
+add = "Gruppe hinzufügen"
 delete = "Gruppe löschen"
 delete_help = "Ihre Nutzer bleiben; sie verlieren die Rechte der Gruppe."
+
+# Die Seiten, die sagen, was das Löschen kostet, bevor es geschieht (users_delete.html).
+[users.delete_page]
+confirm = "Endgültig löschen"
+
+[users.user.delete_page]
+title = "Nutzer {name} löschen?"
+tokens = "Tokens"
+no_tokens = "{name} hat keine Tokens."
+lose_access = "Agenten, die diese Tokens benutzen, verlieren sofort den Zugang: Die Tokens werden mit dem Nutzer gelöscht."
+
+# Je Mitglied, was es verliert: „verliert Lesen von a, b; Schreiben in c“ (`what` die Teile, mit „; “ verbunden).
+[users.group.delete_page]
+title = "Gruppe {name} löschen?"
+members = "Mitglieder"
+no_members = "Kein Nutzer ist in dieser Gruppe."
+loses = "verliert {what}"
+read = "Lesen von {names}"
+write = "Schreiben in {names}"
+has_them = "verliert nichts (hat diese Rechte selbst oder über eine andere Gruppe)"
+nothing = "verliert nichts (die Gruppe gibt kein Recht auf eine Quelle des Stands)"
+stays = "Die Nutzer bleiben; was sie verlieren, gilt ab ihrer nächsten Anfrage."
 
 # Die Rechte eines Nutzers oder einer Gruppe (rights_fields in _forms.html).
 [users.rights]
@@ -541,3 +568,55 @@ text = "Starte thalamus app noch einmal: Es öffnet diese Seite mit ihrem Schlü
 title = "Beendet"
 heading = "Thalamus ist beendet."
 text = "Du kannst den Tab schließen. Über Thalamus verbundene Clients sind getrennt, bis es wieder läuft."
+
+# Die Hilfezeile jedes Felds im Teil „Erweitert“ einer Quelle und in den Formularen [semantic] und [search_all],
+# nach Art der Quelle bzw. Abschnitt und dem Schlüssel des Felds (fields.py; verschachtelte als explore.timeout).
+# `x` in Backticks erscheint als Code.
+[fields.wiki]
+pull_ttl = "Wie lange das geholte Repository aktuell bleibt, bevor ein Aufruf es neu holt; 0 = vor jedem Aufruf holen."
+smoke_query = "Suchanfrage des Smoke-Tests; sie muss mindestens eine Seite finden."
+ignore = "Glob-Muster der Seiten, die weder indexiert noch gelistet noch geschrieben werden."
+max_changes = "Höchstzahl der Seitenänderungen in einem Schreibaufruf."
+max_page_kb = "Höchstgröße in KB einer geänderten Seite nach der Änderung."
+
+[fields.hindsight]
+smoke_query = "Recall-Anfrage, die der Smoke-Test gegen die Bank stellt."
+timeout = "Zeitlimit für Recalls, die Seiten-Werkzeuge und die Vertragsprüfung."
+reflect_timeout = "Zeitlimit eines Reflect."
+sources_max_tokens = "Token-Limit der Quell-Fakten, die ein Recall mit sources liefert."
+drift_check_interval = "Wie oft die Quelle höchstens prüft, ob die Werkzeuge von Hindsight noch passen."
+explore.reflect_budget = "Hindsight-Budget des orientierenden Reflect."
+explore.reflect_max_tokens = "Token-Limit der Antwort des orientierenden Reflect."
+explore.max_followups = "Höchstzahl der Folge-Recalls, die der Reflect vorschlagen darf."
+explore.followup_budget = "Hindsight-Budget jedes Folge-Recalls."
+explore.prefer_observations = "Welt-Fakten weglassen, die eine Beobachtung schon wiedergibt."
+explore.timeout = "Zeitlimit des orientierenden Reflect eines Explore; seine Folge-Recalls nutzen das Zeitlimit der Quelle."
+
+[fields.lightrag]
+timeout = "Zeitlimit für Suchen, Dokumentlisten und die Vertragsprüfung."
+ask_timeout = "Zeitlimit einer Frage, die das LLM von LightRAG selbst beantwortet."
+max_tokens = "Standard-Token-Budget eines Suchergebnisses."
+smoke_query = "Suchanfrage des Smoke-Tests; sie muss etwas finden."
+drift_check_interval = "Wie oft die Quelle höchstens prüft, ob die API von LightRAG noch passt."
+
+[fields.semantic]
+embed_url = "Der volle Endpunkt, an den so gepostet wird, wie er dasteht: TEI oder LiteLLM `.../v1/embeddings`, OpenAI-Embeddings-API."
+embed_model = "Geht als `model` in jeder Embed-Anfrage mit und ist der Modellteil des Cache-Schlüssels; leer (TEI): das Modell, das der Server bei einer Probe nennt, einmal je Prozess."
+embed_token_env = "API-Schlüssel des Embedding-Servers (LiteLLM); geht als Bearer nur an embed_url, nie an rerank_url."
+embed_max_chars = "Jeder Text wird vor dem Embedding darauf gekürzt: Über die OpenAI-API kann man den Server nicht kürzen lassen. 8000 Zeichen passen für Modelle mit 8k Token (bge-m3, text-embedding-3); senk es für einen kleineren Kontext (512 Token: etwa 1000)."
+rerank_url = "Der volle Endpunkt, an den so gepostet wird, wie er dasteht: llama-server oder LiteLLM `.../v1/rerank`, Cohere-/Jina-API."
+rerank_model = "Geht als `model` in jeder Rerank-Anfrage mit: LiteLLM/vLLM leiten danach weiter; leer für einen llama-server mit einem Modell."
+rerank_token_env = "API-Schlüssel des Rerankers (llama-server --api-key); geht als Bearer nur an rerank_url, nie an embed_url."
+batch_size = "= max_client_batch_size von TEI; der Reranker bekommt dieselben Stücke."
+max_concurrent = "Je Endpunkt und je Client (jedes Wiki, memory_search_all)."
+query_timeout = "Jede Embed- und Rerank-Anfrage einer Wiki-Suche."
+index_timeout = "Jede Embed-Anfrage (ein Stück), während ein Wiki seinen Index füllt."
+rerank_candidates = "FTS-Top N/2 plus Vektor-Top N/2. Die Standardwerte passen zum jetzigen CPU-Reranker (~0,65 ms je Token): 20 × 1000 Zeichen ≈ 3 s. Mit einem schnelleren Reranker beide erhöhen."
+rerank_max_chars = "Jeder Kandidatentext wird auf diese Länge gekürzt. Die Standardwerte passen zum jetzigen CPU-Reranker (~0,65 ms je Token): 20 × 1000 Zeichen ≈ 3 s. Mit einem schnelleren Reranker beide erhöhen."
+
+[fields.search_all]
+purpose = "Von Hand gepflegt wie der Zweck einer Quelle: die Werkzeugbeschreibung und die Anweisungen von memory_search_all."
+timeout = "Je Quelle; Hindsight und LightRAG ranken intern selbst."
+rerank_timeout = "Das gemeinsame Reranking (~64 Texte statt der 20 der Wiki-Suche)."
+rerank_texts = "Texte je gemeinsamem Reranking; senk es für einen langsamen Reranker."
+source_min_score = "Leer: reine Reihenfolge nach Score. Gesetzt: Nach dem gemeinsamen Reranking kommt jede Quelle, die geantwortet hat, aber keinen Treffer unter den `limit` Ergebnissen hat, mit ihrem besten Treffer hinein, wenn er mindestens so viel erreicht (er ersetzt das niedrigste Ergebnis einer Quelle mit mehreren). Ohne Grenzen: Die Skalen der Reranker unterscheiden sich (0–1 bei bge-reranker-v2-m3 über vLLM/LiteLLM, sonst roh)."

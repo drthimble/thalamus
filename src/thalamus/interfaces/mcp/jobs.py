@@ -13,7 +13,9 @@ from dataclasses import dataclass
 
 ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789"  # without 0 o 1 l i
 CODE_LENGTH = 6
-Owner = tuple[str, str]  # (user, token name): token names are unique per user only (spec §5.5)
+# (user, token name, token hash): token names are unique per user only (spec §5.5), and a token made anew under the
+# same names (a user deleted and made again) is another owner.
+Owner = tuple[str, str, str]
 
 
 @dataclass(eq=False)

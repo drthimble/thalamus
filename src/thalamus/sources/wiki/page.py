@@ -44,8 +44,10 @@ _Loader.add_constructor("tag:yaml.org,2002:int", _construct_int)
 _HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*\s*$")
 FENCE = re.compile(r"\s{0,3}(```|~~~)")  # a line that opens or closes a code block
 INLINE_CODE = re.compile(r"`[^`]*`")
-_LINK = re.compile(r"\[([^\]]{0,300})\]\(\s*<?([^)\s>]{1,500})>?(?:\s+\"[^\"]*\")?\s*\)")
-_FACT = re.compile(r"\s*[-*]\s+\*\*(.+?)\*\*\s*:?\s*(.*)$")
+# The link text may hold backslash escapes: Spine writes brackets in titles as \[ and \].
+_LINK = re.compile(r"\[((?:[^\]\\]|\\.){0,300})\]\(\s*<?([^)\s>]{1,500})>?(?:\s+\"[^\"]*\")?\s*\)")
+# "- **Key**: Value", optionally as a task item ("- [ ] **Key**: Value", as Spine writes facts in chat files)
+_FACT = re.compile(r"\s*[-*]\s+(?:\[[ xX]\]\s+)?\*\*(.+?)\*\*\s*:?\s*(.*)$")
 _LEGACY_UPDATED = re.compile(r">\s*Last updated:\s*(\S+)", re.IGNORECASE)
 _UPDATED = re.compile(r"updated[ \t]*:")  # the top-level front matter key, not a nested one
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -84,7 +86,7 @@ class Page:
     title: str | None = None  # text of the first H1
     headings: list[Heading] = field(default_factory=list)
     sections: list[Section] = field(default_factory=list)
-    facts: dict[str, str] = field(default_factory=dict)  # "- **Key**: Value", first wins
+    facts: dict[str, str] = field(default_factory=dict)  # "- **Key**: Value" (or "- [ ] **Key**: …"), first wins
     links: list[Link] = field(default_factory=list)
     legacy_updated: str | None = None  # value of a v1 "> Last updated: ..." line, as written
 

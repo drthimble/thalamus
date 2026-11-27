@@ -1,7 +1,8 @@
 """The folded "Advanced" part of a source form, generated from the source's config model: every field the core form
 or the connection does not set, with its kind, default and help text; the forms of `[semantic]` and `[search_all]`
-(section_fields) the same way from theirs. A key a model gains appears on its own; a field type the form cannot show
-raises TypeError (a test builds every form)."""
+(section_fields) the same way from theirs. A field's help is a catalog text, `fields.<kind or section>.<key>`, so it
+is in the page's language. A key a model gains appears on its own (a test asks for its help line in every catalog);
+a field type the form cannot show raises TypeError (a test builds every form)."""
 
 from __future__ import annotations
 
@@ -41,7 +42,7 @@ class FormField:
     kind: Kind
     default: Any
     choices: tuple[str, ...]
-    help: str
+    help_key: str  # the catalog key of its help line
     required: bool = False  # the model has no default: an empty field is an error
     # The model field's type with its constraints; None (a hand-made field) checks the kind only.
     adapter: TypeAdapter[Any] | None = field(default=None, repr=False, compare=False)
@@ -50,23 +51,23 @@ class FormField:
 def advanced_fields(kind: str) -> list[FormField]:
     """Every field of the source kind's model outside CORE_KEYS, in model order; a nested model becomes its fields
     with the prefix `<name>.`."""
-    return _fields(source_models()[kind], CORE_KEYS[kind], "")
+    return _fields(source_models()[kind], CORE_KEYS[kind], "", kind)
 
 
-def section_fields(model: type[BaseModel], skip: set[str]) -> list[FormField]:
-    """Every field of `model` outside `skip`, in model order, as advanced_fields makes them: the form of a section of
-    its own (`[semantic]`, `[search_all]`)."""
-    return _fields(model, skip, "")
+def section_fields(model: type[BaseModel], skip: set[str], section: str) -> list[FormField]:
+    """Every field of `model` outside `skip`, in model order, as advanced_fields makes them: the form of the section
+    of its own `section` (`[semantic]`, `[search_all]`)."""
+    return _fields(model, skip, "", section)
 
 
-def _fields(model: type[BaseModel], skip: set[str], prefix: str) -> list[FormField]:
+def _fields(model: type[BaseModel], skip: set[str], prefix: str, of: str) -> list[FormField]:
     found = []
     for name, info in model.model_fields.items():
         if name in skip:
             continue
         annotation = info.annotation
         if isinstance(annotation, type) and issubclass(annotation, BaseModel):
-            found += _fields(annotation, set(), f"{prefix}{name}.")
+            found += _fields(annotation, set(), f"{prefix}{name}.", of)
             continue
         key = f"{prefix}{name}"
         shown = _optional(annotation)
@@ -75,7 +76,7 @@ def _fields(model: type[BaseModel], skip: set[str], prefix: str) -> list[FormFie
         adapter = TypeAdapter(Annotated[(annotation, *info.metadata)]) if info.metadata else TypeAdapter(annotation)
         required = info.default is PydanticUndefined and info.default_factory is None
         default = None if required else info.get_default(call_default_factory=True)
-        found.append(FormField(key, kind, default, choices, info.description or "", required, adapter))
+        found.append(FormField(key, kind, default, choices, f"fields.{of}.{key}", required, adapter))
     return found
 
 
