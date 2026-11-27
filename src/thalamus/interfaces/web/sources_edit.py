@@ -311,8 +311,9 @@ def override_page(stand: Stand, name: str) -> dict[str, Any] | None:
 
 def tab_forms(stand: Stand, tab: Tab) -> dict[str, EntryForm]:
     """The forms of the tab Connections or Sources by anchor: each own connection's or each source's (an own one's,
-    else the override of an included one), then per kind the one that adds an entry. The forms of the tab Search &
-    server are settings_edit.settings_forms."""
+    else the override of an included one), then per kind the one that adds an entry. Not those of the tab Search &
+    server, which come from settings_edit.settings_forms (it imports this module, not the other way round): for that
+    tab this returns {}, so its refusals pass `forms=` to _refused."""
     pages: dict[str, dict[str, Any] | None] = {}
     if tab == "connections":
         for kind in CONNECTION_KINDS:
@@ -569,7 +570,7 @@ async def _reset(
         flat.pop(key, None)
         set_table(doc, ["sources", name], nest(flat))
 
-    return await _save(request, change, _Pending(), f"/sources?saved=1#source-{name}-advanced", refused)
+    return await _save(request, change, _Pending(), f"/sources?saved=1#source-{name}", refused)
 
 
 async def delete_source(request: Request) -> Response:

@@ -270,7 +270,7 @@ async def test_reset_advanced_field_removes_key(make_web, login, post):
     assert 'form="source-hs-reset" name="reset" value="explore.timeout"' in form
     assert 'value="30s"' in form and "Default: 1m" in form
     r = await post(client, "/sources/source/hs", {"reset": "explore.timeout"})
-    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-hs-advanced"
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-hs"  # the row: every browser
     hs = _doc(state)["sources"]["hs"]
     assert "explore" not in hs and hs["timeout"] == "5s" and hs["purpose"] == "Memory."
     r = await post(client, "/sources/source/hs", {"reset": "purpose"})

@@ -498,3 +498,17 @@ async def test_delete_group_page_lists_what_each_member_loses(make_web, login, p
     assert state.db.user("anna").groups == ("team",)  # only the POST deletes
     page = (await client.get("/users/group/team")).text
     assert 'href="/users/group/team/delete">Delete group</a>' in page
+
+
+async def test_save_and_delete_page_keep_the_filter(make_web, login, post):
+    state, client = await _open(make_web, login)
+    state.db.save_user(User("anna"))
+    form = form_of((await client.get("/users/user/anna?q=an")).text, "user-anna")
+    r = await post(client, "/users/user", form)
+    assert r.status_code == 303 and r.headers["location"] == "/users?q=an&saved=1#user-anna"
+    page = (await client.get("/users/user/anna?q=an")).text
+    assert 'href="/users/user/anna/delete?q=an">Delete user</a>' in page
+    page = (await client.get("/users/user/anna/delete?q=an")).text
+    assert 'href="/users/user/anna?q=an">Cancel</a>' in page
+    r = await post(client, "/users/group", {"name": "team", "new": "1", "q": "an"})
+    assert r.headers["location"] == "/users/groups?saved=1#group-team"  # only Users has a filter

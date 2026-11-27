@@ -39,7 +39,7 @@
 </fieldset></form>
 {% if not new %}
 <div class="row">
-  <a class="btn plain" href="/users/{{ card.what }}/{{ card.name }}/delete">{{ t(delete_key) }}</a>
+  <a class="btn plain" href="/users/{{ card.what }}/{{ card.name }}/delete{% if q %}?q={{ q|urlencode }}{% endif %}">{{ t(delete_key) }}</a>
   <span class="hint">{{ t(delete_help) }}</span>
 </div>
 {% endif %}

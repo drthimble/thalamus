@@ -410,10 +410,9 @@ def _rights(inputs: Inputs) -> Rights:
 
 async def _save(request: Request, inputs: Inputs, exists: Callable[[str], bool], save: Callable[[], None]) -> Response:
     """Check the name, then `save` (which may raise Refused or DbError) unless the form "New …" names a taken one;
-    303 back to the entry's row on its tab, or the form's page refused. A post for an entry that is gone shows a
-    refusal in the form "New …"."""
+    303 back to the entry's row on its tab (the filter `q` kept), or the form's page refused. A post for an entry
+    that is gone shows a refusal in the form "New …"."""
     state = web_state(request)
-    tab = TAB_OF[inputs.what]
     q = (await request.form()).get("q")
     q = q if isinstance(q, str) else ""
     draft = replace(inputs, new=inputs.new or not exists(inputs.name))
@@ -428,7 +427,8 @@ async def _save(request: Request, inputs: Inputs, exists: Callable[[str], bool],
         return _entry_page(request, draft, exc.refusal, q)
     except DbError as exc:  # names users and groups by name only, never a value of the form
         return _entry_page(request, draft, Refusal(str(exc), core=True), q)
-    return RedirectResponse(f"{TABS[tab]}?saved=1#{inputs.what}-{inputs.name}", status_code=303)
+    back = _back(inputs.what, q)
+    return RedirectResponse(f"{back}{'&' if '?' in back else '?'}saved=1#{inputs.what}-{inputs.name}", status_code=303)
 
 
 async def save_user(request: Request) -> Response:
@@ -457,7 +457,9 @@ async def confirm_delete_user(request: Request) -> Response:
     db = web_state(request).db
     name = _found(entry_inputs(db, "user", request.path_params["name"])).name
     tokens = [row for row in db.tokens() if row.user == name]
-    return render(request, "users_delete.html", nav="users", what="user", name=name, tokens=tokens, losses=[])
+    return render(
+        request, "users_delete.html", nav="users", what="user", name=name, tokens=tokens, losses=[], q=_q(request)
+    )
 
 
 async def confirm_delete_group(request: Request) -> Response:
@@ -465,7 +467,7 @@ async def confirm_delete_group(request: Request) -> Response:
     state = web_state(request)
     name = _found(entry_inputs(state.db, "group", request.path_params["name"])).name
     losses = group_losses(state.db, state.live.current.info, name)
-    return render(request, "users_delete.html", nav="users", what="group", name=name, tokens=[], losses=losses)
+    return render(request, "users_delete.html", nav="users", what="group", name=name, tokens=[], losses=losses, q="")
 
 
 async def delete_user(request: Request) -> Response:
