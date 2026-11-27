@@ -4,6 +4,7 @@ from thalamus.core.config import StrictModel
 from thalamus.core.search_all import DEFAULT_PURPOSE, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
 from thalamus.interfaces.web import fields as fields_module
+from thalamus.interfaces.web.i18n import LANGUAGES, catalog
 from thalamus.interfaces.web.fields import (
     CORE_KEYS,
     REQUIRED,
@@ -83,8 +84,18 @@ def test_read_form_lines():
     assert read_form(fields, {"adv.ignore": "**/_*\n**/_*/**"})[0] == {}
 
 
-def test_every_advanced_field_has_help():
-    assert all(f.help for kind in ("wiki", "hindsight", "lightrag") for f in advanced_fields(kind))
+def test_every_field_has_its_help_in_every_catalog():
+    """A field's help is a catalog text (fields.<kind or section>.<key>): a key a model gains needs its line in en
+    and de, which this test asks for."""
+    every = [f for kind in ("wiki", "hindsight", "lightrag") for f in advanced_fields(kind)]
+    every += section_fields(SemanticConfig, TOKEN_KEYS, "semantic")
+    every += section_fields(SearchAllConfig, set(), "search_all")
+    assert {f.help_key for f in every} >= {"fields.wiki.pull_ttl", "fields.hindsight.explore.timeout"}
+    for lang in LANGUAGES:
+        missing = [f.help_key for f in every if f.help_key not in catalog(lang).texts]
+        assert not missing, (lang, missing)
+    used = {f.help_key for f in every} | {f"fields.semantic.{p}token_env" for p in ("embed_", "rerank_")}
+    assert {key for key in catalog("en").texts if key.startswith("fields.")} == used  # no line left over
 
 
 def test_show():
@@ -109,7 +120,7 @@ def test_new_field_types_are_caught(monkeypatch):
 
 
 def test_a_hand_made_field_reads_by_its_kind():
-    field = FormField(key="wait", kind="duration", default=30.0, choices=(), help="How long to wait.")
+    field = FormField(key="wait", kind="duration", default=30.0, choices=(), help_key="fields.wait")
     assert read_form([field], {"adv.wait": "1m"}) == ({"wait": "1m"}, {})
     assert set(read_form([field], {"adv.wait": "soon"})[1]) == {"wait"}
 
@@ -120,22 +131,21 @@ def test_nest_and_flatten():
 
 
 def test_section_fields_cover_semantic_and_search_all():
-    semantic = {f.key: f for f in section_fields(SemanticConfig, TOKEN_KEYS)}
+    semantic = {f.key: f for f in section_fields(SemanticConfig, TOKEN_KEYS, "semantic")}
     assert list(semantic) == [key for key in SemanticConfig.model_fields if key not in TOKEN_KEYS]
     assert semantic["embed_url"].required and semantic["rerank_url"].required
     assert not semantic["embed_model"].required and semantic["embed_model"].kind == "text"  # str | None as str
     assert semantic["query_timeout"].kind == "duration" and semantic["batch_size"].kind == "int"
-    search_all = {f.key: f for f in section_fields(SearchAllConfig, set())}
+    search_all = {f.key: f for f in section_fields(SearchAllConfig, set(), "search_all")}
     assert list(search_all) == list(SearchAllConfig.model_fields)
     assert search_all["source_min_score"].kind == "float" and search_all["source_min_score"].default is None
     assert not search_all["purpose"].required and search_all["purpose"].default == DEFAULT_PURPOSE
-    assert all(f.help for f in [*semantic.values(), *search_all.values()])
 
 
 def test_read_form_required_and_float():
-    values, errors = read_form(section_fields(SemanticConfig, TOKEN_KEYS), {"adv.batch_size": "8"})
+    values, errors = read_form(section_fields(SemanticConfig, TOKEN_KEYS, "semantic"), {"adv.batch_size": "8"})
     assert values == {"batch_size": 8} and errors == {"embed_url": REQUIRED, "rerank_url": REQUIRED}
-    fields = section_fields(SearchAllConfig, set())
+    fields = section_fields(SearchAllConfig, set(), "search_all")
     values, errors = read_form(fields, {"adv.source_min_score": "0.25"})
     assert values == {"source_min_score": 0.25} and errors == {}  # purpose left empty: the default applies
     assert read_form(fields, {"adv.purpose": DEFAULT_PURPOSE}) == ({}, {})  # equal to the default: left out

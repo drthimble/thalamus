@@ -5,7 +5,7 @@ names (`language_names`), whether the sidebar shows "Spine" (`spine_nav`: the co
 page the navigation marks (`nav`, None unless the route names one) and the release the sidebar names
 (`version_release`: _release()). The filter `local_time` writes a moment as Spine's does ("26 November 2026, 21:03",
 format.time, in the page's language), `since` the start of a state ("not reachable since …", "3× since …"),
-`code_spans` a model's field help with its `code` as <code>.
+`code_spans` a field's help (a catalog text) with its `code` as <code>.
 
 t() is a global of the environment, so imported macros have it without `with context`; it reads the language of the
 template being rendered, which render() sets for that call (rendering is synchronous, so no other request's
@@ -82,8 +82,8 @@ _CODE_SPAN = re.compile(r"`([^`\n]+)`")
 
 
 def code_spans(text: str) -> Markup:
-    """`text` escaped, each `x` in backticks as <code>x</code>: a model's field description (the help of its field)
-    marks code as Markdown does, the pages as <code>."""
+    """`text` escaped, each `x` in backticks as <code>x</code>: a field's help (fields.* in the catalogs) marks code
+    as Markdown does, the pages as <code>."""
     return Markup(_CODE_SPAN.sub(r"<code>\1</code>", str(escape(text))))
 
 

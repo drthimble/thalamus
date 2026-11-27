@@ -116,7 +116,10 @@ async def test_help_names_api_formats(make_web, login):
         page = (await client.get("/sources/search?open=settings-search_all", headers=lang)).text
         assert "memory_search_all" in page and "[semantic]" in page
     page = (await client.get(f"/sources/search?open=settings-semantic")).text
-    assert "API key of the embedding server" in page  # a field's help is its model description
+    assert "API key of the embedding server" in page  # a field's help is a catalog text, in the page's language
+    lang = {"Accept-Language": "de"}
+    page_de = (await client.get("/sources/search?open=settings-semantic", headers=lang)).text
+    assert "API-Schlüssel des Embedding-Servers" in page_de and "Geht als <code>model</code>" in page_de
     assert "Sent as <code>model</code>" in page and "`model`" not in page  # its code marked as on every page
     assert '<a href="/sources">' in page  # the crumb
 

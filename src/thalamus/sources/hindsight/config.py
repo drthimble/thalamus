@@ -20,21 +20,12 @@ DEFAULT_PURPOSE = (
 
 
 class ExploreConfig(StrictModel):
-    reflect_budget: Literal["low", "mid"] = Field("low", description="Hindsight budget of the orienting reflect.")
-    reflect_max_tokens: int = Field(800, description="Token limit of the orienting reflect's answer.")
-    max_followups: int = Field(3, ge=0, le=5, description="Most follow-up recalls the reflect may suggest.")
-    followup_budget: Literal["low", "mid", "high"] = Field(
-        "mid", description="Hindsight budget of each follow-up recall."
-    )
-    prefer_observations: bool = Field(  # the overview: world facts an observation already restates are left out
-        True, description="Leave out world facts that an observation already restates."
-    )
-    timeout: PositiveDuration = Field(
-        90.0,
-        description=(
-            "Time limit of the orienting reflect of an explore; its follow-up recalls use the source's timeout."
-        ),
-    )
+    reflect_budget: Literal["low", "mid"] = "low"
+    reflect_max_tokens: int = 800
+    max_followups: int = Field(3, ge=0, le=5)
+    followup_budget: Literal["low", "mid", "high"] = "mid"
+    prefer_observations: bool = True  # the overview: world facts an observation already restates are left out
+    timeout: PositiveDuration = 90.0
 
 
 class HindsightConfig(StrictModel):
@@ -43,21 +34,13 @@ class HindsightConfig(StrictModel):
     token_env: str | None = None  # optional: Spine allows a Hindsight without a token
     token_file: str | None = None
     trust: Trust = Trust.CONVERSATIONAL
-    smoke_query: str = Field(
-        "Which projects are currently active?", description="Recall query the smoke test runs against the bank."
-    )
+    smoke_query: str = "Which projects are currently active?"
     # recalls, the pages tools, the contract check (reflects: reflect_timeout, explore.timeout); a recall took ~30 s
     # with a CPU reranker, 1.6-2.0 s on 2026-10-14
-    timeout: PositiveDuration = Field(
-        60.0, description="Time limit of recalls, the pages tools and the contract check."
-    )
-    reflect_timeout: PositiveDuration = Field(120.0, description="Time limit of a reflect.")
-    sources_max_tokens: int = Field(  # recall with sources: size limit of the source facts
-        4096, ge=1, description="Token limit of the source facts that a recall with sources returns."
-    )
-    drift_check_interval: PositiveDuration = Field(
-        3600.0, description="How often at most the source checks that Hindsight's tools still match."
-    )
+    timeout: PositiveDuration = 60.0
+    reflect_timeout: PositiveDuration = 120.0
+    sources_max_tokens: int = Field(4096, ge=1)  # recall with sources: size limit of the source facts
+    drift_check_interval: PositiveDuration = 3600.0
     explore: ExploreConfig = Field(default_factory=ExploreConfig)
 
     _url = field_validator("url")(no_credentials)

@@ -56,25 +56,11 @@ class Searchable(Protocol):
 class SearchAllConfig(StrictModel):
     """The optional `[search_all]` section."""
 
-    purpose: str = Field(
-        DEFAULT_PURPOSE,
-        min_length=1,
-        description="Hand-curated like a source purpose: the tool description and instructions of memory_search_all.",
-    )
-    timeout: PositiveDuration = Field(20.0, description="Per source; Hindsight and LightRAG rerank internally.")
-    rerank_timeout: PositiveDuration = Field(
-        15.0, description="The common rerank (~64 texts instead of the wiki search's 20)."
-    )
-    rerank_texts: int = Field(
-        64, ge=1, le=256, description="Texts per common rerank; lower it for a slow reranker."
-    )
-    source_min_score: float | None = Field(
-        None,
-        description="Unset: pure score order. Set: after the common rerank each source that answered but has no hit "
-        "among the `limit` results gets its best hit in, if that scores at least this (it replaces the lowest result "
-        "of a source with several). No bounds: the scales of rerankers differ (0-1 for bge-reranker-v2-m3 via "
-        "vLLM/LiteLLM, raw elsewhere).",
-    )
+    purpose: str = Field(DEFAULT_PURPOSE, min_length=1)
+    timeout: PositiveDuration = 20.0
+    rerank_timeout: PositiveDuration = 15.0
+    rerank_texts: int = Field(64, ge=1, le=256)
+    source_min_score: float | None = None
 
 
 def windows(text: str, size: int) -> list[str]:

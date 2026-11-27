@@ -1,6 +1,6 @@
 """The forms of `[semantic]` and `[search_all]` (plan 19, task 8), open in their cards on the tab Search & server of
 the page Sources (plan 20: sources_page.open_form, `?open=settings-<section>`); their POST routes are here. Each
-field comes from the section's model (fields.section_fields): its help is the model's description, its default the
+field comes from the section's model (fields.section_fields): its help is a catalog text, its default the
 placeholder; a required one left empty is refused. The token pairs of `[semantic]` (`embed_`, `rerank_`) are the
 token widgets of the source forms with their prefix; a pasted token goes to `secrets/semantic-<prefix>token`.
 
@@ -62,7 +62,7 @@ def settings_page(stand: Stand, section: str) -> dict[str, Any] | None:
     model, tokens = SECTIONS[section]
     table: Mapping[str, Any] | None = getattr(stand.config, section)
     current = table or {}
-    rows, values = _advanced(section_fields(model, _token_keys(tokens)), current)
+    rows, values = _advanced(section_fields(model, _token_keys(tokens), section), current)
     by_key = {row["field"].key: row for row in rows}
     widgets = {f"{prefix}token_env": prefix for prefix in tokens}
     parts = [
@@ -78,7 +78,7 @@ def settings_page(stand: Stand, section: str) -> dict[str, Any] | None:
         "delete": f"/settings/{section}/delete" if table is not None else None,
         "tokens": tokens,
         "parts": parts,
-        "token_help": {prefix: model.model_fields[f"{prefix}token_env"].description or "" for prefix in tokens},
+        "token_help": {prefix: f"fields.{section}.{prefix}token_env" for prefix in tokens},  # catalog keys
         "values": values,
     }
     for prefix in tokens:
@@ -109,7 +109,7 @@ async def save_settings(request: Request) -> Response:
     async def refused(refusal: Refusal) -> Response:
         return await _settings(request, page, refusal, form)
 
-    values, errors = read_form(section_fields(model, _token_keys(tokens)), form)
+    values, errors = read_form(section_fields(model, _token_keys(tokens), section), form)
     if errors:
         required = text(current_language(request), "settings.errors.required")
         errors = {key: required if error == REQUIRED else error for key, error in errors.items()}

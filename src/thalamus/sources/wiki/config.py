@@ -58,28 +58,16 @@ class WikiConfig(StrictModel):
     token_env: str | None = Field(None, min_length=1)  # optional without mode: a public repo needs no token
     token_file: str | None = Field(None, min_length=1)
     trust: Trust = Trust.CURATED
-    pull_ttl: Duration = Field(
-        300.0,
-        description="How long the fetched repository stays current before a call fetches it again; 0 = fetch before "
-        "every call.",
-    )
-    smoke_query: str = Field(  # an empty query would make the smoke test vacuous
-        "ports", min_length=1, description="Search query the smoke test runs; it must find at least one page."
-    )
+    pull_ttl: Duration = 300.0
+    smoke_query: str = Field("ports", min_length=1)  # an empty query would make the smoke test vacuous
     # globs (PurePosixPath.full_match, where ** also matches no segment): not indexed, not listed, not writable.
     # Default: a path segment starting with "_" is infrastructure (_template.md, _meta/review.md, a/_Sidebar.md).
-    ignore: list[str] = Field(
-        ["**/_*", "**/_*/**"], description="Glob patterns of pages that are not indexed, listed or writable."
-    )
+    ignore: list[str] = ["**/_*", "**/_*/**"]
     # Write tools (spec §9.6): pr_only opens pull requests, direct_write commits to `branch` of an agent wiki.
     mode: Literal["read", "pr_only", "direct_write"] = "read"
     forge: ForgeConfig  # pr_only opens its pull requests there; for direct_write only `thalamus smoke` uses it
-    max_changes: int = Field(  # changes per write call
-        20, ge=1, le=100, description="Largest number of page changes in one write call."
-    )
-    max_page_kb: int = Field(  # size of every changed page after the change
-        100, ge=1, le=1024, description="Largest size in KB of a changed page after the change."
-    )
+    max_changes: int = Field(20, ge=1, le=100)  # changes per write call
+    max_page_kb: int = Field(100, ge=1, le=1024)  # size of every changed page after the change
 
     _urls = field_validator("repo_url", "page_url")(no_credentials)
     _branch = field_validator("branch")(branch_name)

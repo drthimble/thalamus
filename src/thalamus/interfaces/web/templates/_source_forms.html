@@ -100,7 +100,7 @@
 {%- endmacro %}
 
 {# A field of a model (sources_edit._advanced's row): its key, the mark "changed" while the file
-   sets it, its default as the placeholder, its help (the model's description), its error, and with
+   sets it, its default as the placeholder, its help (a catalog text, fields.py), its error, and with
    `reset` "Reset", which sends only the form "reset" (attribute form): it removes that key and
    saves nothing else. A required field has no default. #}
 {% macro field_row(form, row, errors, reset=false) -%}
@@ -111,7 +111,7 @@
     {% if row.choices %}<select name="{{ name }}"{{ attrs }}><option value="">{{ t("sources.edit.default_is", value=row.default) }}</option>{% for choice in row.choices %}<option value="{{ choice }}"{% if choice == form[name] %} selected{% endif %}>{{ choice }}</option>{% endfor %}</select>
     {% elif f.kind == "lines" or f.key == "purpose" %}<textarea name="{{ name }}" rows="3" placeholder="{{ row.default }}"{{ attrs }}>{{ form[name] }}</textarea>
     {% else %}<input type="text" name="{{ name }}" value="{{ form[name] }}" placeholder="{{ row.default }}"{{ attrs }}>{% endif %}
-    <span class="hint" id="{{ id }}-help">{% if row.default %}{{ t("sources.edit.default_is", value=row.default) }}{% if f.help %} · {% endif %}{% endif %}{{ f.help|code_spans }}</span>
+    <span class="hint" id="{{ id }}-help">{% if row.default %}{{ t("sources.edit.default_is", value=row.default) }} · {% endif %}{{ t(f.help_key)|code_spans }}</span>
     {% if errors[f.key] %}<span class="hint error" id="{{ id }}-error">{{ errors[f.key] }}</span>{% endif %}
     {% if reset and row.changed %}<button class="btn plain small" type="submit" form="reset" name="reset" value="{{ f.key }}">{{ t("sources.edit.reset") }}</button>{% endif %}
   </div>
@@ -162,7 +162,7 @@
 {%- endmacro %}
 
 {# The fields of [semantic] or [search_all] (settings_edit.settings_page): the help (semantic: the APIs the two
-   endpoints speak), then the parts in model order: a field_row per key (its help the model's description, its
+   endpoints speak), then the parts in model order: a field_row per key (its help a catalog text, its
    default the placeholder) and, where a token's keys are, its widget (token_fields with its prefix). #}
 {% macro settings_fields(form, page) -%}
 <div class="help wide" data-help>
@@ -177,7 +177,7 @@
 </div>
 {% set errors = form.refusal.errors if form.refusal else {} %}
 {% for part in page.parts %}
-{% if part.token is defined %}{% set url = part.token ~ "url" %}{{ token_fields(form, page, page.token_help[part.token], prefix=part.token, of=url) }}
+{% if part.token is defined %}{% set url = part.token ~ "url" %}{{ token_fields(form, page, t(page.token_help[part.token]), prefix=part.token, of=url) }}
 {% else %}{{ field_row(form, part.row, errors) }}
 {% endif %}
 {% endfor %}

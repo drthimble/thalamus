@@ -23,7 +23,7 @@ kinds Spine's file can carry.
    - `config.py`: a `StrictModel` for the resolved section: `purpose: str` with a default and a classmethod
      `default_purpose(trust)` returning it (the app's placeholder), `trust: Trust` with the kind's default,
      the connection's keys, both `token_env` / `token_file` (`StrictModel` forbids extras), the rest with defaults.
-     A `Field(description=…)` is the help text in the app.
+     Each key outside the core form gets its help line in the app's catalogs (step 3, `fields.<kind>.<key>`).
    - `__init__.py`: a class implementing `core.source.Source` and `build(name, section, app)`. In `build`,
      `core.config.parse_section` validates the section and `section_secret` (or `optional_secret`) reads the
      token; both name the source in their errors. `source.name` must equal the source's name. A rotated token is
@@ -62,7 +62,8 @@ kinds Spine's file can carry.
    - `fields.py` → `CORE_KEYS` (the keys the core form or the connection sets)
    - `sources_edit.py` → `KIND_LABELS`
    - `templates/sources.html` → the kind's label and its "add" links
-   - `i18n/en.toml`, `i18n/de.toml` → `sources.edit.connection.<key>` for a new connection key
+   - `i18n/en.toml`, `i18n/de.toml` → `sources.edit.connection.<key>` for a new connection key, `fields.<kind>.<key>`
+     for each key of the "Advanced" part (nested: `fields.<kind>.<name>.<key>`; a test asks for every one)
    - a kind-specific core field (like LightRAG's `workspace`): `templates/_source_forms.html` (the field),
      `sources_edit.py` → `source_page` (load) and `_source_values` (save), `i18n/en.toml`, `i18n/de.toml` →
      `sources.edit.source.<key>` (its label)

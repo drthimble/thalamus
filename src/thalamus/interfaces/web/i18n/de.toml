@@ -236,7 +236,7 @@ connection_used = "Quellen nutzen diese Verbindung noch: {names}"
 reset_unknown = "Diese erweiterte Einstellung gibt es nicht."
 
 # Die Formulare von [semantic] und [search_all] (settings_form.html); ihre Titel sind die der
-# Karten auf der Seite Quellen, die Hilfe der Felder die Beschreibung im Modell (Englisch).
+# Karten auf der Seite Quellen, die Hilfe der Felder in [fields.semantic] und [fields.search_all].
 [settings]
 remove = "Entfernen"
 fields_help = "Leer gelassen gilt die Vorgabe (grau im Feld); nur was davon abweicht, steht in der Datei."
@@ -553,3 +553,55 @@ text = "Starte thalamus app noch einmal: Es öffnet diese Seite mit ihrem Schlü
 title = "Beendet"
 heading = "Thalamus ist beendet."
 text = "Du kannst den Tab schließen. Über Thalamus verbundene Clients sind getrennt, bis es wieder läuft."
+
+# Die Hilfezeile jedes Felds im Teil „Erweitert“ einer Quelle und in den Formularen [semantic] und [search_all],
+# nach Art der Quelle bzw. Abschnitt und dem Schlüssel des Felds (fields.py; verschachtelte als explore.timeout).
+# `x` in Backticks erscheint als Code.
+[fields.wiki]
+pull_ttl = "Wie lange das geholte Repository aktuell bleibt, bevor ein Aufruf es neu holt; 0 = vor jedem Aufruf holen."
+smoke_query = "Suchanfrage des Smoke-Tests; sie muss mindestens eine Seite finden."
+ignore = "Glob-Muster der Seiten, die weder indexiert noch gelistet noch geschrieben werden."
+max_changes = "Höchstzahl der Seitenänderungen in einem Schreibaufruf."
+max_page_kb = "Höchstgröße in KB einer geänderten Seite nach der Änderung."
+
+[fields.hindsight]
+smoke_query = "Recall-Anfrage, die der Smoke-Test gegen die Bank stellt."
+timeout = "Zeitlimit für Recalls, die Seiten-Werkzeuge und die Vertragsprüfung."
+reflect_timeout = "Zeitlimit eines Reflect."
+sources_max_tokens = "Token-Limit der Quell-Fakten, die ein Recall mit sources liefert."
+drift_check_interval = "Wie oft die Quelle höchstens prüft, ob die Werkzeuge von Hindsight noch passen."
+explore.reflect_budget = "Hindsight-Budget des orientierenden Reflect."
+explore.reflect_max_tokens = "Token-Limit der Antwort des orientierenden Reflect."
+explore.max_followups = "Höchstzahl der Folge-Recalls, die der Reflect vorschlagen darf."
+explore.followup_budget = "Hindsight-Budget jedes Folge-Recalls."
+explore.prefer_observations = "Welt-Fakten weglassen, die eine Beobachtung schon wiedergibt."
+explore.timeout = "Zeitlimit des orientierenden Reflect eines Explore; seine Folge-Recalls nutzen das Zeitlimit der Quelle."
+
+[fields.lightrag]
+timeout = "Zeitlimit für Suchen, Dokumentlisten und die Vertragsprüfung."
+ask_timeout = "Zeitlimit einer Frage, die das LLM von LightRAG selbst beantwortet."
+max_tokens = "Standard-Token-Budget eines Suchergebnisses."
+smoke_query = "Suchanfrage des Smoke-Tests; sie muss etwas finden."
+drift_check_interval = "Wie oft die Quelle höchstens prüft, ob die API von LightRAG noch passt."
+
+[fields.semantic]
+embed_url = "Der volle Endpunkt, an den so gepostet wird, wie er dasteht: TEI oder LiteLLM `.../v1/embeddings`, OpenAI-Embeddings-API."
+embed_model = "Geht als `model` in jeder Embed-Anfrage mit und ist der Modellteil des Cache-Schlüssels; leer (TEI): das Modell, das der Server bei einer Probe nennt, einmal je Prozess."
+embed_token_env = "API-Schlüssel des Embedding-Servers (LiteLLM); geht als Bearer nur an embed_url, nie an rerank_url."
+embed_max_chars = "Jeder Text wird vor dem Embedding darauf gekürzt: Über die OpenAI-API kann man den Server nicht kürzen lassen. 8000 Zeichen passen für Modelle mit 8k Token (bge-m3, text-embedding-3); senk es für einen kleineren Kontext (512 Token: etwa 1000)."
+rerank_url = "Der volle Endpunkt, an den so gepostet wird, wie er dasteht: llama-server oder LiteLLM `.../v1/rerank`, Cohere-/Jina-API."
+rerank_model = "Geht als `model` in jeder Rerank-Anfrage mit: LiteLLM/vLLM leiten danach weiter; leer für einen llama-server mit einem Modell."
+rerank_token_env = "API-Schlüssel des Rerankers (llama-server --api-key); geht als Bearer nur an rerank_url, nie an embed_url."
+batch_size = "= max_client_batch_size von TEI; der Reranker bekommt dieselben Stücke."
+max_concurrent = "Je Endpunkt und je Client (jedes Wiki, memory_search_all)."
+query_timeout = "Jede Embed- und Rerank-Anfrage einer Wiki-Suche."
+index_timeout = "Jede Embed-Anfrage (ein Stück), während ein Wiki seinen Index füllt."
+rerank_candidates = "FTS-Top N/2 plus Vektor-Top N/2. Die Standardwerte passen zum jetzigen CPU-Reranker (~0,65 ms je Token): 20 × 1000 Zeichen ≈ 3 s. Mit einem schnelleren Reranker beide erhöhen."
+rerank_max_chars = "Jeder Kandidatentext wird auf diese Länge gekürzt. Die Standardwerte passen zum jetzigen CPU-Reranker (~0,65 ms je Token): 20 × 1000 Zeichen ≈ 3 s. Mit einem schnelleren Reranker beide erhöhen."
+
+[fields.search_all]
+purpose = "Von Hand gepflegt wie der Zweck einer Quelle: die Werkzeugbeschreibung und die Anweisungen von memory_search_all."
+timeout = "Je Quelle; Hindsight und LightRAG ranken intern selbst."
+rerank_timeout = "Das gemeinsame Reranking (~64 Texte statt der 20 der Wiki-Suche)."
+rerank_texts = "Texte je gemeinsamem Reranking; senk es für einen langsamen Reranker."
+source_min_score = "Leer: reine Reihenfolge nach Score. Gesetzt: Nach dem gemeinsamen Reranking kommt jede Quelle, die geantwortet hat, aber keinen Treffer unter den `limit` Ergebnissen hat, mit ihrem besten Treffer hinein, wenn er mindestens so viel erreicht (er ersetzt das niedrigste Ergebnis einer Quelle mit mehreren). Ohne Grenzen: Die Skalen der Reranker unterscheiden sich (0–1 bei bge-reranker-v2-m3 über vLLM/LiteLLM, sonst roh)."
