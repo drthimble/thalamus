@@ -1,0 +1,45 @@
+{# What deleting a user or a group costs (web.users.confirm_delete_user, confirm_delete_group), before it happens:
+   a user's tokens by name and client (`tokens`; agents that use them lose access at once), or "has no tokens"; a
+   group's members, each with what it reads and writes no longer (`losses`, users.group_losses), or that it loses
+   nothing. "Delete permanently" posts to this page's address; "Cancel" goes back to the entry's page. #}
+{% extends "base.html" %}
+{% from "_ui.html" import page_head, note, card, cancel_link %}
+{% set keys = "users." ~ what %}
+{% set title_key, entry_key = keys ~ ".delete_page.title", keys ~ ".title" %}
+{% set entry = "/users/" ~ what ~ "/" ~ name %}
+{% block title %}{{ t(title_key, name=name) }} · {{ t("users.title") }}{% endblock %}
+{% block head %}{{ page_head(t(title_key, name=name), crumbs=[(t("users.title"), "/users" if what == "user" else "/users/groups"), (t(entry_key, name=name), entry)]) }}{% endblock %}
+
+{% block main %}
+{% if what == "user" %}
+{% call card(t("users.user.delete_page.tokens"), card="tokens") %}
+{% for token in tokens %}
+{% set kind = "tokens.kind." ~ token.kind %}
+<div class="row" data-token="{{ token.name }}"><div class="grow"><div class="t">{{ token.name }}</div><div class="d">{{ t(kind) }}</div></div></div>
+{% else %}
+<div class="row"><div class="d">{{ t("users.user.delete_page.no_tokens", name=name) }}</div></div>
+{% endfor %}
+{% endcall %}
+{% if tokens %}{{ note("warn", text=t("users.user.delete_page.lose_access")) }}{% endif %}
+{% else %}
+{% call card(t("users.group.delete_page.members"), card="members") %}
+{% for loss in losses %}
+{% set lost = [] %}
+{%- if loss.read %}{% set _ = lost.append(t("users.group.delete_page.read", names=loss.read|join(", "))) %}{% endif %}
+{%- if loss.write %}{% set _ = lost.append(t("users.group.delete_page.write", names=loss.write|join(", "))) %}{% endif %}
+<div class="row" data-member="{{ loss.user }}"><div class="grow"><div class="t">{{ loss.user }}</div><div class="d">
+  {%- if lost %}{{ t("users.group.delete_page.loses", what=lost|join("; ")) }}
+  {%- elif loss.granted %}{{ t("users.group.delete_page.has_them") }}
+  {%- else %}{{ t("users.group.delete_page.nothing") }}{% endif -%}
+</div></div></div>
+{% else %}
+<div class="row"><div class="d">{{ t("users.group.delete_page.no_members") }}</div></div>
+{% endfor %}
+{% endcall %}
+{{ note("info", text=t("users.group.delete_page.stays")) }}
+{% endif %}
+<div class="actions">
+  <form method="post" action="{{ entry }}/delete"><button class="btn primary" type="submit">{{ t("users.delete_page.confirm") }}</button></form>
+  {{ cancel_link(entry) }}
+</div>
+{% endblock %}

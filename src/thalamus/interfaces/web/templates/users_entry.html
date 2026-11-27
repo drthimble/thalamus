@@ -1,6 +1,6 @@
 {# The page of a user or a group (web.users, `card`, `form`), or of a new one: its form with "Save" and "Cancel" (a
-   link back to its tab, `back`, the filter `q` kept; the crumb leads there too), and for an existing entry "Delete",
-   a form of its own. A user's form: name (fixed; a new one's
+   link back to its tab, `back`, the filter `q` kept; the crumb leads there too), and for an existing entry "Delete …",
+   which leads to the page that says what deleting costs (users_delete.html). A user's form: name (fixed; a new one's
    typed in), email and admin in one row, its groups and its own rights; a group's: its rights. A refused form comes
    back with its inputs and the message (`form.refusal`). #}
 {% extends "base.html" %}
@@ -38,10 +38,10 @@
     {{ cancel_link(back) }}
 </fieldset></form>
 {% if not new %}
-<form class="row form" method="post" action="/users/{{ card.what }}/{{ card.name }}/delete"><fieldset>
-    <button class="btn plain" type="submit">{{ t(delete_key) }}</button>
-    <span class="hint check">{{ t(delete_help) }}</span>
-</fieldset></form>
+<div class="row">
+  <a class="btn plain" href="/users/{{ card.what }}/{{ card.name }}/delete">{{ t(delete_key) }}</a>
+  <span class="hint">{{ t(delete_help) }}</span>
+</div>
 {% endif %}
 </section>
 {% endblock %}

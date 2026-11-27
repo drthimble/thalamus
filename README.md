@@ -84,7 +84,8 @@ The pages:
   request on.
 - **Users & groups**: two tabs, the users (a table with a filter by name, email or group) and the groups, each with
   what it reads in effect; "Edit" opens an entry's own page with its form (`/users/user/<name>`,
-  `/users/group/<name>`; see "Rights").
+  `/users/group/<name>`; see "Rights"). Deleting goes through a page that says what it costs first: a user's tokens,
+  whose agents lose access at once, or per member of a group the rights it loses.
 - **Log**: how Thalamus is doing. Tiles: the sources by state (with "not reachable since …") and the last reload, the
   problems of the last 24 hours, the calls today and yesterday; the problems of the last 24 hours bundled (failed
   calls and the app log's warnings and errors); the amount of calls of the last 7 days by day, tool and source. Only

@@ -14,13 +14,16 @@ unticked (spec §5.5: it works again once the source is back), so an unchanged s
 (read_summary): "all", or the number of sources with their names in the title, and "unknown" when a saved name
 names no source.
 
-POST /users/user and /users/group create or replace an entry (the field `new` refuses to replace one), the delete
-routes remove one (a user's tokens go with it, a group's users stay); then 303 back to the entry's tab. A refused
-form comes back with status 400: its page with its inputs, the message and the filter it was sent with (`q`). The
-MCP server reads the database on every request, so a change takes effect with the next request.
+POST /users/user and /users/group create or replace an entry (the field `new` refuses to replace one); then 303 back
+to the entry's row on its tab. A refused form comes back with status 400: its page with its inputs, the message and
+the filter it was sent with (`q`). Deleting always goes through a page that says what it costs (GET
+/users/user/<name>/delete: the user's tokens, which lose access at once; GET /users/group/<name>/delete: per member
+what it loses, group_losses), whose "Delete permanently" posts to the same address (a user's tokens go with it, a
+group's users stay); then 303 back to the tab. The MCP server reads the database on every request, so a change takes
+effect with the next request.
 
 As on the other pages, the data comes from functions without a request (rights_view, user_rows, group_rows,
-entry_card); the routes check, save and render."""
+entry_card, group_losses); the routes check, save and render."""
 
 from __future__ import annotations
 
@@ -122,6 +125,17 @@ class UserRow:
     writes: tuple[str, ...]  # the sources its tokens may write: its own write rights and its groups'
     admin: bool
     tokens: int
+
+
+@dataclass(frozen=True)
+class Loss:
+    """What a member loses with its group: the sources it reads and writes no longer (sorted); `granted` whether the
+    group gives any right at all (it may lose nothing since it has them itself)."""
+
+    user: str
+    read: tuple[str, ...]
+    write: tuple[str, ...]
+    granted: bool
 
 
 @dataclass(frozen=True)
@@ -262,6 +276,22 @@ def entry_inputs(db: UserDb, what: What, name: str) -> Inputs | None:
         return _user_inputs(user) if user is not None else None
     group = _group(db, name)
     return _group_inputs(group) if group is not None else None
+
+
+def group_losses(db: UserDb, info: Mapping[str, SourceInfo], name: str) -> list[Loss]:
+    """Per member of the group `name` (by name) what it reads and writes in effect with the group but not without it."""
+    groups = {group.name: group.rights for group in db.groups()}
+    granted = name in groups and bool(resolve_rights([groups[name]], info).read)
+    losses = []
+    for user in db.users():
+        if name not in user.groups:
+            continue
+        others = [groups[group] for group in user.groups if group in groups and group != name]
+        before = resolve_rights([user.rights, *others, groups.get(name, Rights())], info)
+        after = resolve_rights([user.rights, *others], info)
+        read, write = sorted(before.read - after.read), sorted(before.write - after.write)
+        losses.append(Loss(user.name, tuple(read), tuple(write), granted))
+    return losses
 
 
 # --- the routes ---
@@ -422,6 +452,22 @@ async def save_group(request: Request) -> Response:
     return await _save(request, inputs, lambda name: _group(db, name) is not None, save)
 
 
+async def confirm_delete_user(request: Request) -> Response:
+    """What deleting the user costs: its tokens by name, which lose access at once."""
+    db = web_state(request).db
+    name = _found(entry_inputs(db, "user", request.path_params["name"])).name
+    tokens = [row for row in db.tokens() if row.user == name]
+    return render(request, "users_delete.html", nav="users", what="user", name=name, tokens=tokens, losses=[])
+
+
+async def confirm_delete_group(request: Request) -> Response:
+    """What deleting the group costs: per member what it reads and writes no longer."""
+    state = web_state(request)
+    name = _found(entry_inputs(state.db, "group", request.path_params["name"])).name
+    losses = group_losses(state.db, state.live.current.info, name)
+    return render(request, "users_delete.html", nav="users", what="group", name=name, tokens=[], losses=losses)
+
+
 async def delete_user(request: Request) -> Response:
     """The user goes with its tokens: a client that uses one is refused from its next request."""
     state = web_state(request)
@@ -444,9 +490,11 @@ routes = [
     Route("/users/user", new_user),
     Route("/users/user", save_user, methods=["POST"]),
     Route("/users/user/{name}", user_page),
+    Route("/users/user/{name}/delete", confirm_delete_user),
     Route("/users/user/{name}/delete", delete_user, methods=["POST"]),
     Route("/users/group", new_group),
     Route("/users/group", save_group, methods=["POST"]),
     Route("/users/group/{name}", group_page),
+    Route("/users/group/{name}/delete", confirm_delete_group),
     Route("/users/group/{name}/delete", delete_group, methods=["POST"]),
 ]

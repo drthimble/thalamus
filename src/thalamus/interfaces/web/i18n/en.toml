@@ -385,6 +385,28 @@ add = "Add group"
 delete = "Delete group"
 delete_help = "Its users stay; they lose the group's rights."
 
+# The pages that say what deleting costs, before it happens (users_delete.html).
+[users.delete_page]
+confirm = "Delete permanently"
+
+[users.user.delete_page]
+title = "Delete user {name}?"
+tokens = "Tokens"
+no_tokens = "{name} has no tokens."
+lose_access = "Agents that use these tokens lose access at once: they are deleted with the user."
+
+# Per member what it loses: "loses reading a, b; writing c" (`what` the parts joined by "; ").
+[users.group.delete_page]
+title = "Delete group {name}?"
+members = "Members"
+no_members = "No user is in this group."
+loses = "loses {what}"
+read = "reading {names}"
+write = "writing {names}"
+has_them = "loses nothing (has these rights itself or through another group)"
+nothing = "loses nothing (the group grants no right to a source of the live state)"
+stays = "The users stay; what they lose takes effect with their next request."
+
 # The rights of a user or a group (rights_fields in _forms.html).
 [users.rights]
 read = "Read"

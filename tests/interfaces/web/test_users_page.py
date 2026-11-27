@@ -1,7 +1,7 @@
 """The page "Users & groups": the tables of users and groups in two tabs, each entry's form on a page of its own (a
-user's email, admin, groups and own rights; a group's rights), "Add user" and "Add group" above the tables. The
-rights offer `@all` ("All sources") and the sources of the live state; saved names without a source stay ticked and
-marked until they are unticked (§5.5)."""
+user's email, admin, groups and own rights; a group's rights), "Add user" and "Add group" above the tables, and the
+pages that say what deleting a user or a group costs. The rights offer `@all` ("All sources") and the sources of the
+live state; saved names without a source stay ticked and marked until they are unticked (§5.5)."""
 
 import re
 from html.parser import HTMLParser
@@ -12,7 +12,7 @@ from thalamus.core.access import Rights, SourceInfo
 from thalamus.core.capability import Capability
 from thalamus.core.envelope import Trust
 from thalamus.core.userdb import Group, User
-from thalamus.interfaces.web.users import read_summary, rights_view
+from thalamus.interfaces.web.users import Loss, group_losses, read_summary, rights_view
 
 TOML = """\
 [server]
@@ -328,7 +328,7 @@ async def test_filter_without_match_keeps_the_table_id(make_web, login):
 
 async def test_unknown_entry_is_404(make_web, login):
     state, client = await _open(make_web, login)
-    for address in ("/users/user/nope", "/users/group/nope"):
+    for address in ("/users/user/nope", "/users/group/nope", "/users/user/nope/delete", "/users/group/nope/delete"):
         assert (await client.get(address)).status_code == 404, address
 
 
@@ -395,10 +395,11 @@ async def test_all_sources_box_first_in_words(make_web, login):
     assert boxes[0] == "@all" and "Alle Quellen" in page and 'class="all-hint"' in page
 
 
-async def test_user_page_posts_and_deletes(make_web, login, post):
+async def test_user_page_posts_and_leads_to_delete(make_web, login, post):
     state, client = await _open(make_web, login)
     page = (await client.get("/users/user/me")).text
-    assert 'action="/users/user" data-form="user-me"' in page and 'action="/users/user/me/delete"' in page
+    assert 'action="/users/user" data-form="user-me"' in page and 'href="/users/user/me/delete">Delete user</a>' in page
+    assert "/delete" not in page.split('href="/users/user/me/delete"')[1]  # no form deletes at once
     assert '<a href="/users">Users &amp; groups</a>' in page  # the crumb
     r = await post(client, "/users/group", {"name": "", "new": "1"})
     assert r.status_code == 400 and 'action="/users/group" data-form="new-group"' in r.text
@@ -432,3 +433,67 @@ async def test_edit_keeps_the_filter(make_web, login, post):
     page = (await client.get("/users/user/anna?q=an")).text
     assert 'href="/users?q=an">Cancel</a>' in page and form_of(page, "user-anna")["q"] == ["an"]
     assert '<a href="/users?q=an">Users &amp; groups</a>' in page
+
+
+# --- D10: deleting a user or a group goes through a page that says what it costs ---
+
+
+async def test_delete_user_page_lists_its_tokens(make_web, login, post):
+    state, client = await _open(make_web, login)
+    state.db.save_user(User("anna"))
+    state.db.add_token("anna", "laptop", "claude_code", None)
+    state.db.add_token("anna", "desk", "claude_desktop", 40.0)
+    page = (await client.get("/users/user/anna/delete")).text
+    assert re.findall(r'data-token="(\w+)"', page) == ["desk", "laptop"] and "Claude Desktop" in page
+    assert "Agents that use these tokens lose access at once" in page
+    assert '<form method="post" action="/users/user/anna/delete"><button class="btn primary" type="submit">' in page
+    assert "Delete permanently</button>" in page and 'href="/users/user/anna">Cancel</a>' in page
+    assert state.db.user("anna") is not None  # only the POST deletes
+    german = (await client.get("/users/user/me/delete", headers={"Accept-Language": "de"})).text
+    assert "me hat keine Tokens." in german and "Endgültig löschen" in german and ">Abbrechen</a>" in german
+    assert "verlieren sofort den Zugang" not in german and "<title>Nutzer me löschen? · " in german
+
+
+def test_group_losses_with_and_without_the_group():
+    info = {
+        "alpha": SourceInfo(Trust.CURATED, writable=True),
+        "notes": SourceInfo(Trust.CONVERSATIONAL, writable=False),
+    }
+    team, ops = Group("team", Rights(read=("notes",), write=("alpha",))), Group("ops", Rights(read=("notes",)))
+
+    class Db:
+        def groups(self):
+            return [ops, team, Group("empty", Rights(read=("ghost",)))]
+
+        def users(self):
+            return [
+                User("anna", groups=("team",)),  # loses everything the group gives
+                User("bert", groups=("team", "ops"), rights=Rights(read=("alpha",))),  # notes through ops
+                User("cora", groups=("team",), rights=Rights(write=("alpha",), read=("@all",))),  # has it all
+                User("dan", groups=("empty",)),
+            ]
+
+    assert group_losses(Db(), info, "team") == [
+        Loss("anna", ("alpha", "notes"), ("alpha",), True),
+        Loss("bert", (), ("alpha",), True),
+        Loss("cora", (), (), True),
+    ]
+    assert group_losses(Db(), info, "empty") == [Loss("dan", (), (), False)]
+
+
+async def test_delete_group_page_lists_what_each_member_loses(make_web, login, post):
+    state, client = await _open(make_web, login)
+    state.db.save_group(Group("team", Rights(read=("notes",), write=("alpha",))))
+    state.db.save_user(User("anna", groups=("team",)))
+    state.db.save_user(User("cora", groups=("team",), rights=Rights(read=("notes",), write=("alpha",))))
+    page = (await client.get("/users/group/team/delete")).text
+    assert "loses reading alpha, notes; writing alpha" in page
+    assert "loses nothing (has these rights itself or through another group)" in page
+    assert '<form method="post" action="/users/group/team/delete">' in page and 'href="/users/group/team">Cancel</a>' in page
+    german = (await client.get("/users/group/team/delete", headers={"Accept-Language": "de"})).text
+    assert "verliert Lesen von alpha, notes; Schreiben in alpha" in german and "Endgültig löschen" in german
+    state.db.save_group(Group("empty"))
+    assert "No user is in this group." in (await client.get("/users/group/empty/delete")).text
+    assert state.db.user("anna").groups == ("team",)  # only the POST deletes
+    page = (await client.get("/users/group/team")).text
+    assert 'href="/users/group/team/delete">Delete group</a>' in page

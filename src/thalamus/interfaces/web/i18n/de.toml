@@ -385,6 +385,28 @@ add = "Gruppe hinzufügen"
 delete = "Gruppe löschen"
 delete_help = "Ihre Nutzer bleiben; sie verlieren die Rechte der Gruppe."
 
+# Die Seiten, die sagen, was das Löschen kostet, bevor es geschieht (users_delete.html).
+[users.delete_page]
+confirm = "Endgültig löschen"
+
+[users.user.delete_page]
+title = "Nutzer {name} löschen?"
+tokens = "Tokens"
+no_tokens = "{name} hat keine Tokens."
+lose_access = "Agenten, die diese Tokens benutzen, verlieren sofort den Zugang: Die Tokens werden mit dem Nutzer gelöscht."
+
+# Je Mitglied, was es verliert: „verliert Lesen von a, b; Schreiben in c“ (`what` die Teile, mit „; “ verbunden).
+[users.group.delete_page]
+title = "Gruppe {name} löschen?"
+members = "Mitglieder"
+no_members = "Kein Nutzer ist in dieser Gruppe."
+loses = "verliert {what}"
+read = "Lesen von {names}"
+write = "Schreiben in {names}"
+has_them = "verliert nichts (hat diese Rechte selbst oder über eine andere Gruppe)"
+nothing = "verliert nichts (die Gruppe gibt kein Recht auf eine Quelle des Stands)"
+stays = "Die Nutzer bleiben; was sie verlieren, gilt ab ihrer nächsten Anfrage."
+
 # Die Rechte eines Nutzers oder einer Gruppe (rights_fields in _forms.html).
 [users.rights]
 read = "Lesen"
