@@ -301,6 +301,7 @@ async def test_page_and_cards_have_help(make_web, login):
         main = (await client.get(tab)).text.split("<main", 1)[1]
         head, *cards = main.split('<section class="card"')
         assert '<div class="help plain" data-help>' in head and '<details class="more">' in head
+        assert "Spine writes these wikis and banks (there: sinks)" in head  # Spine's word for them
         assert all("data-help" in card for card in cards)
         every.append(cards)
     assert [len(cards) for cards in every] == [1, 1, 3]

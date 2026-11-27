@@ -54,7 +54,7 @@ notices = "Notices"
 # Back from a form whose save the reload took.
 saved = "Saved and applied."
 # The page's help above the cards; the details fold under "More" (sources.more).
-help = "What Thalamus offers the agents. A connection says how Thalamus reaches a service; a source, what it offers from it: its tools, its purpose and how far to trust it."
+help = "What Thalamus offers the agents. A connection says how Thalamus reaches a service; a source, what it offers from it: its tools, its purpose and how far to trust it. Spine writes these wikis and banks (there: sinks); here agents read them."
 
 [sources.tabs]
 label = "Parts of the page Sources"

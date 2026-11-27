@@ -53,7 +53,7 @@ notices = "Hinweise"
 # Zurück von einem Formular, dessen Speichern das Neuladen übernommen hat.
 saved = "Gespeichert und übernommen."
 # Die Hilfe der Seite über den Karten; die Einzelheiten klappen unter „Mehr dazu“ (sources.more).
-help = "Was Thalamus den Agenten anbietet. Eine Verbindung sagt, wie Thalamus einen Dienst erreicht; eine Quelle, was es daraus anbietet: ihre Werkzeuge, ihren Zweck und wie weit man ihr traut."
+help = "Was Thalamus den Agenten anbietet. Eine Verbindung sagt, wie Thalamus einen Dienst erreicht; eine Quelle, was es daraus anbietet: ihre Werkzeuge, ihren Zweck und wie weit man ihr traut. Spine schreibt diese Wikis und Banken (dort: Ziele), hier lesen Agenten sie."
 
 [sources.tabs]
 label = "Bereiche der Seite Quellen"
