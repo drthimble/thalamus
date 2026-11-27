@@ -10,7 +10,7 @@ from thalamus.cli import main
 ROOT = Path(__file__).parents[1]
 DOCS = [
     ROOT / "README.md",
-    ROOT / "docs" / "extending.md",
+    *sorted((ROOT / "docs").glob("*.md")),  # not docs/superpowers/: specs, plans and reviews are history
     ROOT / "config.example.toml",
     *sorted((ROOT / "src" / "thalamus" / "sources").glob("*/README.md")),
 ]

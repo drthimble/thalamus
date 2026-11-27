@@ -339,7 +339,7 @@ class WikiWriter:
         if self.clone.error is not None or self.clone.head is None:
             raise SourceError(  # the reason is in the log (WikiMirror), not in the answer: it may name host paths
                 f"{self.name}: cannot update the write clone: the repository is unreachable, or a git lock file "
-                "left by an interrupted write blocks it (README)"
+                "left by an interrupted write blocks it (docs/tools.md, Wiki write tools)"
             )
         git, root, origin = self.clone.git, self.clone.directory, self.clone.head
         if self.mirror.head != origin:  # reads lag up to pull_ttl: "read them again" must see what this write saw
