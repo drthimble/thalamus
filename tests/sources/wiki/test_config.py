@@ -18,7 +18,7 @@ PR = {"mode": "pr_only", "token_env": "KP_WIKI_TOKEN"}
 def test_wiki_defaults():
     cfg = WikiConfig(**BASE)
     assert (cfg.branch, cfg.trust, cfg.pull_ttl, cfg.smoke_query) == ("main", Trust.CURATED, 300.0, "ports")
-    assert cfg.ignore == ["_*.md", "**/_*.md"]
+    assert cfg.ignore == ["**/_*", "**/_*/**"]
     assert cfg.token_env is None and cfg.token_file is None
     assert WikiConfig(**BASE, pull_ttl="0s").pull_ttl == 0.0
     assert (cfg.mode, cfg.max_changes, cfg.max_page_kb) == ("read", 20, 100)

@@ -66,8 +66,10 @@ class WikiConfig(StrictModel):
     smoke_query: str = Field(  # an empty query would make the smoke test vacuous
         "ports", min_length=1, description="Search query the smoke test runs; it must find at least one page."
     )
-    ignore: list[str] = Field(  # globs (PurePosixPath.full_match): not indexed, not listed, not writable
-        ["_*.md", "**/_*.md"], description="Glob patterns of pages that are not indexed, listed or writable."
+    # globs (PurePosixPath.full_match, where ** also matches no segment): not indexed, not listed, not writable.
+    # Default: a path segment starting with "_" is infrastructure (_template.md, _meta/review.md, a/_Sidebar.md).
+    ignore: list[str] = Field(
+        ["**/_*", "**/_*/**"], description="Glob patterns of pages that are not indexed, listed or writable."
     )
     # Write tools (spec §9.6): pr_only opens pull requests, direct_write commits to `branch` of an agent wiki.
     mode: Literal["read", "pr_only", "direct_write"] = "read"

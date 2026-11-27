@@ -77,7 +77,8 @@ two years; recipes do not age) may be outdated, say so."""
 trust = "curated"
 pull_ttl = "5m"
 smoke_query = "ports"
-ignore = ["skill/**", "_*.md", "**/_*.md"]     # not indexed, not listed, never written (still readable by path)
+ignore = ["skill/**", "**/_*", "**/_*/**"]    # not indexed, not listed, never written (still readable by path);
+                                              # the default is the last two: a path segment starting with "_"
 # Write tools (README "Wiki write tools"), off by default, only for wikis of this file. pr_only: agents
 # propose changes as pull requests, you merge; the token then needs write:repository, the connection's forge must be
 # forgejo, and clients need the source in `write`. A write mode needs a token; otherwise the file is in error

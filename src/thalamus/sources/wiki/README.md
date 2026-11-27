@@ -24,9 +24,11 @@ Only Forgejo opens pull requests (`pr_only`).
 | `<name>_write(message, changes, base="")` | `mode = "direct_write"`, only for those with the source in `write`: commit, changed paths, validator issues |
 
 Pages with `status: draft` are downgraded to `unverified` (`trust_reason: "draft"`; never upgraded), in
-`list` too. Pages matching `ignore` (default `_*.md`, `**/_*.md`) are neither indexed nor listed and never
-written, but can be read by path. A page path (`read` and the write tools, `pages.page_path`) is a `.md`
-file inside the wiki: no `..`, no `.git` in any letter case (on a case-insensitive file system `.Git` is the
+`list` too. Pages matching `ignore` are neither indexed nor listed and never written, but can be read by path.
+The default (`["**/_*", "**/_*/**"]`) is a convention: a path segment starting with `_` is infrastructure, not a
+page (`_template.md`, `_meta/review.md` that Spine writes, a forge's `_Sidebar.md`); `SCHEMA.md` stays searchable,
+since agents need the schema to search and to write. A page path (`read` and the write tools, `pages.page_path`)
+is a `.md` file inside the wiki: no `..`, no `.git` in any letter case (on a case-insensitive file system `.Git` is the
 repository's own directory), no control or format characters (Unicode Cc, Cf, Cs, Zl, Zp); `./`, `//` and a
 leading `/` are normalized away.
 

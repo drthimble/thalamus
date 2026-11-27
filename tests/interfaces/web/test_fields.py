@@ -80,7 +80,7 @@ def test_read_form_types_and_nesting():
 def test_read_form_lines():
     fields = advanced_fields("wiki")
     assert read_form(fields, {"adv.ignore": "_*.md\r\n\n  drafts/**  \n"})[0] == {"ignore": ["_*.md", "drafts/**"]}
-    assert read_form(fields, {"adv.ignore": "_*.md\n**/_*.md"})[0] == {}
+    assert read_form(fields, {"adv.ignore": "**/_*\n**/_*/**"})[0] == {}
 
 
 def test_every_advanced_field_has_help():
