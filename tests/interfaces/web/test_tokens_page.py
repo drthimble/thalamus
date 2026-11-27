@@ -139,7 +139,8 @@ async def test_page_offers_four_kinds_folded_under_the_list(web, login):
     assert duplicate_ids(page) == [] and "?add=" not in page and "<select name=\"add\">" not in page
     assert page.index('data-token="me.laptop"') < page.index('data-entry="new-token-claude_code"')
     form = fold_of(page, "new-token-hermes")
-    assert form.startswith('<details class="edit add" id="new-token-hermes"') and "<summary>Connect Hermes Agent</summary>" in form
+    assert form.startswith('<details class="edit add" id="new-token-hermes"')
+    assert "<summary>Connect Hermes Agent</summary>" in form
     assert 'action="/access/new#new-token-hermes"' in form and 'name="kind" value="hermes"' in form
     assert 'id="new-token-hermes-wait-help"' in form
 

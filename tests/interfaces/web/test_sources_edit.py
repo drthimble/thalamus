@@ -267,7 +267,8 @@ async def test_reset_advanced_field_removes_key(make_web, login, post):
     state, client, path = await _open(make_web, login, toml=toml)
     form = fold_of((await client.get("/sources")).text, "source-hs")
     assert '<form id="source-hs-reset"' in form  # the ids of a form start with its anchor
-    assert 'form="source-hs-reset" name="reset" value="explore.timeout"' in form and 'value="30s"' in form and "Default: 1m" in form
+    assert 'form="source-hs-reset" name="reset" value="explore.timeout"' in form
+    assert 'value="30s"' in form and "Default: 1m" in form
     r = await post(client, "/sources/source/hs", {"reset": "explore.timeout"})
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-hs-advanced"
     hs = _doc(state)["sources"]["hs"]

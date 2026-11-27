@@ -489,7 +489,8 @@ async def test_delete_group_page_lists_what_each_member_loses(make_web, login, p
     page = (await client.get("/users/group/team/delete")).text
     assert "loses reading alpha, notes; writing alpha" in page
     assert "loses nothing (has these rights itself or through another group)" in page
-    assert '<form method="post" action="/users/group/team/delete">' in page and 'href="/users/group/team">Cancel</a>' in page
+    assert '<form method="post" action="/users/group/team/delete">' in page
+    assert 'href="/users/group/team">Cancel</a>' in page
     german = (await client.get("/users/group/team/delete", headers={"Accept-Language": "de"})).text
     assert "verliert Lesen von alpha, notes; Schreiben in alpha" in german and "Endgültig löschen" in german
     state.db.save_group(Group("empty"))
