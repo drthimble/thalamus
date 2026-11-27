@@ -108,7 +108,7 @@ async def test_brand_and_nav(web, login):
             '<img class="logo" src="/static/thalamus-day.svg" alt=""></picture>') in page
     # base.css (shared with Spine) first: app.css builds on its tokens, and a rule of the same weight wins when later
     assert re.findall(r'<link rel="stylesheet" href="([^"]+)">', page) == ["/static/base.css", "/static/app.css"]
-    assert '<link rel="icon" href="/static/thalamus.ico" sizes="any">' in page  # for browsers without SVG favicons
+    assert '<link rel="icon" href="/static/thalamus.ico" sizes="32x32">' in page  # for browsers without SVG favicons
     assert '<link rel="icon" href="/static/thalamus-favicon.svg" type="image/svg+xml">' in page  # day or night itself
     nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.S).group(1)
     assert re.findall(r'href="([^"]+)"', nav) == ["/sources", "/access", "/users", "/log"]
