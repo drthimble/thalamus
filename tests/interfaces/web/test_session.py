@@ -103,7 +103,9 @@ async def test_brand_and_nav(web, login):
     await login(client, state)
     page = (await client.get("/users", headers={"Accept-Language": "de"})).text
     assert "<b>Thalamus</b>" in page and "lokal" in page
-    assert 'src="/static/thalamus-logo.svg"' in page
+    # the day icon light, the painted night logo dark (base.css scales and frames them)
+    assert ('<picture><source srcset="/static/thalamus-logo.svg" media="(prefers-color-scheme: dark)">'
+            '<img class="logo" src="/static/thalamus-day.svg" alt=""></picture>') in page
     # base.css (shared with Spine) first: app.css builds on its tokens, and a rule of the same weight wins when later
     assert re.findall(r'<link rel="stylesheet" href="([^"]+)">', page) == ["/static/base.css", "/static/app.css"]
     assert '<link rel="icon" href="/static/thalamus.ico" sizes="any">' in page  # for browsers without SVG favicons
