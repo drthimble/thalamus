@@ -116,6 +116,7 @@ class UserRow:
     email: str
     groups: tuple[str, ...]
     reads: ReadSummary
+    writes: tuple[str, ...]  # the sources its tokens may write: its own write rights and its groups'
     admin: bool
     tokens: int
 
@@ -195,21 +196,19 @@ def _matches(user: User, q: str) -> bool:
 
 
 def user_rows(db: UserDb, info: Mapping[str, SourceInfo], q: str = "") -> list[UserRow]:
-    """The users by name that `q` matches (all without one), with what they read in effect and their tokens."""
+    """The users by name that `q` matches (all without one), with what they read and write in effect and their
+    tokens."""
     groups = {group.name: group.rights for group in db.groups()}
     tokens = Counter(row.user for row in db.tokens())
-    return [
-        UserRow(
-            user.name,
-            user.email or "",
-            user.groups,
-            read_summary([user.rights, *(groups[name] for name in user.groups if name in groups)], info),
-            user.admin,
-            tokens[user.name],
+
+    def row(user: User) -> UserRow:
+        bundles = [user.rights, *(groups[name] for name in user.groups if name in groups)]
+        writes = tuple(sorted(resolve_rights(bundles, info).write))
+        return UserRow(
+            user.name, user.email or "", user.groups, read_summary(bundles, info), writes, user.admin, tokens[user.name]
         )
-        for user in db.users()
-        if not q or _matches(user, q)
-    ]
+
+    return [row(user) for user in db.users() if not q or _matches(user, q)]
 
 
 def group_rows(db: UserDb, info: Mapping[str, SourceInfo]) -> list[GroupRow]:

@@ -4,7 +4,8 @@
    group" and a row's "Edit" open the one form (`card`, `form`): a new one above the table, an entry's in a row of
    its own under its row, each with "Cancel" (a link back, the filter kept); "Delete" is a form of its own. A user's
    form: name (fixed; a new one's typed in), email and admin in one row, its groups and its own rights; a group's: its
-   rights. "Reads" is what a user or group reads in effect (users.read_summary). #}
+   rights. "Reads" is what a user or group reads in effect (users.read_summary), "Writes" what it may write (with
+   a user's groups). #}
 {% extends "base.html" %}
 {% from "_ui.html" import page_head, note, tabs, cancel_link %}
 {% from "_forms.html" import form_note, text_field, boxes, rights_fields %}
@@ -96,7 +97,7 @@
 {{ new_block("new-user") }}
 {% if users %}
 <div class="table-wrap" id="users-table"><table class="list">
-  <thead><tr><th>{{ t("users.name") }}</th><th>{{ t("users.user.email") }}</th><th>{{ t("users.user.groups") }}</th><th>{{ t("users.list.reads") }}</th><th>{{ t("users.user.admin") }}</th><th>{{ t("users.list.tokens") }}</th><th class="title"></th></tr></thead>
+  <thead><tr><th>{{ t("users.name") }}</th><th>{{ t("users.user.email") }}</th><th>{{ t("users.user.groups") }}</th><th>{{ t("users.list.reads") }}</th><th>{{ t("users.list.writes") }}</th><th>{{ t("users.user.admin") }}</th><th>{{ t("users.list.tokens") }}</th><th class="title"></th></tr></thead>
   <tbody>
   {% for user in users %}
   {% set at = "user-" ~ user.name %}
@@ -105,11 +106,12 @@
     <td>{{ user.email }}</td>
     <td>{{ user.groups|join(", ") }}</td>
     <td>{{ reads(user.reads) }}</td>
+    <td><span title="{{ user.writes|join(', ') }}">{{ user.writes|length }}</span></td>
     <td>{% if user.admin %}{{ t("users.user.admin") }}{% endif %}</td>
     <td>{{ user.tokens }}</td>
     <td class="title">{{ edit_link(at) }}</td>
   </tr>
-  {{ edit_row(at, 7) }}
+  {{ edit_row(at, 8) }}
   {% endfor %}
   </tbody>
 </table></div>

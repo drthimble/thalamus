@@ -299,7 +299,7 @@ async def test_users_table_columns(make_web, login):
     state.db.add_token("anna", "laptop", "claude_code", None)
     page = (await client.get("/users")).text
     assert '<details class="fold"' not in page and "data-form=" not in page  # no form open
-    assert _cells(_tr(page, "data-user", "anna"))[:6] == ["anna", "a@x.org", "", "1", "", "1"]
+    assert _cells(_tr(page, "data-user", "anna"))[:7] == ["anna", "a@x.org", "", "1", "0", "", "1"]
     assert 'href="/users?open=user-anna#user-anna"' in _tr(page, "data-user", "anna")
     assert 'href="/users" aria-current="page"' in page and 'href="/users/groups"' in page
 
@@ -353,6 +353,19 @@ async def test_read_column_counts_group_rights(make_web, login):
     state.db.save_user(User("anna", groups=("team",)))
     row = _tr((await client.get("/users")).text, "data-user", "anna")
     assert _cells(row)[3].startswith("1") and 'title="alpha"' in row and "unknown" in row
+
+
+async def test_writes_column_counts_own_and_group_rights(make_web, login):
+    """A user's tokens write what it and its groups may write, as the groups' column shows for a group."""
+    state, client = await _open(make_web, login)
+    state.db.save_group(Group("team", Rights(write=("alpha",))))
+    state.db.save_user(User("anna", groups=("team",)))
+    state.db.save_user(User("bert", rights=Rights(write=("alpha", "notes"))))  # notes cannot be written
+    page = (await client.get("/users")).text
+    for name in ("anna", "bert"):
+        row = _tr(page, "data-user", name)
+        assert _cells(row)[4] == "1" and '<span title="alpha">1</span>' in row
+    assert _cells(_tr(page, "data-user", "me"))[4] == "0"
 
 
 async def test_groups_tab(make_web, login):
