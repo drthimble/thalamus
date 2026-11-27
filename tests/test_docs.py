@@ -25,7 +25,7 @@ V1 = {  # pattern -> what replaced it
     r"\bforge\s*=\s*\{": "web_url + forge",
     r"\bkp (serve|app|smoke|token|upstream|validate)\b": "thalamus <command>",
     r"\bKP_[A-Z_]+": "THALAMUS_* or your own variable name",
-    r"\bkp-(?!synced\b)[a-z]+": "thalamus-… (volume, smoke dir)",  # .git/kp-synced stays: an interior name
+    r"\bkp-[a-z]+": "thalamus-… (volume, smoke dir, sync marker)",
     r"knowledge[-_]proxy(?!-design\.md)": "thalamus",  # the V1 spec's file name stays a valid reference
     r"\brepo_url\s*=": "web_url (cloned as web_url + .git)",  # plan 20: one wiki address
     r"@included": "@all or chosen sources",  # plan 20, task 7

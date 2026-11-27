@@ -41,7 +41,7 @@ leading `/` are normalized away.
   `<name>.clone` first and then moved into place, so a killed clone is never adopted. The first
   sync of a process adopts an existing clone only if `HEAD` and `origin/<branch>` resolve and
   `remote.origin.url` equals `<web_url>.git`; otherwise it is deleted and cloned again. `last_sync` of an
-  adopted clone is the time of our marker `.git/kp-synced` (last successful sync; an internal name kept from V1).
+  adopted clone is the time of our marker `.git/thalamus-synced` (last successful sync).
 - Before a tool call: if the last attempt is older than `pull_ttl`, `git fetch` (15 s; a clone gets
   120 s) and `git reset --hard refs/remotes/origin/<branch>` under a lock; concurrent calls wait for
   that one pull. A sync runs to its end even if the tool call that started it is cancelled; only
@@ -52,8 +52,9 @@ leading `/` are normalized away.
 - Git runs isolated: no system/global config, no prompts, `-c credential.helper=`, no redirects
   (`http.followRedirects=false`), `GIT_CEILING_DIRECTORIES` (git never searches above the mirror).
   The token (`token_env`/`token_file` of the source or else of its connection, optional without a write `mode`)
-  travels only as `http.extraHeader` (`Authorization: Basic base64("kp:" + token)`, see `repo.auth_header`; the
-  user name `kp` is an internal name kept from V1), never in a URL, `.git/config` or the process list.
+  travels only as `http.extraHeader` (`Authorization: Basic base64("thalamus:" + token)`, see `repo.auth_header`;
+  Forgejo and GitLab take the user from the token, not from the name), never in a URL, `.git/config` or the process
+  list.
 - A missing or wrong token shows in the log as `could not read Username … terminal prompts disabled`
   (git has no prompt to fall back to), not as 401.
 - Run `thalamus smoke` only after the server logged `<name>: indexed N pages …`: two processes working on
