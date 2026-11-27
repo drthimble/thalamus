@@ -41,6 +41,7 @@ class SemanticConfig(StrictModel):
     max_concurrent: int = Field(2, ge=1, le=16)
     query_timeout: PositiveDuration = 10.0
     index_timeout: PositiveDuration = 120.0
+    # Sized for a CPU reranker (~0.65 ms per token): 20 candidates x 1000 chars ≈ 3 s; raise both with a faster one.
     rerank_candidates: int = Field(20, ge=2, le=200)
     rerank_max_chars: int = Field(1000, ge=20)
 
