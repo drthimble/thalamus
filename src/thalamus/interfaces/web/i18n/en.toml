@@ -255,12 +255,12 @@ title = "Access"
 # Back from "Delete".
 deleted = "Token deleted. A client that uses it is refused from its next request."
 
-# The ways to connect a client: the choices of the page's select, the title of each form.
+# The ways to connect a client: under the list, each folds out its form.
 [tokens.connect]
 claude_code = "Connect Claude Code"
 claude_desktop = "Connect Claude Desktop"
 hermes = "Connect Hermes Agent"
-other = "Other client"
+other = "Connect another client"
 
 [tokens.kind]
 claude_code = "Claude Code"
@@ -282,10 +282,8 @@ last_used = "Last used"
 never = "never"
 delete = "Delete"
 
-# The form that makes a token (tokens.html), opened by the select of the client and "Add token".
+# The form that makes a token (tokens.html), one per client.
 [tokens.new]
-kind = "Client"
-add = "Add token"
 user = "User"
 name = "Name of the token"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters; one name per user."

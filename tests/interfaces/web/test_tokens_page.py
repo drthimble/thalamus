@@ -1,9 +1,11 @@
-"""The page "Access": every user's tokens, the forms that make one for Claude Code, Claude Desktop or another client,
-and the answer that shows a new token once with its snippets. Only the token's hash is stored; deleting a token
-locks it."""
+"""The page "Access": every user's tokens, the forms that make one for Claude Code, Claude Desktop, Hermes Agent or
+another client (folded under the list), and the answer that shows a new token once with its snippets. Only the
+token's hash is stored; deleting a token locks it."""
 
 import re
 import sqlite3
+
+from pages import duplicate_ids, fold_of, folds, open_folds
 
 from thalamus.core.access import hash_token
 
@@ -53,13 +55,12 @@ async def test_page_without_tokens(web, login):
 
 async def test_form_has_the_kinds_defaults(web, login):
     _, client = await _open(web, login)
-    form = await client.get("/access?add=claude_desktop")
-    assert form.status_code == 200
-    assert 'name="name" value="claude_desktop"' in form.text and 'name="wait" value="40s"' in form.text
-    assert '<option value="me" selected>' in form.text
-    form = await client.get("/access?add=claude_code")
-    assert 'name="name" value="claude_code"' in form.text and 'name="wait" value=""' in form.text
-    assert 'action="/access/new"' not in (await client.get("/access?add=nope")).text
+    page = (await client.get("/access")).text
+    form = fold_of(page, "new-token-claude_desktop")
+    assert 'name="name" value="claude_desktop"' in form and 'name="wait" value="40s"' in form
+    assert '<option value="me" selected>' in form
+    form = fold_of(page, "new-token-claude_code")
+    assert 'name="name" value="claude_code"' in form and 'name="wait" value=""' in form
 
 
 async def test_create_token_shows_it_once(web, login, post):
@@ -120,28 +121,27 @@ async def test_delete_token(web, login, post):
 
 async def test_german_page(web, login):
     _, client = await _open(web, login)
-    page = await client.get("/access?add=claude_code", headers={"Accept-Language": "de"})
-    assert page.status_code == 200 and "Claude Code anbinden" in page.text
+    page = (await client.get("/access", headers={"Accept-Language": "de"})).text
+    assert "<summary>Claude Code anbinden</summary>" in fold_of(page, "new-token-claude_code")
+    assert "<summary>Anderen Client anbinden</summary>" in fold_of(page, "new-token-other")
 
 
 
-# --- plan 20: one select, the form inline, Hermes Agent ---
+# --- D8: the forms fold under the list, one per client ---
 
 
-async def test_page_offers_four_kinds_in_one_select(web, login):
-    _, client = await _open(web, login)
+async def test_page_offers_four_kinds_folded_under_the_list(web, login):
+    state, client = await _open(web, login)
+    state.db.add_token("me", "laptop", "claude_code", None)
     page = (await client.get("/access")).text
-    select = re.search(r'<select name="add">(.*?)</select>', page, re.DOTALL).group(1)
-    assert re.findall(r'<option value="(\w+)"', select) == ["claude_code", "claude_desktop", "hermes", "other"]
-    assert "Hermes Agent" in select and "btn primary" not in page and "/access/new?kind=" not in page
-
-
-async def test_add_opens_form_inline(web, login):
-    _, client = await _open(web, login)
-    page = (await client.get("/access?add=hermes")).text
-    assert 'action="/access/new#' in page and 'name="kind" value="hermes"' in page
-    assert 'href="/access#new-token">Cancel</a>' in page
-    assert (await client.get("/access?add=nope")).status_code == 200
+    kinds = ["claude_code", "claude_desktop", "hermes", "other"]
+    assert folds(page) == [f"new-token-{kind}" for kind in kinds] and open_folds(page) == []
+    assert duplicate_ids(page) == [] and "?add=" not in page and "<select name=\"add\">" not in page
+    assert page.index('data-token="me.laptop"') < page.index('data-entry="new-token-claude_code"')
+    form = fold_of(page, "new-token-hermes")
+    assert form.startswith('<details class="edit add" id="new-token-hermes"') and "<summary>Connect Hermes Agent</summary>" in form
+    assert 'action="/access/new#new-token-hermes"' in form and 'name="kind" value="hermes"' in form
+    assert 'id="new-token-hermes-wait-help"' in form
 
 
 async def test_created_token_on_top_once(web, login, post):
@@ -157,24 +157,12 @@ async def test_token_not_shown_again(web, login, post):
     state, client = await _open(web, login)
     r = await post(client, "/access/new", {"kind": "claude_code", "user": "me", "name": "laptop"})
     token = extract_token(r.text)
-    for address in ("/access", "/access?add=claude_code"):
-        assert token not in (await client.get(address)).text
+    assert token not in (await client.get("/access")).text
 
 
 async def test_refused_token_form_renders_page(web, login, post):
     state, client = await _open(web, login)
     r = await post(client, "/access/new", {"kind": "hermes", "user": "me", "name": ""})
-    assert r.status_code == 400 and 'action="/access/new#' in r.text and 'role="alert"' in r.text
-    assert 'name="kind" value="hermes"' in r.text
-
-
-async def test_select_shows_the_open_kind(web, login):
-    _, client = await _open(web, login)
-    page = (await client.get("/access?add=hermes")).text
-    assert '<option value="hermes" selected>' in page and '<option value="claude_code" selected>' not in page
-
-
-
-async def test_token_form_posts_to_its_place(web, login):
-    _, client = await _open(web, login)
-    assert 'action="/access/new#new-token"' in (await client.get("/access?add=hermes")).text
+    assert r.status_code == 400 and open_folds(r.text) == ["new-token-hermes"] and duplicate_ids(r.text) == []
+    form = fold_of(r.text, "new-token-hermes")
+    assert 'role="alert"' in form and 'id="new-token-hermes_error"' in form and 'name="name" value=""' in form

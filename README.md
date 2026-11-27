@@ -79,8 +79,8 @@ The pages:
   the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
   so the panel shows foreign error texts (an upstream's answer) in full even with `[server] log_queries` off, and
   these lines reach the app log unshortened as well.
-- **Access**: the tokens; the select of the client (Claude Code, Claude Desktop, Hermes Agent, other client) with
-  "Add token" opens the form that makes one (see "Connecting clients"). Deleting a token revokes it from the next
+- **Access**: the tokens; under them, per client (Claude Code, Claude Desktop, Hermes Agent, another client),
+  "Connect …" folds out the form that makes one (see "Connecting clients"). Deleting a token revokes it from the next
   request on.
 - **Users & groups**: two tabs, the users (a table with a filter by name, email or group) and the groups, each with
   what it reads in effect; "Edit" opens an entry's form under its row (see "Rights").
@@ -275,7 +275,7 @@ at once. This holds in both modes, under `serve` for `[clients.*]` too.
 
 ## Connecting clients
 
-Under `app`, "Add token" with the client chosen on the page Access makes a token for a user and shows it once, with
+Under `app`, "Connect …" for the client on the page Access makes a token for a user and shows it once, with
 the snippet that connects the client; Thalamus keeps only its hash. The snippets, with
 port and token filled in:
 

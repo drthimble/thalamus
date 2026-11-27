@@ -255,12 +255,12 @@ title = "Zugänge"
 # Zurück von „Löschen“.
 deleted = "Token gelöscht. Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
 
-# Die Wege, einen Client anzubinden: die Auswahl der Seite, der Titel jedes Formulars.
+# Die Wege, einen Client anzubinden: unter der Liste klappt jeder sein Formular auf.
 [tokens.connect]
 claude_code = "Claude Code anbinden"
 claude_desktop = "Claude Desktop anbinden"
 hermes = "Hermes Agent anbinden"
-other = "Anderer Client"
+other = "Anderen Client anbinden"
 
 [tokens.kind]
 claude_code = "Claude Code"
@@ -282,10 +282,8 @@ last_used = "Zuletzt benutzt"
 never = "nie"
 delete = "Löschen"
 
-# Das Formular, das ein Token erzeugt (tokens.html), geöffnet mit der Auswahl des Clients und „Token hinzufügen“.
+# Das Formular, das ein Token erzeugt (tokens.html), eines je Client.
 [tokens.new]
-kind = "Client"
-add = "Token hinzufügen"
 user = "Nutzer"
 name = "Name des Tokens"
 name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen; je Nutzer ein Name einmal."
