@@ -66,7 +66,7 @@ async def test_open_paths_without_cookie(web):
         r = await client.get(f"/static/{name}")
         assert r.status_code == 200 and r.headers["X-Frame-Options"] == "DENY"
         assert r.headers["content-type"].startswith("text/css") and r.text.strip()
-    for name in ("thalamus-logo.svg", "thalamus-day.svg", "thalamus-favicon.svg"):
+    for name in ("thalamus-logo.svg", "thalamus-day.svg", "thalamus-favicon.svg", "spine-favicon.svg"):
         assert (await client.get(f"/static/{name}")).status_code == 200
     ico = await client.get("/static/thalamus.ico")
     assert ico.status_code == 200 and ico.content[:4] == b"\x00\x00\x01\x00"  # an icon file (ICONDIR)
