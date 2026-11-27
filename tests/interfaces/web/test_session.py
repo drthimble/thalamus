@@ -1,6 +1,7 @@
 """The session of one start: start URL, health check, quitting, language, sidebar and the frame of every page."""
 
 import re
+from pathlib import Path
 
 import thalamus
 from thalamus.app.instance import health_proof
@@ -152,3 +153,18 @@ async def test_each_page_has_its_head(web, login):
                              ("/users/groups", "Users &amp; groups", "Groups · "), ("/log", "Log", "")):
         r = await client.get(path)
         assert r.status_code == 200 and f"<h2>{title}</h2>" in r.text and f"<title>{tab}{title} · Thalamus" in r.text
+
+
+def test_every_colour_is_a_token():
+    # Dark mode overrides base.css's tokens; a colour named anywhere else would stay light. So a colour (hex, rgb(),
+    # rgba()) is only allowed inside a :root{…} block, the tokens.
+    web = Path(thalamus.__file__).parent / "interfaces" / "web"
+    files = [web / "static" / "base.css", web / "static" / "app.css", web / "static" / "app.js",
+             *sorted((web / "templates").glob("*.html"))]
+    colour = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?(?:[0-9a-fA-F]{2})?\b|\brgba?\(")
+    found = {path.name: colour.findall(re.sub(r":root\{[^}]*\}", "", path.read_text(encoding="utf-8"))) for path in files}
+    assert {name: hits for name, hits in found.items() if hits} == {}
+    # base.css names the tokens for light and for dark; bye.html, which loads no stylesheet, the few it needs.
+    for name in ("static/base.css", "templates/bye.html"):
+        text = (web / name).read_text(encoding="utf-8")
+        assert "color-scheme:light dark" in text and "@media (prefers-color-scheme:dark){" in text
