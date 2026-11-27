@@ -156,15 +156,32 @@ async def test_each_page_has_its_head(web, login):
 
 
 def test_every_colour_is_a_token():
-    # Dark mode overrides base.css's tokens; a colour named anywhere else would stay light. So a colour (hex, rgb(),
-    # rgba()) is only allowed inside a :root{…} block, the tokens.
     web = Path(thalamus.__file__).parent / "interfaces" / "web"
     files = [web / "static" / "base.css", web / "static" / "app.css", web / "static" / "app.js",
              *sorted((web / "templates").glob("*.html"))]
-    colour = re.compile(r"#[0-9a-fA-F]{3}(?:[0-9a-fA-F]{3})?(?:[0-9a-fA-F]{2})?\b|\brgba?\(")
-    found = {path.name: colour.findall(re.sub(r":root\{[^}]*\}", "", path.read_text(encoding="utf-8"))) for path in files}
+    # Dark mode overrides base.css's tokens; a colour named anywhere else would stay light. So a
+    # colour (hex, rgb(), hsl(), white, black) is only allowed inside a :root{…} block, the
+    # tokens; currentColor and transparent are no colours of their own. A hex needs a value's
+    # place: an anchor (href="#add") or an entity (&#160;) is none.
+    colour = re.compile(r"(?<![&\w\"'/])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{3,4})\b"
+                        r"|\brgba?\(|\bhsla?\(|:\s*(?:white|black)\b(?!-)")
+    roots = re.compile(r":root\{[^}]*\}")
+    found = {path.name: colour.findall(roots.sub("", path.read_text(encoding="utf-8"))) for path in files}
     assert {name: hits for name, hits in found.items() if hits} == {}
-    # base.css names the tokens for light and for dark; bye.html, which loads no stylesheet, the few it needs.
-    for name in ("static/base.css", "templates/bye.html"):
-        text = (web / name).read_text(encoding="utf-8")
+    assert colour.findall("a{color:white}") and not colour.findall('<a href="#add">&#160;')
+
+    # base.css names the tokens for light and for dark; bye.html, which loads no stylesheet, copies
+    # the few it needs, with the same values.
+    def tokens(text):
+        light, dark = re.findall(r":root\{([^}]*)\}", text)
+        return [dict(re.findall(r"(--[\w-]+):([^;]+)", block)) for block in (light, dark)]
+
+    base, bye = ((web / name).read_text(encoding="utf-8") for name in ("static/base.css", "templates/bye.html"))
+    for text in (base, bye):
         assert "color-scheme:light dark" in text and "@media (prefers-color-scheme:dark){" in text
+    # Every page (bye.html too) tells the browser before the stylesheet comes, so it does not
+    # flash light.
+    head = (web / "templates" / "base.html").read_text(encoding="utf-8")
+    assert '<meta name="color-scheme" content="light dark">' in head
+    for base_mode, bye_mode in zip(tokens(base), tokens(bye)):
+        assert bye_mode and {name: base_mode.get(name) for name in bye_mode} == bye_mode
