@@ -205,7 +205,7 @@ async def test_check_semantic_probes_both(make_web, login, post, fake_tei, monke
     assert "OK   embeddings" in panel and "OK   reranker" in panel and "passed" in panel
     assert fake_tei.count("embed") == 1 and fake_tei.count("rerank") == 1
     assert fake_tei.bodies[0]["input"] == ["thalamus check"]
-    assert 'data-card="check"' in (await client.get("/sources/search?open=settings-semantic")).text
+    assert 'data-card="check"' in (await client.get("/sources/search")).text
 
     fake_tei.down.add("rerank")
     await post(client, "/check/semantic", {"back": "/sources"})
@@ -241,14 +241,11 @@ async def test_sources_rows_have_check_buttons(make_web, login):
     page = (await client.get("/sources")).text
     assert 'action="/check/source/facts_wiki"' in page and 'action="/check/source/off"' not in page
     assert 'action="/check/semantic"' not in page and 'data-card="check"' not in page  # no check yet
-    assert 'action="/check/source/facts_wiki"' in (await client.get("/sources?open=source-facts_wiki")).text
-    assert "/check/" not in (await client.get("/sources/connections?open=connection-wikis-w")).text
+    assert "/check/" not in (await client.get("/sources/connections")).text
 
     _, client = await _open(make_web, login, TOML + SEMANTIC)
-    assert 'action="/check/semantic"' in (await client.get("/sources/search")).text
-    assert 'action="/check/semantic"' in (await client.get("/sources/search?open=settings-semantic")).text
-    search_all = (await client.get("/sources/search?open=settings-search_all")).text
-    assert search_all.count('action="/check/') == 1  # only the row of [semantic]: [search_all] has none
+    page = (await client.get("/sources/search")).text
+    assert page.count('action="/check/') == 1 and 'action="/check/semantic"' in page  # [search_all] has none
 
 
 async def test_panel_has_the_hooks_of_app_js(make_web, login, post):

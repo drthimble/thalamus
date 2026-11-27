@@ -85,7 +85,7 @@ broken = "The file has an error; the last good state stays"
 [sources.list]
 title = "Sources"
 none = "No sources yet."
-help = "Each source gives the agents its tools. Its name opens its form; an included source's name opens its override."
+help = "Each source gives the agents its tools. \"Edit\" under a source folds out its form; under an included source, its override."
 states = "Ready: it answers. Warming up: it builds its index. Error: it could not start, or its last check found problems. Not reachable: its service has not answered since that time. Disabled: enabled = false. Inactive: a warning above says why."
 
 # The state chip of an active source; `time` is the local time of the first failed check.
@@ -143,11 +143,11 @@ clients_hint = "used by thalamus serve only; the app's tokens are on Access"
 
 # The forms of own connections, own sources and overrides (sources.html, _source_forms.html).
 [sources.edit]
-# "Add source"/"Add connection": the button that opens its form; "Save" submits a new entry and a change alike.
-add_source = "Add source"
-add_connection = "Add connection"
+# "Add Wiki source" etc. (`kind` Wiki, Hindsight or LightRAG): under the list, its form folds out under it;
+# "Save" submits a new entry and a change alike.
+add_source = "Add {kind} source"
+add_connection = "Add {kind} connection"
 edit = "Edit"
-kind = "Kind"
 save = "Save"
 # A source or connection is a table of the file: it is removed from it (as Spine's sinks).
 delete = "Remove"
@@ -170,8 +170,6 @@ reset = "Reset"
 default_is = "Default: {value}"
 
 [sources.edit.connection]
-title = "Connection {name}"
-new = "New connection ({kind})"
 web_url = "Web address of the repository (https)"
 forge = "Forge"
 branch = "Branch"
@@ -185,8 +183,6 @@ description_help = "Optional: one sentence about the wiki, in English; it goes i
 url_help = "The server's address with its port, e.g. {example}."
 
 [sources.edit.source]
-title = "Source {name}"
-new = "New source ({kind})"
 connection = "Connection"
 connection_help = "How Thalamus reaches the service; several sources can share one connection."
 no_connection = "There is no connection of this kind yet."
@@ -199,7 +195,6 @@ mode_default = "read (default)"
 mode_help = "read: agents only read. pr_only: agents propose changes as a pull request that a person merges. direct_write: agents commit straight to the branch."
 
 [sources.edit.override]
-title = "Override of {name}"
 purpose_help = "For agents. Left empty, the included file's purpose applies (grey in the field)."
 help = "What equals the included file's value is left out of the own file; an override with nothing left is removed."
 

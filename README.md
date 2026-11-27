@@ -67,11 +67,12 @@ name rule) who reads `@all`.
 The pages:
 
 - **Sources**: own and included sources, one row each with chips for state (ready, warming up, error, "not reachable
-  since …"), trust, token and the like, with purpose, warnings, notices and a line of help; forms for own connections
-  and sources and for overrides of included ones (an inherited or default value shows grey in the field). A token is
+  since …"), trust, token and the like, with purpose, warnings, notices and a line of help; the form of an own
+  connection or source, or the override of an included source, folds out under its row ("Edit"; an inherited or
+  default value shows grey in the field), the forms that add one ("Add Wiki source" etc.) under the list. A token is
   set as "Local token" (pasted; stored as a file in `secrets/`, taken over at once) or "From an environment variable
-  (server)" (the variable's name; for `thalamus serve`, read only at the start). `[semantic]` and `[search_all]` have
-  forms of their own (`/settings/semantic`, `/settings/search_all`; the help names the HTTP APIs the endpoints must
+  (server)" (the variable's name; for `thalamus serve`, read only at the start). The forms of `[semantic]` and
+  `[search_all]` fold out in their cards on the tab "Search & server" (the help names the HTTP APIs the endpoints must
   speak); `[server]` is only shown: change it by hand in the file.
 - **Check** (a button on Sources for each active source and for `[semantic]`): runs the source's smoke test (as
   `thalamus smoke`) or one embedding and one rerank of a fixed probe text, in the running app; a panel at the top of

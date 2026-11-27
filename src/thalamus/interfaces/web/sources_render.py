@@ -1,7 +1,9 @@
 """The page "Sources" as one renderer of its three tabs (plan 20, §5.2): Connections, Sources, Search & server, each
 at an address of its own (TABS). The GET routes (sources_page) and the refused forms (sources_edit, settings_edit)
-both render through render_tab, so a refused form comes back on its tab with that form open (OpenForm) and nothing
-else open: a page holds at most one form, rendered by the server, so no id stands twice and no script is needed.
+both render through render_tab. Every entry of a tab has its form folded under it (details.edit, as Spine's sinks),
+the forms that add an entry fold under the list; several may be open at once, as the browser keeps them, without a
+script and without state on the server. Each form's ids start with its anchor (EntryForm.at), so none stands twice.
+A refused form comes back on its tab unfolded (`refused`), with its inputs and its message.
 
 Above every tab stands what went wrong (the last error of a reload, the warnings, the notices) and the panel of the
 last check; a tab with a source in trouble carries Spine's red chip (attention)."""
@@ -26,11 +28,11 @@ TABS: dict[Tab, str] = {"connections": "/sources/connections", "sources": "/sour
 
 
 @dataclass(frozen=True)
-class OpenForm:
-    """The one open form of a tab: `at` is its anchor and the place of its message (new-connection,
-    connection-<kind>-<name>, new-source, source-<name>, settings-<section>), `page` the data of its fields
-    (sources_edit.connection_page, source_page, override_page; settings_edit.settings_page), `form` its values and
-    refusal."""
+class EntryForm:
+    """A form of a tab: `at` is its anchor, the start of its ids and the place of its message
+    (new-connection-<table>, connection-<table>-<name>, new-source-<kind>, source-<name>, settings-<section>),
+    `page` the data of its fields (sources_edit.connection_page, source_page, override_page;
+    settings_edit.settings_page), `form` its values and refusal."""
 
     at: str
     page: dict[str, Any]
@@ -48,8 +50,13 @@ def attention(rows: list[SourceRow]) -> dict[Tab, list[tuple[str, list[str]]]]:
     return {"sources": found} if found else {}
 
 
-async def render_tab(request: Request, tab: Tab, open: OpenForm | None = None, *, status: int = 200) -> Response:
-    """The tab `tab` of the page, with `open` as its one open form."""
+async def render_tab(
+    request: Request, tab: Tab, forms: dict[str, EntryForm], refused: EntryForm | None = None, *, status: int = 200
+) -> Response:
+    """The tab `tab` of the page with the forms of its entries by anchor (sources_edit.tab_forms,
+    settings_edit.settings_forms); `refused` takes its entry's place, unfolded."""
+    if refused is not None:
+        forms = {**forms, refused.at: refused}
     state = web_state(request)
     live = state.live
     stand = live.current  # the state source_rows reads too: it takes live.current before its first await
@@ -62,7 +69,8 @@ async def render_tab(request: Request, tab: Tab, open: OpenForm | None = None, *
         tab=tab,
         tab_urls=TABS,  # "Check" returns to the tab, also from a refused POST shown under its own path
         attention=attention(sources),
-        open=open,
+        forms=forms,
+        refused=refused.at if refused is not None else "",
         sources=sources,
         connections=connection_rows(stand),
         settings=file_settings(stand.config),

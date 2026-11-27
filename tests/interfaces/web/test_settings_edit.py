@@ -1,10 +1,13 @@
-"""The forms of `[semantic]` and `[search_all]`, linked from the page Sources: a save writes the own file (only what
-differs from the defaults, after the probe) and returns to the section's card; a refusal shows the form again with
-the message at its field and the file untouched. A pasted token goes to secrets/ and is never shown again."""
+"""The forms of `[semantic]` and `[search_all]`, folded in their cards on the page Sources: a save writes the own file
+(only what differs from the defaults, after the probe) and returns to the section's card; a refusal shows the form
+again, unfolded, with the message at its field and the file untouched. A pasted token goes to secrets/ and is never
+shown again."""
 
 import os
 import stat
 import tomllib
+
+from pages import fold_of, open_folds
 
 TOML = """\
 [server]
@@ -29,6 +32,12 @@ def _doc(path) -> dict:
     return tomllib.loads(path.read_text(encoding="utf-8"))
 
 
+async def _form(client, section="semantic", language="en") -> str:
+    """The fold of the form of `[section]` on the tab Search & server."""
+    page = await client.get("/sources/search", headers={"Accept-Language": language})
+    return fold_of(page.text, f"settings-{section}")
+
+
 async def _open(make_web, login, toml=TOML):
     state, client = await make_web(toml=toml)
     await login(client, state)
@@ -37,22 +46,22 @@ async def _open(make_web, login, toml=TOML):
 
 async def test_semantic_form_creates_section(make_web, login, post):
     state, client, path = await _open(make_web, login)
-    form = await client.get(f"/sources/search?open=settings-semantic")
-    assert form.status_code == 200 and 'action="/settings/semantic#' in form.text
-    assert 'name="adv.embed_url"' in form.text and 'required' in form.text.split('name="adv.embed_url"')[1][:120]
-    assert 'name="embed_token_mode"' in form.text and 'name="adv.embed_token_env"' not in form.text
-    assert 'action="/settings/semantic/delete"' not in form.text  # nothing to remove yet
+    form = await _form(client)
+    assert 'action="/settings/semantic#' in form
+    assert 'name="adv.embed_url"' in form and 'required' in form.split('name="adv.embed_url"')[1][:180]
+    assert 'name="embed_token_mode"' in form and 'name="adv.embed_token_env"' not in form
+    assert "/settings/semantic/delete" not in form  # nothing to remove yet
     r = await post(client, "/settings/semantic", {**FORM, "adv.batch_size": "32", "adv.query_timeout": "10s"})
     assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1#settings-semantic"
     assert _doc(path)["semantic"] == {"embed_url": EMBED, "rerank_url": RERANK}  # the defaults stay out
     assert state.live.current.config.semantic == {"embed_url": EMBED, "rerank_url": RERANK}
-    form = (await client.get(f"/sources/search?open=settings-semantic")).text
+    form = await _form(client)
     assert f'value="{EMBED}"' in form and 'action="/settings/semantic/delete#' in form
 
 
 async def test_semantic_form_changes_and_removes(make_web, login, post):
     state, client, path = await _open(make_web, login, TOML + SEMANTIC + "batch_size = 16\n")
-    form = (await client.get(f"/sources/search?open=settings-semantic")).text
+    form = await _form(client)
     batch_size = form.split('data-field="batch_size"')[1].split("</div>")[0]
     embed_url = form.split('data-field="embed_url"')[1].split("</div>")[0]
     assert "data-chip" in batch_size and "data-chip" not in embed_url  # a required key is always set
@@ -77,8 +86,8 @@ async def test_semantic_tokens_pasted(make_web, login, post):
     semantic = _doc(path)["semantic"]
     assert semantic["embed_token_file"] == "secrets/semantic-embed_token"
     assert semantic["rerank_token_env"] == "RERANK_KEY"
-    page = (await client.get(f"/sources/search?open=settings-semantic")).text
-    assert "t1" not in page and 'value="keep" selected' in page and "RERANK_KEY" in page
+    form = await _form(client)
+    assert "t1" not in form and 'value="keep" selected' in form and "RERANK_KEY" in form
     r = await post(client, "/settings/semantic", {**FORM, "embed_token_mode": "keep", "rerank_token_mode": "keep"})
     assert r.status_code == 303 and _doc(path)["semantic"] == semantic  # kept as they were
 
@@ -109,19 +118,16 @@ async def test_semantic_invalid_url_refused(make_web, login, post):
 async def test_help_names_api_formats(make_web, login):
     state, client, _ = await _open(make_web, login)
     for language in ("de", "en"):
-        page = (await client.get(f"/sources/search?open=settings-semantic", headers={"Accept-Language": language})).text
+        form = await _form(client, language=language)
         for text in ("/v1/embeddings", "data[].embedding", "/v1/rerank", "relevance_score"):
-            assert text in page, (language, text)
-        lang = {"Accept-Language": language}
-        page = (await client.get("/sources/search?open=settings-search_all", headers=lang)).text
-        assert "memory_search_all" in page and "[semantic]" in page
-    page = (await client.get(f"/sources/search?open=settings-semantic")).text
-    assert "API key of the embedding server" in page  # a field's help is a catalog text, in the page's language
-    lang = {"Accept-Language": "de"}
-    page_de = (await client.get("/sources/search?open=settings-semantic", headers=lang)).text
-    assert "API-Schlüssel des Embedding-Servers" in page_de and "Geht als <code>model</code>" in page_de
-    assert "Sent as <code>model</code>" in page and "`model`" not in page  # its code marked as on every page
-    assert '<a href="/sources">' in page  # the crumb
+            assert text in form, (language, text)
+        form = await _form(client, "search_all", language)
+        assert "memory_search_all" in form and "[semantic]" in form
+    form = await _form(client)
+    assert "API key of the embedding server" in form  # a field's help is a catalog text, in the page's language
+    form_de = await _form(client, language="de")
+    assert "API-Schlüssel des Embedding-Servers" in form_de and "Geht als <code>model</code>" in form_de
+    assert "Sent as <code>model</code>" in form and "`model`" not in form  # its code marked as on every page
 
 
 async def test_search_all_needs_semantic(make_web, login, post):
@@ -148,28 +154,18 @@ async def test_remove_semantic_refused_while_search_all(make_web, login, post):
 
 async def test_unknown_section_is_404(make_web, login, post):
     state, client, _ = await _open(make_web, login)
-    page = await client.get("/sources/search?open=settings-server")
-    assert page.status_code == 200 and "data-open=" not in page.text  # [server] has no form
+    page = (await client.get("/sources/search")).text
+    assert "settings-server" in page and 'data-entry="settings-server"' not in page  # [server] has no form
     assert (await post(client, "/settings/server", {})).status_code == 404
 
 
-async def test_sources_page_links_settings(make_web, login):
-    state, client, _ = await _open(make_web, login)
+async def test_settings_forms_fold_in_their_cards(make_web, login):
+    state, client, _ = await _open(make_web, login, TOML + SEMANTIC)
     page = (await client.get("/sources/search")).text
-    for section in ("semantic", "search_all"):
-        assert f'href="/sources/search?open=settings-{section}#settings-{section}"' in page
-        assert (await client.get(f"/sources/search?open=settings-{section}")).status_code == 200
-
-
-# --- plan 20: inline on the tab Search & server ---
-
-
-async def test_semantic_form_opens_inline(make_web, login):
-    state, client, _ = await _open(make_web, login)
-    page = (await client.get("/sources/search?open=settings-semantic")).text
-    assert 'action="/settings/semantic#' in page and 'action="/settings/search_all#' not in page
-    assert 'href="/sources/search#settings-semantic">Cancel</a>' in page
-    assert 'href="/sources/search?open=settings-search_all#settings-search_all"' in page
+    assert open_folds(page) == [] and "?open=" not in page
+    for section, summary in (("semantic", "Edit"), ("search_all", "Set up")):
+        card = page.split(f'id="settings-{section}"', 1)[1].split("</section>", 1)[0]
+        assert f"<summary>{summary}</summary>" in card and f'action="/settings/{section}#settings-{section}"' in card
 
 
 async def test_settings_saved_returns_to_search_tab(make_web, login, post):
@@ -183,8 +179,8 @@ async def test_refused_settings_render_search_tab(make_web, login, post):
     before = path.read_bytes()
     r = await post(client, "/settings/semantic", {"embed_token_mode": "none", "rerank_token_mode": "none"})
     assert r.status_code == 400 and path.read_bytes() == before
-    assert 'href="/sources/search" aria-current="page"' in r.text and 'action="/settings/semantic#' in r.text
-    assert 'role="alert"' in r.text
+    assert 'href="/sources/search" aria-current="page"' in r.text and open_folds(r.text) == ["settings-semantic"]
+    assert 'role="alert"' in fold_of(r.text, "settings-semantic")
 
 
 async def test_old_settings_pages_are_gone(make_web, login):
@@ -194,5 +190,4 @@ async def test_old_settings_pages_are_gone(make_web, login):
 
 async def test_settings_form_posts_to_its_card(make_web, login):
     state, client, _ = await _open(make_web, login)
-    page = (await client.get("/sources/search?open=settings-semantic")).text
-    assert 'action="/settings/semantic#settings-semantic"' in page
+    assert 'action="/settings/semantic#settings-semantic"' in await _form(client)

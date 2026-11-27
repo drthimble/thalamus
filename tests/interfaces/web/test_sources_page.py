@@ -6,6 +6,7 @@ from datetime import UTC, datetime
 
 from fakes import FakeSource
 from markupsafe import escape
+from pages import fold_of
 
 from thalamus.core import lan
 from thalamus.core.access import Rights
@@ -48,8 +49,9 @@ class Unreachable(FakeSource):
 
 def _row(page: str, name: str, attr: str = "data-source") -> str:
     """The row of the source (or with `attr="data-connection"` the connection `kind.name`) `name` on the page: up to
-    the next row or the end of its card."""
-    match = re.search(rf'<div class="row" {attr}="{name}"[^>]*>(.*?)(?=<div class="row|</section>)', page, re.DOTALL)
+    its form's fold, the next row or the end of its card."""
+    end = r'(?=<details class="edit|<div class="row|</section>)'
+    match = re.search(rf'<div class="row" {attr}="{name}"[^>]*>(.*?){end}', page, re.DOTALL)
     assert match, name
     return match.group(1)
 
@@ -74,8 +76,8 @@ async def test_lists_own_and_included_sources(make_web, login):
     page = (await client.get("/sources")).text
     assert _chips(_row(page, "facts_wiki")) == ["Wiki", "ready", "curated", "no token"]  # no origin: the own file
     assert "spine.toml" in _chips(_row(page, "team"))
-    assert '<a href="/sources?open=source-facts_wiki#source-facts_wiki">facts_wiki</a>' in _row(page, "facts_wiki")
-    assert '<a href="/sources?open=source-team#source-team">team</a>' in _row(page, "team")
+    assert '<div class="t">facts_wiki<span' in _row(page, "facts_wiki")  # its name; "Edit" folds out below
+    assert "<summary>Edit</summary>" in fold_of(page, "source-facts_wiki") and fold_of(page, "source-team")
     assert '<span class="sub">facts_wiki_echo</span>' in _row(page, "facts_wiki")
     german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
     assert _chips(_row(german, "facts_wiki")) == ["Wiki", "bereit", "curated", "kein Token"]
@@ -167,8 +169,8 @@ async def test_server_sections_read_only(make_web, login):
     assert "log_queries aus" in _chips(_row(german, "server", "data-section"))
     for section in ("semantic", "search_all", "server"):
         assert f'<section class="card" id="settings-{section}"' in page
-    main = page.split("<main", 1)[1]  # no field but the `back` of the "Check" buttons
-    assert 'name="port"' not in page and main.count("<input") == main.count('<input type="hidden" name="back"')
+    card = page.split('id="settings-server"', 1)[1].split("</section>", 1)[0]
+    assert 'name="port"' not in page and "<input" not in card and "<details" not in card  # no form
     assert 'data-hint="clients"' not in page  # the file has no [clients]
 
 
@@ -213,8 +215,7 @@ async def test_url_credentials_never_shown(make_web, login):
     page = (await client.get("/sources/search")).text
     assert "base_url = https://emb.x/v1" in page and "s3cr3tpw" not in page and "someone" not in page
     semantic = _row(page, "semantic", "data-section")
-    change = '<a class="btn plain" href="/sources/search?open=settings-semantic#settings-semantic">Edit</a>'
-    assert _chips(semantic) == [] and change in semantic
+    assert _chips(semantic) == [] and "<summary>Edit</summary>" in fold_of(page, "settings-semantic")
 
 
 async def test_rows_use_chips(make_web, login):
@@ -289,7 +290,7 @@ async def test_connection_row_shows_address_and_token_state(make_web, login):
     row = _row(page, "wikis.w", "data-connection")
     assert '<div class="d">https://g.x/a/w · Team notes.</div>' in row
     assert _chips(row) == ["Wiki", "GitLab", "wiki", "Token gesetzt"]  # no `key = value`
-    assert '<a href="/sources/connections?open=connection-wikis-w#connection-wikis-w">w</a>' in row
+    assert '<div class="t">w<span' in row and "<summary>Ändern</summary>" in fold_of(page, "connection-wikis-w")
     assert "tok-value" not in row
 
 
@@ -314,10 +315,10 @@ async def test_semantic_card_unset(make_web, login):
     page = (await client.get("/sources/search", headers={"Accept-Language": "de"})).text
     semantic = _row(page, "semantic", "data-section")
     assert _chips(semantic) == ["nicht eingerichtet"]
-    set_up = '<a class="btn plain" href="/sources/search?open=settings-semantic#settings-semantic">Einrichten</a>'
-    assert set_up in semantic
+    assert "<summary>Einrichten</summary>" in fold_of(page, "settings-semantic")
     search_all = _row(page, "search_all", "data-section")
-    assert _chips(search_all) == ["nicht eingerichtet"] and "open=settings-search_all" in search_all
+    assert _chips(search_all) == ["nicht eingerichtet"]
+    assert "<summary>Einrichten</summary>" in fold_of(page, "settings-search_all")
 
 
 # --- plan 20: the page in tabs, connections first ---

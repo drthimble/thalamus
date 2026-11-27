@@ -84,7 +84,7 @@ broken = "Datei fehlerhaft, der letzte gute Stand bleibt"
 [sources.list]
 title = "Quellen"
 none = "Noch keine Quellen."
-help = "Jede Quelle gibt den Agenten ihre Werkzeuge. Ihr Name öffnet ihr Formular, bei einer eingebundenen Quelle ihren Override."
+help = "Jede Quelle gibt den Agenten ihre Werkzeuge. „Ändern“ unter einer Quelle klappt ihr Formular auf, unter einer eingebundenen Quelle ihren Override."
 states = "Bereit: sie antwortet. Wärmt auf: sie baut ihren Index. Fehler: sie konnte nicht starten, oder ihre letzte Prüfung fand Probleme. Nicht erreichbar: ihr Dienst antwortet seit dieser Zeit nicht. Deaktiviert: enabled = false. Inaktiv: eine Warnung oben sagt, warum."
 
 # Der Zustands-Chip einer aktiven Quelle; `time` ist die Ortszeit der ersten fehlgeschlagenen Prüfung.
@@ -143,11 +143,11 @@ clients_hint = "gilt nur für thalamus serve; die Tokens der Oberfläche stehen 
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
 # _source_forms.html).
 [sources.edit]
-# „Quelle hinzufügen“ usw. öffnet sein Formular; „Speichern“ sendet einen neuen Eintrag wie eine Änderung ab.
-add_source = "Quelle hinzufügen"
+# „Wiki-Quelle hinzufügen“ usw. (`kind` Wiki, Hindsight oder LightRAG): unter der Liste, sein Formular klappt
+# darunter auf; „Speichern“ sendet einen neuen Eintrag wie eine Änderung ab.
+add_source = "{kind}-Quelle hinzufügen"
 edit = "Ändern"
-kind = "Art"
-add_connection = "Verbindung hinzufügen"
+add_connection = "{kind}-Verbindung hinzufügen"
 save = "Speichern"
 # Eine Quelle oder Verbindung ist eine Tabelle der Datei: Sie wird daraus entfernt (wie Spines Ziele).
 delete = "Entfernen"
@@ -170,8 +170,6 @@ reset = "Zurücksetzen"
 default_is = "Vorgabe: {value}"
 
 [sources.edit.connection]
-title = "Verbindung {name}"
-new = "Neue Verbindung ({kind})"
 web_url = "Webadresse des Repositorys (https)"
 forge = "Forge"
 branch = "Branch"
@@ -185,8 +183,6 @@ description_help = "Optional: ein Satz über das Wiki, auf Englisch; er geht in 
 url_help = "Die Adresse des Servers mit Port, z. B. {example}."
 
 [sources.edit.source]
-title = "Quelle {name}"
-new = "Neue Quelle ({kind})"
 connection = "Verbindung"
 connection_help = "Wie Thalamus den Dienst erreicht; mehrere Quellen können eine Verbindung teilen."
 no_connection = "Es gibt noch keine Verbindung dieser Art."
@@ -199,7 +195,6 @@ mode_default = "read (Vorgabe)"
 mode_help = "read: Agenten lesen nur. pr_only: Agenten schlagen Änderungen als Pull-Request vor, den ein Mensch übernimmt. direct_write: Agenten schreiben direkt in den Branch."
 
 [sources.edit.override]
-title = "Überschreibung von {name}"
 purpose_help = "Für Agenten. Leer gelassen gilt der Zweck der eingebundenen Datei (grau im Feld)."
 help = "Was dem Wert der eingebundenen Datei entspricht, fehlt in der eigenen Datei; eine Überschreibung ohne Inhalt wird entfernt."
 
