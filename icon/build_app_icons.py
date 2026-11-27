@@ -1,5 +1,5 @@
-"""Builds Thalamus' tab icons from the day icon, src/thalamus/interfaces/web/static/thalamus-day.svg, and the painted night
-logo, src/thalamus/interfaces/web/static/thalamus-logo.svg:
+"""Builds Thalamus' tab icons from the day icon, src/thalamus/interfaces/web/static/thalamus-day.svg
+(icon/thalamus_day.py makes it), and the painted night logo, src/thalamus/interfaces/web/static/thalamus-logo.svg:
 
 - src/thalamus/interfaces/web/static/thalamus-favicon.svg, one SVG holding both: its own @media (prefers-color-scheme)
   shows the day icon light and the night logo dark. base.html links it as the SVG favicon; a
