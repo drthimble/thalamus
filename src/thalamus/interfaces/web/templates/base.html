@@ -14,7 +14,8 @@
    without SVG favicons. #}
 <link rel="icon" href="/static/thalamus.ico" sizes="any">
 <link rel="icon" href="/static/thalamus-logo.svg" type="image/svg+xml">
-{% block style %}<link rel="stylesheet" href="/static/app.css">{% endblock %}
+{% block style %}<link rel="stylesheet" href="/static/base.css">
+<link rel="stylesheet" href="/static/app.css">{% endblock %}
 {% block script %}<script src="/static/htmx.min.js" defer></script>
 <script src="/static/app.js" defer></script>{% endblock %}
 </head>
@@ -22,7 +23,7 @@
 {% block page %}
 {# Folded (sidebar.is_folded), the sidebar is a rail of icons: the texts of the links and of
    "Quit" are for screen readers only, a link names itself in its title, the language switcher
-   waits until it is unfolded again (app.css). "Spine" only while the config includes a
+   waits until it is unfolded again (base.css). "Spine" only while the config includes a
    spine.toml (`spine_nav`, render); it opens GET /spine in a new tab, which asks Spine on the
    click. The icons draw lines only (no fill), so they look the same on any background. #}
 <div class="window{% if folded %} folded{% endif %}">
