@@ -129,3 +129,24 @@ def test_crlf_and_missing_title():
 )
 def test_with_updated_sets_the_front_matter_date(text, expected):
     assert with_updated(text, "2026-10-14") == expected
+
+
+def test_a_fact_may_start_with_a_checkbox():
+    """Spine's chat files write hard facts as task items, so a reader can tick them; the key and value stay the same."""
+    text = (
+        "---\nupdated: \"2026-11-20\"\n---\n# Chat\n\n## Facts\n"
+        "- [ ] **homelab port**: `30008` (config; host; current; user)\n"
+        "- [x] **garden Lage**: sonnig\n"
+        "- [X] **garden Boden**: sandig\n"
+        "- **Plain**: as before\n"
+        "- [ ] no key, just a task\n"
+        "- [] **Not a box**: the brackets need a space or an x\n"
+    )
+    page = parse_page("chats/x.md", text)
+    assert page.updated == "2026-11-20"
+    assert page.facts == {
+        "homelab port": "`30008` (config; host; current; user)",
+        "garden Lage": "sonnig",
+        "garden Boden": "sandig",
+        "Plain": "as before",
+    }

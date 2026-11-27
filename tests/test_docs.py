@@ -16,8 +16,9 @@ DOCS = [
 ]
 V1 = {  # pattern -> what replaced it
     r'\btype\s*=\s*"(wiki|hindsight|lightrag|forgejo)"': "a connection key (wiki/hindsight/lightrag = <name>)",
-    # Exempt: "not the token's scope" (README, wiki README) means a Forgejo token's own scope, not a V1 scope.
-    r"(?<!token's )\bscopes?\b": "read/write rights",
+    # Exempt: "not the token's scope" (README, wiki README) means a Forgejo token's own scope, not a V1 scope;
+    # "<scope>" is a part of Spine's fact line (wiki README).
+    r"(?<!token's )(?<!<)\bscopes?\b": "read/write rights",
     r"(?<![\w<])[a-z_<>]+:(read|write)\b": "read/write rights",
     # Only the V1 config forms: the forge's internal field api_url (forge.py) may be described.
     r"\bapi_url\s*=": "web_url + forge",

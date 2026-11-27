@@ -161,6 +161,14 @@ that the knowledge-pipeline (Spine) writes. `ignore` in
 `wiki-schema.toml` affects the validator and, with a write `mode`, the write tools (those paths are never written);
 for search, read and list only the source's own `ignore` (config) counts.
 
+Facts are list items with a bold key: `- **Key**: Value` (or `* `), optionally as a task item with `[ ]`, `[x]` or
+`[X]` before the key. Spine writes the hard facts of its chat files so, with front matter `updated: "<YYYY-MM-DD>"`
+(the date of the chat's last message): ``- [ ] **<topic> <key>**: `<value>` (<kind>; <scope>; <status>; <origin>)``.
+The key is the bold text without a trailing colon, the value the rest of the line as written (backticks and the
+group in parentheses included); the first item with a key wins, items in fenced code do not count. `read` returns
+them as `meta.facts`; the `keys` of a `[types.<t>]` in `wiki-schema.toml` warn (`KEYS`, case ignored) when an
+expected key is missing.
+
 ## Wiki check
 
 `check.py` (V1 spec §9.7). On a new HEAD of the read mirror `refresh()` starts one background run of
