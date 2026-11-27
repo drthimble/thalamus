@@ -5,21 +5,13 @@ import pytest
 
 from thalamus.core.include import Bank, IncludeError, read_included
 
-FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "spine.toml.example"
+FIXTURE = Path(__file__).resolve().parent.parent / "fixtures" / "spine-contract.toml"
 
 
 def write(tmp_path, text, name="spine.toml"):
     path = tmp_path / name
     path.write_text(text, encoding="utf-8")
     return path
-
-
-def uncommented_fixture(tmp_path):
-    # Spine's own rule (tests/test_config.py, test_example_config_loads_with_every_commented_key_enabled): only
-    # `# key = value` lines and `# [table]` headers; indented `#   key = …` alternatives stay commented.
-    value = r'("[^"]*"|\[[^\]]*\]|\{.*\}|[\d._]+|true|false)'
-    text = re.sub(rf"(?m)^# (?=\w+\s*=\s*{value}\s*(#.*)?$|\[)", "", FIXTURE.read_text(encoding="utf-8"))
-    return write(tmp_path, text)
 
 
 def test_reads_only_contract_blocks(tmp_path):
@@ -51,22 +43,23 @@ def test_half_written_file_raises(tmp_path):
         read_included(write(tmp_path, '[wikis.w]\nweb_url="https://g'))
 
 
-def test_contract_fixture_with_every_key_enabled(tmp_path):
-    # Wie Spines test_example_config_loads_with_every_commented_key_enabled: jede kommentierte `# key = value`-
-    # Zeile und `# [table]` wird einkommentiert.
-    inc = read_included(uncommented_fixture(tmp_path))
-    assert list(inc.connections["wikis"]) == ["wiki", "team_wiki"]
-    assert list(inc.connections["hindsight"]) == ["server"]
-    assert [b.sink for b in inc.banks] == ["main", "med", "team"]
-    assert inc.connections["wikis"]["team_wiki"]["token_file"] == str(tmp_path / ".team-wiki-token")
-    assert inc.warnings == ()
-
-
-def test_contract_fixture_as_shipped():
+def test_contract_fixture():
+    """Thalamus' side of the contract with spine.toml: its connections and Hindsight banks; Spine's other blocks
+    (wiki and radar sinks, [[sources]], [enrich], …) and keys pass without a warning."""
     inc = read_included(FIXTURE)
-    server = {"url": "http://hindsight.example:8989", "token_file": str(FIXTURE.parent / "secrets/hindsight.key")}
-    assert inc.connections == {"wikis": {}, "hindsight": {"server": server}}
-    assert inc.banks == (Bank("main", "server", "knowledge"),) and inc.warnings == ()
+    base = FIXTURE.parent
+    assert inc.connections == {
+        "wikis": {
+            "wiki": {"web_url": "https://git.example/you/wiki", "forge": "forgejo", "branch": "main",
+                     "token_env": "SPINE_WIKI_TOKEN", "description": "My notes, written from my chats"},
+            "team_wiki": {"web_url": "https://git.example/team/wiki", "forge": "gitlab",
+                          "token_file": str(base / ".team-wiki-token")},
+        },
+        "hindsight": {"server": {"url": "http://hindsight.example:8989",
+                                 "token_file": str(base / "secrets/hindsight.key")}},
+    }
+    assert inc.banks == (Bank("main", "server", "knowledge"), Bank("team", "server", "team"))
+    assert inc.warnings == ()
 
 
 def test_unknown_keys_inside_a_block_drop_silently(tmp_path):
