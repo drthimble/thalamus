@@ -29,7 +29,11 @@
    "Quit" are for screen readers only, a link names itself in its title, the language switcher
    waits until it is unfolded again (base.css). "Spine" only while the config includes a
    spine.toml (`spine_nav`, render); it opens GET /spine in a new tab, which asks Spine on the
-   click. The icons draw lines only (no fill), so they look the same on any background. #}
+   click. The icons draw lines only (no fill), so they look the same on any background; one
+   exception: the link to Spine shows Spine's logo, spine-favicon.svg, which picks day or night
+   itself (base.css: .app-logo). That file is a copy of Spine's
+   spine_app/web/static/spine-favicon.svg, byte for byte: copy it again when Spine's icon
+   changes. #}
 <div class="window{% if folded %} folded{% endif %}">
   <aside class="side">
     <div class="brand">
@@ -47,7 +51,7 @@
       <a{% if nav == "users" %} class="on" aria-current="page"{% endif %} href="/users"{% if folded %} title="{{ t('base.nav.users') }}"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5c.6-2.4 2.3-3.8 4.5-3.8s3.9 1.4 4.5 3.8"/><path d="M10.5 3.2a2.5 2.5 0 0 1 0 4.6M12 9.9c1.3.5 2.2 1.7 2.5 3.6"/></svg><span class="label">{{ t("base.nav.users") }}</span></a>
       <a{% if nav == "log" %} class="on" aria-current="page"{% endif %} href="/log"{% if folded %} title="{{ t('base.nav.log') }}"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4h1M2.5 8h1M2.5 12h1M6 4h7.5M6 8h7.5M6 12h7.5"/></svg><span class="label">{{ t("base.nav.log") }}</span></a>
       {% if spine_nav %}
-      <a href="/spine" target="_blank" rel="noreferrer"{% if folded %} title="{{ t('base.nav.spine') }}"{% endif %}><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5v13"/><path d="M5 3.5h6M4.5 6.5h7M4.5 9.5h7M5 12.5h6"/></svg><span class="label">{{ t("base.nav.spine") }}</span></a>
+      <a href="/spine" target="_blank" rel="noreferrer"{% if folded %} title="{{ t('base.nav.spine') }}"{% endif %}><img class="app-logo" src="/static/spine-favicon.svg" alt=""><span class="label">{{ t("base.nav.spine") }}</span></a>
       {% endif %}
     </nav>
     {# The switcher names each language in its own name; it returns to `here` (this page, or the
