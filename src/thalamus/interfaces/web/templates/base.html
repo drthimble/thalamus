@@ -10,6 +10,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}{% endblock %} · Thalamus</title>
+{# The logo as the tab's icon; the .ico (made from it by icon/build_app_icons.py) for browsers
+   without SVG favicons. #}
+<link rel="icon" href="/static/thalamus.ico" sizes="any">
 <link rel="icon" href="/static/thalamus-logo.svg" type="image/svg+xml">
 {% block style %}<link rel="stylesheet" href="/static/app.css">{% endblock %}
 {% block script %}<script src="/static/htmx.min.js" defer></script>

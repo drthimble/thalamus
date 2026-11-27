@@ -103,6 +103,7 @@ async def test_brand_and_nav(web, login):
     page = (await client.get("/users", headers={"Accept-Language": "de"})).text
     assert "<b>Thalamus</b>" in page and "lokal" in page
     assert 'src="/static/thalamus-logo.svg"' in page and 'href="/static/app.css"' in page
+    assert '<link rel="icon" href="/static/thalamus.ico" sizes="any">' in page  # for browsers without SVG favicons
     nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.S).group(1)
     assert re.findall(r'href="([^"]+)"', nav) == ["/sources", "/access", "/users", "/log"]
     assert re.findall(r'class="on" aria-current="page" href="([^"]+)"', nav) == ["/users"]
