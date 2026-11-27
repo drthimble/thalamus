@@ -57,7 +57,7 @@
 {{ boxes(form, t("users.user.groups"), "groups", card.groups, t("users.user.no_groups")) }}
 {% endif %}
 {{ rights_fields(form, card.rights, trusts) }}
-    <button class="btn primary" type="submit">{{ t("users.create") if new else t("users.save") }}</button>
+    <button class="btn primary" type="submit">{{ t("users.save") }}</button>
     {{ cancel_link(back(card.at)) }}
 </fieldset></form>
 {% if not new %}

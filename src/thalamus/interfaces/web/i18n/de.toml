@@ -143,8 +143,7 @@ clients_hint = "gilt nur für thalamus serve; die Tokens der Oberfläche stehen 
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
 # _source_forms.html).
 [sources.edit]
-# „Hinzufügen“ sendet einen neuen Eintrag ab; „Quelle hinzufügen“ usw. öffnet sein Formular.
-add = "Hinzufügen"
+# „Quelle hinzufügen“ usw. öffnet sein Formular; „Speichern“ sendet einen neuen Eintrag wie eine Änderung ab.
 add_source = "Quelle hinzufügen"
 edit = "Ändern"
 kind = "Art"
@@ -351,7 +350,6 @@ deleted = "Gelöscht."
 name = "Name"
 name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen. Ein Name lässt sich nicht ändern: den Eintrag löschen und neu anlegen."
 save = "Speichern"
-create = "Anlegen"
 edit = "Ändern"
 
 [users.tabs]

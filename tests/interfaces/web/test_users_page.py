@@ -125,7 +125,9 @@ async def test_first_user_listed_with_all(web, login):
     me = form_of(page.text, "user-me")
     assert me["name"] == ["me"] and me["read"] == ["@all"] and "admin" not in me
     assert me["max_trust"] == [""]
-    assert "new-user" in forms_of((await client.get("/users?open=new-user")).text)
+    new_user = (await client.get("/users?open=new-user")).text
+    assert "new-user" in forms_of(new_user)
+    assert '<button class="btn primary" type="submit">Save</button>' in new_user  # a new entry is saved, as in Spine
     assert "new-group" in forms_of((await client.get("/users/groups?open=new-group")).text)
 
 

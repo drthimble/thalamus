@@ -143,8 +143,7 @@ clients_hint = "used by thalamus serve only; the app's tokens are on Access"
 
 # The forms of own connections, own sources and overrides (sources.html, _source_forms.html).
 [sources.edit]
-# "Add": a new entry's submit; "Add source"/"Add connection": the button that opens its form.
-add = "Add"
+# "Add source"/"Add connection": the button that opens its form; "Save" submits a new entry and a change alike.
 add_source = "Add source"
 add_connection = "Add connection"
 edit = "Edit"
@@ -351,7 +350,6 @@ deleted = "Deleted."
 name = "Name"
 name_help = "Lowercase letters, digits and _, starting with a letter; at most 40 characters. A name cannot be changed: delete the entry and create it anew."
 save = "Save"
-create = "Create"
 edit = "Edit"
 
 [users.tabs]

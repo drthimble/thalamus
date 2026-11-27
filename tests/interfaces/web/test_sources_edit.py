@@ -541,6 +541,7 @@ async def test_refused_form_posts_to_its_place(make_web, login, post):
     }
     r = await post(client, "/sources/source/new", source)
     assert 'action="/sources/source/new#new-source"' in r.text
+    assert '<button class="btn primary" type="submit">Save</button>' in r.text  # a new entry is saved, as in Spine
     page = (await client.get("/sources?open=source-hs")).text
     assert 'action="/sources/source/hs#source-hs"' in page and 'action="/sources/source/hs/delete#source-hs"' in page
     page = (await client.get("/sources/connections?open=connection-hindsight-mini")).text

@@ -198,7 +198,7 @@
 {% else %}
 <form class="row form" method="post" action="{{ page.action }}#{{ open.at }}"><fieldset>
 {% if page.what == "connection" %}{{ connection_fields(form, page) }}{% elif page.what == "source" %}{{ source_fields(form, page) }}{% elif page.what == "settings" %}{{ settings_fields(form, page) }}{% else %}{{ override_fields(form, page) }}{% endif %}
-    <button class="btn primary" type="submit">{% if page.name or page.what == "settings" %}{{ t("sources.edit.save") }}{% else %}{{ t("sources.edit.add") }}{% endif %}</button>
+    <button class="btn primary" type="submit">{{ t("sources.edit.save") }}</button>
     {{ cancel_link(cancel) }}
 </fieldset></form>
 {% if page.what == "source" and page.name %}<form id="reset" method="post" action="{{ page.action }}#{{ open.at }}"></form>{% endif %}
