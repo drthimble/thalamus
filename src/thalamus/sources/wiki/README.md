@@ -1,9 +1,9 @@
 # Source: Wiki
 
 Adapter for a Markdown wiki in a git repository on a forge (Forgejo or GitLab). A source `[sources.<name>]` names
-its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `forge`,
-`branch` and the token (see "Configuration" in the main README). Each wiki of an included file becomes a read-only
-source of its own. Read tools always; write tools only with `mode` in an own source (see "Write tools").
+its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `forge`, `branch` and
+the token (see [docs/configuration.md](../../../../docs/configuration.md)). Each wiki of an included file becomes a
+read-only source of its own. Read tools always; write tools only with `mode` in an own source (see "Write tools").
 
 The connection's `web_url` and `forge` give the forge API address and the page links (`core.connections.forge_urls`):
 Forgejo `http(s)://<host>/<owner>/<repo>` → API `http(s)://<host>/api/v1/repos/<owner>/<repo>`, page links
@@ -160,7 +160,7 @@ age: the source's `purpose` tells agents how to read `updated`. With a write `mo
 outside the clone or the network. Heading anchors are checked the way the forge builds them: `anchors =
 "forgejo"` (default) or `"gitlab"`. `skip_rules` in `[types.<t>]` lists issue codes not reported for pages of
 that type (an unknown code is a schema error; index pages have no type). `managed_by = "spine"` marks a wiki
-that the knowledge-pipeline (Spine) writes. `ignore` in
+that Spine writes. `ignore` in
 `wiki-schema.toml` affects the validator and, with a write `mode`, the write tools (those paths are never written);
 for search, read and list only the source's own `ignore` (config) counts.
 

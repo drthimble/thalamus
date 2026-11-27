@@ -1,7 +1,7 @@
 # Adding or removing a source kind
 
 A source of an existing kind (wiki, Hindsight, LightRAG) needs no code: add a connection and a source to the config
-(see "Configuration" in the README). This page is about a new kind.
+([configuration.md](configuration.md)). This page is about a new kind.
 
 A kind is one folder under `src/thalamus/sources/<kind>/`. It never imports another source, `interfaces/`, or FastMCP
 server APIs (an upstream `fastmcp.Client` is fine).
@@ -41,8 +41,9 @@ kinds Spine's file can carry.
    - Tools are `<name>_<verb>` and return `core.envelope.Envelope`. Each `core.capability.Capability` names its
      right as exactly `f"{source.name}:read"` or `f"{source.name}:write"`; with any other value the tool is never
      offered (only a log warning). A write tool reaches only those with the source in `write`.
-   - A tool name offered twice is an error of the own file (a broken own file; see "Live changes" in the README);
-     a source derived from an included file whose tool is taken is skipped with a warning.
+   - A tool name offered twice is an error of the own file (a broken own file; see "The live state" in
+     [architecture.md](architecture.md)); a source derived from an included file whose tool is taken is skipped with
+     a warning.
    - Optional: `core.drift.HasContract` (`lock_path`, `used_by`, `contract()`) gives you
      `thalamus upstream diff/accept`; a `core.drift.DriftWatch(self, interval)` adds the runtime check and the
      `upstream_drift` notice (start and stop it with the source, pass `watch.notices` to the envelopes, use
@@ -69,7 +70,8 @@ kinds Spine's file can carry.
      `sources.edit.source.<key>` (its label)
 4. Tests: `config.example.toml`, `tests/test_example_config.py` → `MODELS` (every kind of `_builders()`),
    `tests/sources/<kind>/`.
-5. Add a source of the kind to the config and add it to someone's `read` (see "Rights" in the README).
+5. Add a source of the kind to the config and add it to someone's `read` (see "Rights" in
+   [architecture.md](architecture.md)).
 
 ## Remove a kind
 
