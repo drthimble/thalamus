@@ -83,7 +83,8 @@ The pages:
   "Connect …" folds out the form that makes one (see "Connecting clients"). Deleting a token revokes it from the next
   request on.
 - **Users & groups**: two tabs, the users (a table with a filter by name, email or group) and the groups, each with
-  what it reads in effect; "Edit" opens an entry's form under its row (see "Rights").
+  what it reads in effect; "Edit" opens an entry's own page with its form (`/users/user/<name>`,
+  `/users/group/<name>`; see "Rights").
 - **Log**: how Thalamus is doing. Tiles: the sources by state (with "not reachable since …") and the last reload, the
   problems of the last 24 hours, the calls today and yesterday; the problems of the last 24 hours bundled (failed
   calls and the app log's warnings and errors); the amount of calls of the last 7 days by day, tool and source. Only
