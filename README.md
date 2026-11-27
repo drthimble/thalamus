@@ -1,6 +1,4 @@
-<img src="icon/thalamus-logo.svg" alt="Thalamus logo" width="96">
-
-# Thalamus
+# <img src="src/thalamus/interfaces/web/static/thalamus-day.svg" alt="" width="72" align="absmiddle"> Thalamus
 
 One MCP endpoint for the memory of your agents. Thalamus serves `/mcp` in front of Hindsight memory banks, git wikis
 (Forgejo or GitLab) and LightRAG collections. Only Thalamus holds the upstream tokens: each client gets a token of its
