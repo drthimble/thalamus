@@ -11,10 +11,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <title>{% block title %}{% endblock %} · Thalamus</title>
-{# The logo as the tab's icon; the .ico (made from it by icon/build_app_icons.py) for browsers
-   without SVG favicons. #}
+{# The logo as the tab's icon, as the system's mode is: the day icon light, the painted night logo
+   dark (the day icons come from drthimble's icon/day/day_icons.py). The .ico (made from the night
+   logo by icon/build_app_icons.py) for browsers without SVG favicons. #}
 <link rel="icon" href="/static/thalamus.ico" sizes="any">
-<link rel="icon" href="/static/thalamus-logo.svg" type="image/svg+xml">
+<link rel="icon" href="/static/thalamus-day.svg" type="image/svg+xml" media="(prefers-color-scheme: light)">
+<link rel="icon" href="/static/thalamus-logo.svg" type="image/svg+xml" media="(prefers-color-scheme: dark)">
 {% block style %}<link rel="stylesheet" href="/static/base.css">
 <link rel="stylesheet" href="/static/app.css">{% endblock %}
 {% block script %}<script src="/static/htmx.min.js" defer></script>
@@ -30,7 +32,7 @@
 <div class="window{% if folded %} folded{% endif %}">
   <aside class="side">
     <div class="brand">
-      <img class="logo" src="/static/thalamus-logo.svg" alt="">
+      <picture><source srcset="/static/thalamus-logo.svg" media="(prefers-color-scheme: dark)"><img class="logo" src="/static/thalamus-day.svg" alt=""></picture>
       <div class="label"><b>Thalamus</b><small>{{ t("base.local") }}</small>{% if version_release %}<small title="{{ t('base.version_hint', release=version_release) }}">{{ version_release }}</small>{% endif %}</div>
       {% set fold_label = t("base.unfold") if folded else t("base.fold") %}
       <form class="side-fold" method="post" action="/sidebar">
