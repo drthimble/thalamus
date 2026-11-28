@@ -158,7 +158,7 @@ async def create(request: Request) -> Response:
     except DbError as exc:  # names users and tokens by name only, never a value of the form
         return _refused(request, form_data, Refusal(str(exc), core=True), form)
     server = state.live.current.config.server.name
-    shown = snippets(kind, name=server, port=state.port, token=token)
+    shown = snippets(kind, name=server, port=state.port, token=token, everywhere=state.address != "127.0.0.1")
     return _page(request, headers=NO_STORE, created={"user": user, "name": name, "token": token, "snippets": shown})
 
 

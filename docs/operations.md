@@ -4,7 +4,7 @@
 
 | Command | Purpose |
 |---|---|
-| `thalamus app` | run the local app: its pages and `/mcp` on `127.0.0.1` ([app.md](app.md)) |
+| `thalamus app` | run the local app: its pages and `/mcp` on `127.0.0.1`, `/mcp` on every address with `[server] host = "0.0.0.0"` ([app.md](app.md)) |
 | `thalamus serve` | run the MCP server (`/mcp`, Streamable HTTP) |
 | `thalamus smoke` | one test query per source; exit 0 ok, 1 failure, 2 warnings |
 | `thalamus token new <client>` | create a client token (shown once) and its hash; for `serve` (under `app` tokens come from the page Access) |

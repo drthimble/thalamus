@@ -1,7 +1,8 @@
 # Connecting clients
 
 A client speaks MCP over streamable HTTP to `http://127.0.0.1:<port>/mcp` and sends its token in the header
-`Authorization: Bearer <token>`. It sees only the tools of the sources its token may use
+`Authorization: Bearer <token>`. A client on another computer or in a container uses Thalamus' address instead of
+`127.0.0.1`; under `thalamus app` that needs `[server] host = "0.0.0.0"` ([app.md](app.md)). It sees only the tools of the sources its token may use
 ([architecture.md](architecture.md), "Rights").
 
 Under `thalamus app`, "Connect …" for the client on the page Access makes a token for a user and shows it once, with

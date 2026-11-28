@@ -135,8 +135,8 @@ name = "Name {name}"
 log_queries_on = "log_queries an"
 log_queries_off = "log_queries aus"
 help = "Nur zur Ansicht: von Hand in der Datei geändert. Wirkt ab dem nächsten Start, log_queries sofort."
-# Neben [server] host: die Oberfläche lauscht immer auf 127.0.0.1.
-host_hint = "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1"
+# Neben [server] host: was er für die Oberfläche bedeutet.
+host_hint = "die Oberfläche nimmt 127.0.0.1 (nur dieser Rechner) oder 0.0.0.0 (/mcp auch von anderen Rechnern und Containern; die Seiten bleiben auf 127.0.0.1)"
 # Neben den Namen der [clients.*] der Datei: die Oberfläche übergeht sie, ihre Tokens stehen unter Zugänge.
 clients_hint = "gilt nur für thalamus serve; die Tokens der Oberfläche stehen unter Zugänge"
 
@@ -326,6 +326,7 @@ hermes_config = "In ~/.hermes/config.yaml einfügen (unter mcp_servers, falls es
 hermes_reload = "In einer laufenden Hermes-Sitzung lädt /reload-mcp die Server neu."
 hermes_container = "Läuft Hermes in einem Container, steht statt 127.0.0.1 die Adresse, unter der der Container Thalamus erreicht."
 hermes_env = "In ~/.hermes/.env einfügen: Hermes setzt das Token von dort in den Header ein."
+other_computer = "Thalamus lauscht auf allen Adressen ([server] host = \"0.0.0.0\"): auf einem anderen Rechner oder in einem Container steht statt 127.0.0.1 die Adresse dieses Rechners (z. B. seine IP im LAN)."
 
 # Warum ein Token nicht erzeugt wurde; keine Meldung wiederholt einen Wert.
 [tokens.errors]

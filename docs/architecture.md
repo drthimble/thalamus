@@ -17,7 +17,7 @@ One program and one TOML file, two ways to run them:
 | For | anyone, locally; started by hand or from Spine's card "Companion apps" | headless runs: development, the container |
 | Pages | four, in the browser ([the app](app.md)) | none |
 | Users and tokens | users, groups and tokens in `thalamus.db` of the instance; `[clients.*]` is passed over unread (the Server card on Sources names them) | `[clients.*]` in the TOML, one token per client; no database |
-| Address | always `127.0.0.1`; `[server] host` is passed over | `[server] host` (default `127.0.0.1`; `0.0.0.0` in the container) |
+| Address | `[server] host`: `127.0.0.1` (default) or `0.0.0.0` (`/mcp` from other computers and containers too); the pages answer only on `127.0.0.1` | `[server] host` (default `127.0.0.1`; `0.0.0.0` in the container) |
 | Port | `[server] port`: default `8000`, the `thalamus.toml` the app creates sets `8700` | `[server] port`, default `8000` |
 | Config | `thalamus.toml` in the instance folder, or `--config PATH` | `--config PATH`, else `$THALAMUS_CONFIG`, else `./thalamus.toml` |
 | Data (clones, caches, call log) | `data/` in the instance folder | `$THALAMUS_DATA_DIR`, default `./data` |

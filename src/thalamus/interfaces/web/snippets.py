@@ -71,8 +71,20 @@ def _hermes(name: str, url: str, token: str) -> list[Snippet]:
             Snippet("tokens.snippet.hermes_env", f"{env}={token}", ("tokens.notes.hermes_env",))]
 
 
-def snippets(kind: str, *, name: str, port: int, token: str, platform: str = sys.platform) -> list[Snippet]:
-    """The snippets that connect a client of `kind` to the server `name` ([server] name) on `port` with `token`."""
+def snippets(
+    kind: str, *, name: str, port: int, token: str, platform: str = sys.platform, everywhere: bool = False
+) -> list[Snippet]:
+    """The snippets that connect a client of `kind` to the server `name` ([server] name) on `port` with `token`.
+    `everywhere`: the app listens on every address ([server] host = "0.0.0.0"), so the first snippet gets a note that
+    a client on another computer or in a container uses this computer's address instead of 127.0.0.1."""
+    shown = _snippets(kind, name=name, port=port, token=token, platform=platform)
+    if everywhere:
+        first = shown[0]
+        shown[0] = Snippet(first.label, first.text, (*first.notes, "tokens.notes.other_computer"))
+    return shown
+
+
+def _snippets(kind: str, *, name: str, port: int, token: str, platform: str) -> list[Snippet]:
     url = f"http://127.0.0.1:{port}/mcp"
     bearer = f"Bearer {token}"
     if kind == "claude_code" and platform == "win32":

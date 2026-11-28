@@ -31,6 +31,7 @@ class WebState:
     db: UserDb
     call_log: Path
     shutdown: Callable[[], None]  # runs once the page of POST /quit has gone out
+    address: str = "127.0.0.1"  # where the app listens: 127.0.0.1, or 0.0.0.0 for /mcp from other computers too
     edit_lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one change of the TOML or the database at a time
     check: Check | None = None  # the running check or the last one; None until the first
 

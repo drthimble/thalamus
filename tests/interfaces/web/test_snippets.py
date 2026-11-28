@@ -106,3 +106,12 @@ def test_hermes_env_name():
 def test_kinds_and_default_waits():
     assert KINDS == ("claude_code", "claude_desktop", "hermes", "other")
     assert DEFAULT_WAIT["hermes"] is None
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_everywhere_adds_the_note_on_another_computer(kind):
+    first, *_ = snippets(kind, name="thalamus", port=8700, token="T", platform="darwin", everywhere=True)
+    assert first.notes[-1] == "tokens.notes.other_computer"
+    assert "http://127.0.0.1:8700/mcp" in first.text
+    plain, *_ = snippets(kind, name="thalamus", port=8700, token="T", platform="darwin")
+    assert "tokens.notes.other_computer" not in plain.notes

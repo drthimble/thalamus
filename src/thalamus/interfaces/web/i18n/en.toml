@@ -136,8 +136,8 @@ name = "Name {name}"
 log_queries_on = "log_queries on"
 log_queries_off = "log_queries off"
 help = "Shown only: changed by hand in the file. It takes effect from the next start; log_queries at once."
-# Beside [server] host: the app always listens on 127.0.0.1.
-host_hint = "used by thalamus serve; the app listens on 127.0.0.1 only"
+# Beside [server] host: what it means for the app.
+host_hint = "the app takes 127.0.0.1 (this computer only) or 0.0.0.0 (/mcp also from other computers and containers; the pages stay on 127.0.0.1)"
 # Beside the names of the file's [clients.*]: the app passes them over, its tokens are on the page Access.
 clients_hint = "used by thalamus serve only; the app's tokens are on Access"
 
@@ -326,6 +326,7 @@ hermes_config = "Add it to ~/.hermes/config.yaml (into its mcp_servers if it has
 hermes_reload = "In a running Hermes session /reload-mcp loads the servers anew."
 hermes_container = "If Hermes runs in a container, use the address under which the container reaches Thalamus instead of 127.0.0.1."
 hermes_env = "Add it to ~/.hermes/.env: Hermes puts the token from there into the header."
+other_computer = "Thalamus listens on every address ([server] host = \"0.0.0.0\"): on another computer or in a container, put this computer's address (e.g. its IP in the LAN) in place of 127.0.0.1."
 
 # Why a token was not made; none repeats a value.
 [tokens.errors]

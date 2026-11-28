@@ -36,7 +36,7 @@ the command that connects it. See [docs/app.md](docs/app.md) and [docs/clients.m
 
 | Command | Purpose |
 |---|---|
-| `thalamus app` | the local app: its pages and `/mcp` on `127.0.0.1` |
+| `thalamus app` | the local app: its pages and `/mcp` on `127.0.0.1` (`/mcp` on every address with `[server] host = "0.0.0.0"`) |
 | `thalamus serve` | the MCP server alone, its clients in the config file |
 | `thalamus smoke` | one test query per source |
 | `thalamus token new <client>` | a client token for `serve` |
