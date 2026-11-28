@@ -7,14 +7,17 @@ the live state's warnings. The card Endpoint: the address of /mcp as the snippet
 The card "Companion apps", only while the config includes a spine.toml (as the sidebar's item "Spine"): its row loads
 on its own (GET /overview/companions, htmx), so the page never waits for `spine-app --url`. The row says whether Spine
 is installed, running (with "Open ↗", GET /spine), not running (with "Start"), starting (it loads itself again every
-second) or did not start (why, and "Start" again). "Start" (POST /overview/spine/start) runs spine.start in a thread,
-one at a time; there is no "Stop": Spine is the base (plan 21)."""
+second) or did not start (why, and "Start" again). "Start" (POST /overview/spine/start) runs spine.start in a daemon
+thread, one at a time; there is no "Stop": Spine is the base (plan 21)."""
 
 from __future__ import annotations
 
 import asyncio
+import logging
+import threading
 from dataclasses import dataclass
 from datetime import datetime
+from pathlib import Path
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -23,6 +26,7 @@ from starlette.routing import Route
 
 from thalamus.app.instance import LOG_NAME
 from thalamus.core.config import ServerConfig
+from thalamus.core.privacy import exc_info
 from thalamus.core.source import source_status
 from thalamus.core.stand import rights_warnings
 from thalamus.core.userdb import UserDb
@@ -31,6 +35,8 @@ from thalamus.interfaces.web.log import read_logs, tiles
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.sources_render import needs_restart
 from thalamus.interfaces.web.state import WebState, web_state
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -115,7 +121,7 @@ async def companions(request: Request) -> Response:
         row = "starting"
     elif await asyncio.to_thread(spine.running_url, exe, config) is not None:  # off the loop that serves /mcp
         row = "running"
-    elif task is not None and not task.cancelled() and task.exception() is None and task.result() is not None:
+    elif task is not None and not task.cancelled() and task.result() is not None:
         row, reason = "failed", task.result()
     else:
         row = "not_running"
@@ -129,9 +135,33 @@ async def start_spine(request: Request) -> Response:
     state = web_state(request)
     exe = spine.find_spine_app()
     if exe is not None and (state.spine_start is None or state.spine_start.done()):
+        loop = asyncio.get_running_loop()
+        state.spine_start = loop.create_future()
         log_path = state.instance.logs_dir / spine.LOG_NAME
-        state.spine_start = asyncio.create_task(asyncio.to_thread(spine.start, exe, config, log_path))
+        args = (loop, state.spine_start, exe, config, log_path)
+        threading.Thread(target=_run_start, args=args, name="spine-start", daemon=True).start()
     return RedirectResponse("/overview", status_code=303)
+
+
+def _run_start(loop: asyncio.AbstractEventLoop, done: asyncio.Future, exe: Path, config: Path, log_path: Path) -> None:
+    """spine.start in a daemon thread of its own, as Spine starts Thalamus: quitting Thalamus never waits for it (the
+    loop's default executor would be joined at its end, longer than Thalamus' own quit command waits). Its result goes
+    to `done` on the loop; a start that raises is logged and its result says what it raised. A loop that has closed
+    meanwhile (Thalamus quit) gets nothing."""
+    try:
+        result = spine.start(exe, config, log_path)
+    except Exception as exc:
+        logger.error("cannot start Spine: %s", type(exc).__name__, exc_info=exc_info(exc))
+        result = f"{type(exc).__name__}: {exc}"
+    try:
+        loop.call_soon_threadsafe(_settle, done, result)
+    except RuntimeError:  # the loop has closed
+        pass
+
+
+def _settle(done: asyncio.Future, result: str | None) -> None:
+    if not done.done():
+        done.set_result(result)
 
 
 routes = [

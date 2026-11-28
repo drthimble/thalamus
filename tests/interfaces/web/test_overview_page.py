@@ -290,3 +290,36 @@ async def test_four_tiles_in_one_row(web, login):
     assert '<div class="stats four">' in (await client.get("/overview")).text
     css = (await client.get("/static/app.css")).text
     assert "@media (min-width:1021px){.stats.four{grid-template-columns:repeat(4,1fr)}}" in css
+
+
+async def test_start_runs_in_a_daemon_thread(make_web, login, post, monkeypatch):
+    # A start may take 20 s; quitting Thalamus must not wait for it (asyncio.run joins its default executor's threads,
+    # which are no daemons), or `thalamus app --quit` gives up after 15 s.
+    state, client, _ = await _with_spine(make_web, login, monkeypatch)
+    daemons = []
+    monkeypatch.setattr(spine, "start", lambda *args, **kwargs: daemons.append(threading.current_thread().daemon))
+    await post(client, "/overview/spine/start")
+    await state.spine_start
+    assert daemons == [True]
+
+
+async def test_start_that_raises_is_logged_and_shown(make_web, login, post, monkeypatch, caplog):
+    state, client, _ = await _with_spine(make_web, login, monkeypatch)
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("kaputt")
+
+    monkeypatch.setattr(spine, "start", broken)
+    await post(client, "/overview/spine/start")
+    await state.spine_start
+    row = _row((await client.get("/overview/companions")).text)
+    assert row.group(1) == "failed" and "RuntimeError: kaputt" in row.group(2)
+    assert "cannot start Spine" in caplog.text
+
+
+async def test_start_reason_wraps_in_its_box(web, login):
+    state, client = web
+    await login(client, state)
+    css = (await client.get("/static/app.css")).text
+    rule = re.search(r"\.tail\{([^}]*)\}", css).group(1)
+    assert "white-space:pre-wrap" in rule and "overflow-wrap:anywhere" in rule
