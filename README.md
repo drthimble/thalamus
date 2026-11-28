@@ -14,7 +14,7 @@ connection blocks (`[wikis.*]`, `[hindsight.*]`): `include` Spine's `spine.toml`
 becomes a source. Spine can start and stop Thalamus. [Dr.Thimble](https://git.example.com/tcgoellnitz/drthimble)
 installs both together.
 
-This is V2 (branch `v2/develop`); `main` holds V1, whose config V2 does not read.
+`main` holds the releases, work happens on `develop`. V1 is the tag `v1`; V2 does not read its config.
 
 ## Install
 
