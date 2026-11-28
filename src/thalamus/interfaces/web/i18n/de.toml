@@ -449,9 +449,9 @@ max_trust = "Wähle eine Trust-Stufe oder „ohne“."
 [overview]
 title = "Übersicht"
 warnings = "Warnungen"
-# Die Karte Endpunkt: die Adresse von /mcp, wer sie erreicht, ein Link zum Anbinden auf Zugänge.
-[overview.endpoint]
-title = "Endpunkt"
+# Die Karte Server: worauf Thalamus lauscht, wer ihn erreicht, ein Link zum Anbinden auf Zugänge.
+[overview.server]
+title = "Server"
 local = "Nur dieser Rechner erreicht ihn."
 everywhere = "Auch Clients auf anderen Rechnern erreichen ihn."
 connect = "Client anbinden"
