@@ -14,7 +14,8 @@ from pathlib import Path
 
 import pytest
 
-from knowledge_proxy.sources.wiki.repo import (
+from thalamus.core.privacy import set_log_queries
+from thalamus.sources.wiki.repo import (
     GIT_BASE_ARGS,
     Git,
     GitError,
@@ -32,7 +33,7 @@ from knowledge_proxy.sources.wiki.repo import (
 )
 
 TOKEN = "SECRET-TOKEN-123"
-BASIC = "Basic " + base64.b64encode(f"kp:{TOKEN}".encode()).decode()
+BASIC = "Basic " + base64.b64encode(f"thalamus:{TOKEN}".encode()).decode()
 
 
 # --- isolation ------------------------------------------------------------------------------
@@ -148,11 +149,22 @@ async def test_git_never_searches_above_the_mirror(tmp_path):
 
 async def test_git_errors_are_generic_and_stderr_goes_to_the_log(remote, tmp_path, caplog):
     caplog.set_level(logging.WARNING)
+    set_log_queries(True)
     with pytest.raises(GitError) as exc:
         await Git(tmp_path / "home").run("rev-parse", "--verify", "no-such-ref", cwd=remote.work)
     assert str(exc.value) == "git rev-parse failed (exit 128)"
     assert "no-such-ref" not in str(exc.value)
     assert "fatal" in caplog.text
+
+
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_git_stderr_not_logged_without_switch(remote, tmp_path, caplog, on):
+    caplog.set_level(logging.WARNING)
+    set_log_queries(on)
+    with pytest.raises(GitError):
+        await Git(tmp_path / "home").run("show", "q_secret", cwd=remote.work)  # git names the revision on stderr
+    assert "git show failed (exit 128)" in caplog.text
+    assert ("q_secret" in caplog.text) is on
 
 
 async def test_timeout_kills_git_and_its_http_helper(tmp_path):
@@ -400,7 +412,7 @@ async def test_adopted_clone_reports_the_last_good_sync_not_the_last_fetch_attem
     m = mirror(tmp_path, remote.url, ttl=0)
     await m.ensure()
     backdated = datetime(2020, 9, 13, 12, 26, 40, tzinfo=timezone.utc)
-    os.utime(m.directory / ".git" / "kp-synced", (backdated.timestamp(),) * 2)
+    os.utime(m.directory / ".git" / "thalamus-synced", (backdated.timestamp(),) * 2)
     remote.bare.rename(remote.bare.with_name("gone.git"))
     await m.ensure()  # fails, and git rewrites FETCH_HEAD even so
     restarted = mirror(tmp_path, remote.url)

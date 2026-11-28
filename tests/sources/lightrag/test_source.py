@@ -1,4 +1,5 @@
 import functools
+from datetime import UTC, datetime
 
 import httpx2
 import pytest
@@ -6,31 +7,32 @@ from fake_lightrag import NOVEL, RULES, document, documents_reply
 from fakes import app, serve
 from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.cli import cmd_upstream
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
-from knowledge_proxy.core.registry import build_sources
-from knowledge_proxy.core.search_all import Searchable
-from knowledge_proxy.core.source import Source
-from knowledge_proxy.sources import lightrag
-from knowledge_proxy.sources.lightrag import LOCK_PATH, LightRagSource, build
-from knowledge_proxy.sources.lightrag.capabilities import USED_BY
-from knowledge_proxy.sources.lightrag.config import LightRagConfig
-from knowledge_proxy.sources.lightrag.upstream import LightRagUpstream
+from thalamus.cli import cmd_upstream
+from thalamus.core.config import ConfigError
+from thalamus.core.drift import HasContract, load_lock, write_lock
+from thalamus.core.registry import build_source
+from thalamus.core.resolve import SourceSpec
+from thalamus.core.search_all import Searchable
+from thalamus.core.source import Source, SourceStatus
+from thalamus.sources import lightrag
+from thalamus.sources.lightrag import LOCK_PATH, LightRagSource, build
+from thalamus.sources.lightrag.capabilities import USED_BY
+from thalamus.sources.lightrag.config import LightRagConfig
+from thalamus.sources.lightrag.upstream import LightRagUpstream
 
 
 def make_source(fake, tmp_path, name="stories", **overrides):
-    cfg = LightRagConfig(**{"type": "lightrag", "purpose": "The user's books.", "url": "http://rag:9621", **overrides})
+    cfg = LightRagConfig(**{"purpose": "The user's books.", "url": "http://rag:9621", **overrides})
     source = LightRagSource(name, cfg, LightRagUpstream(cfg.url, "RAG-KEY", cfg.workspace, fake.transport()))
     source.lock_path = tmp_path / "contract.lock.json"
     return source
 
 
 def section(**overrides):
-    return {"type": "lightrag", "purpose": "p", "url": "http://rag:9621", **overrides}
+    return {"purpose": "p", "url": "http://rag:9621", **overrides}
 
 
-DESK = {"desk": ["stories:read"]}  # the MCP client of these tests; its token is tok-desk
+DESK = {"desk": ["stories"]}  # the MCP client of these tests; its token is tok-desk
 
 
 def test_source_satisfies_protocols(fake_lightrag, tmp_path):
@@ -55,7 +57,8 @@ async def test_a_changed_request_schema_adds_the_drift_notice(fake_lightrag, tmp
     assert [(n.code, n.message) for n in env.warnings] == [
         (
             "upstream_drift",
-            "Upstream tools changed (POST /query, POST /query/data): facade update due – kp upstream diff stories",
+            "Upstream tools changed (POST /query, POST /query/data): facade update due – "
+            "thalamus upstream diff stories",
         )
     ]
 
@@ -65,7 +68,7 @@ async def test_smoke_counts_documents_searches_naive_and_warns_without_lock(fake
     result = await source.smoke()
     assert result.ok
     assert result.detail == "2 documents, search ok (2 results)"  # naive: the passages, no graph
-    assert result.warnings == ["no contract lock – run `kp upstream accept stories`"]
+    assert result.warnings == ["no contract lock – run `thalamus upstream accept stories`"]
     assert fake_lightrag.bodies[-1]["mode"] == "naive"
     assert fake_lightrag.bodies[-1]["query"] == "Glass Tower"
     write_lock(source.lock_path, await source.contract())
@@ -120,8 +123,8 @@ async def test_start_and_stop_do_not_hang(fake_lightrag, tmp_path):
 
 
 async def test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refused(fake_lightrag, tmp_path):
-    mcp = serve([make_source(fake_lightrag, tmp_path)], tmp_path / "calls.jsonl", DESK)
-    async with asgi_client(mcp, auth="tok-desk") as client:
+    served = serve([make_source(fake_lightrag, tmp_path)], tmp_path / "calls.jsonl", DESK)
+    async with served as mcp, asgi_client(mcp, auth="tok-desk") as client:
         listed = sorted(t.name for t in await client.list_tools())
         found = await client.call_tool("stories_search", {"query": "Mira Holt", "mode": "hybrid"})
         bypass = await client.call_tool(
@@ -144,9 +147,9 @@ async def test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refus
 
 async def test_through_mcp_ask_passes_question_and_mode_and_documents_lists_the_own_workspace(fake_lightrag, tmp_path):
     fake_lightrag.workspaces["papers"] = documents_reply([document("Attention Is All You Need.md")])
-    mcp = serve([make_source(fake_lightrag, tmp_path, workspace="papers")], tmp_path / "calls.jsonl", DESK)
+    served = serve([make_source(fake_lightrag, tmp_path, workspace="papers")], tmp_path / "calls.jsonl", DESK)
     question = "Wie sieht Mira Holt aus?"
-    async with asgi_client(mcp, auth="tok-desk") as client:
+    async with served as mcp, asgi_client(mcp, auth="tok-desk") as client:
         answer = await client.call_tool("stories_ask", {"question": question, "mode": "naive"})
         listed = await client.call_tool("stories_documents", {})
     [item] = answer.structured_content["items"]
@@ -193,15 +196,15 @@ async def test_build_sends_the_token_from_the_environment(fake_lightrag, monkeyp
 
 def test_build_rejects_an_invalid_section(tmp_path):
     with pytest.raises(ConfigError) as exc:
-        build("stories", {"type": "lightrag", "url": "http://rag:9621"}, app(tmp_path, {}))
+        build("stories", {"purpose": "", "url": "http://rag:9621"}, app(tmp_path, {}))
     assert "purpose" in str(exc.value)
 
 
 def test_registry_builds_two_instances_with_separate_tools(monkeypatch, tmp_path):
     monkeypatch.setenv("KP_TEST_RAG_TOKEN", "secret")
-    sources = build_sources(
-        app(tmp_path, {"stories": section(token_env="KP_TEST_RAG_TOKEN"), "library": section(workspace="papers")})
-    )
+    sections = {"stories": section(token_env="KP_TEST_RAG_TOKEN"), "library": section(workspace="papers")}
+    specs = [SourceSpec(name, "lightrag", raw, None, name) for name, raw in sections.items()]
+    sources = [build_source(spec, app(tmp_path)) for spec in specs]
     assert [type(s).__name__ for s in sources] == ["LightRagSource", "LightRagSource"]
     assert [c.name for s in sources for c in s.capabilities()] == [
         "stories_search",
@@ -225,3 +228,11 @@ async def test_search_hits_search_in_mix_with_the_configured_budget(fake_lightra
     assert (fake_lightrag.bodies[-1]["mode"], fake_lightrag.bodies[-1]["max_total_tokens"]) == ("mix", 6000)
     assert {item.meta["kind"] for item in env.items} == {"entity", "relation", "passage"}
     assert all(item.meta.get("indexed") for item in env.items if item.meta["kind"] != "passage")
+
+
+async def test_lightrag_status_unreachable(fake_lightrag, tmp_path):
+    source = make_source(fake_lightrag, tmp_path)
+    assert await source.status() == SourceStatus("ready")
+    since = datetime(2026, 11, 26, 9, 30, tzinfo=UTC)
+    source.drift.failing_since, source.drift.failure = since, "ConnectError"
+    assert await source.status() == SourceStatus("unreachable", "ConnectError", since)

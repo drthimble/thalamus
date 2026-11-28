@@ -1,22 +1,24 @@
 import copy
+from datetime import UTC, datetime
 
 import pytest
 from fakes import app, serve
 from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.drift import HasContract, load_lock, write_lock
-from knowledge_proxy.core.registry import build_sources
-from knowledge_proxy.core.search_all import Searchable
-from knowledge_proxy.core.source import Source
-from knowledge_proxy.sources.hindsight import LOCK_PATH, HindsightSource, build
-from knowledge_proxy.sources.hindsight.capabilities import USED_BY
-from knowledge_proxy.sources.hindsight.config import HindsightConfig
-from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream
+from thalamus.core.config import ConfigError
+from thalamus.core.drift import HasContract, load_lock, write_lock
+from thalamus.core.registry import build_source
+from thalamus.core.resolve import SourceSpec
+from thalamus.core.search_all import Searchable
+from thalamus.core.source import Source, SourceStatus
+from thalamus.sources.hindsight import LOCK_PATH, HindsightSource, build
+from thalamus.sources.hindsight.capabilities import USED_BY
+from thalamus.sources.hindsight.config import HindsightConfig
+from thalamus.sources.hindsight.upstream import HindsightUpstream
 
 
 def make_source(url, tmp_path, **overrides):
-    cfg = HindsightConfig(type="hindsight", purpose="Long-term memory.", url=url, timeout="3s", **overrides)
+    cfg = HindsightConfig(purpose="Long-term memory.", url=url, timeout="3s", **overrides)
     source = HindsightSource("hindsight", cfg, HindsightUpstream(url, "UPSTREAM-SECRET", cfg.timeout))
     source.lock_path = tmp_path / "contract.lock.json"
     return source
@@ -47,15 +49,16 @@ async def test_changed_upstream_adds_a_warning(hindsight_server, tmp_path):
     recall = next(c for c in source.capabilities() if c.name == "hindsight_recall")
     env = await recall.handler(query="q")
     assert env.warnings[0].code == "upstream_drift"
-    assert "kp upstream diff hindsight" in env.warnings[0].message
+    assert "thalamus upstream diff hindsight" in env.warnings[0].message
 
 
 async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_server, tmp_path):
     url, _ = await hindsight_server(include_reflect=False)
     source = make_source(url, tmp_path)
     await source.drift.check()
-    mcp = serve([source], tmp_path / "calls.jsonl", {"hermes": ["hindsight:read"]})
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    async with serve([source], tmp_path / "calls.jsonl", {"hermes": ["hindsight"]}) as mcp, asgi_client(
+        mcp, auth="tok-hermes"
+    ) as client:
         listed = sorted(t.name for t in await client.list_tools())
         recall = await client.call_tool("hindsight_recall", {"query": "q"})
         reflect = await client.call_tool("hindsight_reflect", {"question": "q"}, raise_on_error=False)
@@ -70,7 +73,7 @@ async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_
     assert recall.structured_content["warnings"] == [
         {
             "code": "upstream_drift",
-            "message": "Upstream tools changed (reflect): facade update due – kp upstream diff hindsight",
+            "message": "Upstream tools changed (reflect): facade update due – thalamus upstream diff hindsight",
         }
     ]
     assert reflect.is_error
@@ -108,21 +111,28 @@ async def test_start_and_stop_do_not_hang(hindsight_server, tmp_path):
 async def test_build_sends_the_token_from_the_environment(hindsight_server, monkeypatch, tmp_path):
     url, state = await hindsight_server()
     monkeypatch.setenv("KP_TEST_HS_TOKEN", "hs-secret")
-    section = {"type": "hindsight", "purpose": "p", "url": url, "token_env": "KP_TEST_HS_TOKEN"}
+    section = {"purpose": "p", "url": url, "token_env": "KP_TEST_HS_TOKEN"}
     await build("hindsight", section, app(tmp_path, {"hindsight": section})).search_hits("q")
     assert state["headers"][-1]["authorization"] == "Bearer hs-secret"
 
 
+async def test_build_without_a_token_sends_none(hindsight_server, tmp_path):
+    url, state = await hindsight_server()
+    section = {"purpose": "p", "url": url}  # Spine may leave a Hindsight endpoint open
+    await build("hindsight", section, app(tmp_path)).search_hits("q")
+    assert "authorization" not in state["headers"][-1]
+
+
 def test_build_rejects_invalid_section(tmp_path):
     with pytest.raises(ConfigError) as exc:
-        build("hindsight", {"type": "hindsight", "url": "u", "token_env": "X"}, app(tmp_path, {}))
+        build("hindsight", {"purpose": "", "url": "u", "token_env": "X"}, app(tmp_path, {}))
     assert "purpose" in str(exc.value)
 
 
 @pytest.mark.parametrize("url", ["http://bank:SECRET@h/mcp/", "http:///SECRET@h/mcp/"])
 def test_build_rejects_credentials_in_the_url_without_echoing_them(monkeypatch, tmp_path, url):
     monkeypatch.setenv("KP_TEST_HS_TOKEN", "secret")
-    section = {"type": "hindsight", "purpose": "p", "url": url, "token_env": "KP_TEST_HS_TOKEN"}
+    section = {"purpose": "p", "url": url, "token_env": "KP_TEST_HS_TOKEN"}
     with pytest.raises(ConfigError) as exc:
         build("hindsight", section, app(tmp_path, {"hindsight": section}))
     assert "url" in str(exc.value)
@@ -131,9 +141,9 @@ def test_build_rejects_credentials_in_the_url_without_echoing_them(monkeypatch, 
 
 def test_registry_knows_hindsight(monkeypatch, tmp_path):
     monkeypatch.setenv("KP_TEST_HS_TOKEN", "secret")
-    section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}
-    sources = build_sources(app(tmp_path, {"hindsight": section}))
-    assert [type(s).__name__ for s in sources] == ["HindsightSource"]
+    section = {"purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}
+    source = build_source(SourceSpec("hindsight", "hindsight", section, None, "f"), app(tmp_path))
+    assert type(source).__name__ == "HindsightSource"
 
 
 async def test_smoke_reports_a_bad_result_shape_instead_of_raising(hindsight_server, tmp_path):
@@ -169,7 +179,7 @@ async def test_smoke_fails_without_the_page_tools(hindsight_server, tmp_path):
 
 def test_build_token_error_names_the_source(monkeypatch, tmp_path):
     monkeypatch.delenv("KP_TEST_HS_TOKEN", raising=False)
-    section = {"type": "hindsight", "purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}
+    section = {"purpose": "p", "url": "http://h/mcp/", "token_env": "KP_TEST_HS_TOKEN"}
     with pytest.raises(ConfigError) as exc:
         build("hindsight", section, app(tmp_path, {}))
     assert "source 'hindsight'" in str(exc.value)
@@ -203,3 +213,11 @@ async def test_search_hits_carry_the_new_memory_fields(hindsight_server, tmp_pat
     url, _ = await hindsight_server(memories=lambda q: [memory])
     meta = (await make_source(url, tmp_path).search_hits("q")).items[0].meta
     assert (meta["until"], meta["mentioned"], meta["context"]) == ("2026-10-14", "2026-07-09", "a test")
+
+
+async def test_hindsight_status_unreachable(tmp_path):
+    source = make_source("http://unused/mcp", tmp_path)
+    assert await source.status() == SourceStatus("ready")
+    since = datetime(2026, 11, 26, 9, 30, tzinfo=UTC)
+    source.drift.failing_since, source.drift.failure = since, "ConnectError"
+    assert await source.status() == SourceStatus("unreachable", "ConnectError", since)

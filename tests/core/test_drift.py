@@ -1,13 +1,15 @@
 import asyncio
 import copy
+import errno
+from datetime import UTC, datetime
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-from knowledge_proxy.core import drift
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.drift import (
+from thalamus.core import drift
+from thalamus.core.config import ConfigError
+from thalamus.core.drift import (
     DriftReport,
     DriftWatch,
     compare,
@@ -96,7 +98,7 @@ def test_diff_markdown_shows_what_changed():
     assert '+  "description": "new description",' in md
     assert "## reflect" in md
     assert "hindsight_reflect" in md
-    assert "kp upstream accept hindsight" in md
+    assert "thalamus upstream accept hindsight" in md
 
 
 def test_reordered_contract_is_not_a_change(tmp_path):
@@ -194,7 +196,7 @@ async def test_watch_notice_names_changed_and_missing_tools(tmp_path):
     watch = DriftWatch(source, interval=3600.0)
     await watch.check()
     assert [(n.code, n.message) for n in watch.notices()] == [
-        ("upstream_drift", "Upstream tools changed (recall, reflect): facade update due – kp upstream diff up")
+        ("upstream_drift", "Upstream tools changed (recall, reflect): facade update due – thalamus upstream diff up")
     ]
 
 
@@ -271,9 +273,9 @@ async def test_watch_keeps_running_without_an_upstream_and_stops(tmp_path, caplo
 
 
 def test_smoke_warnings_for_a_missing_lock_and_changed_tools():
-    assert smoke_warnings("up", DriftReport(no_lock=True)) == ["no contract lock – run `kp upstream accept up`"]
+    assert smoke_warnings("up", DriftReport(no_lock=True)) == ["no contract lock – run `thalamus upstream accept up`"]
     assert smoke_warnings("up", DriftReport(changed={"reflect", "recall"})) == [
-        "upstream changed ['recall', 'reflect'] – run `kp upstream diff up`"
+        "upstream changed ['recall', 'reflect'] – run `thalamus upstream diff up`"
     ]
     assert smoke_warnings("up", DriftReport()) == []
 
@@ -287,3 +289,80 @@ async def test_a_second_start_runs_no_second_loop(tmp_path):
     assert source.calls == 1
     await watch.stop()
     assert not watch.running
+
+
+async def test_unreachable_since_first_failure(tmp_path):
+    source = Contracted(tmp_path, contract=RuntimeError("down"))
+    watch = DriftWatch(source, interval=3600.0)
+    assert (watch.failing_since, watch.failure) == (None, None)
+    before = datetime.now(UTC)
+    with pytest.raises(RuntimeError):
+        await watch.check()
+    first = watch.failing_since
+    assert first is not None and before <= first <= datetime.now(UTC)
+    assert watch.failure == "RuntimeError"
+    with pytest.raises(RuntimeError):
+        await watch.check()
+    assert watch.failing_since == first  # the first failure in a row, not the latest
+    source.result = LOCK
+    await watch.check()
+    assert (watch.failing_since, watch.failure) == (None, None)
+
+
+def _no_route() -> RuntimeError:
+    error = RuntimeError("Client failed to connect")
+    error.__cause__ = OSError(errno.EHOSTUNREACH, "No route to host")
+    return error
+
+
+async def test_local_network_hint_on_macos(tmp_path, monkeypatch, caplog):
+    source = Contracted(tmp_path, contract=_no_route())
+    monkeypatch.setattr(drift.lan, "MACOS", True)
+    watch = DriftWatch(source, interval=3600.0, url="http://192.0.2.10:30007/mcp/x/")
+
+    def hints() -> list[str]:
+        return [r.getMessage() for r in caplog.records if "Local Network" in r.getMessage()]
+
+    for _ in range(2):
+        with pytest.raises(RuntimeError):
+            await watch.check()
+    status = watch.status()
+    assert status.state == "unreachable" and status.local_network
+    assert len(hints()) == 1  # once when the failure starts, not every minute
+    assert "up: no route to a local address" in hints()[0] and drift.lan.interpreter() in hints()[0]
+    source.result = LOCK
+    await watch.check()
+    assert not watch.status().local_network
+    source.result = _no_route()
+    with pytest.raises(RuntimeError):
+        await watch.check()
+    assert len(hints()) == 2  # a new run of failures says it again
+
+
+async def test_hint_logged_when_a_run_turns_into_no_route(tmp_path, monkeypatch, caplog):
+    source = Contracted(tmp_path, contract=RuntimeError("HTTP 502"))
+    monkeypatch.setattr(drift.lan, "MACOS", True)
+    watch = DriftWatch(source, interval=3600.0, url="http://192.168.1.2:1")
+    with pytest.raises(RuntimeError):
+        await watch.check()
+    source.result = _no_route()
+    with pytest.raises(RuntimeError):
+        await watch.check()
+    assert watch.status().local_network
+    assert sum("Local Network" in r.getMessage() for r in caplog.records) == 1
+
+
+async def test_no_local_network_hint_elsewhere(tmp_path, monkeypatch):
+    refused = RuntimeError("down")
+    refused.__cause__ = ConnectionRefusedError()  # the host answered: the service is down, not blocked
+    monkeypatch.setattr(drift.lan, "MACOS", True)
+    cases = (("https://hindsight.example.org/", _no_route()), ("http://192.168.1.2:1", refused))
+    for url, error in cases:
+        watch = DriftWatch(Contracted(tmp_path, contract=error), interval=3600.0, url=url)
+        with pytest.raises(RuntimeError):
+            await watch.check()
+        assert not watch.status().local_network
+    watch = DriftWatch(Contracted(tmp_path, contract=_no_route()), interval=3600.0)  # no url known
+    with pytest.raises(RuntimeError):
+        await watch.check()
+    assert not watch.status().local_network

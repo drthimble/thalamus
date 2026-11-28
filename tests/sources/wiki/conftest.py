@@ -11,11 +11,11 @@ from pathlib import Path
 import httpx2
 import pytest
 
-from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
-from knowledge_proxy.sources.wiki.index import SectionIndex
-from knowledge_proxy.sources.wiki.page import parse_page
-from knowledge_proxy.sources.wiki.repo import GIT_BASE_ARGS, git_env
-from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, Semantic
+from thalamus.core.semantic import SemanticConfig, TeiClient
+from thalamus.sources.wiki.index import SectionIndex
+from thalamus.sources.wiki.page import parse_page
+from thalamus.sources.wiki.repo import GIT_BASE_ARGS, git_env
+from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
 
 IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
 
@@ -235,7 +235,7 @@ def _history_template(tmp_path_factory) -> Path:
         "howto/later.md": "# Later\n\n## Body\nAdded later.\n",
     }
     ids["H6"] = r.commit("notes update", notes, when="2026-11-04T12:00:00+00:00")
-    merge = "Merge pull request 'move guide' (#1) from kp/desktop/move-guide into main"
+    merge = "Merge pull request 'move guide' (#1) from thalamus/desktop/move-guide into main"
     ids["H7"] = r.merge("pr", merge, when="2026-11-05T12:00:00+00:00")
     ids["H8"] = r.commit("remove notes", delete=["notes/x.md"], when="2026-11-06T12:00:00+00:00")
     (root / "ids.json").write_text(json.dumps(ids), encoding="utf-8")

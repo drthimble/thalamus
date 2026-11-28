@@ -1,6 +1,6 @@
 import pytest
 
-from knowledge_proxy.sources.hindsight.memories import evidence_items, linked_items, memory_item
+from thalamus.sources.hindsight.memories import evidence_items, linked_items, memory_item
 
 
 def test_memory_item_maps_fields():

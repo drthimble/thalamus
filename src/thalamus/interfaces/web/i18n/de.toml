@@ -1,0 +1,691 @@
+# Die deutschen Texte der Seiten: dieselben Schlüssel, Platzhalter ({name}) und Pluralformen wie
+# en.toml, der Referenz. Ein Text ist reiner Text; nur ein Schlüssel auf _html darf Markup tragen.
+
+# Der Rahmen jeder Seite (base.html): die Seitenleiste.
+[base]
+local = "lokal"
+# Unter dem Namen: die Release von Thalamus, ohne Build; den Build des Dr.Thimble-Pakets nennt Spine.
+version_hint = "Release {release} von Thalamus. Die Build-Nummer von Dr.Thimble steht in Spine unter Einstellungen › Daten & Instanz."
+quit = "Beenden"
+# Der Titel von „Beenden“: es beendet den ganzen Prozess, nicht nur diese Seite.
+quit_hint = "Beendet Thalamus: die Seiten und /mcp für alle Clients."
+language = "Sprache"
+fold = "Seitenleiste einklappen"
+unfold = "Seitenleiste ausklappen"
+
+[base.nav]
+overview = "Übersicht"
+sources = "Quellen"
+tokens = "Zugänge"
+users = "Nutzer & Gruppen"
+log = "Log"
+spine = "Spine"
+
+# Die Bausteine, die alle Seiten teilen (_ui.html).
+[ui]
+attention = "Braucht Aufmerksamkeit"
+cancel = "Abbrechen"
+more = "Mehr dazu"
+# Ein Kopieren-Knopf, und was er kurz sagt, sobald er kopiert hat (app.js).
+copy = "Kopieren"
+copied = "Kopiert"
+
+# Daten und Uhrzeiten, wie Spines: die Monate beim Namen, nie aus dem Gebietsschema des Systems.
+[format]
+# Der Tag mit Wochentag, wie Spines Übersicht ihn nennt: „Samstag, 14. November“.
+weekdays = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+long_date = "{weekday}, {day}. {month}"
+months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
+          "Oktober", "November", "Dezember"]
+# Ein Zeitpunkt in Ortszeit, „14. November 2026, 09:41“ ({hhmm} ist die Uhrzeit, 24 Stunden).
+time = "{day}. {month} {year}, {hhmm}"
+
+# Ob ein Token gesetzt ist (_forms.html).
+[forms.secret]
+env = "gesetzt (Umgebungsvariable {name})"
+set = "gesetzt"
+unset = "nicht gesetzt"
+
+# Die vier Seiten; ihre Köpfe.
+[sources]
+title = "Quellen"
+own_file = "eigene Datei"
+# Eine eingebundene Quelle, die die eigene Datei überschreibt ([sources.<name>] ohne Verbindung).
+overridden = "Override"
+warnings = "Warnungen"
+notices = "Hinweise"
+# Zurück von einem Formular, dessen Speichern das Neuladen übernommen hat.
+saved = "Gespeichert und übernommen."
+# Die Hilfe der Seite über den Karten; die Einzelheiten klappen unter „Mehr dazu“ (sources.more).
+help = "Was Thalamus den Agenten anbietet. Eine Verbindung sagt, wie Thalamus einen Dienst erreicht; eine Quelle, was es daraus anbietet: ihre Werkzeuge, ihren Zweck und wie weit man ihr traut. Spine schreibt diese Wikis und Banken (dort: Ziele), hier lesen Agenten sie."
+
+[sources.tabs]
+label = "Bereiche der Seite Quellen"
+connections = "Verbindungen"
+sources = "Quellen"
+search = "Suche & Server"
+# Der rote Chip am Tab: was nicht geht und bei welchen Quellen (`names`), wie Spines Chips.
+error = "Fehler ({names})"
+unreachable = "nicht erreichbar ({names})"
+
+[sources.more]
+includes = "Eine eingebundene Datei (include = [...], etwa Spines spine.toml) bringt eigene Verbindungen und Quellen mit; die eigene Datei ändert sie nicht. Ihre Quellen und Verbindungen tragen ihren Namen."
+overrides = "Ein Override ([sources.NAME] ohne Verbindung) ändert eine eingebundene Quelle in der eigenen Datei: Vertrauen, Zweck, Token oder ob sie aktiv ist."
+tokens = "Eine Quelle nutzt das Token ihrer Verbindung, wenn sie kein eigenes setzt. Ein eingefügtes Token liegt in secrets/ neben der Datei. Die Seite zeigt nur, woher ein Token kommt, nie das Token selbst."
+
+# Eine Quelle, die ein Neuladen entfernt hat: ihre Herkunft folgt in Klammern, dann die
+# Nutzer, deren Rechte sie nennen.
+[sources.notice]
+removed = "{name} entfällt"
+granted = "freigegeben für {users}"
+
+# Warum das letzte Neuladen die Datei nicht übernommen hat (live.last_error): nach dem Speichern
+# auf dieser Seite oder nach einer Änderung von Hand.
+[sources.last_error]
+saved = "Gespeichert, aber nicht übernommen"
+broken = "Datei fehlerhaft, der letzte gute Stand bleibt"
+
+[sources.list]
+title = "Quellen"
+none = "Noch keine Quellen."
+help = "Jede Quelle gibt den Agenten ihre Werkzeuge. „Ändern“ unter einer Quelle klappt ihr Formular auf, unter einer eingebundenen Quelle ihren Override."
+states = "Bereit: sie antwortet. Wärmt auf: sie baut ihren Index. Fehler: sie konnte nicht starten, oder ihre letzte Prüfung fand Probleme. Nicht erreichbar: ihr Dienst antwortet seit dieser Zeit nicht. Deaktiviert: enabled = false. Inaktiv: eine Warnung oben sagt, warum."
+
+# Der Zustands-Chip einer aktiven Quelle; `time` ist die Ortszeit der ersten fehlgeschlagenen Prüfung.
+[sources.state]
+ready = "bereit"
+warming = "wärmt auf"
+error = "Fehler"
+unreachable = "nicht erreichbar seit {time}"
+# Ein Wiki bettet seine Abschnitte im Hintergrund ein ([semantic]): erledigt/alle.
+embedding = "Einbettung {done}/{total}"
+embedding_start = "Einbettung beginnt"
+# Titel des Einbettungs-Chips.
+embedding_title = "Die Suche nach Bedeutung sieht bis zum Ende nur die schon eingebetteten Abschnitte; Checks können bis dahin wegen TEI-Zeitüberschreitungen scheitern."
+# Unter einer Quelle, die auf dem Mac eine lokale Adresse nicht erreicht; `name` ist das Python, z. B. python3.14.
+local_network = "Erreicht der Mac, auf dem Thalamus läuft, den Server aus dem Terminal? Dann blockiert macOS wohl den Zugriff ins lokale Netzwerk: unter Systemeinstellungen → Datenschutz & Sicherheit → Lokales Netzwerk den Eintrag „{name}“ erlauben. Nach einem Python-Update fragt macOS neu."
+
+# Warum eine Quelle nicht im Stand ist: enabled = false, oder (eine Warnung oben sagt, warum)
+# ihre Verbindung fehlt oder sie ließ sich nicht bauen.
+[sources.reason]
+disabled = "deaktiviert"
+inactive = "inaktiv"
+
+# Woher das Token einer Quelle oder Verbindung kommt; nie das Token selbst.
+[sources.token]
+set = "Token gesetzt"
+env = "Token aus ${name}"
+connection = "Token über Verbindung"
+none = "kein Token"
+
+[sources.connections]
+title = "Verbindungen"
+none = "Noch keine Verbindungen."
+help = "Eine Verbindung sagt, wo ein Dienst ist und wie Thalamus sich dort anmeldet; Quellen nennen sie. Die Verbindungen einer eingebundenen Datei haben hier kein Formular."
+more = "Eine Wiki-Verbindung nennt ihr Repository (die gezeigte Adresse; die Klon-Adresse erscheint, wenn der Mauszeiger darauf ruht), ihre Forge und ihren Branch; Hindsight und LightRAG nur ihre Adresse. Ihr Token gilt für jede Quelle, die sie nutzt und kein eigenes setzt."
+
+# [semantic], [search_all] und [server]: ihre Karten; die ersten beiden haben Formulare, [server] ändert man von Hand.
+[sources.settings]
+unset = "nicht eingerichtet"
+set_up = "Einrichten"
+
+[sources.semantic]
+title = "Semantische Suche"
+help = "Embeddings und ein Reranker: die Suche der Wikis nach Bedeutung und die gemeinsame Rangfolge von memory_search_all."
+
+[sources.search_all]
+title = "Suche über alle"
+help = "Das Werkzeug memory_search_all: eine Suche über alle Quellen, die ein Client lesen darf, die Treffer gemeinsam gereiht. Es braucht die semantische Suche."
+
+[sources.server]
+title = "Server"
+port = "Port {port}"
+name = "Name {name}"
+log_queries_on = "log_queries an"
+log_queries_off = "log_queries aus"
+help = "Unter „Bearbeiten“: host, port, public_host und die übrigen Werte von [server]. Wirkt ab dem nächsten Start, log_queries und public_host sofort."
+restart = "Neustart nötig"
+# Titel des Chips: wo die App gerade lauscht.
+restart_title = "Die App lauscht noch auf {host}:{port}; host und port der Datei gelten ab ihrem nächsten Start."
+# Neben den Namen der [clients.*] der Datei: die Oberfläche übergeht sie, ihre Tokens stehen unter Zugänge.
+clients_hint = "gilt nur für thalamus serve; die Tokens der Oberfläche stehen unter Zugänge"
+
+# Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
+# _source_forms.html).
+[sources.edit]
+# „Wiki-Quelle hinzufügen“ usw. (`kind` Wiki, Hindsight oder LightRAG): unter der Liste, sein Formular klappt
+# darunter auf; „Speichern“ sendet einen neuen Eintrag wie eine Änderung ab.
+add_source = "{kind}-Quelle hinzufügen"
+edit = "Ändern"
+add_connection = "{kind}-Verbindung hinzufügen"
+save = "Speichern"
+# Eine Quelle oder Verbindung ist eine Tabelle der Datei: Sie wird daraus entfernt (wie Spines Ziele).
+delete = "Entfernen"
+name = "Name"
+name_help = "Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe; höchstens 40 Zeichen. Später nicht änderbar."
+trust = "Trust"
+trust_default = "Vorgabe ({trust})"
+trust_help = "Wie weit Agenten dem Inhalt der Quelle trauen dürfen, von curated (von einem Menschen geprüft) bis external (aus dem Netz); Agenten sehen es bei jedem Treffer."
+default = "Vorgabe"
+inherited = "wie eingebunden: {value}"
+enabled = "Aktiv"
+enabled_help = "Nein: Die Quelle bleibt in der Datei, aber Thalamus bietet ihre Werkzeuge nicht an."
+yes = "ja"
+no = "nein"
+purpose = "Zweck"
+purpose_help = "Für Agenten: was die Quelle enthält und wann man sie nutzt. Auf Englisch. Leer gelassen gilt die Vorgabe (grau im Feld)."
+advanced = "Erweitert"
+changed = "geändert"
+reset = "Zurücksetzen"
+default_is = "Vorgabe: {value}"
+
+[sources.edit.connection]
+web_url = "Webadresse des Repositorys (https)"
+forge = "Forge"
+branch = "Branch"
+description = "Beschreibung"
+url = "Adresse"
+# Die Hilfezeile unter jedem Feld; `example` ist die Adresse eines Servers der Art des Formulars.
+web_url_help = "Die Adresse des Repositorys im Browser, z. B. https://git.example.org/ich/wiki; von ihr klont Thalamus (mit .git) und daraus bildet es die Links auf die Seiten."
+forge_help = "Die Software, auf der das Repository liegt: Forgejo oder GitLab."
+branch_help = "Der Branch, den Thalamus liest und in den es schreibt; meist main."
+description_help = "Optional: ein Satz über das Wiki, auf Englisch; er geht in den Zweck einer Quelle ein, die eine eingebundene Datei (etwa die von Spine) für dieses Wiki anlegt."
+url_help = "Die Adresse des Servers mit Port, z. B. {example}."
+
+[sources.edit.source]
+connection = "Verbindung"
+connection_help = "Wie Thalamus den Dienst erreicht; mehrere Quellen können eine Verbindung teilen."
+no_connection = "Es gibt noch keine Verbindung dieser Art."
+bank = "Bank"
+bank_help = "Die Speicherbank in Hindsight, aus der die Quelle liest, z. B. claude."
+workspace = "Workspace"
+workspace_help = "Optional: der Workspace in LightRAG; leer gelassen der Standard-Workspace des Servers."
+mode = "Schreibmodus"
+mode_default = "read (Vorgabe)"
+mode_help = "read: Agenten lesen nur. pr_only: Agenten schlagen Änderungen als Pull-Request vor, den ein Mensch übernimmt. direct_write: Agenten schreiben direkt in den Branch."
+
+[sources.edit.override]
+purpose_help = "Für Agenten. Leer gelassen gilt der Zweck der eingebundenen Datei (grau im Feld)."
+help = "Was dem Wert der eingebundenen Datei entspricht, fehlt in der eigenen Datei; eine Überschreibung ohne Inhalt wird entfernt."
+
+# Das Token: wie das Formular es setzt. Nach dem Speichern nie wieder angezeigt.
+[sources.edit.token]
+label = "Token: {state}"
+label_of = "Token für {of}: {state}"
+keep = "Behalten"
+paste = "Lokales Token"
+env = "Aus Umgebungsvariable (Server)"
+none = "Keins"
+value = "Eingefügtes Token"
+variable = "Umgebungsvariable"
+via_connection = "über die Verbindung gesetzt"
+help_paste_html = "Für die App auf diesem Rechner. Das Token liegt danach als Datei in <code>secrets/</code> neben der Konfiguration (nur für dich lesbar), wird nie wieder angezeigt und gilt sofort."
+help_env_html = "Für <code>thalamus serve</code> auf einem Server oder im Container. Thalamus liest die Variable nur beim Start; eine Änderung braucht einen Neustart."
+source_help = "Ohne eigenes Token nimmt die Quelle das ihrer Verbindung."
+
+# Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
+[sources.edit.errors]
+name = "Wähle einen Namen aus Kleinbuchstaben, Ziffern und _, vorne ein Buchstabe, höchstens 40 Zeichen."
+connection_exists = "Eine Verbindung dieser Art und dieses Namens gibt es schon."
+source_exists = "Eine Quelle dieses Namens gibt es schon."
+gone = "Die Datei hat sich geändert: dieser Eintrag ist nicht mehr so, wie das Formular ihn zeigt. Öffne die Seite neu."
+connection_missing = "Wähle eine Verbindung."
+bank_missing = "Nenne die Hindsight-Bank."
+token_empty = "Füge das Token ein oder wähle einen anderen Weg."
+token_printable = "Das eingefügte Token muss druckbares ASCII sein (ein Zeilenumbruch oder BOM darin?)."
+token_env = "Das ist kein Name einer Umgebungsvariable."
+token_mode = "Wähle, wie das Token gesetzt wird."
+advanced = "Einige erweiterte Werte sind ungültig; siehe die markierten Felder."
+not_written = "Die Datei ließ sich nicht schreiben: {reason}"
+connection_used = "Quellen nutzen diese Verbindung noch: {names}"
+reset_unknown = "Diese erweiterte Einstellung gibt es nicht."
+
+# Die Formulare von [semantic] und [search_all] (settings_form.html); ihre Titel sind die der
+# Karten auf der Seite Quellen, die Hilfe der Felder in [fields.semantic] und [fields.search_all].
+[settings]
+remove = "Entfernen"
+fields_help = "Leer gelassen gilt die Vorgabe (grau im Feld); nur was davon abweicht, steht in der Datei."
+
+[settings.semantic]
+help = "Embeddings und ein Reranker: die Suche der Wikis nach Bedeutung und die gemeinsame Rangfolge von memory_search_all. Kleinere Stellschrauben stehen unter „Erweitert“."
+
+[settings.group]
+embed = "Embedding"
+embed_html = 'Die OpenAI-kompatible Embeddings-API (TEI, LiteLLM): Anfrage <code>{{"model"?, "input": [...]}}</code>, Antwort <code>data[].embedding</code> mit <code>index</code>. Die Wikis betten damit ihre Abschnitte ein und jede Suchanfrage.'
+rerank = "Reranking"
+rerank_html = 'Die Cohere/Jina-Rerank-API (llama-server, LiteLLM/vLLM): Anfrage <code>{{"model"?, "query", "documents": [...]}}</code>, Antwort <code>results[].index</code> und <code>relevance_score</code>. Es reiht die Kandidaten einer Wiki-Suche und die Treffer von memory_search_all; eine Schwelle hat erst <code>[search_all] source_min_score</code>.'
+
+[settings.server]
+help = "Wie die Oberfläche und /mcp erreichbar sind. host, port, name und die Job-Grenzen wirken ab dem nächsten Start der App, log_queries und public_host sofort."
+
+[settings.search_all]
+help_html = "Das Werkzeug <code>memory_search_all</code>: eine Suche über alle Quellen, die ein Client lesen darf, die Treffer gemeinsam gereiht, für Agenten, wenn unklar ist, welche Quelle die Antwort kennt. <code>purpose</code> ist seine Tool-Beschreibung und Anleitung, von Hand gepflegt wie der Zweck einer Quelle, auf Englisch. Es braucht <code>[semantic]</code>: dessen Reranker reiht die Treffer."
+
+# Warum ein solches Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
+[settings.errors]
+fields = "Einige Werte sind ungültig; siehe die markierten Felder."
+required = "Pflichtfeld: ohne Wert geht es nicht."
+search_all_needs_semantic = "[search_all] braucht [semantic]: entferne zuerst [search_all]."
+
+[tokens]
+title = "Zugänge"
+# Zurück von „Löschen“.
+deleted = "Token gelöscht. Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
+
+# Die Wege, einen Client anzubinden: unter der Liste klappt jeder sein Formular auf.
+[tokens.connect]
+claude_code = "Claude Code anbinden"
+claude_desktop = "Claude Desktop anbinden"
+hermes = "Hermes Agent anbinden"
+other = "Anderen Client anbinden"
+
+[tokens.kind]
+claude_code = "Claude Code"
+claude_desktop = "Claude Desktop"
+hermes = "Hermes Agent"
+other = "anderer"
+
+[tokens.list]
+title = "Tokens"
+help = "Ein Token hat die Rechte seines Nutzers. Löschen sperrt es: Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
+none = "Noch keine Tokens."
+user = "Nutzer"
+name = "Name"
+kind = "Client"
+wait = "Warten"
+no_wait = "bis zum Ende"
+created = "Erstellt"
+last_used = "Zuletzt benutzt"
+never = "nie"
+delete = "Löschen"
+
+# Das Formular, das ein Token erzeugt (tokens.html), eines je Client.
+[tokens.new]
+user = "Nutzer"
+name = "Name des Tokens"
+name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen; je Nutzer ein Name einmal."
+wait = "Warten"
+wait_help = "Wie lange ein Aufruf dauern darf, bevor er stattdessen ein Job-Ticket zurückgibt (fetch_result), z. B. 40s oder 5m. Leer: bis zum Ende warten."
+create = "Token erzeugen"
+no_users = "Es gibt noch keinen Nutzer: Lege einen auf der Seite Nutzer & Gruppen an."
+
+[tokens.new.help]
+claude_code = "Erzeugt ein Token für Claude Code und zeigt es einmal, mit dem Befehl, der Claude Code anbindet."
+claude_desktop = "Erzeugt ein Token für Claude Desktop und zeigt es einmal, mit dem Block für dessen Konfigurationsdatei. Claude Desktop bricht einen Aufruf nach 60 Sekunden ab: Als Vorgabe gibt ein langsamerer Aufruf nach 40 Sekunden ein Job-Ticket zurück."
+hermes = "Erzeugt ein Token für Hermes Agent und zeigt es einmal, mit dem Block für dessen config.yaml und der Zeile für dessen .env."
+other = "Erzeugt ein Token für einen anderen Client und zeigt es einmal, mit der Adresse und dem Header, mit denen er sich verbindet."
+
+# Die Antwort auf das Formular: das Token, nur jetzt gezeigt, und die Schnipsel.
+[tokens.created]
+title = "Token {name} von {user} erzeugt"
+once = "Das Token wird nur jetzt gezeigt: Kopiere es. Thalamus behält nur seinen Hash; ein verlorenes Token wird gelöscht und neu erzeugt."
+token = "Token"
+
+[tokens.snippet]
+command = "Befehl"
+powershell = "Befehl (PowerShell)"
+desktop = "Block für claude_desktop_config.json"
+other = "Adresse und Header"
+hermes_config = "Block für ~/.hermes/config.yaml"
+hermes_env = "Zeile für ~/.hermes/.env"
+
+# Die Hinweise unter einem Schnipsel.
+[tokens.notes]
+terminal = "Im Terminal ausführen. Ein Aufruf darf bis zu 10 Minuten dauern."
+default_timeout = "In der PowerShell ausführen. Dieser Befehl setzt kein Zeitlimit: Es gilt das Standard-Zeitlimit von Claude Code, ein langer Aufruf kann also vorher abbrechen."
+desktop_path_macos = "Den Block in ~/Library/Application Support/Claude/claude_desktop_config.json einfügen (in deren mcpServers, falls es das schon gibt)."
+desktop_path_windows = 'Den Block in %APPDATA%\Claude\claude_desktop_config.json einfügen (in deren mcpServers, falls es das schon gibt).'
+desktop_path_other = "Den Block in ~/.config/Claude/claude_desktop_config.json einfügen (in deren mcpServers, falls es das schon gibt)."
+desktop_quit = "Claude Desktop erst beenden, dann die Datei bearbeiten: Claude Desktop schreibt sie beim Beenden neu."
+desktop_node = "Braucht Node.js: npx holt mcp-remote, das Claude Desktop mit Thalamus verbindet."
+other = "Der Client spricht MCP über HTTP (Streamable HTTP) und sendet den Header mit jeder Anfrage."
+hermes_config = "In ~/.hermes/config.yaml einfügen (unter mcp_servers, falls es das schon gibt)."
+hermes_reload = "In einer laufenden Hermes-Sitzung lädt /reload-mcp die Server neu."
+hermes_container = "Läuft Hermes in einem Container, steht statt 127.0.0.1 die Adresse, unter der der Container Thalamus erreicht."
+hermes_env = "In ~/.hermes/.env einfügen: Hermes setzt das Token von dort in den Header ein."
+other_computer = "Thalamus lauscht auf allen Adressen ([server] host = \"0.0.0.0\"): auf einem anderen Rechner oder in einem Container steht statt 127.0.0.1 die Adresse dieses Rechners (z. B. seine IP im LAN). Unter Quellen → Suche & Server → Server setzt public_host sie in die Snippets ein."
+
+# Warum ein Token nicht erzeugt wurde; keine Meldung wiederholt einen Wert.
+[tokens.errors]
+name = "Wähle einen Namen aus Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben, höchstens 40 Zeichen."
+exists = "Dieser Nutzer hat schon ein Token namens {name}."
+user = "Diesen Nutzer gibt es nicht."
+wait = "Gib die Wartezeit als Dauer über null an, z. B. 40s oder 5m, oder lass sie leer."
+
+[users]
+title = "Nutzer & Gruppen"
+help = "Ein Nutzer hat eigene Rechte und die seiner Gruppen; jedes seiner Tokens hat diese Rechte. Lesen: alle Quellen oder eine Auswahl; Schreiben schließt Lesen ein. Eine Änderung wirkt mit der nächsten Anfrage eines Clients."
+# Zurück vom Speichern oder „Löschen“.
+saved = "Gespeichert. Eine Änderung der Rechte wirkt mit der nächsten Anfrage."
+deleted = "Gelöscht."
+name = "Name"
+name_help = "Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben; höchstens 40 Zeichen. Ein Name lässt sich nicht ändern: den Eintrag löschen und neu anlegen."
+save = "Speichern"
+edit = "Ändern"
+
+[users.tabs]
+label = "Bereiche der Seite Nutzer & Gruppen"
+users = "Nutzer"
+groups = "Gruppen"
+
+[users.list]
+all = "alle"
+reads = "Liest"
+tokens = "Tokens"
+members = "Mitglieder"
+writes = "Schreibt"
+none = "Kein Nutzer passt zum Filter."
+no_users = "Noch keine Nutzer."
+no_groups = "Noch keine Gruppen."
+
+[users.filter]
+label = "Nutzer filtern"
+placeholder = "Name, E-Mail oder Gruppe"
+button = "Filtern"
+reset = "Ohne Filter"
+
+[users.user]
+title = "Nutzer {name}"
+new = "Neuer Nutzer"
+add = "Nutzer hinzufügen"
+email = "E-Mail"
+admin = "Admin"
+admin_help = "Lokal ohne Wirkung; gedacht für Thalamus im Container."
+groups = "Gruppen"
+no_groups = "Noch keine Gruppen: lege eine im Tab Gruppen an."
+delete = "Nutzer löschen"
+delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab seiner nächsten Anfrage abgewiesen."
+
+[users.group]
+title = "Gruppe {name}"
+new = "Neue Gruppe"
+add = "Gruppe hinzufügen"
+delete = "Gruppe löschen"
+delete_help = "Ihre Nutzer bleiben; sie verlieren die Rechte der Gruppe."
+
+# Die Seiten, die sagen, was das Löschen kostet, bevor es geschieht (users_delete.html).
+[users.delete_page]
+confirm = "Endgültig löschen"
+
+[users.user.delete_page]
+title = "Nutzer {name} löschen?"
+tokens = "Tokens"
+no_tokens = "{name} hat keine Tokens."
+lose_access = "Agenten, die diese Tokens benutzen, verlieren sofort den Zugang: Die Tokens werden mit dem Nutzer gelöscht."
+
+# Je Mitglied, was es verliert: „verliert Lesen von a, b; Schreiben in c“ (`what` die Teile, mit „; “ verbunden).
+[users.group.delete_page]
+title = "Gruppe {name} löschen?"
+members = "Mitglieder"
+no_members = "Kein Nutzer ist in dieser Gruppe."
+loses = "verliert {what}"
+read = "Lesen von {names}"
+write = "Schreiben in {names}"
+has_them = "verliert nichts (hat diese Rechte selbst oder über eine andere Gruppe)"
+nothing = "verliert nichts (die Gruppe gibt kein Recht auf eine Quelle des Stands)"
+stays = "Die Nutzer bleiben; was sie verlieren, gilt ab ihrer nächsten Anfrage."
+
+# Die Rechte eines Nutzers oder einer Gruppe (rights_fields in _forms.html).
+[users.rights]
+read = "Lesen"
+all = "Alle Quellen"
+all_hint = "Mit „Alle Quellen“ ändern die einzelnen Haken nichts."
+write = "Schreiben (schließt Lesen ein)"
+no_writable = "Keine Quelle des Stands ist beschreibbar."
+max_trust = "Lesen bis Trust"
+no_limit = "ohne"
+help = "„Lesen bis Trust“ beschränkt nur das Lesen dieser Rechte, nicht die übrigen Rechte des Nutzers. Ein markierter Name hat gerade keine Quelle (unbekannt) oder keine beschreibbare: Er bleibt gespeichert und wirkt wieder, sobald die Quelle zurück ist; abhaken entfernt ihn."
+unknown = "unbekannt"
+not_writable = "nicht beschreibbar"
+
+# Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
+[users.errors]
+name = "Wähle einen Namen aus Kleinbuchstaben, Ziffern und _, beginnend mit einem Buchstaben, höchstens 40 Zeichen."
+user_exists = "Einen Nutzer namens {name} gibt es schon."
+group_exists = "Eine Gruppe namens {name} gibt es schon."
+max_trust = "Wähle eine Trust-Stufe oder „ohne“."
+
+# Die Startseite (overview.html): Thalamus auf einen Blick.
+[overview]
+title = "Übersicht"
+warnings = "Warnungen"
+# Die Karte Server: worauf Thalamus lauscht, wer ihn erreicht, ein Link zum Anbinden auf Zugänge.
+[overview.server]
+title = "Server"
+local = "Nur dieser Rechner erreicht ihn."
+everywhere = "Auch Clients auf anderen Rechnern erreichen ihn."
+connect = "Client anbinden"
+
+# Die Karte Begleit-Apps: die Apps, die mit Thalamus kommen, je eine Zeile; die von Spine nur,
+# solange die Konfiguration eine spine.toml einbindet. Thalamus öffnet und startet Spine, stoppt es nie.
+[overview.companions]
+title = "Begleit-Apps"
+spine = "sammelt deine Chats und schreibt die Wikis und Banken"
+open = "Öffnen ↗"
+start = "Starten"
+no_output = "keine Ausgabe, siehe logs/spine.log"
+
+[overview.companions.state]
+not_installed = "Spine ist nicht installiert."
+starting = "Spine startet …"
+running = "Spine läuft."
+not_running = "Spine läuft nicht oder antwortet nicht."
+failed = "Spine ist nicht gestartet:"
+
+
+# Die Kacheln: die Quellen nach Zustand und der letzte Wechsel (der Start oder das letzte
+# Neuladen, das geklappt hat), die Probleme der letzten 24 Stunden, die Aufrufe heute und gestern,
+# und wer eingerichtet ist.
+[overview.tiles]
+sources = "Quellen"
+switched = "geladen {time}"
+problems = "Probleme (24 h)"
+calls = "Aufrufe heute"
+yesterday = "gestern: {n}"
+access = "Zugang"
+
+[overview.tiles.users]
+one = "{count} Nutzer"
+other = "{count} Nutzer"
+
+[overview.tiles.tokens]
+one = "{count} Token"
+other = "{count} Tokens"
+
+[overview.tiles.groups]
+one = "{count} Gruppe"
+other = "{count} Gruppen"
+
+[overview.tiles.errors]
+one = "{count} Fehler"
+other = "{count} Fehler"
+
+[overview.tiles.warnings]
+one = "{count} Warnung"
+other = "{count} Warnungen"
+
+[overview.tiles.state.ready]
+one = "{count} bereit"
+other = "{count} bereit"
+
+[overview.tiles.state.warming]
+one = "{count} wärmt auf"
+other = "{count} wärmen auf"
+
+[overview.tiles.state.error]
+one = "{count} mit Fehler"
+other = "{count} mit Fehler"
+
+[overview.tiles.state.unreachable]
+one = "{count} nicht erreichbar"
+other = "{count} nicht erreichbar"
+
+[log]
+title = "Log"
+help = "Die Probleme der letzten 24 Stunden und wie viele Aufrufe durchgingen, nach Tag, Werkzeug und Quelle; die Zusammenfassung steht auf der Übersicht. Ohne [server] log_queries zeigt sie keine Nutzer, Tokens oder Argumente – Zeilen des App-Logs, die bei eingeschaltetem Schalter geschrieben wurden, behalten hier ihren Text für 24 Stunden."
+# Mit [server] log_queries: Das Aufruf-Log hält Nutzer, Tokens und Argumente.
+queries_on_html = "Fragen werden mitgeschrieben (<code>[server] log_queries</code>)."
+refresh = "Aktualisieren"
+# Das Log der App ist da, aber nicht lesbar (Rechte, keine Datei).
+app_unreadable = "Das Log der App ist nicht lesbar; prüfe die Rechte von logs/thalamus.log."
+
+# Fehlgeschlagene Aufrufe und die Warnungen und Fehler des App-Logs der letzten 24 Stunden; gleiche
+# gebündelt.
+[log.problems]
+title = "Probleme (24 h)"
+where = "Wo"
+kind = "Art"
+text = "Meldung"
+repeated = "{n}× seit {time}"
+none = "Keine Probleme in den letzten 24 Stunden."
+
+[log.amount]
+title = "Menge (7 Tage)"
+day = "Tag"
+tool = "Werkzeug"
+source = "Quelle"
+calls = "Aufrufe"
+errors = "Fehler"
+none = "Keine Aufrufe in den letzten 7 Tagen."
+
+# Die letzten Aufrufe, nur mit [server] log_queries.
+[log.calls]
+title = "Aufrufe"
+help = "Die letzten Werkzeugaufrufe des MCP-Servers, neueste zuerst: wer welches Werkzeug mit welchen Argumenten aufgerufen hat, wie es ausging, wie viele Einträge es lieferte und wie lange es dauerte. Ergebnisse stehen nicht im Log. „Aktualisieren“ lädt die Zeilen neu, mit den Filtern, wie sie gerade eingestellt sind."
+
+[log.filter]
+user = "Nutzer"
+tool = "Werkzeug"
+outcome = "Ergebnis"
+any = "alle"
+apply = "Filtern"
+reset = "Zurücksetzen"
+
+# Ein Ergebnis des Aufruf-Logs in Worten; ein anderes wird gezeigt, wie es ist.
+[log.outcome]
+ok = "ok"
+pending = "als Auftrag weitergeführt"
+error = "Fehler"
+cancelled = "abgebrochen"
+
+[log.list]
+time = "Zeit"
+user = "Nutzer"
+token = "Token"
+tool = "Werkzeug"
+args = "Argumente"
+outcome = "Ergebnis"
+items = "Anzahl"
+ms = "Dauer"
+duration = "{ms} ms"
+none = "Noch keine Aufrufe."
+no_match = "Kein Aufruf passt zum Filter."
+# Das Log ist da, aber nicht lesbar (Rechte, keine Datei).
+unreadable = "Das Log der Aufrufe ist nicht lesbar; prüfe die Rechte von logs/calls.jsonl."
+listed = "Die neuesten {shown} von {matched} passenden Aufrufen."
+
+# „Prüfen“ auf der Seite Quellen und in ihren Formularen, und das Panel der Prüfung (_check.html):
+# der Kopf mit dem, was geprüft wird, dem Zustand und der Startzeit, darunter die Ausgabe.
+[check]
+button = "Prüfen"
+button_title = "Probiert die Einstellung jetzt im laufenden Thalamus aus; das Ergebnis steht oben auf der Seite."
+title = "Prüfen: {what}"
+started = "gestartet {time}"
+output = "Ausgabe"
+
+[check.state]
+running = "läuft"
+ok = "bestanden"
+warn = "bestanden mit Warnungen"
+fail = "fehlgeschlagen"
+
+# Die Seite des Menüpunkts „Spine“, wenn er Spine nicht öffnen kann (spine.html).
+[spine]
+title = "Spine"
+not_installed = "Spine ist nicht installiert."
+not_running = "Spine läuft nicht – starte es über seine Verknüpfung."
+
+# Eine Anfrage, die der Wächter oder die Start-URL abgelehnt hat (forbidden.html).
+[forbidden]
+title = "Abgelehnt"
+heading = "Diese Anfrage nimmt Thalamus nicht an"
+text = "Thalamus lässt sich nur über seine eigenen Seiten bedienen. Öffne es mit thalamus app."
+
+[forbidden.reasons]
+host = "Sie ging nicht an die Adresse von Thalamus, sondern an einen anderen Namen."
+origin = "Sie kam nicht von einer Seite der App. Eine fremde Webseite darf Thalamus nicht bedienen; es wurde nichts geändert."
+key = "Der Schlüssel im Aufruf passt nicht zu diesem Start von Thalamus."
+
+# Die Seite einer Anfrage ohne das Cookie dieses Starts (locked.html).
+[locked]
+title = "Gesperrt"
+heading = "Bitte mit thalamus app öffnen"
+text = "Starte thalamus app noch einmal: Es öffnet diese Seite mit ihrem Schlüssel. Thalamus lässt nur Aufrufe mit diesem Schlüssel zu, damit fremde Webseiten im selben Browser es weder lesen noch bedienen können."
+
+# Die Seite nach dem Beenden (bye.html).
+[bye]
+title = "Beendet"
+heading = "Thalamus ist beendet."
+text = "Du kannst den Tab schließen. Über Thalamus verbundene Clients sind getrennt, bis es wieder läuft."
+
+# Die Hilfezeile jedes Felds im Teil „Erweitert“ einer Quelle und in den Formularen [semantic] und [search_all],
+# nach Art der Quelle bzw. Abschnitt und dem Schlüssel des Felds (fields.py; verschachtelte als explore.timeout).
+# `x` in Backticks erscheint als Code.
+[fields.wiki]
+pull_ttl = "Wie lange das geholte Repository aktuell bleibt, bevor ein Aufruf es neu holt; 0 = vor jedem Aufruf holen."
+smoke_query = "Suchanfrage des Smoke-Tests; sie muss mindestens eine Seite finden."
+ignore = "Glob-Muster der Seiten, die weder indexiert noch gelistet noch geschrieben werden."
+max_changes = "Höchstzahl der Seitenänderungen in einem Schreibaufruf."
+max_page_kb = "Höchstgröße in KB einer geänderten Seite nach der Änderung."
+
+[fields.hindsight]
+smoke_query = "Recall-Anfrage, die der Smoke-Test gegen die Bank stellt."
+timeout = "Zeitlimit für Recalls, die Seiten-Werkzeuge und die Vertragsprüfung."
+reflect_timeout = "Zeitlimit eines Reflect."
+sources_max_tokens = "Token-Limit der Quell-Fakten, die ein Recall mit sources liefert."
+drift_check_interval = "Wie oft die Quelle höchstens prüft, ob die Werkzeuge von Hindsight noch passen."
+explore.reflect_budget = "Hindsight-Budget des orientierenden Reflect."
+explore.reflect_max_tokens = "Token-Limit der Antwort des orientierenden Reflect."
+explore.max_followups = "Höchstzahl der Folge-Recalls, die der Reflect vorschlagen darf."
+explore.followup_budget = "Hindsight-Budget jedes Folge-Recalls."
+explore.prefer_observations = "Welt-Fakten weglassen, die eine Beobachtung schon wiedergibt."
+explore.timeout = "Zeitlimit des orientierenden Reflect eines Explore; seine Folge-Recalls nutzen das Zeitlimit der Quelle."
+
+[fields.lightrag]
+timeout = "Zeitlimit für Suchen, Dokumentlisten und die Vertragsprüfung."
+ask_timeout = "Zeitlimit einer Frage, die das LLM von LightRAG selbst beantwortet."
+max_tokens = "Standard-Token-Budget eines Suchergebnisses."
+smoke_query = "Suchanfrage des Smoke-Tests; sie muss etwas finden."
+drift_check_interval = "Wie oft die Quelle höchstens prüft, ob die API von LightRAG noch passt."
+
+[fields.semantic]
+embed_url = "Der volle Endpunkt, an den so gepostet wird, wie er dasteht: TEI oder LiteLLM `.../v1/embeddings`, OpenAI-Embeddings-API."
+embed_model = "Geht als `model` in jeder Embed-Anfrage mit und ist der Modellteil des Cache-Schlüssels; leer (TEI): das Modell, das der Server bei einer Probe nennt, einmal je Prozess."
+embed_token_env = "API-Schlüssel des Embedding-Servers (LiteLLM); geht als Bearer nur an embed_url, nie an rerank_url."
+embed_max_chars = "Jeder Text wird vor dem Embedding darauf gekürzt: Über die OpenAI-API kann man den Server nicht kürzen lassen. 8000 Zeichen passen für Modelle mit 8k Token (bge-m3, text-embedding-3); senk es für einen kleineren Kontext (512 Token: etwa 1000)."
+rerank_url = "Der volle Endpunkt, an den so gepostet wird, wie er dasteht: llama-server oder LiteLLM `.../v1/rerank`, Cohere-/Jina-API."
+rerank_model = "Geht als `model` in jeder Rerank-Anfrage mit: LiteLLM/vLLM leiten danach weiter; leer für einen llama-server mit einem Modell."
+rerank_token_env = "API-Schlüssel des Rerankers (llama-server --api-key); geht als Bearer nur an rerank_url, nie an embed_url."
+batch_size = "= max_client_batch_size von TEI; der Reranker bekommt dieselben Stücke."
+max_concurrent = "Gleichzeitige Anfragen je Endpunkt für die ganze App (alle Wikis und memory_search_all zusammen); wartende Suchanfragen kommen vor der Einbettung im Hintergrund dran."
+query_timeout = "Jede Embed- und Rerank-Anfrage einer Wiki-Suche."
+index_timeout = "Jede Embed-Anfrage (ein Stück von batch_size Texten), während ein Wiki seinen Index füllt; die Wartezeit auf einen freien Platz zählt nicht mit."
+rerank_candidates = "FTS-Top N/2 plus Vektor-Top N/2. Die Standardwerte passen zum jetzigen CPU-Reranker (~0,65 ms je Token): 20 × 1000 Zeichen ≈ 3 s. Mit einem schnelleren Reranker beide erhöhen."
+rerank_max_chars = "Jeder Kandidatentext wird auf diese Länge gekürzt. Die Standardwerte passen zum jetzigen CPU-Reranker (~0,65 ms je Token): 20 × 1000 Zeichen ≈ 3 s. Mit einem schnelleren Reranker beide erhöhen."
+
+[fields.server]
+name = "Der Name des MCP-Servers, den die Clients sehen (und den die Snippets unter Zugänge eintragen)."
+host = "127.0.0.1: nur dieser Rechner. 0.0.0.0: /mcp auch von anderen Rechnern und aus Containern; die Seiten der App antworten weiter nur auf 127.0.0.1."
+port = "Der Port der App und von /mcp; die Clients kennen ihn, ein belegter Port ist ein Startfehler."
+public_host = "Die Adresse, unter der Clients diesen Rechner erreichen (z. B. myhost.local oder 192.0.2.10); die Snippets unter Zugänge setzen sie statt 127.0.0.1 ein. Leer: 127.0.0.1. Ohne http:// und ohne Port."
+job_ttl = "So lange bleibt das Ergebnis eines fertigen Jobs abrufbar."
+max_running_jobs = "Laufende Jobs je Client."
+max_jobs = "Jobs je Client; darüber fällt der älteste fertige weg. Mindestens max_running_jobs."
+log_queries = "Wer was gefragt hat: Benutzer, Token und Argumente im Aufruf-Log, fremde Texte (Fehler von Upstreams, git-Ausgaben) im App-Log. Wirkt sofort."
+
+[fields.search_all]
+purpose = "Von Hand gepflegt wie der Zweck einer Quelle: die Werkzeugbeschreibung und die Anweisungen von memory_search_all."
+timeout = "Je Quelle; Hindsight und LightRAG ranken intern selbst."
+rerank_timeout = "Das gemeinsame Reranking (~64 Texte statt der 20 der Wiki-Suche)."
+rerank_texts = "Texte je gemeinsamem Reranking; senk es für einen langsamen Reranker."
+source_min_score = "Leer: reine Reihenfolge nach Score. Gesetzt: Nach dem gemeinsamen Reranking kommt jede Quelle, die geantwortet hat, aber keinen Treffer unter den `limit` Ergebnissen hat, mit ihrem besten Treffer hinein, wenn er mindestens so viel erreicht (er ersetzt das niedrigste Ergebnis einer Quelle mit mehreren). Ohne Grenzen: Die Skalen der Reranker unterscheiden sich (0–1 bei bge-reranker-v2-m3 über vLLM/LiteLLM, sonst roh)."

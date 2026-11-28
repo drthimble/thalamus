@@ -8,11 +8,11 @@ import pytest
 from fake_tei import FakeTei, count_matches
 from fakes import FakeSource, HitSource, app
 
-from knowledge_proxy.core.auth import CLIENT
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.envelope import Item, Notice, Trust
-from knowledge_proxy.core.search_all import (
-    SCOPE,
+from thalamus.core.access import GRANT, Grant
+from thalamus.core.config import ConfigError
+from thalamus.core.envelope import Item, Notice, Trust
+from thalamus.core.search_all import (
+    DEFAULT_PURPOSE,
     TOOL,
     SearchAll,
     SearchAllConfig,
@@ -24,11 +24,11 @@ from knowledge_proxy.core.search_all import (
     query_words,
     windows,
 )
-from knowledge_proxy.core.semantic import SemanticConfig, TeiClient
-from knowledge_proxy.core.source import SourceError
+from thalamus.core.semantic import SemanticConfig, TeiClient
+from thalamus.core.source import SourceError
 
 
-SCOPES = {"laptop": frozenset({"alpha:read", "beta:read", "gamma:read", SCOPE}), "hermes": frozenset({"alpha:read"})}
+READS = {"laptop": {"alpha", "beta", "gamma"}, "hermes": {"alpha"}}  # the sources each client may read
 
 
 @pytest.fixture
@@ -48,7 +48,7 @@ async def make(reranker):
         tei = TeiClient(semantic, transport=httpx2.MockTransport(reranker.handler))
         made.append(tei)
         settings = SearchAllConfig(**{"purpose": "Everything.", **config})
-        return SearchAll(settings, list(sources), tei, lambda client: SCOPES.get(client, frozenset()))
+        return SearchAll(settings, list(sources), tei)
 
     yield build
     for tei in made:
@@ -56,11 +56,13 @@ async def make(reranker):
 
 
 async def run(search_all, query="apple tree", client="laptop", **kwargs):
-    token = CLIENT.set(client)
+    """Searches with the rights of `client` in READS (none for an unknown one); `client=None`: no rights at all."""
+    grant = None if client is None else Grant(frozenset(READS.get(client, ())), frozenset(), frozenset())
+    token = GRANT.set(grant)
     try:
         return await search_all.search(query, **kwargs)
     finally:
-        CLIENT.reset(token)
+        GRANT.reset(token)
 
 
 def texts(envelope):
@@ -106,7 +108,7 @@ def test_sources_with_search_hits_are_searchable():
 
 
 async def test_only_readable_sources_are_asked_and_named(make, caplog):
-    caplog.set_level("INFO", logger="knowledge_proxy.core.search_all")
+    caplog.set_level("INFO", logger="thalamus.core.search_all")
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
     beta = HitSource("beta", Trust.CONVERSATIONAL, error=SourceError("beta is down"))
     result = await run(make(alpha, beta), client="hermes")
@@ -127,8 +129,8 @@ async def test_max_trust_leaves_out_less_trustworthy_sources(make):
     ("client", "max_trust", "message"),
     [
         (None, 4, "memory_search_all needs a client identity"),
-        ("nobody", 4, "no sources to search (check max_trust and this client's scopes)"),
-        ("laptop", 1, "no sources to search (check max_trust and this client's scopes)"),
+        ("nobody", 4, "no sources to search (check max_trust and your rights)"),
+        ("laptop", 1, "no sources to search (check max_trust and your rights)"),
     ],
 )
 async def test_nothing_to_search_is_an_error(make, client, max_trust, message):
@@ -407,14 +409,21 @@ async def test_source_errors_warnings_and_stale_are_passed_on(make):
     beta = HitSource("beta", Trust.CONVERSATIONAL, error=SourceError("hindsight recall failed (upstream error)"))
     result = await run(make(alpha, beta))
     assert result.stale and result.items == []
-    assert [(w.code, w.message) for w in result.warnings] == [
-        ("upstream_drift", "alpha: update due"),
-        ("source_failed", "beta: hindsight recall failed (upstream error)"),
+    assert [(w.code, w.message, w.source) for w in result.warnings] == [
+        ("upstream_drift", "alpha: update due", "alpha"),
+        ("source_failed", "beta: hindsight recall failed (upstream error)", "beta"),
     ]
 
 
+async def test_a_hit_cannot_name_another_source(make):
+    """`meta.source` is what fetch_result filters a job's hits by: the source's own name wins over the item's."""
+    beta = HitSource("beta", items=[Item(ref="b", content="match", meta={"source": "alpha"})])
+    result = await run(make(beta))
+    assert texts(result) == [("beta", "match")]
+
+
 async def test_the_log_line_names_times_and_hits_without_the_query(make, caplog):
-    caplog.set_level("INFO", logger="knowledge_proxy.core.search_all")
+    caplog.set_level("INFO", logger="thalamus.core.search_all")
     alpha = HitSource("alpha", items=[Item(ref="a", content="match")])
     await run(make(alpha), query="secret question")
     assert "alpha" in caplog.text and "1 hits" in caplog.text and "rerank 1 texts" in caplog.text
@@ -423,7 +432,7 @@ async def test_the_log_line_names_times_and_hits_without_the_query(make, caplog)
 
 async def test_capability_name_scope_timeout_and_description(make):
     cap = make(HitSource("alpha"), timeout="20s", rerank_timeout="15s").capability()
-    assert (cap.name, cap.scope, cap.timeout) == ("memory_search_all", "memory:read", 40)
+    assert (cap.name, cap.scope, cap.timeout) == ("memory_search_all", "", 40)  # no scope: any reader gets it
     assert "updated" in cap.description and "indexed" in cap.description and "max_trust" in cap.description
 
 
@@ -432,10 +441,15 @@ SEMANTIC = {"embed_url": "http://tei:1", "rerank_url": "http://llama:2"}
 
 async def test_build_search_all_takes_the_searchable_sources(tmp_path):
     no_section = app(tmp_path, semantic=SEMANTIC)
-    assert build_search_all(no_section, [HitSource("alpha")], SCOPES.get) is None  # no [search_all]
+    assert build_search_all(no_section, [HitSource("alpha")]) is None  # no [search_all]
     with_section = app(tmp_path, semantic=SEMANTIC, search_all={"purpose": "All."})
-    built = build_search_all(with_section, [HitSource("alpha"), FakeSource("beta")], SCOPES.get)
+    built = build_search_all(with_section, [HitSource("alpha"), FakeSource("beta")])
     assert [s.name for s in built.sources] == ["alpha"]  # FakeSource has no search_hits
+    await built.close()
+    built = build_search_all(app(tmp_path, semantic=SEMANTIC, search_all={}), [HitSource("alpha")])
+    assert built.purpose == DEFAULT_PURPOSE  # an empty section takes the default purpose
+    await built.close()
+    built = build_search_all(with_section, [HitSource("alpha")])
     config = built.config
     assert (built.purpose, config.timeout, config.rerank_timeout, config.rerank_texts, config.source_min_score) == (
         "All.",
@@ -452,7 +466,7 @@ async def test_build_search_all_takes_the_searchable_sources(tmp_path):
     ("section", "semantic", "names", "needle"),
     [
         ({"purpose": "All."}, None, [], "[search_all] needs [semantic] (the common reranker)"),
-        ({}, SEMANTIC, [], "[search_all]: "),  # purpose is required
+        ({"purpose": ""}, SEMANTIC, [], "[search_all]: "),  # an empty purpose is no purpose
         ({"purpose": "All.", "rerank_texts": 0}, SEMANTIC, [], "[search_all]: "),
         ({"purpose": "All.", "timeout": "0s"}, SEMANTIC, [], "[search_all]: "),
         ({"purpose": "All.", "extra": 1}, SEMANTIC, [], "[search_all]: "),
@@ -462,5 +476,5 @@ async def test_build_search_all_takes_the_searchable_sources(tmp_path):
 def test_build_search_all_rejects(tmp_path, section, semantic, names, needle):
     config = app(tmp_path, semantic=semantic, search_all=section)
     with pytest.raises(ConfigError) as exc:
-        build_search_all(config, [HitSource(n) for n in names], SCOPES.get)
+        build_search_all(config, [HitSource(n) for n in names])
     assert needle in str(exc.value)

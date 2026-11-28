@@ -1,0 +1,22 @@
+{# The rows of the table of calls on the page Log (log.html; only with [server] log_queries),
+   also alone for htmx's "Refresh" (GET /log/rows): a call each (`view.rows`: web.log.CallRow),
+   newest first; an outcome with a text (`outcomes`) in words, a failure with its class name; the
+   arguments as JSON text, cut short. Without a row one says why: the log cannot be read, no call
+   yet, or none matches the filters. More matching calls than rows: the last row says how many. #}
+{% for row in view.rows %}
+<tr data-call>
+  <td>{{ row.time|local_time(seconds=true) }}</td>
+  <td><b>{{ row.user }}</b></td>
+  <td class="minor">{{ row.token }}</td>
+  <td>{{ row.tool }}</td>
+  <td class="title">{% if row.args %}<code>{{ row.args }}</code>{% endif %}</td>
+  <td>{% if row.outcome in outcomes %}{% set text = "log.outcome." ~ row.outcome %}{{ t(text) }}{% else %}{{ row.outcome }}{% endif %}{% if row.error %} · {{ row.error }}{% endif %}</td>
+  <td>{{ row.items }}</td>
+  <td>{% if row.ms %}{{ t("log.list.duration", ms=row.ms) }}{% endif %}</td>
+</tr>
+{% else %}
+<tr><td class="title" colspan="8">{% if view.unreadable %}{{ t("log.list.unreadable") }}{% elif view.read %}{{ t("log.list.no_match") }}{% else %}{{ t("log.list.none") }}{% endif %}</td></tr>
+{% endfor %}
+{% if view.matched > view.rows|length %}
+<tr><td class="title" colspan="8">{{ t("log.list.listed", shown=view.rows|length, matched=view.matched) }}</td></tr>
+{% endif %}

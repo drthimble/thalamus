@@ -1,0 +1,18 @@
+{# The row of Spine on the overview's card Companion apps (overview.companions), as Spine's row of
+   Thalamus: its name and purpose, then by `row` one sentence and its button: not_installed (none),
+   starting (none; the row loads itself again every second), running ("Open ↗", GET /spine in a
+   new tab), not_running and failed ("Start", POST /overview/spine/start; failed also shows
+   `reason`, what the start wrote to logs/spine.log, or that it wrote nothing). No "Stop": Spine
+   is the base. #}
+<div class="row" data-companion="spine" data-state="{{ row }}"{% if row == "starting" %} hx-get="/overview/companions" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <img class="app-logo" src="/static/spine-favicon.svg" alt="">
+  <div class="grow">
+    <div class="t"><b>Spine</b>: {{ t("overview.companions.spine") }}</div>
+    {% set key = "overview.companions.state." ~ row %}
+    <div class="d{% if row == 'failed' %} err{% endif %}">{{ t(key) }}</div>
+    {% if row == "failed" %}{% if reason %}<pre class="tail">{{ reason }}</pre>{% else %}<div class="d">{{ t("overview.companions.no_output") }}</div>{% endif %}{% endif %}
+  </div>
+  {% if row == "running" %}<a class="btn plain small" href="/spine" target="_blank" rel="noreferrer">{{ t("overview.companions.open") }}</a>
+  {% elif row in ("not_running", "failed") %}<form method="post" action="/overview/spine/start"><button class="btn plain small" type="submit">{{ t("overview.companions.start") }}</button></form>
+  {% endif %}
+</div>

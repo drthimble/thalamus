@@ -4,10 +4,11 @@ from types import SimpleNamespace
 
 import pytest
 
-from knowledge_proxy.core.drift import load_lock
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.hindsight import LOCK_PATH
-from knowledge_proxy.sources.hindsight.upstream import HindsightUpstream, _http_client, _payload
+from thalamus.core.drift import load_lock
+from thalamus.core.privacy import set_log_queries
+from thalamus.core.source import SourceError
+from thalamus.sources.hindsight import LOCK_PATH
+from thalamus.sources.hindsight.upstream import HindsightUpstream, _http_client, _payload
 
 
 async def test_call_returns_payload_and_sends_only_own_token(hindsight_server):
@@ -35,20 +36,35 @@ def test_http_client_follows_no_redirects_and_ignores_the_environment():
     assert client.trust_env is False
 
 
-@pytest.mark.parametrize(
+UPSTREAM_ERRORS = pytest.mark.parametrize(
     "options,detail",
-    [({"fail_recall": True}, "recall exploded"), ({"raise_recall": True}, "postgres://")],
+    [({"fail_recall": True}, "recall exploded"), ({"raise_recall": True}, "q_secret")],
     ids=["error-field", "is-error"],
 )
+
+
+@UPSTREAM_ERRORS
 async def test_upstream_errors_become_generic_source_errors(hindsight_server, caplog, options, detail):
     caplog.set_level(logging.INFO)
+    set_log_queries(True)
     url, _ = await hindsight_server(**options)
     with pytest.raises(SourceError) as exc:
         await HindsightUpstream(url, "UPSTREAM-SECRET", 5.0).call("recall", {"query": "q"}, timeout=5.0)
     assert str(exc.value) == "hindsight recall failed (upstream error)"
     assert detail not in str(exc.value)
-    assert detail in caplog.text  # the upstream text goes to the log ...
-    assert "UPSTREAM-SECRET" not in caplog.text  # ... the token never
+    assert "UPSTREAM-SECRET" not in caplog.text  # not even with the switch
+
+
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+@UPSTREAM_ERRORS
+async def test_upstream_error_text_not_logged_without_switch(hindsight_server, own_log, options, detail, on):
+    set_log_queries(on)
+    url, _ = await hindsight_server(**options)
+    with pytest.raises(SourceError):
+        await HindsightUpstream(url, "t", 5.0).call("recall", {"query": "q"}, timeout=5.0)
+    text = own_log()
+    assert "hindsight recall" in text and "SourceError" not in text
+    assert (detail in text) is on  # Hindsight's own text only with `[server] log_queries`
 
 
 async def test_unreachable_upstream_raises_source_error(caplog):

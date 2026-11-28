@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-from knowledge_proxy.sources.wiki.schema.model import ValidateError, load_schema
+from thalamus.sources.wiki.schema.model import ValidateError, load_schema
 
 SCHEMA = """
 base = 1

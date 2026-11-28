@@ -3,10 +3,10 @@ from datetime import date
 
 import pytest
 
-from knowledge_proxy.sources.wiki.page import parse_page
-from knowledge_proxy.sources.wiki.pages import load_pages
-from knowledge_proxy.sources.wiki.schema.model import WikiSchema
-from knowledge_proxy.sources.wiki.schema.rules import (
+from thalamus.sources.wiki.page import parse_page
+from thalamus.sources.wiki.pages import load_pages
+from thalamus.sources.wiki.schema.model import WikiSchema
+from thalamus.sources.wiki.schema.rules import (
     PAGE_RULES,
     RULE_CODES,
     Repo,

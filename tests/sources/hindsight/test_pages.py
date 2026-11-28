@@ -1,8 +1,8 @@
 import pytest
 from fake_hindsight import DEFAULT_PAGES, DEFAULT_TREE, default_page_hits
 
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.hindsight.pages import hit_items, page_item, tree_items
+from thalamus.core.source import SourceError
+from thalamus.sources.hindsight.pages import hit_items, page_item, tree_items
 
 
 def test_tree_items_flatten_pages_with_folder_path():

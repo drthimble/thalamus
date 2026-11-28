@@ -4,7 +4,7 @@ from datetime import date
 
 import pytest
 
-from knowledge_proxy.sources.wiki.schema import (
+from thalamus.sources.wiki.schema import (
     Issue,
     ValidateError,
     format_json,

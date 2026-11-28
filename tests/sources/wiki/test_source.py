@@ -1,28 +1,31 @@
 import asyncio
+import shutil
 
 import pytest
 from fakes import FakeForge, app, serve
 from fastmcp.utilities.tests import asgi_client
 
-from knowledge_proxy.core.config import ConfigError
-from knowledge_proxy.core.drift import HasContract
-from knowledge_proxy.core.registry import build_sources
-from knowledge_proxy.core.search_all import Searchable
-from knowledge_proxy.core.source import Source, SourceError
-from knowledge_proxy.sources.wiki import WikiSource, build
-from knowledge_proxy.sources.wiki.forge import ForgejoForge
-from knowledge_proxy.sources.wiki.repo import auth_header
-from knowledge_proxy.sources.wiki.write import IDENTITY
+from thalamus.core.config import ConfigError
+from thalamus.core.drift import HasContract
+from thalamus.core.registry import build_source
+from thalamus.core.resolve import SourceSpec
+from thalamus.core.search_all import Searchable
+from thalamus.core.source import Source, SourceError, SourceStatus, cancel, source_status
+from thalamus.sources.wiki import WikiSource, build
+from thalamus.sources.wiki.forge import ForgejoForge
+from thalamus.sources.wiki.repo import auth_header
+from thalamus.sources.wiki.write import IDENTITY
 
 WEB = "https://git.example/tc/facts/src/branch/main/"
 API = "https://git.example/api/v1/repos/tc/facts"
-PR_ONLY = {"mode": "pr_only", "token_env": "KP_TEST_WIKI_TOKEN", "forge": {"type": "forgejo", "api_url": API}}
+FORGE = {"type": "forgejo", "api_url": API}
+PR_ONLY = {"mode": "pr_only", "token_env": "KP_TEST_WIKI_TOKEN"}
 DIRECT = {"mode": "direct_write", "trust": "unverified", "token_env": "KP_TEST_WIKI_TOKEN"}
 BROKEN = "---\ntype: fact\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
 
 
 def section(url, **extra):
-    return {"type": "wiki", "purpose": "Curated facts.", "repo_url": url, "web_url": WEB, **extra}
+    return {"purpose": "Curated facts.", "repo_url": url, "page_url": WEB, "forge": FORGE, **extra}
 
 
 def make_source(remote, tmp_path, url=None, semantic=None, **extra) -> WikiSource:
@@ -110,18 +113,25 @@ def test_build_gives_writes_their_own_clone(remote, tmp_path, monkeypatch):
     assert make_source(remote, tmp_path).writer is None and make_source(remote, tmp_path).forge is None
 
 
+def test_build_makes_no_forge_for_a_forge_without_pull_requests(remote, tmp_path, monkeypatch):
+    monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
+    gitlab = {"type": "gitlab", "api_url": "https://git.example/api/v4/projects/tc%2Ffacts"}
+    source = make_source(remote, tmp_path, forge=gitlab, **DIRECT)
+    assert source.writer is not None and source.forge is None and source.writer.forge is None
+
+
 def test_build_rejects_invalid_sections(remote, tmp_path):
     with pytest.raises(ConfigError) as exc:
-        make_source(remote, tmp_path, web_url="nope")
-    assert "source 'facts_wiki'" in str(exc.value) and "web_url" in str(exc.value)
+        make_source(remote, tmp_path, page_url="nope")
+    assert "source 'facts_wiki'" in str(exc.value) and "page_url" in str(exc.value)
     with pytest.raises(ConfigError) as exc:
         make_source(remote, tmp_path, semantic={"embed_url": "http://tei:1"})
     assert "[semantic]" in str(exc.value) and "rerank_url" in str(exc.value)
 
 
 def test_registry_knows_wiki(remote, tmp_path):
-    raw = section(remote.url)
-    assert [type(s).__name__ for s in build_sources(app(tmp_path / "data", {"facts_wiki": raw}))] == ["WikiSource"]
+    spec = SourceSpec("facts_wiki", "wiki", section(remote.url), None, "f")
+    assert type(build_source(spec, app(tmp_path / "data"))).__name__ == "WikiSource"
 
 
 async def test_refresh_rebuilds_only_on_a_new_head(remote, tmp_path):
@@ -195,6 +205,52 @@ async def test_stop_cancels_the_warm_up_and_closes_tei(remote, tmp_path, make_se
     assert source.semantic._task is None  # stopped: a later refresh starts no fill
 
 
+async def until_locked(lock: asyncio.Lock) -> None:
+    async with asyncio.timeout(5):
+        while not lock.locked():
+            await asyncio.sleep(0)
+
+
+async def test_stop_waits_for_the_sync_in_flight(remote, tmp_path):
+    """stop() returns only when the instance no longer touches its folder: a successor may start there at once."""
+    first = make_source(remote, tmp_path)
+    await first.start()
+    await until_locked(first.mirror._lock)  # the warm-up clones now
+    await first.stop()
+    assert not first.mirror._lock.locked()
+    assert first.mirror.error is None and first.mirror.head is not None  # its clone ran to its end, undisturbed
+    second = make_source(remote, tmp_path)  # the same data folder
+    await second.start()
+    await second._task
+    assert second.mirror.error is None and second.mirror.head == remote.git("rev-parse", "HEAD").strip()
+    await second.stop()
+
+
+async def test_stop_waits_for_the_write_clone_and_a_write_in_flight(remote, tmp_path, monkeypatch):
+    monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
+    source = make_source(remote, tmp_path, **DIRECT)
+    writer = source.writer
+    syncing = asyncio.create_task(writer.clone.ensure())
+    await until_locked(writer.clone._lock)
+    await cancel(syncing)  # its caller gave up; the sync runs on
+    entered, release = asyncio.Event(), asyncio.Event()
+
+    async def write_in_flight():  # as a write whose caller gave up holds the writer's lock to its end
+        async with writer._lock:
+            entered.set()
+            await release.wait()
+
+    writing = asyncio.create_task(write_in_flight())
+    await entered.wait()
+    stopping = asyncio.create_task(source.stop())
+    await asyncio.sleep(0.05)
+    assert not stopping.done()
+    release.set()
+    await stopping
+    await writing
+    assert not writer.clone._lock.locked() and writer.clone.head is not None
+
+
 async def test_answers_carry_the_check_notice_after_the_background_check(v2_remote, tmp_path):
     v2_remote.commit("break", {"broken.md": BROKEN})
     source = make_source(v2_remote, tmp_path)
@@ -217,7 +273,58 @@ async def test_a_failed_warm_up_is_logged_not_raised(remote, tmp_path, caplog):
     await source.start()
     await source._task  # does not raise
     await source.stop()
-    assert "facts_wiki: warm-up failed: SourceError('facts_wiki is unavailable" in caplog.text
+    assert "facts_wiki: warm-up failed: SourceError" in caplog.text
+    assert "is unavailable" not in caplog.text  # a SourceError's text may quote values: only with log_queries
+
+
+async def test_wiki_status_after_failed_warm_up(remote, tmp_path):
+    missing = tmp_path / "missing.git"
+    source = make_source(remote, tmp_path, url=missing.as_uri(), pull_ttl="0s")
+    await source.start()
+    await source._task
+    assert await source_status(source) == SourceStatus("error", "facts_wiki is unavailable (no successful sync yet)")
+    shutil.copytree(remote.bare, missing)
+    await source.refresh()  # a later tool call syncs: the warm-up's error is gone
+    assert await source_status(source) == SourceStatus("ready")
+    await source.stop()
+
+
+async def test_wiki_status_ready_after_warm_up(remote, tmp_path):
+    source = make_source(remote, tmp_path)
+    await source.start()
+    assert await source_status(source) == SourceStatus("warming")  # the clone runs in the background
+    await source._task
+    assert await source_status(source) == SourceStatus("ready")
+    await source.stop()
+
+
+async def test_wiki_status_reports_the_check(v2_remote, tmp_path):
+    v2_remote.commit("break", {"broken.md": BROKEN})
+    source = make_source(v2_remote, tmp_path, pull_ttl="0s")
+    await source.start()
+    await source._task
+    assert await source_status(source) == SourceStatus("ready")  # no check has finished yet
+    await source.check._task
+    assert await source_status(source) == SourceStatus("error", "check: 1 errors")
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    await source.refresh()
+    assert await source_status(source) == SourceStatus("error", "check: 1 errors")  # the last finished result
+    await source.check._task
+    status = await source_status(source)
+    assert status.state == "error" and status.detail.startswith("check could not run: wiki-schema.toml: ")
+    await source.stop()
+
+
+async def test_wiki_status_after_stop_starts_nothing(remote, tmp_path):
+    source = make_source(remote, tmp_path, pull_ttl="0s")
+    await source.start()
+    await source._task
+    await source.stop()
+    remote.commit("add a page", {"homelab/dns.md": "# DNS\n\n## Resolver\nunbound\n"})
+    await source.refresh()  # stopped: kicks no check, so no result belongs to the new HEAD
+    assert source.check._task is None
+    assert await source_status(source) == SourceStatus("ready")
+    assert source.check._task is None  # no examine() on a folder a successor may already use
 
 
 async def test_smoke_ok_without_start(remote, tmp_path, make_semantic):
@@ -273,12 +380,12 @@ async def test_smoke_checks_the_forge(remote, tmp_path):
 
 async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
     source = make_source(remote, tmp_path)
-    mcp = serve([source], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki:read"], "other": []})
-    async with asgi_client(mcp, auth="tok-other") as client:
-        assert await client.list_tools() == []
-    async with asgi_client(mcp, auth="tok-hermes") as client:
-        tools = {t.name: t for t in await client.list_tools()}
-        result = await client.call_tool("facts_wiki_search", {"query": "Sauerteig"})
+    async with serve([source], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki"], "other": []}) as mcp:
+        async with asgi_client(mcp, auth="tok-other") as client:
+            assert await client.list_tools() == []
+        async with asgi_client(mcp, auth="tok-hermes") as client:
+            tools = {t.name: t for t in await client.list_tools()}
+            result = await client.call_tool("facts_wiki_search", {"query": "Sauerteig"})
     assert sorted(tools) == [
         "facts_wiki_check", "facts_wiki_history", "facts_wiki_list", "facts_wiki_read", "facts_wiki_search",
     ]
@@ -291,8 +398,8 @@ async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
 @pytest.mark.usefixtures("utc_tz")
 async def test_history_and_check_through_the_mcp_server(history_remote, tmp_path):
     short = {key: commit[:10] for key, commit in history_remote.ids.items()}
-    mcp = serve([make_source(history_remote, tmp_path)], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki:read"]})
-    async with asgi_client(mcp, auth="tok-hermes") as client:
+    served = serve([make_source(history_remote, tmp_path)], tmp_path / "calls.jsonl", {"hermes": ["facts_wiki"]})
+    async with served as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         # H1 (11-01) lies before the window, the merge H7 (11-05) after it; swapped bounds would find nothing
         window = {"path": "howto/guide.md", "since": "2026-11-02", "until": "2026-11-04"}
         page = await client.call_tool("facts_wiki_history", window)

@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 
 import pytest
 
-from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust, worst
+from thalamus.core.envelope import Envelope, Item, Notice, Trust, worst
 
 
 def test_trust_ranks_follow_the_ladder():
@@ -45,7 +45,7 @@ def test_to_dict_shape():
         trust=Trust.CONVERSATIONAL,
         stale=True,
         as_of=ts,
-        warnings=[Notice("upstream_drift", "update due")],
+        warnings=[Notice("upstream_drift", "update due"), Notice("source_failed", "beta: failed", "beta")],
         items=[
             Item(ref="m1", content="c", title="T", url="https://x", synthesized=True, meta={"k": 1}),
             Item(ref="", content="", title="", url=""),
@@ -55,7 +55,10 @@ def test_to_dict_shape():
     assert d["source"] == "hindsight"
     assert d["trust"] == {"level": "conversational", "rank": 3}
     assert d["freshness"] == {"as_of": "2026-10-05T10:12:00+00:00", "stale": True}
-    assert d["warnings"] == [{"code": "upstream_drift", "message": "update due"}]
+    assert d["warnings"] == [  # `source` only where a notice names one
+        {"code": "upstream_drift", "message": "update due"},
+        {"code": "source_failed", "message": "beta: failed", "source": "beta"},
+    ]
     assert d["items"] == [
         {"ref": "m1", "title": "T", "content": "c", "url": "https://x", "synthesized": True, "meta": {"k": 1}},
         {"ref": "", "content": ""},  # like the text form: empty fields and the source's own trust are left out

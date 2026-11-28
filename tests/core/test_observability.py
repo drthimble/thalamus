@@ -5,7 +5,7 @@ import sys
 
 import pytest
 
-from knowledge_proxy.core.observability import CallLog
+from thalamus.core.observability import CallLog, read_all
 
 
 def test_write_appends_json_lines(tmp_path):
@@ -67,3 +67,34 @@ def test_call_log_works_without_fchmod(monkeypatch, tmp_path):
     path = tmp_path / "calls.jsonl"
     CallLog(path).write({"a": 1})
     assert json.loads(path.read_text(encoding="utf-8"))["a"] == 1
+
+
+def _lines(path, entries):
+    path.write_text("".join(json.dumps(entry) + "\n" for entry in entries), encoding="utf-8")
+
+
+def test_read_all_skips_broken_lines(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    path.write_text('{"i": 0}\n{"i": 1, "half\n\n[1, 2]\n"text"\n{"i": 2}\n{"i": 3', encoding="utf-8")
+    assert [e["i"] for e in read_all(path)] == [0, 2]
+
+
+def test_read_all_without_a_file(tmp_path):
+    assert read_all(tmp_path / "calls.jsonl") == []
+    _lines(tmp_path / "calls.jsonl.1", [{"i": 0}])
+    assert read_all(tmp_path / "calls.jsonl") == [{"i": 0}]
+
+
+def test_read_all_reads_what_call_log_writes(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    log = CallLog(path, max_bytes=10, keep=3)
+    for i in range(5):
+        log.write({"i": i})
+    assert [e["i"] for e in read_all(path)] == [3, 4]  # calls.jsonl.1 and calls.jsonl, not the older ones
+
+
+def test_read_all_oldest_first_across_rotation(tmp_path):
+    path = tmp_path / "calls.jsonl"
+    _lines(path.with_name("calls.jsonl.1"), [{"i": 0}, {"i": 1}])
+    path.write_text('{"i": 2}\n{"i": 3, "half\n[1]\n{"i": 4}\n', encoding="utf-8")
+    assert [e["i"] for e in read_all(path)] == [0, 1, 2, 4]

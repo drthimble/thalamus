@@ -1,8 +1,8 @@
 import asyncio
 from array import array
 
-from knowledge_proxy.sources.wiki.index import SectionIndex
-from knowledge_proxy.sources.wiki.semantic import EmbeddingCache, embed_text
+from thalamus.sources.wiki.index import SectionIndex
+from thalamus.sources.wiki.semantic import EmbeddingCache, embed_text
 
 
 async def test_fill_reuses_the_cache(make_semantic, fake_tei, index, tmp_path):
@@ -114,3 +114,22 @@ async def test_stop_cancels_the_fill(make_semantic, fake_tei, index):
     await semantic.stop()
     assert semantic._task is None
     assert semantic.vectors == {}
+
+
+async def test_progress_counts_the_fill_until_every_section_has_its_vector(make_semantic, fake_tei, index):
+    semantic = make_semantic(batch_size=1, max_concurrent=1)
+    assert semantic.progress() is None  # no index yet
+    semantic.use(index)
+    assert semantic.progress() == (0, 0)  # not counted yet
+    total = len({embed_text(p, s) for p, s in index.sections})
+    seen = []
+    embed = semantic.tei.embed
+
+    async def counting(texts, timeout, *, background=False):
+        seen.append(semantic.progress())
+        return await embed(texts, timeout, background=background)
+
+    semantic.tei.embed = counting
+    await semantic.fill(index)
+    assert seen == [(i, total) for i in range(total)]
+    assert semantic.progress() is None

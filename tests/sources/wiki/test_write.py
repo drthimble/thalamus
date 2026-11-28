@@ -12,14 +12,15 @@ from fastmcp.exceptions import ToolError
 from fastmcp.utilities.tests import asgi_client
 from pydantic import ValidationError
 
-from knowledge_proxy.core.auth import CLIENT
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.wiki import build
-from knowledge_proxy.sources.wiki import write as write_module
-from knowledge_proxy.sources.wiki.config import WikiConfig
-from knowledge_proxy.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
-from knowledge_proxy.sources.wiki.schema import MAX_REPORT, Issue, validate_repo
-from knowledge_proxy.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
+from thalamus.core.access import CLIENT
+from thalamus.core.privacy import set_log_queries
+from thalamus.core.source import SourceError
+from thalamus.sources.wiki import build
+from thalamus.sources.wiki import write as write_module
+from thalamus.sources.wiki.config import WikiConfig
+from thalamus.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
+from thalamus.sources.wiki.schema import MAX_REPORT, Issue, validate_repo
+from thalamus.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
 
 
 def page(title: str, body: str = "") -> str:
@@ -164,9 +165,9 @@ CASE_INSENSITIVE = _case_insensitive()
 
 
 def make_writer(remote, tmp_path, mode="pr_only", forge=None, **extra) -> WikiWriter:
-    settings = {"mode": mode, "token_env": "KP_UNUSED_TOKEN"}
-    settings |= {"forge": FORGE} if mode == "pr_only" else {"trust": "unverified"}
-    config = WikiConfig(type="wiki", purpose="Wiki.", repo_url=remote.url, web_url=WEB, **settings | extra)
+    settings = {"purpose": "Wiki.", "repo_url": remote.url, "page_url": WEB, "forge": FORGE}
+    settings |= {"mode": mode, "token_env": "KP_UNUSED_TOKEN"} | ({} if mode == "pr_only" else {"trust": "unverified"})
+    config = WikiConfig(**settings | extra)
     mirror = WikiMirror("wiki", remote.url, "main", tmp_path / "mirror", Git(tmp_path / "home"), config.pull_ttl)
     git = Git(tmp_path / "home", identity=IDENTITY)
     clone = WikiMirror("wiki (write)", remote.url, "main", tmp_path / "wiki.write", git, 0.0)
@@ -349,7 +350,7 @@ async def test_no_writes_without_a_valid_schema(writer, v2_remote, broken):
     assert new_branches(v2_remote) == []
 
 
-MANAGED = "wiki is managed by spine; the proxy does not write to it"
+MANAGED = "wiki is managed by spine; Thalamus does not write to it"
 
 
 def mark_managed(remote) -> None:
@@ -400,7 +401,8 @@ async def test_a_failed_pull_request_names_the_pushed_branch(v2_remote, tmp_path
 
 
 def test_the_pull_request_body_counts_the_findings_it_leaves_out():
-    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, "not linked from any README.md or INDEX.md") for i in range(MAX_REPORT + 3)]
+    unlinked = "not linked from any README.md or INDEX.md"
+    issues = [Issue("INDEX", "warning", f"p{i}.md", 1, unlinked) for i in range(MAX_REPORT + 3)]
     body = write_module._pr_body("", "laptop", ["p0.md"], issues)
     assert f"p{MAX_REPORT - 1}.md" in body and f"p{MAX_REPORT}.md" not in body
     assert "… and 3 more" in body
@@ -479,6 +481,17 @@ async def test_a_branch_that_landed_gets_its_pull_request_although_git_failed(wr
     assert env.items[0].meta["branch"] == branch
 
 
+@pytest.mark.parametrize("on", [False, True], ids=["off", "on"])
+async def test_push_logs_sha_only_without_switch(writer, v2_remote, caplog, on):
+    caplog.set_level(logging.INFO, logger="thalamus.sources.wiki.write")
+    set_log_queries(on)
+    await propose(writer, put("homelab/notes.md", NOTES))
+    [branch] = new_branches(v2_remote)
+    assert refs(v2_remote)[f"refs/heads/{branch}"][:10] in caplog.text
+    assert branch.startswith("thalamus/laptop/")
+    assert ("thalamus/laptop/" in caplog.text) is on  # the branch names client and title
+
+
 def reject_pushes(remote):
     hook = remote.bare / "hooks" / "pre-receive"  # stands in for branch protection
     hook.write_text("#!/bin/sh\nexit 1\n")
@@ -520,7 +533,7 @@ async def test_concurrent_writes_take_turns(direct, v2_remote):
 
 
 async def test_a_write_finishes_after_its_caller_gave_up(direct, v2_remote, caplog):
-    caplog.set_level(logging.INFO, logger="knowledge_proxy.sources.wiki.write")
+    caplog.set_level(logging.INFO, logger="thalamus.sources.wiki.write")
     CLIENT.set("laptop")
     caller = asyncio.create_task(direct.write("late", [edit("homelab/host.md", "M4", "M4 Pro")]))
     await asyncio.sleep(0)  # the caller starts the write task
@@ -535,38 +548,41 @@ async def test_a_write_finishes_after_its_caller_gave_up(direct, v2_remote, capl
 
 
 def wiki_server(remote, tmp_path, monkeypatch, **settings):
-    """The source `wiki` built from config and served over MCP: client laptop reads and writes, hermes only reads."""
+    """The source `wiki` built from config and its server (to enter): client laptop reads and writes, hermes only
+    reads."""
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
-    raw = {"type": "wiki", "purpose": "Wiki.", "repo_url": remote.url, "web_url": WEB}
+    raw = {"purpose": "Wiki.", "repo_url": remote.url, "page_url": WEB, "forge": FORGE}
     raw |= {"token_env": "KP_TEST_WIKI_TOKEN"} | settings
     source = build("wiki", raw, app(tmp_path / "data", {"wiki": raw}))
-    clients = {"laptop": ["wiki:read", "wiki:write"], "hermes": ["wiki:read"]}
-    return source, serve([source], tmp_path / "calls.jsonl", clients)
+    reads, writes = {"hermes": ["wiki"], "laptop": []}, {"laptop": ["wiki"]}  # writing includes reading
+    return source, serve([source], tmp_path / "calls.jsonl", reads, writes=writes)
 
 
 async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
-    source, mcp = wiki_server(v2_remote, tmp_path, monkeypatch, mode="pr_only", forge=FORGE)
+    source, served = wiki_server(v2_remote, tmp_path, monkeypatch, mode="pr_only")
     source.writer.forge = forge = FakeForge()
     main = refs(v2_remote)["refs/heads/main"]
-    async with asgi_client(mcp, auth="tok-hermes") as client:
-        read_tools = {"wiki_search", "wiki_read", "wiki_list", "wiki_check", "wiki_history"}
-        assert {tool.name for tool in await client.list_tools()} == read_tools
-    async with asgi_client(mcp, auth="tok-laptop") as client:
-        changes = [{"op": "put", "path": "homelab/notes.md", "content": NOTES}]
-        args = {"title": "Add disk notes", "changes": changes, "description": "The Mini got a disk."}
-        before = date.today()
-        result = await client.call_tool("wiki_propose", args)
-        days = {before.isoformat(), date.today().isoformat()}  # two if the write ran over midnight
+    async with served as mcp:
+        async with asgi_client(mcp, auth="tok-hermes") as client:
+            read_tools = {"wiki_search", "wiki_read", "wiki_list", "wiki_check", "wiki_history"}
+            assert {tool.name for tool in await client.list_tools()} == read_tools
+        async with asgi_client(mcp, auth="tok-laptop") as client:
+            assert {tool.name for tool in await client.list_tools()} == read_tools | {"wiki_propose"}  # write reads
+            changes = [{"op": "put", "path": "homelab/notes.md", "content": NOTES}]
+            args = {"title": "Add disk notes", "changes": changes, "description": "The Mini got a disk."}
+            before = date.today()
+            result = await client.call_tool("wiki_propose", args)
+            days = {before.isoformat(), date.today().isoformat()}  # two if the write ran over midnight
     [branch] = new_branches(v2_remote)
-    assert re.fullmatch(r"kp/laptop/\d{4}-\d{2}-\d{2}-add-disk-notes-[0-9a-f]{4}", branch)
+    assert re.fullmatch(r"thalamus/laptop/\d{4}-\d{2}-\d{2}-add-disk-notes-[0-9a-f]{4}", branch)
     assert at(v2_remote, branch, "homelab/notes.md") in {NOTES.replace("2026-10-01", day) for day in days}
     assert refs(v2_remote)["refs/heads/main"] == main  # main is untouched
     log = v2_remote.git("log", "-1", "--format=%an <%ae>|%cn|%B", branch, cwd=v2_remote.bare)
-    assert log.startswith("knowledge-proxy <knowledge-proxy@localhost>|knowledge-proxy|Add disk notes\n")
+    assert log.startswith("Thalamus <thalamus@localhost>|Thalamus|Add disk notes\n")
     assert "Client: laptop" in log
     [pr] = forge.prs
     assert (pr["branch"], pr["base"], pr["title"]) == (branch, "main", "Add disk notes")
-    assert pr["body"].startswith("Proposed by client `laptop` through knowledge-proxy.")  # the agent cannot fake it
+    assert pr["body"].startswith("Proposed by user `laptop` through Thalamus.")  # the agent cannot fake it
     assert pr["body"].endswith("Description by the agent:\n\nThe Mini got a disk.")
     assert "Changed pages:\n```\nhomelab/notes.md\n```" in pr["body"]  # fenced: a path cannot add Markdown
     assert "```\nwarning INDEX homelab/notes.md" in pr["body"]  # linked from no README.md or INDEX.md
@@ -578,9 +594,9 @@ async def test_propose_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
 
 
 async def test_write_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
-    _, mcp = wiki_server(v2_remote, tmp_path, monkeypatch, mode="direct_write", trust="unverified")
+    _, served = wiki_server(v2_remote, tmp_path, monkeypatch, mode="direct_write", trust="unverified")
     main = refs(v2_remote)["refs/heads/main"]
-    async with asgi_client(mcp, auth="tok-laptop") as client:
+    async with served as mcp, asgi_client(mcp, auth="tok-laptop") as client:
         assert "wiki_write" in {tool.name for tool in await client.list_tools()}
         before = (await client.call_tool("wiki_read", {"path": "homelab/host.md"})).structured_content["items"][0]
         changes = [{"op": "edit", "path": "homelab/host.md", "old": "M4", "new": "M4 Pro"}]
@@ -593,7 +609,7 @@ async def test_write_through_the_mcp_server(v2_remote, tmp_path, monkeypatch):
     new = refs(v2_remote)["refs/heads/main"]
     assert new != main and new_branches(v2_remote) == []
     log = v2_remote.git("log", "-1", "--format=%an|%B", "main", cwd=v2_remote.bare)
-    assert log.startswith("knowledge-proxy|Host CPU\n") and "Client: laptop" in log
+    assert log.startswith("Thalamus|Host CPU\n") and "Client: laptop" in log
     assert "- **CPU**: M4 Pro" in at(v2_remote, "main", "homelab/host.md")
     item = result.structured_content["items"][0]
     assert item["ref"] == item["meta"]["commit"] == new[:10]

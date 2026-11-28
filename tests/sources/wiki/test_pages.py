@@ -2,9 +2,9 @@ import sys
 
 import pytest
 
-from knowledge_proxy.sources.wiki.pages import is_ignored, load_pages
+from thalamus.sources.wiki.pages import is_ignored, load_pages
 
-DEFAULT_IGNORE = ["_*.md", "**/_*.md"]
+DEFAULT_IGNORE = ["**/_*", "**/_*/**"]
 
 
 @pytest.mark.parametrize(
@@ -15,6 +15,14 @@ DEFAULT_IGNORE = ["_*.md", "**/_*.md"]
         ("kitchen/_recipe_template.md", ["_*.md"], False),
         ("skill/SKILL.md", ["skill/**"], True),
         ("garden/lavendel.md", DEFAULT_IGNORE, False),
+        # the default: a path segment starting with "_" is infrastructure, at any depth
+        ("_template.md", DEFAULT_IGNORE, True),
+        ("_meta/review.md", DEFAULT_IGNORE, True),
+        ("a/_Sidebar.md", DEFAULT_IGNORE, True),
+        ("a/_meta/b/c.md", DEFAULT_IGNORE, True),
+        ("notes/x.md", DEFAULT_IGNORE, False),
+        ("SCHEMA.md", DEFAULT_IGNORE, False),
+        ("a_b/x_y.md", DEFAULT_IGNORE, False),
     ],
 )
 def test_is_ignored(path, patterns, ignored):
@@ -26,6 +34,8 @@ def test_load_pages_skips_git_symlinks_ignored_and_undecodable(remote):
     (remote.work / "broken.md").write_bytes(b"# Broken \xff\n")
     (remote.work / "notes.txt").write_text("not markdown")
     (remote.work / ".git" / "note.md").write_text("# in git\n")
+    (remote.work / "_meta").mkdir()
+    (remote.work / "_meta" / "review.md").write_text("# Review\n")
     elsewhere = remote.work.parent / "elsewhere"
     elsewhere.mkdir()
     (elsewhere / "x.md").write_text("# x\n")
@@ -42,4 +52,4 @@ def test_load_pages_skips_git_symlinks_ignored_and_undecodable(remote):
         "kitchen/weizensauerteig.md",
     ]
     assert pages["garden/lavendel.md"].title == "Lavendel"
-    assert "escape.md" not in pages and "_template.md" not in pages
+    assert "escape.md" not in pages and "_template.md" not in pages and "_meta/review.md" not in pages

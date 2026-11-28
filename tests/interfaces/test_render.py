@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 
-from knowledge_proxy.core.envelope import Envelope, Item, Notice, Trust
-from knowledge_proxy.interfaces.mcp.jobs import Job
-from knowledge_proxy.interfaces.mcp.render import NOTICE, jobs_result, render_text, ticket_result, to_tool_result
+from thalamus.core.envelope import Envelope, Item, Notice, Trust
+from thalamus.interfaces.mcp.jobs import Job
+from thalamus.interfaces.mcp.render import NOTICE, jobs_result, render_text, ticket_result, to_tool_result
 
 TS = datetime(2026, 10, 5, tzinfo=timezone.utc)
 

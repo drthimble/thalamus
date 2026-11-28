@@ -4,8 +4,8 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from knowledge_proxy.core.source import SourceError
-from knowledge_proxy.sources.wiki.history import (
+from thalamus.core.source import SourceError
+from thalamus.sources.wiki.history import (
     BODY_LINES,
     ENTRY_LINES,
     MAX_MERGED,
@@ -23,7 +23,7 @@ from knowledge_proxy.sources.wiki.history import (
     pickaxe_args,
     spend,
 )
-from knowledge_proxy.sources.wiki.repo import Git, GitError, WikiMirror
+from thalamus.sources.wiki.repo import Git, GitError, WikiMirror
 
 pytestmark = pytest.mark.usefixtures("utc_tz")
 
@@ -150,7 +150,7 @@ async def test_page_log_lists_landed_changes_with_merged_commits(hist, head, ids
     entries, more, _ = await hist.page_log(head, "howto/guide.md", None, None, 10)
     assert [e.commit for e in entries] == [ids["H7"], ids["H3"], ids["H2"], ids["H1"]] and not more
     merge, drop, _, first = entries
-    assert merge.subject == "Merge pull request 'move guide' (#1) from kp/desktop/move-guide into main"
+    assert merge.subject == "Merge pull request 'move guide' (#1) from thalamus/desktop/move-guide into main"
     assert merge.pages == ["howto/guide.md (renamed from guide.md)"]
     assert merge.merged == [
         f"{ids['H5'][:10]} Test: edit guide",
@@ -480,7 +480,7 @@ async def test_text_log_names_since_when_git_times_out(hist, head, monkeypatch):
 
 
 def test_spend_leaves_out_diffs_after_the_budget(monkeypatch):
-    monkeypatch.setattr("knowledge_proxy.sources.wiki.history.ANSWER_LINES", 6)
+    monkeypatch.setattr("thalamus.sources.wiki.history.ANSWER_LINES", 6)
     now = datetime(2026, 11, 12, tzinfo=UTC)
     entries = [Entry("c" * 40, now, "a", "s", "", "", [], [], ["x"] * 4) for _ in range(3)]
     spent = spend(entries)
