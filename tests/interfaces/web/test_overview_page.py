@@ -120,3 +120,50 @@ async def test_nav_marks_overview(web, login):
     assert re.findall(r'class="on" aria-current="page" href="([^"]+)"', nav) == ["/overview"]
     assert "<h2>Overview</h2>" in page and "<title>Overview · Thalamus" in page
     assert "<h2>Übersicht</h2>" in (await client.get("/overview", headers={"Accept-Language": "de"})).text
+
+
+def _card(page, name):
+    return re.search(rf'<section class="card"[^>]*data-card="{name}">(.*?)</section>', page, re.S).group(1)
+
+
+async def test_endpoint_local(web, login):
+    state, client = web
+    await login(client, state)
+    card = _card((await client.get("/overview")).text, "endpoint")
+    assert '<code id="endpoint-url">http://127.0.0.1:8700/mcp</code>' in card and 'data-copy="endpoint-url"' in card
+    assert "Only this computer reaches it." in card and 'href="/access"' in card
+    assert 'data-chip="restart"' not in card and "log_queries" not in card
+    german = _card((await client.get("/overview", headers={"Accept-Language": "de"})).text, "endpoint")
+    assert "Nur dieser Rechner erreicht ihn." in german
+
+
+async def test_endpoint_public_host(make_web, login):
+    toml = TOML.replace("port = 8700\n", 'port = 8700\npublic_host = "myhost.local"\n')
+    state, client = await _overview(make_web, login, toml=toml)
+    card = _card((await client.get("/overview")).text, "endpoint")
+    assert "http://myhost.local:8700/mcp" in card
+
+
+async def test_endpoint_everywhere(make_web, login):
+    state, client = await _overview(make_web, login)
+    state.address = "0.0.0.0"  # the app listens on every address
+    card = _card((await client.get("/overview")).text, "endpoint")
+    assert "Clients on other computers reach it too." in card and 'data-chip="restart"' in card  # the file says 127.0.0.1
+
+
+async def test_endpoint_restart_needed(make_web, login):
+    # The file asks for every address; the app still listens where it started: it says so, and that a restart is needed.
+    toml = TOML.replace("port = 8700\n", 'port = 8700\nhost = "0.0.0.0"\n')
+    state, client = await _overview(make_web, login, toml=toml)
+    card = _card((await client.get("/overview")).text, "endpoint")
+    assert "Only this computer reaches it." in card
+    assert 'data-chip="restart"' in card and ">restart needed<" in card
+    german = _card((await client.get("/overview", headers={"Accept-Language": "de"})).text, "endpoint")
+    assert ">Neustart nötig<" in german
+
+
+async def test_endpoint_queries_note(make_web, login):
+    toml = TOML.replace("port = 8700\n", "port = 8700\nlog_queries = true\n")
+    state, client = await _overview(make_web, login, toml=toml)
+    card = _card((await client.get("/overview")).text, "endpoint")
+    assert "Queries are logged (<code>[server] log_queries</code>)." in card

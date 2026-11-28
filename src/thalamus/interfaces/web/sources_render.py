@@ -18,11 +18,12 @@ from starlette.responses import Response
 
 from thalamus.app.launcher import APP_HOSTS
 from thalamus.core import lan
+from thalamus.core.config import ServerConfig
 from thalamus.core.stand import rights_warnings
 from thalamus.interfaces.web.forms import Form
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.sources import SourceRow, connection_rows, file_settings, source_rows
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import WebState, web_state
 
 Tab = Literal["connections", "sources", "search"]
 TABS: dict[Tab, str] = {"connections": "/sources/connections", "sources": "/sources", "search": "/sources/search"}
@@ -51,6 +52,11 @@ def attention(rows: list[SourceRow]) -> dict[Tab, list[tuple[str, list[str]]]]:
     return {"sources": found} if found else {}
 
 
+def needs_restart(state: WebState, server: ServerConfig) -> bool:
+    """Whether the file's [server] host or port is not where the app listens: the next start applies it."""
+    return (APP_HOSTS.get(server.host, server.host), server.port) != (state.address, state.port)
+
+
 async def render_tab(
     request: Request, tab: Tab, forms: dict[str, EntryForm], refused: EntryForm | None = None, *, status: int = 200
 ) -> Response:
@@ -63,7 +69,6 @@ async def render_tab(
     stand = live.current  # the state source_rows reads too: it takes live.current before its first await
     sources = await source_rows(live)
     server = stand.config.server
-    restart = (APP_HOSTS.get(server.host, server.host), server.port) != (state.address, state.port)
     return render(
         request,
         "sources.html",
@@ -85,5 +90,5 @@ async def render_tab(
         check=state.check,
         interpreter=lan.interpreter(),  # the Local Network hint names it
         running={"host": state.address, "port": state.port},  # where the app listens now
-        restart=restart,  # the file's [server] host or port is not where the app listens: the next start applies it
+        restart=needs_restart(state, server),  # the next start applies the file's [server] host or port
     )

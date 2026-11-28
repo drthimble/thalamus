@@ -449,6 +449,13 @@ max_trust = "Wähle eine Trust-Stufe oder „ohne“."
 [overview]
 title = "Übersicht"
 warnings = "Warnungen"
+# Die Karte Endpunkt: die Adresse von /mcp, wer sie erreicht, ein Link zum Anbinden auf Zugänge.
+[overview.endpoint]
+title = "Endpunkt"
+local = "Nur dieser Rechner erreicht ihn."
+everywhere = "Auch Clients auf anderen Rechnern erreichen ihn."
+connect = "Client anbinden"
+
 
 # Die Kacheln: die Quellen nach Zustand und der letzte Wechsel (der Start oder das letzte
 # Neuladen, das geklappt hat), die Probleme der letzten 24 Stunden, die Aufrufe heute und gestern,

@@ -449,6 +449,13 @@ max_trust = "Choose a trust level or no limit."
 [overview]
 title = "Overview"
 warnings = "Warnings"
+# The card Endpoint: the address of /mcp, who reaches it, a link to connect a client on Access.
+[overview.endpoint]
+title = "Endpoint"
+local = "Only this computer reaches it."
+everywhere = "Clients on other computers reach it too."
+connect = "Connect a client"
+
 
 # The tiles: the sources by state and the last switch (the start or the last reload that
 # worked), the problems of the last 24 hours, the calls today and yesterday, and who is set up.

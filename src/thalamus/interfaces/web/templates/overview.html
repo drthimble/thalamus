@@ -2,9 +2,11 @@
    Spine's overview; the live state's warnings as on /sources; a note per log that cannot be read;
    four tiles as Spine's (`tiles`: the sources by state and the last switch, the problems of 24 h,
    the calls today and yesterday; `access`: users, groups and tokens), each number a link to the
-   page with its details. #}
+   page with its details; the card Endpoint (`endpoint`): the address of /mcp with "Copy", who
+   reaches it, "restart needed" as on Sources (its title says where the app listens, `running`),
+   the note that queries are logged, and a link to connect a client on Access. #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, note %}
+{% from "_ui.html" import page_head, note, card, copy_button %}
 {% block title %}{{ t("overview.title") }}{% endblock %}
 {% block head %}{{ page_head(t("overview.title"), crumbs=[(day|long_date, none)]) }}{% endblock %}
 
@@ -37,5 +39,15 @@
     <div class="s">{{ t("overview.tiles.tokens", count=access.tokens) }}</div>
     <div class="s"><a href="/users" data-count="users">{{ t("overview.tiles.users", count=access.users) }}</a> · <a href="/users/groups" data-count="groups">{{ t("overview.tiles.groups", count=access.groups) }}</a></div>
   </div>
+</div>
+
+<div class="cols">
+{% call card(t("overview.endpoint.title"), card="endpoint") %}
+  <div class="row"><div class="grow">
+    <div class="t"><code id="endpoint-url">{{ endpoint.url }}</code> {{ copy_button("endpoint-url") }}</div>
+    <div class="d">{{ t("overview.endpoint.everywhere") if endpoint.everywhere else t("overview.endpoint.local") }}{% if endpoint.restart %} <span class="chip" data-chip="restart" title="{{ t('sources.server.restart_title', host=running.host, port=running.port) }}">{{ t("sources.server.restart") }}</span>{% endif %}</div>
+  </div><a class="btn plain small" href="/access">{{ t("overview.endpoint.connect") }}</a></div>
+  {% if endpoint.queries %}{{ note("warn", text=t("log.queries_on_html"), inset=true) }}{% endif %}
+{% endcall %}
 </div>
 {% endblock %}
