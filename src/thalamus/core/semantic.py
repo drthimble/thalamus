@@ -8,8 +8,11 @@ from __future__ import annotations
 import asyncio
 import logging
 import math
+import weakref
 from array import array
-from collections.abc import Callable
+from collections import deque
+from collections.abc import AsyncIterator, Callable
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -90,8 +93,63 @@ def _bearer(token: str | None) -> dict[str, str] | None:
     return {"Authorization": f"Bearer {token}"} if token else None
 
 
+class Slots:
+    """At most `size` requests at once to one endpoint, for the whole process: every wiki and memory_search_all build
+    their own TeiClient, but a CPU TEI serves them all. A waiting query (a search's embedding or rerank) goes before
+    every waiting background request (the wikis' embedding fill); among each, first come first served."""
+
+    def __init__(self, size: int):
+        self.size = size
+        self.busy = 0
+        self._waiting: tuple[deque[asyncio.Future], deque[asyncio.Future]] = (deque(), deque())  # queries, background
+
+    @asynccontextmanager
+    async def hold(self, background: bool = False) -> AsyncIterator[None]:
+        if self.busy < self.size and not any(self._waiting):
+            self.busy += 1
+        else:
+            queue = self._waiting[background]
+            turn = asyncio.get_running_loop().create_future()
+            queue.append(turn)
+            try:
+                await turn  # _release hands its slot over: busy stays counted
+            except BaseException:
+                if turn.done() and not turn.cancelled():
+                    self._release()  # handed over, then cancelled: pass the slot on
+                elif turn in queue:
+                    queue.remove(turn)
+                raise
+        try:
+            yield
+        finally:
+            self._release()
+
+    def _release(self) -> None:
+        for queue in self._waiting:
+            while queue:
+                turn = queue.popleft()
+                if not turn.done():
+                    turn.set_result(None)
+                    return
+        self.busy -= 1
+
+
+# (endpoint URL, size) -> its Slots while a client holds them; a reload's new clients with another max_concurrent
+# get new ones, the old clients finish on theirs.
+_SLOTS: weakref.WeakValueDictionary[tuple[str, int], Slots] = weakref.WeakValueDictionary()
+
+
+def endpoint_slots(url: str, size: int) -> Slots:
+    """The process-wide Slots of the endpoint `url` with `size` places."""
+    slots = _SLOTS.get((url, size))
+    if slots is None:
+        slots = _SLOTS[url, size] = Slots(size)
+    return slots
+
+
 class TeiClient:
-    """Embeddings and rerank scores: batches of `batch_size`, `max_concurrent` requests per endpoint."""
+    """Embeddings and rerank scores: batches of `batch_size`, at most `max_concurrent` requests per endpoint URL
+    across all clients of the process (endpoint_slots), queries before background work."""
 
     def __init__(
         self,
@@ -106,27 +164,35 @@ class TeiClient:
         self._embed_token = embed_token
         self._rerank_token = rerank_token
         self._http = httpx2.AsyncClient(trust_env=False, transport=transport)
-        self._slots = {name: asyncio.Semaphore(config.max_concurrent) for name in ("embed", "rerank")}
+        self._slots = {
+            "embed": endpoint_slots(config.embed_url, config.max_concurrent),
+            "rerank": endpoint_slots(config.rerank_url, config.max_concurrent),
+        }
         self._model: str | None = None
 
-    async def model(self, timeout: float) -> str:
+    async def model(self, timeout: float, *, background: bool = False) -> str:
         """The model part of the cache key, once per process: `embed_model`, else the server's answer to a probe."""
         if self._model is None:
-            self._model = self.config.embed_model or (await self._embed(["model probe"], _model_name, timeout))[0]
+            probe = self.config.embed_model or (await self._embed(["model probe"], _model_name, timeout, background))[0]
+            self._model = probe
         return self._model
 
-    async def embed(self, texts: list[str], timeout: float) -> list[Vector]:
-        """One vector per text, aligned to `texts`; the OpenAI embeddings API. Texts are cut to `embed_max_chars`."""
-        return await self._embed(texts, _vectors, timeout)
+    async def embed(self, texts: list[str], timeout: float, *, background: bool = False) -> list[Vector]:
+        """One vector per text, aligned to `texts`; the OpenAI embeddings API. Texts are cut to `embed_max_chars`.
+        `background` (the wikis' fill): waits behind queries, and `timeout` holds per request, not for the queue."""
+        return await self._embed(texts, _vectors, timeout, background)
 
-    async def _embed(self, texts: list[str], parse: Callable[[Any, int], list], timeout: float) -> list:
+    async def _embed(
+        self, texts: list[str], parse: Callable[[Any, int], list], timeout: float, background: bool
+    ) -> list:
         cut = self.config.embed_max_chars
         model = {"model": self.config.embed_model} if self.config.embed_model else {}
 
         def body(batch: list[str]) -> dict[str, Any]:
             return {**model, "input": [text[:cut] for text in batch]}
 
-        return await self._run("embed", self.config.embed_url, body, texts, parse, timeout, _bearer(self._embed_token))
+        headers = _bearer(self._embed_token)
+        return await self._run("embed", self.config.embed_url, body, texts, parse, timeout, headers, background)
 
     async def rerank(self, query: str, texts: list[str], timeout: float) -> list[float]:
         """One score per text, aligned to `texts` (higher = more relevant); the Cohere/Jina rerank API.
@@ -148,18 +214,21 @@ class TeiClient:
         parse: Callable[[Any, int], list],
         timeout: float,
         headers: dict[str, str] | None = None,
+        background: bool = False,
     ) -> list:
+        """A query's `timeout` holds for the whole call, its wait for a slot included (someone waits for the answer);
+        a background call's for each request once it has its slot (other wikis' batches may come first)."""
         size = self.config.batch_size
         batches = [texts[i : i + size] for i in range(0, len(texts), size)]
 
         async def post(batch: list[str]) -> list:
-            async with self._slots[endpoint]:
+            async with self._slots[endpoint].hold(background), asyncio.timeout(timeout if background else None):
                 response = await self._http.post(url, json=body(batch), headers=headers, timeout=timeout)
             response.raise_for_status()
             return parse(response.json(), len(batch))
 
         try:
-            async with asyncio.timeout(timeout), asyncio.TaskGroup() as group:
+            async with asyncio.timeout(None if background else timeout), asyncio.TaskGroup() as group:
                 tasks = [group.create_task(post(batch)) for batch in batches]
         except Exception as exc:
             # repr: a TaskGroup's ExceptionGroup names its causes only there
@@ -173,7 +242,8 @@ class TeiClient:
 
 def semantic_client(section: dict[str, Any], base: Path | None = None) -> TeiClient:
     """The client of a raw `[semantic]` section, with the server keys that are configured; errors start with
-    "[semantic]". Each user (every wiki, memory_search_all) builds its own: own connections, own slots. `base` is
+    "[semantic]". Each user (every wiki, memory_search_all) builds its own connections; the slots of an endpoint are
+    shared (endpoint_slots). `base` is
     the directory of the config file: relative `*_token_file` paths count from it."""
     config = parse_section(SemanticConfig, section, "[semantic]")
     embed_token = optional_secret(section, "embed_token", "[semantic]", base)

@@ -3,8 +3,8 @@
    overview's card Targets): above, what went wrong (the last error of a reload, the live state's
    warnings with those of the rights as they are now, the notices of removed sources, newest
    first); then the page's help and the cards Sources, Connections, Semantic search
-   ([semantic]), Search across all ([search_all]) and Server ([server], shown only: it is changed
-   by hand; host says what it means for the app), each with a help of its own.
+   ([semantic]), Search across all ([search_all]) and Server ([server]; "restart needed" while the
+   file's host or port is not where the app listens), each with a help of its own.
    A row: the name, its chips, and one line below it (a source's purpose, folded when long, and
    its tools; a connection's address and a wiki's description); its form folds under it ("Edit":
    an own source or connection its own, an included source its override; an included connection
@@ -14,7 +14,8 @@
    a red chip. A token is never shown, only where it comes from. A row's anchor (source-<name>,
    connection-<kind>-<name>) is where a save returns to (?saved=1: the page says whether the
    reload took the file), a file card's is settings-<section>. An active source's row and the
-   card of [semantic], once set up, have "Check"; the panel of the last check (_check.html) stands
+   card of [semantic], once set up, have "Check", and so has every connection the live state uses (an
+   included one passed over for an own one of its name has none); the panel of the last check (_check.html) stands
    under the head. #}
 {% extends "base.html" %}
 {% from "_ui.html" import page_head, note, card, more, check_button, tabs %}
@@ -54,13 +55,15 @@
 
 {# An active source's state: an error a red chip with its detail beside it, an unreachable
    service a red chip since the first failed check (local time, with the date when not today; its
-   exception's class in the title); an inactive one's reason. #}
+   exception's class in the title); an inactive one's reason. A wiki whose background embedding is
+   not through has a chip "embedding done/total" beside it. #}
 {% macro state(row) -%}
 {% if not row.active %}<span class="chip" data-chip>{% if row.reason == "disabled" %}{{ t("sources.reason.disabled") }}{% else %}{{ t("sources.reason.inactive") }}{% endif %}</span>
 {%- elif row.status.state == "error" %}<span class="chip red" data-chip>{{ t("sources.state.error") }}</span>{% if row.status.detail %} <span class="hint" data-detail>{{ row.status.detail }}</span>{% endif %}
 {%- elif row.status.state == "unreachable" %}<span class="chip red" data-chip{% if row.status.detail %} title="{{ row.status.detail }}"{% endif %}>{{ t("sources.state.unreachable", time=row.status.since|since) }}</span>
 {%- elif row.status.state == "warming" %}<span class="chip" data-chip>{{ t("sources.state.warming") }}</span>
 {%- else %}<span class="chip" data-chip>{{ t("sources.state.ready") }}</span>{% endif %}
+{%- if row.active and row.status.embedding %}{% set done, total = row.status.embedding %}<span class="chip" data-chip="embedding" title="{{ t('sources.state.embedding_title') }}">{% if total %}{{ t("sources.state.embedding", done=done, total=total) }}{% else %}{{ t("sources.state.embedding_start") }}{% endif %}</span>{% endif %}
 {%- endmacro %}
 
 {# Where a token comes from (SourceRow.token, ConnectionRow.token); nothing for an inactive row. #}
@@ -103,7 +106,13 @@
 <div class="row" data-section="{{ section.name }}">
   <div class="grow">
     <div class="t"><code>[{{ section.name }}]</code>{% if not section.present %}<span class="chip" data-chip>{{ t("sources.settings.unset") }}</span>{% endif %}</div>
-    {% if section.values %}<div class="d list">{% for key, value in section.values.items() %}{{ setting(key, value) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+    {% if section.name == "semantic" %}
+    {%- for prefix, label in (("embed_", "settings.group.embed"), ("rerank_", "settings.group.rerank"), ("", "sources.edit.advanced")) %}
+    {%- set keys = [] %}
+    {%- for key in section.values if (key.startswith(prefix) if prefix else not key.startswith(("embed_", "rerank_"))) %}{% set _ = keys.append(key) %}{% endfor %}
+    {%- if keys %}<div class="d list" data-part="{{ prefix or 'other' }}">{{ t(label) }}: {% for key in keys %}{{ setting(key, section.values[key]) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+    {%- endfor %}
+    {% elif section.values %}<div class="d list">{% for key, value in section.values.items() %}{{ setting(key, value) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>{% endif %}
   </div>
   {% if section.name == "semantic" and section.present %}<div class="acts">{{ check_button("/check/semantic", tab_urls[tab]) }}</div>{% endif %}
 </div>
@@ -174,6 +183,7 @@
       {{- token_chip(connection.token) }}</div>
     <div class="d">{{ connection.address }}{% if connection.description %} · {{ connection.description }}{% endif %}</div>
   </div>
+  {% if connection.active %}<div class="acts">{{ check_button("/check/connection/" ~ connection.kind ~ "/" ~ connection.name, tab_urls[tab]) }}</div>{% endif %}
 </div>
 {% if not connection.origin %}{{ edit("connection-" ~ connection.kind ~ "-" ~ connection.name) }}{% endif %}
 {% else %}
@@ -195,11 +205,12 @@
 {% set server = settings.server.values %}
 <div class="row" data-section="server">
   <div class="grow">
-    <div class="t"><code>[server]</code><span class="chip" data-chip>{{ t("sources.server.port", port=server["port"]) }}</span><span class="chip" data-chip>{{ t("sources.server.name", name=server["name"]) }}</span><span class="chip" data-chip>{% if server["log_queries"] == "true" %}{{ t("sources.server.log_queries_on") }}{% else %}{{ t("sources.server.log_queries_off") }}{% endif %}</span></div>
-    <div class="d list">{% for key, value in server.items() if key not in ("port", "name", "log_queries") %}{{ setting(key, value) }}{% if key == "host" %} <span class="hint" data-hint="host">({{ t("sources.server.host_hint") }})</span>{% endif %}{% if not loop.last %} · {% endif %}{% endfor %}</div>
+    <div class="t"><code>[server]</code><span class="chip" data-chip>{{ server["host"] }}</span><span class="chip" data-chip>{{ t("sources.server.port", port=server["port"]) }}</span><span class="chip" data-chip>{{ t("sources.server.name", name=server["name"]) }}</span><span class="chip" data-chip>{% if server["log_queries"] == "true" %}{{ t("sources.server.log_queries_on") }}{% else %}{{ t("sources.server.log_queries_off") }}{% endif %}</span>{% if restart %}<span class="chip" data-chip="restart" title="{{ t('sources.server.restart_title', host=running.host, port=running.port) }}">{{ t("sources.server.restart") }}</span>{% endif %}</div>
+    <div class="d list">{% for key, value in server.items() if key not in ("host", "port", "name", "log_queries") %}{{ setting(key, value) }}{% if not loop.last %} · {% endif %}{% endfor %}</div>
     {% if skipped_clients %}<div class="d list"><code>[clients]</code> {{ skipped_clients|join(", ") }} <span class="hint" data-hint="clients">({{ t("sources.server.clients_hint") }})</span></div>{% endif %}
   </div>
 </div>
+{{ edit("settings-server") }}
 <div class="help" data-help><p>{{ t("sources.server.help") }}</p></div>
 {% endcall %}
 {% endif %}

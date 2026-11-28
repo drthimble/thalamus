@@ -458,8 +458,8 @@ def _derived_users(stand: Stand, kind: str, name: str) -> list[str]:
     fall back on. An included wiki always has its own block to fall back on; lightrag is never included."""
     if kind != "hindsight" or any(name in inc.connections.get(kind, {}) for inc in stand.included.values()):
         return []
-    sinks = {bank.sink for inc in stand.included.values() for bank in inc.banks if bank.hindsight == name}
-    return [key for key, spec in stand.specs.items() if spec.origin is not None and key in sinks]
+    banks = {bank.name for inc in stand.included.values() for bank in inc.banks if bank.hindsight == name}
+    return [key for key, spec in stand.specs.items() if spec.origin is not None and key in banks]
 
 
 async def delete_connection(request: Request) -> Response:

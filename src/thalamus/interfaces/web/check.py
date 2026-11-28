@@ -1,4 +1,4 @@
-""""Check" (spec §3.7): a source's smoke test or a probe of `[semantic]`, run in the app on its live state, as
+""""Check" (spec §3.7): a source's smoke test, a probe of a connection (connection_check) or of `[semantic]`, run in the app on its live state, as
 Spine's check buttons; the panel under the page's head (_check.html) shows its result and the log lines of the check
 itself.
 
@@ -28,6 +28,7 @@ from thalamus.core.privacy import begin_check, end_check, in_check
 from thalamus.core.semantic import TeiClient, semantic_client
 from thalamus.core.source import SmokeResult, describe, elapsed_ms, smoke_lines
 from thalamus.core.stand import Live
+from thalamus.interfaces.web.connection_check import find_connection, run_connection
 from thalamus.interfaces.web.language import local_target
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import WebState, web_state
@@ -173,6 +174,17 @@ async def check_semantic(request: Request) -> Response:
     return RedirectResponse(back, status_code=303)
 
 
+async def check_connection(request: Request) -> Response:
+    state = web_state(request)
+    kind, name = request.path_params["kind"], request.path_params["name"]
+    stand = state.live.current
+    if find_connection(stand, kind, name) is None:
+        raise HTTPException(404)
+    back = await _back(request)
+    start(state, f"[{kind}.{name}]", lambda: run_connection(stand, kind, name))
+    return RedirectResponse(back, status_code=303)
+
+
 async def panel(request: Request) -> Response:
     # The panel alone, for its poll (htmx) while the check runs.
     return render(request, "_check.html", check=web_state(request).check)
@@ -182,4 +194,5 @@ routes = [
     Route("/check", panel),
     Route("/check/source/{name}", check_source, methods=["POST"]),
     Route("/check/semantic", check_semantic, methods=["POST"]),
+    Route("/check/connection/{kind}/{name}", check_connection, methods=["POST"]),
 ]

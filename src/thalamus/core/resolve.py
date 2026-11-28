@@ -139,17 +139,17 @@ def _derived(included: Sequence[Included], connections: Connections, warn: list[
             derived[name] = (name, {"wiki": name, "trust": _DERIVED_TRUST, "purpose": purpose}, inc.path)
         for bank in inc.banks:
             if (bank.hindsight, bank.bank) in pairs:
-                continue  # one source per bank, named after the first sink naming it
+                continue  # one source per bank (Bank.name: the bank's, else the first sink's naming it)
             pairs.add((bank.hindsight, bank.bank))
             where = f"{inc.path}: [sinks.{bank.sink}]"
-            if bank.sink in derived:
-                warn.append(f"{where} passed over: another included source is named {bank.sink!r}")
+            if bank.name in derived:
+                warn.append(f"{where} passed over: another included source is named {bank.name!r}")
             elif bank.hindsight not in connections["hindsight"]:
                 warn.append(f"{where} passed over: no connection [hindsight.{bank.hindsight}]")
             else:
-                purpose = HINDSIGHT_PURPOSE.format(bank=bank.bank, name=bank.sink)
+                purpose = HINDSIGHT_PURPOSE.format(bank=bank.bank, name=bank.name)
                 raw = {"hindsight": bank.hindsight, "bank": bank.bank, "trust": _DERIVED_TRUST, "purpose": purpose}
-                derived[bank.sink] = (bank.sink, raw, inc.path)
+                derived[bank.name] = (bank.name, raw, inc.path)
     return list(derived.values())
 
 

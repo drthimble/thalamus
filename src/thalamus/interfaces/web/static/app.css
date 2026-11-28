@@ -29,3 +29,7 @@ details.purpose>summary{width:max-content;max-width:100%;color:var(--link);curso
 .row .d .sub{display:block;margin-top:2px;font-size:12px;color:var(--muted)}
 /* Its first column is a name or a time: it keeps to one line, as the minor ones. */
 table.list td:first-child:not([colspan]){white-space:nowrap}
+/* A group of a settings form (settings_edit.GROUPS): its heading and what it is, over its fields. */
+.group{flex:1 1 100%;margin-top:6px}
+.group h4{margin:0;font-size:13px;font-weight:600;color:var(--text)}
+.group .hint{margin:2px 0 0}

@@ -94,6 +94,11 @@ ready = "ready"
 warming = "warming up"
 error = "error"
 unreachable = "not reachable since {time}"
+# A wiki embeds its sections in the background ([semantic]): done/all.
+embedding = "embedding {done}/{total}"
+embedding_start = "embedding starts"
+# The title of the embedding chip.
+embedding_title = "Until it is through, the search by meaning sees only the sections embedded so far; checks may fail meanwhile with TEI timeouts."
 # Under a source that cannot reach a local address on a Mac; `name` is the Python, e.g. python3.14.
 local_network = "Does the Mac running Thalamus reach the server from Terminal? Then macOS probably blocks local network access: allow the entry “{name}” under System Settings → Privacy & Security → Local Network. macOS asks again after a Python upgrade."
 
@@ -135,9 +140,10 @@ port = "Port {port}"
 name = "Name {name}"
 log_queries_on = "log_queries on"
 log_queries_off = "log_queries off"
-help = "Shown only: changed by hand in the file. It takes effect from the next start; log_queries at once."
-# Beside [server] host: what it means for the app.
-host_hint = "the app takes 127.0.0.1 (this computer only) or 0.0.0.0 (/mcp also from other computers and containers; the pages stay on 127.0.0.1)"
+help = "Under “Edit”: host, port, public_host and the other values of [server]. Takes effect at the next start, log_queries and public_host at once."
+restart = "restart needed"
+# The chip's title: where the app listens now.
+restart_title = "The app still listens on {host}:{port}; the file's host and port take effect at its next start."
 # Beside the names of the file's [clients.*]: the app passes them over, its tokens are on the page Access.
 clients_hint = "used by thalamus serve only; the app's tokens are on Access"
 
@@ -237,9 +243,16 @@ remove = "Remove"
 fields_help = "Left empty, the default applies (grey in the field); only what differs from it is written to the file."
 
 [settings.semantic]
-help = "Embeddings and a reranker: the wikis' search by meaning and the common ranking of memory_search_all. Both endpoints speak common HTTP APIs:"
-embed_html = '<strong>Embeddings</strong>: the OpenAI-compatible Embeddings API. <code>embed_url</code> is the full endpoint, e.g. <code>…/v1/embeddings</code> (TEI, LiteLLM). Request <code>{{"model"?, "input": [...]}}</code>, response <code>data[].embedding</code> with <code>index</code>.'
-rerank_html = '<strong>Reranker</strong>: the Cohere/Jina Rerank API. <code>rerank_url</code> is the full endpoint, e.g. <code>…/v1/rerank</code> (llama-server, LiteLLM/vLLM). Request <code>{{"model"?, "query", "documents": [...]}}</code>, response <code>results[].index</code> and <code>relevance_score</code>.'
+help = "Embeddings and a reranker: the wikis' search by meaning and the common ranking of memory_search_all. Minor settings are under “Advanced”."
+
+[settings.group]
+embed = "Embedding"
+embed_html = 'The OpenAI-compatible embeddings API (TEI, LiteLLM): request <code>{{"model"?, "input": [...]}}</code>, answer <code>data[].embedding</code> with <code>index</code>. The wikis embed their sections with it, and every search query.'
+rerank = "Reranking"
+rerank_html = 'The Cohere/Jina rerank API (llama-server, LiteLLM/vLLM): request <code>{{"model"?, "query", "documents": [...]}}</code>, answer <code>results[].index</code> and <code>relevance_score</code>. It orders the candidates of a wiki search and the hits of memory_search_all; only <code>[search_all] source_min_score</code> sets a threshold.'
+
+[settings.server]
+help = "How the pages and /mcp are reached. host, port, name and the job limits take effect at the app's next start, log_queries and public_host at once."
 
 [settings.search_all]
 help_html = "The tool <code>memory_search_all</code>: one search across every source a client may read, the hits ranked together, for agents when it is unclear which source knows the answer. <code>purpose</code> is its tool description and instructions, hand-curated like a source's purpose, in English. It needs <code>[semantic]</code>: its reranker ranks the hits."
@@ -326,7 +339,7 @@ hermes_config = "Add it to ~/.hermes/config.yaml (into its mcp_servers if it has
 hermes_reload = "In a running Hermes session /reload-mcp loads the servers anew."
 hermes_container = "If Hermes runs in a container, use the address under which the container reaches Thalamus instead of 127.0.0.1."
 hermes_env = "Add it to ~/.hermes/.env: Hermes puts the token from there into the header."
-other_computer = "Thalamus listens on every address ([server] host = \"0.0.0.0\"): on another computer or in a container, put this computer's address (e.g. its IP in the LAN) in place of 127.0.0.1."
+other_computer = "Thalamus listens on every address ([server] host = \"0.0.0.0\"): on another computer or in a container, put this computer's address (e.g. its IP in the LAN) in place of 127.0.0.1. public_host under Sources → Search & server → Server puts it into the snippets."
 
 # Why a token was not made; none repeats a value.
 [tokens.errors]
@@ -608,11 +621,21 @@ rerank_url = "The full endpoint, posted to as given: llama-server or LiteLLM `..
 rerank_model = "Sent as `model` in every rerank request: LiteLLM/vLLM route by it; unset for a single-model llama-server."
 rerank_token_env = "API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to embed_url."
 batch_size = "= max_client_batch_size of TEI; the reranker gets the same chunks."
-max_concurrent = "Per endpoint and per client (each wiki, memory_search_all)."
+max_concurrent = "Requests at once per endpoint for the whole app (all wikis and memory_search_all together); waiting searches go before the background embedding."
 query_timeout = "Each embed and rerank request of a wiki search."
-index_timeout = "Each embed request (one chunk) while a wiki fills its index."
+index_timeout = "Each embed request (one batch of batch_size texts) while a wiki fills its index; the wait for a free slot does not count."
 rerank_candidates = "FTS top N/2 plus vector top N/2. Defaults sized for the current CPU reranker (~0.65 ms per token): 20 x 1000 chars ≈ 3 s. Raise both with a faster reranker."
 rerank_max_chars = "Each candidate text is cut to this length. Defaults sized for the current CPU reranker (~0.65 ms per token): 20 x 1000 chars ≈ 3 s. Raise both with a faster reranker."
+
+[fields.server]
+name = "The name of the MCP server the clients see (and the snippets on page Access enter)."
+host = "127.0.0.1: this computer only. 0.0.0.0: /mcp from other computers and containers too; the app's pages still answer on 127.0.0.1 only."
+port = "The port of the app and /mcp; the clients know it, a taken port is a start error."
+public_host = "The address clients reach this computer by (e.g. myhost.local or 192.0.2.10); the snippets on page Access use it instead of 127.0.0.1. Empty: 127.0.0.1. No http://, no port."
+job_ttl = "How long a finished job's result stays fetchable."
+max_running_jobs = "Running jobs per client."
+max_jobs = "Jobs per client; above it the oldest finished one is dropped. At least max_running_jobs."
+log_queries = "Who asked what: user, token and arguments in the call log, foreign texts (upstream errors, git output) in the app log. Takes effect at once."
 
 [fields.search_all]
 purpose = "Hand-curated like a source purpose: the tool description and instructions of memory_search_all."

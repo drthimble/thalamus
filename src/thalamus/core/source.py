@@ -66,12 +66,15 @@ def smoke_lines(result: SmokeResult) -> list[str]:
 class SourceStatus:
     """How a running source is doing, for the app's sources page. `detail` is shown there: no secrets. `since` (UTC)
     is set for unreachable: the first failed upstream check in a row; `local_network`: that check could not connect
-    to a local address on macOS, where the Local Network permission is the likely cause (core/lan.py)."""
+    to a local address on macOS, where the Local Network permission is the likely cause (core/lan.py). `embedding`: a
+    wiki's background embedding is not through yet (its search by meaning sees only the sections embedded so far)."""
 
     state: Literal["ready", "warming", "error", "unreachable"]
     detail: str | None = None
     since: datetime | None = None
     local_network: bool = False
+    # (done, total) while a wiki embeds its sections for the search by meaning ([semantic]); total 0 = not counted yet
+    embedding: tuple[int, int] | None = None
 
 
 async def source_status(source: Source) -> SourceStatus:

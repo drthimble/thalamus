@@ -71,8 +71,9 @@ replaces its connection's; `enabled = false` switches it off. The other keys dep
 file Thalamus reads only `[wikis.*]`, `[hindsight.*]` and the `hindsight` + `bank` pairs of `[sinks.*]`; everything
 else, unknown keys inside these blocks too, is passed over, and its own `include` as well.
 
-- Each included wiki and each Hindsight bank becomes a source: named like the wiki, or like the first sink naming
-  the bank; trust `conversational`, read only, the connection's token, a purpose from a template.
+- Each included wiki and each Hindsight bank becomes a source: named like the wiki or the bank (a bank whose name
+  breaks the name rule: like the first sink naming it); trust `conversational`, read only, the connection's token, a
+  purpose from a template.
 - A block with an invalid value drops alone, with a warning. Keys Thalamus does not read are passed over.
 - An own connection or source of the same name wins, with a warning. An own source may use an included connection
   (a second bank on Spine's Hindsight server).
@@ -82,11 +83,13 @@ else, unknown keys inside these blocks too, is passed over, and its own `include
 
 ## Server, search and clients
 
-- `[server]`: `name` (the MCP server name clients see, default `thalamus`), `host`, `port`, `log_queries` and the
-  job limits (`job_ttl`, `max_running_jobs`, `max_jobs`; see [clients.md](clients.md)). It takes effect at the next
-  start, except `log_queries`, which takes effect at once.
+- `[server]`: `name` (the MCP server name clients see, default `thalamus`), `host`, `port`, `public_host` (the
+  address clients reach this computer by, for the snippets of `thalamus app`; unset: `127.0.0.1`), `log_queries` and
+  the job limits (`job_ttl`, `max_running_jobs`, `max_jobs`; see [clients.md](clients.md)). It takes effect at the
+  next start, except `log_queries` and `public_host`, which take effect at once.
 - `[semantic]` (optional): the embedding server and the reranker for the wiki search by meaning and for
-  `memory_search_all`.
+  `memory_search_all`. `max_concurrent` counts per endpoint for the whole process (all wikis and
+  `memory_search_all` share it); a waiting search goes before the wikis' background embedding.
 - `[search_all]` (optional, needs `[semantic]`): the tool `memory_search_all` ([tools.md](tools.md)).
 - `[clients.<name>]` (only `thalamus serve`): `token_sha256` from `thalamus token new <client>`, the rights `read`,
   `write`, `max_trust` ([architecture.md](architecture.md), "Rights") and optionally `wait`. Under `thalamus app`

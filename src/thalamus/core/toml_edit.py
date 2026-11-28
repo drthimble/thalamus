@@ -15,7 +15,7 @@ from typing import Any
 import tomlkit
 from tomlkit.container import Container, OutOfOrderTableProxy
 from tomlkit.exceptions import TOMLKitError
-from tomlkit.items import InlineTable, Table
+from tomlkit.items import InlineTable, String, StringType, Table, Trivia
 
 from thalamus.core.config import ConfigError, _include, _printable, load_config, parse_section
 from thalamus.core.include import Included
@@ -25,6 +25,46 @@ from thalamus.core.search_all import NEEDS_SEMANTIC, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
 
 _TABLES = (Container, Table, InlineTable, OutOfOrderTableProxy)
+WRAP = 100  # a `purpose` longer than this is written as a """ block, its lines at most about this long
+_ESCAPES = {"\\": "\\\\", '"': '\\"', "\t": "\\t", "\r": "\\r"}
+
+
+def _escaped(text: str) -> str:
+    """`text` as the inside of a TOML basic string: backslash, quote, tab, CR and other control characters escaped."""
+    return "".join(
+        _ESCAPES.get(ch) or (f"\\u{ord(ch):04x}" if ord(ch) < 0x20 or ch == "\x7f" else ch) for ch in text
+    )
+
+
+def _wrapped(line: str) -> list[str]:
+    """One line of a purpose cut after the spaces near WRAP; every piece but the last ends in its spaces, so a line
+    continuation (a backslash at its end, which also eats the next piece's leading whitespace) keeps them."""
+    pieces, rest = [], line
+    while len(rest) > WRAP:
+        cut = rest.rfind(" ", 0, WRAP)
+        if cut <= 0:
+            cut = rest.find(" ", 1)  # a word longer than a line: cut after it
+        if cut <= 0:
+            break
+        end = cut
+        while end < len(rest) and rest[end] == " ":
+            end += 1  # every space of the gap stays before the backslash
+        if end == len(rest):
+            break
+        pieces.append(rest[:end])
+        rest = rest[end:]
+    return [*pieces, rest]
+
+
+def multiline(text: str) -> String:
+    """`text` as a TOML multi-line basic string (triple quotes) that reads back as exactly `text`: the newline after the
+    opening quotes is dropped by TOML, each line of `text` cut near WRAP with line continuations, its own line breaks
+    kept as they are."""
+    lines = []
+    for line in text.split("\n"):
+        pieces = [_escaped(piece) for piece in _wrapped(line)]
+        lines.append("\\\n".join(pieces))
+    return String(StringType.MLB, text, "\n" + "\n".join(lines), Trivia())  # every quote is escaped
 
 
 def probe_config(path: Path, included: Sequence[Included], env: Mapping[str, str] | None = None) -> None:
@@ -124,7 +164,8 @@ def _sync(table: Any, values: Mapping[str, Any]) -> None:
                 table[key] = tomlkit.table()
             _sync(table[key], value)
         elif key not in table or not _same(table[key], value):
-            table[key] = value
+            long_purpose = key == "purpose" and isinstance(value, str) and len(value) > WRAP
+            table[key] = multiline(value) if long_purpose else value
 
 
 def _walk(doc: tomlkit.TOMLDocument, keys: Sequence[str], create: bool) -> Any:
@@ -144,7 +185,8 @@ def _walk(doc: tomlkit.TOMLDocument, keys: Sequence[str], create: bool) -> Any:
 def set_table(doc: tomlkit.TOMLDocument, keys: Sequence[str], values: Mapping[str, Any]) -> None:
     """Make the table at `keys` hold exactly `values`, changing as little as possible: keys missing from `values` go,
     a key is assigned only if its value changes (comments on unchanged lines stay), nested mappings become
-    subtables."""
+    subtables. A `purpose` longer than WRAP is written as a triple-quoted block (multiline) that reads back
+    unchanged."""
     _sync(_walk(doc, keys, create=True), values)
 
 

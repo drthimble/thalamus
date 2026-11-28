@@ -96,18 +96,19 @@ class WikiSource:
 
     async def status(self) -> SourceStatus:
         """Warming while the warm-up runs; then an error if it failed or the last finished wiki check found errors;
-        else ready. Starts and waits for nothing: a stopped instance must not touch its folder again (a successor may
+        else ready. Each with the progress of the background embedding while it is not through. Starts and waits for nothing: a stopped instance must not touch its folder again (a successor may
         use it), and a page render must not wait for a validator run."""
+        embedding = self.semantic.progress() if self.semantic is not None else None
         if self._task is not None and not self._task.done():
-            return SourceStatus("warming")
+            return SourceStatus("warming", embedding=embedding)
         if self._warm_error is not None:
-            return SourceStatus("error", self._warm_error)
+            return SourceStatus("error", self._warm_error, embedding=embedding)
         check = self.check.result
         if check is not None and check.problem:
-            return SourceStatus("error", f"check could not run: {check.problem}")
+            return SourceStatus("error", f"check could not run: {check.problem}", embedding=embedding)
         if check is not None and check.count("error"):
-            return SourceStatus("error", f"check: {check.count('error')} errors")
-        return SourceStatus("ready")
+            return SourceStatus("error", f"check: {check.count('error')} errors", embedding=embedding)
+        return SourceStatus("ready", embedding=embedding)
 
     async def stop(self) -> None:
         """Cancel the background work, then wait for the git work that is not the caller's to cancel (syncs and

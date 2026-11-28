@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -25,7 +25,7 @@ from thalamus.core.source import SourceStatus, source_status
 from thalamus.core.stand import Live, Stand
 from thalamus.interfaces.web.fields import flatten
 
-# The file's own sections: [semantic] and [search_all] have forms (settings_edit), [server] is changed by hand.
+# The file's own sections, each with its form (settings_edit).
 FILE_SECTIONS = ("server", "semantic", "search_all")
 FORGE_NAMES = {"forgejo": "Forgejo", "gitlab": "GitLab"}  # a forge as the pages name it
 _TOKEN_KEYS = ("token_env", "token_file")
@@ -61,6 +61,7 @@ class ConnectionRow:
     forge: str  # a wiki's forge by its name (FORGE_NAMES); "" for another kind
     branch: str  # a wiki's branch, the default if the file sets none; "" for another kind
     token: str  # "set", "env:<NAME>" or "none": never its value
+    active: bool = True  # the live state uses it: an included one passed over for one of its name is not
 
 
 @dataclass(frozen=True)
@@ -95,7 +96,7 @@ def _included_source(stand: Stand, name: str) -> tuple[str, Path | None]:
     for path, inc in stand.included.items():
         if name in inc.connections.get("wikis", {}):
             return "wiki", path
-        if any(bank.sink == name for bank in inc.banks):
+        if any(bank.name == name for bank in inc.banks):
             return "hindsight", path
     return "", None
 
@@ -195,19 +196,25 @@ def _connection(kind: str, name: str, origin: Path | None, table: Mapping[str, A
 
 
 def connection_rows(stand: Stand) -> list[ConnectionRow]:
-    """The own connections (`config.connections`, by kind, in file order), then those of each included file."""
+    """The own connections (`config.connections`, by kind, in file order), then those of each included file; one
+    of a name an own or an earlier included connection has is not active."""
     rows = [
         _connection(kind, name, None, table)
         for kind in CONNECTION_KINDS
         for name, table in stand.config.connections.get(kind, {}).items()
     ]
+    seen = {(row.kind, row.name) for row in rows}
     for path, inc in stand.included.items():
         for kind, blocks in inc.connections.items():
-            rows.extend(_connection(kind, name, path, block) for name, block in blocks.items())
+            for name, block in blocks.items():
+                row = _connection(kind, name, path, block)
+                rows.append(row if (kind, name) not in seen else replace(row, active=False))
+                seen.add((kind, name))
     return rows
 
 
 def file_settings(config: AppConfig) -> dict[str, FileSection]:
     """`[server]` (its effective values), `[semantic]` and `[search_all]` (as written; not present if absent)."""
-    raw = {"server": config.server.model_dump(), "semantic": config.semantic, "search_all": config.search_all}
+    server = config.server.model_dump(exclude_none=True)  # an unset public_host is not shown
+    raw = {"server": server, "semantic": config.semantic, "search_all": config.search_all}
     return {name: FileSection(name, raw[name] is not None, _settings(raw[name] or {})) for name in FILE_SECTIONS}

@@ -21,11 +21,17 @@ INCLUDED_KINDS = ("wikis", "hindsight")  # the connection kinds Spine's file has
 
 @dataclass(frozen=True)
 class Bank:
-    """A `hindsight` + `bank` pair of a sink: one Hindsight source, named after `sink` (spec §5.4)."""
+    """A `hindsight` + `bank` pair of a sink: one Hindsight source, named after the bank (spec §5.4), or after the
+    first sink naming it when the bank's name is no valid source name."""
 
     sink: str
     hindsight: str  # the name of a [hindsight.*] connection
     bank: str
+
+    @property
+    def name(self) -> str:
+        """The name of the source this bank becomes."""
+        return self.bank if valid_name(self.bank) else self.sink
 
 
 @dataclass(frozen=True)

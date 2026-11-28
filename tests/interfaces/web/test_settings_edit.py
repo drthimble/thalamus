@@ -154,9 +154,34 @@ async def test_remove_semantic_refused_while_search_all(make_web, login, post):
 
 async def test_unknown_section_is_404(make_web, login, post):
     state, client, _ = await _open(make_web, login)
+    assert (await post(client, "/settings/clients", {})).status_code == 404
+    assert (await post(client, "/settings/server/delete", {})).status_code == 404  # [server] cannot be removed
+
+
+async def test_server_form_saves_host_port_and_public_host(make_web, login, post):
+    state, client, path = await _open(make_web, login)
     page = (await client.get("/sources/search")).text
-    assert "settings-server" in page and 'data-entry="settings-server"' not in page  # [server] has no form
-    assert (await post(client, "/settings/server", {})).status_code == 404
+    card = page.split('id="settings-server"', 1)[1].split("</section>", 1)[0]
+    assert 'data-entry="settings-server"' in card and "/settings/server/delete" not in card
+    host = card.split('name="adv.host"', 1)[1].split("</select>", 1)[0]
+    assert '<option value="">Default: 127.0.0.1</option><option value="0.0.0.0">0.0.0.0</option></select' in host + "</select"
+    assert 'name="adv.job_ttl"' in card.split('<details class="advanced"', 1)[1]  # the job limits fold away
+    form = {"adv.host": "0.0.0.0", "adv.port": "8700", "adv.public_host": "myhost.local", "adv.max_jobs": ""}
+    r = await post(client, "/settings/server", form)
+    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1#settings-server"
+    server = state.live.current.config.server
+    assert (server.host, server.port, server.public_host) == ("0.0.0.0", 8700, "myhost.local")
+    assert 'host = "0.0.0.0"' in path.read_text()
+    page = (await client.get("/sources/search")).text
+    assert 'data-chip="restart"' in page  # the app still listens on 127.0.0.1
+
+
+async def test_server_form_refuses_another_host_and_a_url_as_public_host(make_web, login, post):
+    state, client, path = await _open(make_web, login)
+    before = path.read_bytes()
+    for form in ({"adv.host": "192.168.1.5"}, {"adv.public_host": "http://myhost.local:8700"}):
+        r = await post(client, "/settings/server", {"adv.port": "8700", **form})
+        assert r.status_code == 400 and path.read_bytes() == before
 
 
 async def test_settings_forms_fold_in_their_cards(make_web, login):

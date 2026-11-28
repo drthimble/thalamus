@@ -208,3 +208,77 @@ async def test_a_failing_server_does_not_leak_its_key(make_tei, fake_tei, caplog
     assert f"tei {endpoint} failed: " in caplog.text  # ... the details were logged, but not the key
     seen = " ".join([caplog.text, repr(exc.value), repr(exc.value.__cause__), repr(tei)])
     assert "leaky-key-123" not in seen
+
+
+async def test_clients_of_one_endpoint_share_its_slots(make_tei, fake_tei):
+    """Every wiki builds its own client: together they still send at most max_concurrent requests at once."""
+    import asyncio
+
+    clients = [make_tei(batch_size=8, max_concurrent=2) for _ in range(4)]
+    fake_tei.delay = 0.05
+    await asyncio.gather(*(tei.embed([f"t {i}" for i in range(16)], timeout=5, background=True) for tei in clients))
+    assert len(fake_tei.requests) == 8 and fake_tei.max_active == 2
+
+
+async def test_a_waiting_query_goes_before_waiting_background_work():
+    import asyncio
+
+    from thalamus.core.semantic import Slots
+
+    slots, order = Slots(1), []
+
+    async def use(name, background):
+        async with slots.hold(background):
+            order.append(name)
+            await asyncio.sleep(0.01)
+
+    first = asyncio.create_task(use("first", True))
+    await asyncio.sleep(0)
+    waiting = [asyncio.create_task(use(f"index {i}", True)) for i in range(3)]
+    await asyncio.sleep(0)
+    query = asyncio.create_task(use("query", False))
+    await asyncio.gather(first, *waiting, query)
+    assert order == ["first", "query", "index 0", "index 1", "index 2"]
+    assert slots.busy == 0
+
+
+async def test_a_cancelled_waiter_gives_its_turn_on():
+    import asyncio
+
+    from thalamus.core.semantic import Slots
+
+    slots = Slots(1)
+    release = asyncio.Event()
+
+    async def holder():
+        async with slots.hold():
+            await release.wait()
+
+    held = asyncio.create_task(holder())
+    await asyncio.sleep(0)
+    gone = asyncio.create_task(slots.hold().__aenter__())
+    await asyncio.sleep(0)
+    gone.cancel()
+    later = []
+
+    async def after():
+        async with slots.hold(True):
+            later.append(True)
+
+    waiter = asyncio.create_task(after())
+    release.set()
+    await asyncio.gather(held, waiter)
+    assert later == [True] and slots.busy == 0
+
+
+async def test_background_timeout_does_not_count_the_queue(make_tei, fake_tei):
+    """A background request waits for its slot as long as it takes; only the request itself has `timeout`."""
+    import asyncio
+
+    tei = make_tei(batch_size=8, max_concurrent=1)
+    fake_tei.delay = 0.15
+    query_load = asyncio.create_task(tei.embed([f"q {i}" for i in range(16)], timeout=5))  # 2 requests, 0.3 s
+    await asyncio.sleep(0.01)
+    vectors = await tei.embed(["late"], timeout=0.2, background=True)
+    await query_load
+    assert len(vectors) == 1

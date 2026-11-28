@@ -14,7 +14,7 @@
 # remove the "# " to use it.
 
 # Spine's file: each of its [wikis.*] and each Hindsight bank of its [sinks.*] becomes a source of its own, named
-# like the wiki or the first sink naming the bank, trust conversational, read only. `~` and paths relative to this
+# like the wiki or the bank, trust conversational, read only. `~` and paths relative to this
 # file work. A missing or broken included file is a warning, never an error.
 # include = ["~/Library/Application Support/spine/spine.toml"]
 
@@ -22,6 +22,7 @@
 # name = "thalamus"          # the MCP server name clients see
 host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs. `thalamus app` takes 127.0.0.1 or
                    # 0.0.0.0 (/mcp for clients elsewhere; its pages stay on 127.0.0.1)
+# public_host = "myhost.local"  # the address clients use: `thalamus app` puts it into its snippets (unset: 127.0.0.1)
 port = 8000
 # log_queries = false   # true: the call log keeps who asked what (user, token name, arguments); takes effect at once
 # Slow tools: a client with `wait` gets a job ticket instead of a timeout (docs/clients.md: Clients and slow tools).
@@ -160,9 +161,9 @@ rerank_url = "http://192.0.2.10:30009/v1/rerank"  # the full endpoint: llama-ser
 # rerank_model = "bge-reranker-v2-m3"              # sent as `model`; needed by LiteLLM/vLLM serving several models
 rerank_token_file = "/run/secrets/reranker_token"   # llama-server --api-key; sent as Bearer to rerank_url only
 batch_size = 32                                     # = max_client_batch_size of TEI; the reranker gets the same chunks
-max_concurrent = 2                                  # per endpoint, wiki and memory_search_all; Hindsight shares TEI
+max_concurrent = 2                                  # per endpoint, all wikis and memory_search_all together
 query_timeout = "10s"                               # live search; afterwards lexical order
-index_timeout = "120s"                              # background embedding, per chunk of batch_size × max_concurrent
+index_timeout = "120s"                              # background embedding, per request (the wait for a slot not counted)
 rerank_candidates = 20                              # FTS top 10 (best section per page) plus vector top 10
 rerank_max_chars = 1000                             # query, candidates cut to this; raise both with a faster reranker
 

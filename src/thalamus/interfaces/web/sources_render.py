@@ -16,6 +16,7 @@ from typing import Any, Literal
 from starlette.requests import Request
 from starlette.responses import Response
 
+from thalamus.app.launcher import APP_HOSTS
 from thalamus.core import lan
 from thalamus.core.stand import rights_warnings
 from thalamus.interfaces.web.forms import Form
@@ -61,6 +62,8 @@ async def render_tab(
     live = state.live
     stand = live.current  # the state source_rows reads too: it takes live.current before its first await
     sources = await source_rows(live)
+    server = stand.config.server
+    restart = (APP_HOSTS.get(server.host, server.host), server.port) != (state.address, state.port)
     return render(
         request,
         "sources.html",
@@ -81,4 +84,6 @@ async def render_tab(
         saved=request.query_params.get("saved") == "1",  # back from a form's save: did the reload take it?
         check=state.check,
         interpreter=lan.interpreter(),  # the Local Network hint names it
+        running={"host": state.address, "port": state.port},  # where the app listens now
+        restart=restart,  # the file's [server] host or port is not where the app listens: the next start applies it
     )

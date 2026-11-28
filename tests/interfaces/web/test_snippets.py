@@ -115,3 +115,10 @@ def test_everywhere_adds_the_note_on_another_computer(kind):
     assert "http://127.0.0.1:8700/mcp" in first.text
     plain, *_ = snippets(kind, name="thalamus", port=8700, token="T", platform="darwin")
     assert "tokens.notes.other_computer" not in plain.notes
+
+
+@pytest.mark.parametrize("kind", KINDS)
+def test_public_host_takes_the_place_of_127_0_0_1_and_drops_the_note(kind):
+    shown = snippets(kind, name="thalamus", port=8700, token="T", platform="darwin", everywhere=True, host="myhost.local")
+    assert "http://myhost.local:8700/mcp" in shown[0].text and "127.0.0.1" not in shown[0].text
+    assert "tokens.notes.other_computer" not in shown[0].notes

@@ -80,10 +80,19 @@ class Semantic:
         self._index: SectionIndex | None = None
         self._task: asyncio.Task | None = None
         self._attempt: float | None = None  # monotonic start of the last fill
+        self._progress: tuple[int, int] | None = None  # (texts with a vector, texts) of the current index's fill
 
     def use(self, index: SectionIndex) -> None:
         """A new index (new HEAD): its vectors start empty; a running fill finishes and fills the cache."""
-        self._index, self.vectors, self._attempt = index, {}, None
+        self._index, self.vectors, self._attempt, self._progress = index, {}, None, None
+
+    def progress(self) -> tuple[int, int] | None:
+        """(distinct section texts embedded, all of them) while the current index lacks vectors, for the page's chip;
+        (0, 0) before its fill has counted them; None once every section has its vector (or there is no index)."""
+        index = self._index
+        if index is None or len(self.vectors) == len(index.sections):
+            return None
+        return self._progress or (0, 0)
 
     def kick(self, interval: float) -> None:
         """Start one background fill if vectors are missing and the last attempt is `interval` old."""
@@ -108,7 +117,7 @@ class Semantic:
     async def fill(self, index: SectionIndex) -> None:
         """Vectors for every section of `index`: cached ones from disk, the missing ones from TEI."""
         timeout = self.config.index_timeout
-        model = await self.tei.model(timeout)
+        model = await self.tei.model(timeout, background=True)
         texts = [embed_text(page, section) for page, section in index.sections]
         keys = [EmbeddingCache.key(model, text) for text in texts]
         try:
@@ -118,13 +127,19 @@ class Semantic:
             known = {}
         unique = dict(zip(keys, texts))  # identical texts once
         missing = [(key, text) for key, text in unique.items() if key not in known]
+        current = index is self._index
+        if current:
+            self._progress = (len(unique) - len(missing), len(unique))
         # Chunks of one "round" of requests: a chunk that arrived is kept (cache, `known`), a timeout loses at most one,
         # and a query embedding never queues behind more than the chunk in flight.
         step = self.config.batch_size * self.config.max_concurrent
         for start in range(0, len(missing), step):
             chunk = missing[start : start + step]
-            fresh = dict(zip((key for key, _ in chunk), await self.tei.embed([text for _, text in chunk], timeout)))
+            vectors = await self.tei.embed([text for _, text in chunk], timeout, background=True)
+            fresh = dict(zip((key for key, _ in chunk), vectors))
             known.update(fresh)
+            if current and index is self._index:
+                self._progress = (len(unique) - len(missing) + start + len(chunk), len(unique))
             try:
                 self.cache.put(fresh)
             except sqlite3.Error as exc:  # keep the vectors in memory
