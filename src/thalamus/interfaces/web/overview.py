@@ -2,7 +2,13 @@
 Tiles: the sources by state and the last switch, the problems of the last 24 hours, the calls today and yesterday
 (read as the page Log reads them, log.read_logs and log.tiles) and who is set up (users, groups, tokens); above them
 the live state's warnings. The card Endpoint: the address of /mcp as the snippets on Access name it, who reaches it
-(where the app listens now), "restart needed" as on Sources, and whether queries are logged. The page only reads."""
+(where the app listens now), "restart needed" as on Sources, and whether queries are logged. The page only reads.
+
+The card "Companion apps", only while the config includes a spine.toml (as the sidebar's item "Spine"): its row loads
+on its own (GET /overview/companions, htmx), so the page never waits for `spine-app --url`. The row says whether Spine
+is installed, running (with "Open ↗", GET /spine), not running (with "Start"), starting (it loads itself again every
+second) or did not start (why, and "Start" again). "Start" (POST /overview/spine/start) runs spine.start in a thread,
+one at a time; there is no "Stop": Spine is the base (plan 21)."""
 
 from __future__ import annotations
 
@@ -10,8 +16,9 @@ import asyncio
 from dataclasses import dataclass
 from datetime import datetime
 
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
-from starlette.responses import Response
+from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from thalamus.app.instance import LOG_NAME
@@ -19,6 +26,7 @@ from thalamus.core.config import ServerConfig
 from thalamus.core.source import source_status
 from thalamus.core.stand import rights_warnings
 from thalamus.core.userdb import UserDb
+from thalamus.interfaces.web import spine
 from thalamus.interfaces.web.log import read_logs, tiles
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.sources_render import needs_restart
@@ -79,10 +87,55 @@ async def page(request: Request) -> Response:
         access=await asyncio.to_thread(access, state.db),
         endpoint=endpoint(state, stand.config.server),
         running={"host": state.address, "port": state.port},  # the title of "restart needed"
+        companions=spine.spine_config(stand.config) is not None,
         warnings=[*stand.warnings, *rights_warnings(live.access, stand.info)],  # as on /sources
         calls_unreadable=logs.calls_unreadable,
         app_unreadable=logs.app_unreadable,
     )
 
 
-routes = [Route("/overview", page)]
+def _spine_config(request: Request):
+    """The included spine.toml of the live config; 404 without one (no card)."""
+    config = spine.spine_config(web_state(request).live.current.config)
+    if config is None:
+        raise HTTPException(404)
+    return config
+
+
+async def companions(request: Request) -> Response:
+    """The card's row of Spine (_companions.html), in one of its states (`row`): not_installed, starting, running,
+    failed (`reason`: what the last start wrote, "" for nothing) or not_running."""
+    config = _spine_config(request)
+    task = web_state(request).spine_start
+    exe = spine.find_spine_app()
+    reason = None
+    if exe is None:
+        row = "not_installed"
+    elif task is not None and not task.done():
+        row = "starting"
+    elif await asyncio.to_thread(spine.running_url, exe, config) is not None:  # off the loop that serves /mcp
+        row = "running"
+    elif task is not None and not task.cancelled() and task.exception() is None and task.result() is not None:
+        row, reason = "failed", task.result()
+    else:
+        row = "not_running"
+    return render(request, "_companions.html", row=row, reason=reason)
+
+
+async def start_spine(request: Request) -> Response:
+    """"Start": spine.start in a thread unless a start runs already (a double click, a second tab), then back to the
+    overview, whose row says "starting" until it has ended. Without spine-app nothing starts; the row says why."""
+    config = _spine_config(request)
+    state = web_state(request)
+    exe = spine.find_spine_app()
+    if exe is not None and (state.spine_start is None or state.spine_start.done()):
+        log_path = state.instance.logs_dir / spine.LOG_NAME
+        state.spine_start = asyncio.create_task(asyncio.to_thread(spine.start, exe, config, log_path))
+    return RedirectResponse("/overview", status_code=303)
+
+
+routes = [
+    Route("/overview", page),
+    Route("/overview/companions", companions),
+    Route("/overview/spine/start", start_spine, methods=["POST"]),
+]

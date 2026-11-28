@@ -34,6 +34,9 @@ class WebState:
     address: str = "127.0.0.1"  # where the app listens: 127.0.0.1, or 0.0.0.0 for /mcp from other computers too
     edit_lock: asyncio.Lock = field(default_factory=asyncio.Lock)  # one change of the TOML or the database at a time
     check: Check | None = None  # the running check or the last one; None until the first
+    # The overview's start of Spine (spine.start in a thread): running, or the last one with its result (None: Spine
+    # answered; a text: why not); None until the first.
+    spine_start: asyncio.Task[str | None] | None = None
 
 
 def web_state(request: Request) -> WebState:

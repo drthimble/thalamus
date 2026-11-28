@@ -4,7 +4,9 @@
    the calls today and yesterday; `access`: users, groups and tokens), each number a link to the
    page with its details; the card Endpoint (`endpoint`): the address of /mcp with "Copy", who
    reaches it, "restart needed" as on Sources (its title says where the app listens, `running`),
-   the note that queries are logged, and a link to connect a client on Access. #}
+   the note that queries are logged, and a link to connect a client on Access; the card Companion
+   apps only while the config includes a spine.toml (`companions`), its row loaded on its own
+   (_companions.html), so the page does not wait for Spine. #}
 {% extends "base.html" %}
 {% from "_ui.html" import page_head, note, card, copy_button %}
 {% block title %}{{ t("overview.title") }}{% endblock %}
@@ -49,5 +51,10 @@
   </div><a class="btn plain small" href="/access">{{ t("overview.endpoint.connect") }}</a></div>
   {% if endpoint.queries %}{{ note("warn", text=t("log.queries_on_html"), inset=true) }}{% endif %}
 {% endcall %}
+{% if companions %}
+{% call card(t("overview.companions.title"), card="companions") %}
+  <div class="row" hx-get="/overview/companions" hx-trigger="load" hx-swap="outerHTML"><div class="d">…</div></div>
+{% endcall %}
+{% endif %}
 </div>
 {% endblock %}

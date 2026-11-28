@@ -456,6 +456,22 @@ local = "Only this computer reaches it."
 everywhere = "Clients on other computers reach it too."
 connect = "Connect a client"
 
+# The card Companion apps: the apps that come with Thalamus, one row each; Spine's only while the
+# config includes a spine.toml. Thalamus opens and starts Spine, never stops it.
+[overview.companions]
+title = "Companion apps"
+spine = "collects your chats and writes the wikis and banks"
+open = "Open ↗"
+start = "Start"
+no_output = "no output, see logs/spine.log"
+
+[overview.companions.state]
+not_installed = "Spine is not installed."
+starting = "Spine is starting …"
+running = "Spine is running."
+not_running = "Spine is not running or does not answer."
+failed = "Spine did not start:"
+
 
 # The tiles: the sources by state and the last switch (the start or the last reload that
 # worked), the problems of the last 24 hours, the calls today and yesterday, and who is set up.
