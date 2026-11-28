@@ -17,7 +17,7 @@
 {% if calls_unreadable %}{{ note("warn", text=t("log.list.unreadable")) }}{% endif %}
 {% if app_unreadable %}{{ note("warn", text=t("log.app_unreadable")) }}{% endif %}
 
-<div class="stats">
+<div class="stats four">
   <div class="stat" data-tile="sources">
     <div class="k">{{ t("overview.tiles.sources") }}</div>
     <a class="v" href="/sources" data-count="sources">{{ tiles.sources.values()|sum }}</a>

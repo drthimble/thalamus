@@ -280,3 +280,13 @@ async def test_start_needs_origin(make_web, login, monkeypatch):
     monkeypatch.setattr(spine, "start", lambda *args, **kwargs: called.append(args))
     assert (await client.post("/overview/spine/start")).status_code == 403
     assert state.spine_start is None and not called
+
+
+async def test_four_tiles_in_one_row(web, login):
+    # base.css (byte-identical with Spine's) lays out three tiles a row; app.css gives the overview's four one row on a
+    # wide window and leaves base.css's narrower steps (two, then one) as they are.
+    state, client = web
+    await login(client, state)
+    assert '<div class="stats four">' in (await client.get("/overview")).text
+    css = (await client.get("/static/app.css")).text
+    assert "@media (min-width:1021px){.stats.four{grid-template-columns:repeat(4,1fr)}}" in css
