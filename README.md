@@ -5,8 +5,8 @@ One MCP endpoint for the memory of your agents. Thalamus serves `/mcp` in front 
 own and sees only the sources it may use. Every result is labeled with its source and a trust level, and agents get
 tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search across all of them.
 
-Thalamus runs as a local app with pages for sources, access, users and the log (`thalamus app`), or headless as a
-server, also in a container (`thalamus serve`).
+Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
+headless as a server, also in a container (`thalamus serve`).
 
 **With Spine and Dr.Thimble.** [Spine](https://git.example.com/tcgoellnitz/knowledge-pipeline) collects your chats
 with AI tools and writes them into Hindsight banks and git wikis; Thalamus lets agents read them. Both read the same
