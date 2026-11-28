@@ -1,6 +1,7 @@
 """The start of the app (`thalamus app`), modelled on Spine's spine_app/launcher.py: it opens the instance, hands over
 to an app of the same instance that already runs (or waits for its turn while another start of the instance comes up
-or goes down), or takes the instance's lock, binds the port of `[server] port` on 127.0.0.1 and serves the pages and
+or goes down), or takes the instance's lock, binds the port of `[server] port` on 127.0.0.1 (or on
+every address with `[server] host = "0.0.0.0"`, see APP_HOSTS) and serves the pages and
 FastMCP's /mcp there with uvicorn, opening the browser on the start URL; the app runs until its page "Quit" or
 `thalamus app --quit` (which asks it over HTTP, as the page does) quits it, or until Ctrl-C or SIGTERM.
 
@@ -45,7 +46,11 @@ from thalamus.core.config import ConfigError, load_config
 from thalamus.core.registry import SourceBuilder
 from thalamus.core.toml_edit import add_include
 
-HOST = "127.0.0.1"  # the only address the app listens on; `[server] host` is for `thalamus serve`
+HOST = "127.0.0.1"  # where the app is asked (health, quit, its URL) and where its pages answer
+# `[server] host` values the app may listen on: loopback only, or every address, so that clients on other computers
+# and in containers reach /mcp. The pages answer only under 127.0.0.1 or localhost either way (WebGuard checks the
+# Host header). A single other address is refused: the launcher, Spine and the pages need 127.0.0.1.
+APP_HOSTS = {"127.0.0.1": "127.0.0.1", "localhost": "127.0.0.1", "0.0.0.0": "0.0.0.0"}
 LOG_MAX_BYTES = 1_000_000
 LOG_BACKUPS = 3
 START_TIMEOUT = 20.0  # seconds a start waits for another start of the instance to settle
@@ -130,15 +135,23 @@ def _start(instance: Instance, include: str | None, *, browser: bool) -> int:
 def _serve_locked(instance: Instance, secret: str, *, browser: bool) -> int:
     """Serve the app of `instance` while this start holds its lock (main says the exit codes)."""
     try:
-        port = load_config(instance.config_path, clients=False).server.port
+        server_config = load_config(instance.config_path, clients=False).server
     except ConfigError as exc:
         return _fail(f"config error: {exc}", logged=True)
+    port = server_config.port
+    host = APP_HOSTS.get(server_config.host)
+    if host is None:
+        return _fail(
+            f"config error: [server] host = {server_config.host!r} in {instance.config_path}: the app listens on "
+            '"127.0.0.1" (this computer only) or "0.0.0.0" (/mcp also from other computers and containers)',
+            logged=True,
+        )
     try:
-        sock = bind_port(port)
+        sock = bind_port(port, host)
     except PortTaken as exc:
         return _fail(f"thalamus app: {exc}; change [server] port in {instance.config_path}", logged=True)
     except OSError as exc:
-        return _fail(f"thalamus app: cannot serve on {HOST}:{port}: {exc}", logged=True)
+        return _fail(f"thalamus app: cannot serve on {host}:{port}: {exc}", logged=True)
     # uvicorn re-raises SIGTERM after its graceful shutdown; as KeyboardInterrupt it unwinds through run_app, so the
     # sources are closed and app.json removed (as cmd_serve). Signal handlers can only be set in the main thread; an
     # ignored SIGTERM stays ignored.
@@ -155,9 +168,9 @@ def _serve_locked(instance: Instance, secret: str, *, browser: bool) -> int:
     except OSError as exc:  # app.json or the call log: name the file
         if exc.filename is not None:
             return _fail(f"thalamus app: {exc.filename}: {exc.strerror or exc}", logged=True)
-        return _fail(f"thalamus app: cannot serve on {HOST}:{port}: {exc}", logged=True)
+        return _fail(f"thalamus app: cannot serve on {host}:{port}: {exc}", logged=True)
     except StartError as exc:
-        return _fail(f"thalamus app: cannot serve on {HOST}:{port}: {exc}", logged=True)
+        return _fail(f"thalamus app: cannot serve on {host}:{port}: {exc}", logged=True)
     finally:
         if remap:
             signal.signal(signal.SIGTERM, signal.SIG_DFL if previous is None else previous)
@@ -293,8 +306,8 @@ def _request_quit(port: int, secret: str, *, timeout: float = 5.0) -> None:
         conn.close()
 
 
-def bind_port(port: int) -> socket.socket:
-    """A socket listening on 127.0.0.1:`port`. The connect probe comes first: on macOS a bind with SO_REUSEADDR on
+def bind_port(port: int, host: str = HOST) -> socket.socket:
+    """A socket listening on `host`:`port` (127.0.0.1, or 0.0.0.0 for every address; see APP_HOSTS). The connect probe comes first: on macOS a bind with SO_REUSEADDR on
     127.0.0.1 succeeds beside a program listening on all addresses on the same port. The bind uses SO_REUSEADDR on
     POSIX only (on Windows it would bind over a listening port): a port that only holds closed connections of an app
     that just quit (TIME_WAIT) counts as free, so a quick restart keeps its port. A port that accepts connections or
@@ -305,7 +318,7 @@ def bind_port(port: int) -> socket.socket:
     try:
         if os.name == "posix":
             sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        sock.bind((HOST, port))
+        sock.bind((host, port))
         sock.listen()
     except OSError as exc:
         sock.close()
@@ -394,7 +407,7 @@ async def run_app(
     from thalamus.interfaces.web import build_app
     from thalamus.interfaces.web.state import WebState
 
-    port = sock.getsockname()[1]
+    address, port = sock.getsockname()[:2]
     db = UserDb(instance.db_path)
     try:
         first = db.ensure_first_user(account or _os_account())
@@ -426,6 +439,7 @@ async def run_app(
                 db=db,
                 call_log=call_log_path,
                 shutdown=shutdown,
+                address=address,
             )
             # No access log: the start URL carries the secret. No websockets: the app has no route for them.
             config = uvicorn.Config(
@@ -440,7 +454,9 @@ async def run_app(
             hangup = _stop_on_hangup(shutdown)
             serving = asyncio.create_task(server.serve(sockets=[sock]))
             try:
-                await _serve(instance, server, serving, port=port, secret=secret, browser=browser)
+                await _serve(
+                    instance, server, serving, port=port, secret=secret, browser=browser, address=address
+                )
             finally:
                 # Cancelled (Ctrl-C through asyncio.run, a test): let uvicorn shut down as after a quit, its lifespan
                 # included, instead of cancelling it midway.
@@ -458,7 +474,9 @@ async def run_app(
         db.close()
 
 
-async def _serve(instance: Instance, server, serving: asyncio.Task, *, port: int, secret: str, browser: bool) -> None:
+async def _serve(
+    instance: Instance, server, serving: asyncio.Task, *, port: int, secret: str, browser: bool, address: str = HOST
+) -> None:
     """Wait until `server` serves, announce it (app.json, the URL, the browser), then until it has stopped."""
     while not server.started:
         if serving.done():
@@ -471,6 +489,9 @@ async def _serve(instance: Instance, server, serving: asyncio.Task, *, port: int
     url = f"http://{HOST}:{port}"
     print(f"thalamus: {url}", flush=True)  # without the key: the start URL holds it
     log.info("serving on %s", url)
+    if address != HOST:
+        print(f"thalamus: /mcp on {address}:{port} as well (the pages only on {HOST})", flush=True)
+        log.info("/mcp listens on %s:%d as well; the pages answer only on %s", address, port, HOST)
     if browser:
         await asyncio.to_thread(webbrowser.open, start_url(port, secret))
     await asyncio.wait({serving})

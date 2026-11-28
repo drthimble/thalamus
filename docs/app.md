@@ -1,6 +1,7 @@
 # The app
 
-`thalamus app` serves `/mcp` and four pages in the browser, on `127.0.0.1`, in English or German. Its users, groups
+`thalamus app` serves `/mcp` and four pages in the browser, on `127.0.0.1` (see "Clients on other computers"), in
+English or German. Its users, groups
 and tokens live in the instance's database, so a client gets its token on a page, not from the config file.
 
 ## Starting and stopping
@@ -18,6 +19,16 @@ and tokens live in the instance's database, so a client gets its token on a page
 
 "Quit" in the sidebar stops Thalamus, the pages and `/mcp`. The browser opens a start URL with a key; a tab without
 it shows "Locked": run `thalamus app` again.
+
+### Clients on other computers
+
+The app listens on `[server] host` of its `thalamus.toml`: `127.0.0.1` (the default, this computer only) or
+`0.0.0.0` (every address, so that clients on other computers and in containers reach `/mcp`). The pages answer only
+under `127.0.0.1` or `localhost` either way: a request under another address gets 403. `/mcp` needs a token anyway.
+Another value of `host` stops the start with exit 2; the launcher, Spine and the pages need `127.0.0.1`. Like all of
+`[server]` it is changed by hand in the file and takes effect at the next start. With `0.0.0.0` the snippets on
+Access keep `127.0.0.1` and add a note: a client elsewhere puts this computer's address there (on macOS the
+firewall may ask once whether Python may accept incoming connections).
 
 A taken port stops the start with exit 2 (`port 8700 is taken; change [server] port in …`). There is no fallback
 port: the clients know this one. All exit codes: [operations.md](operations.md).

@@ -20,7 +20,8 @@
 
 [server]
 # name = "thalamus"          # the MCP server name clients see
-host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs
+host = "0.0.0.0"   # the container needs 0.0.0.0; use 127.0.0.1 for local runs. `thalamus app` takes 127.0.0.1 or
+                   # 0.0.0.0 (/mcp for clients elsewhere; its pages stay on 127.0.0.1)
 port = 8000
 # log_queries = false   # true: the call log keeps who asked what (user, token name, arguments); takes effect at once
 # Slow tools: a client with `wait` gets a job ticket instead of a timeout (docs/clients.md: Clients and slow tools).

@@ -162,10 +162,13 @@ async def test_server_sections_read_only(make_web, login):
     server = _row(page, "server", "data-section")
     assert _chips(server) == ["Port 8700", "Name thalamus", "log_queries off"]
     assert "max_jobs = 25" in server and "port = " not in server
-    hint = '<span class="hint" data-hint="host">(used by thalamus serve; the app listens on 127.0.0.1 only)'
+    hint = (
+        '<span class="hint" data-hint="host">(the app takes 127.0.0.1 (this computer only) or 0.0.0.0 (/mcp also from '
+        "other computers and containers; the pages stay on 127.0.0.1))"
+    )
     assert f"host = 127.0.0.1 {hint}" in server
     german = (await client.get("/sources/search", headers={"Accept-Language": "de"})).text
-    assert "gilt für thalamus serve; die Oberfläche lauscht nur auf 127.0.0.1" in german
+    assert "die Oberfläche nimmt 127.0.0.1 (nur dieser Rechner) oder 0.0.0.0" in german
     assert "log_queries aus" in _chips(_row(german, "server", "data-section"))
     for section in ("semantic", "search_all", "server"):
         assert f'<section class="card" id="settings-{section}"' in page

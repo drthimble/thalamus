@@ -95,6 +95,24 @@ def test_bind_port_listens_on_loopback(tmp_path):
             pass  # listen() was called: the connection is accepted into the backlog
 
 
+def test_bind_port_listens_on_every_address(tmp_path):
+    with socket.create_server(("127.0.0.1", 0)) as probe:
+        free = probe.getsockname()[1]
+    with bind_port(free, "0.0.0.0") as sock:
+        assert sock.getsockname() == ("0.0.0.0", free)
+        with socket.create_connection(("127.0.0.1", free), timeout=1):
+            pass  # the launcher, Spine and the pages still reach it on 127.0.0.1
+
+
+def test_app_refuses_a_single_other_host(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(instance_module, "default_home", lambda: tmp_path / "home")
+    path = config_file(tmp_path)
+    path.write_text(path.read_text().replace("[server]\n", '[server]\nhost = "192.168.1.5"\n', 1))
+    assert main(str(path), None, browser=False) == 2
+    err = capsys.readouterr().err
+    assert "[server] host = '192.168.1.5'" in err and '"127.0.0.1"' in err and '"0.0.0.0"' in err
+
+
 def test_url_exit_1_when_not_running(tmp_path, capsys):
     assert main(str(config_file(tmp_path)), None, url=True) == 1
     assert capsys.readouterr().out == ""
