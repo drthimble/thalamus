@@ -25,10 +25,12 @@ it shows "Locked": run `thalamus app` again.
 The app listens on `[server] host` of its `thalamus.toml`: `127.0.0.1` (the default, this computer only) or
 `0.0.0.0` (every address, so that clients on other computers and in containers reach `/mcp`). The pages answer only
 under `127.0.0.1` or `localhost` either way: a request under another address gets 403. `/mcp` needs a token anyway.
-Another value of `host` stops the start with exit 2; the launcher, Spine and the pages need `127.0.0.1`. Like all of
-`[server]` it is changed by hand in the file and takes effect at the next start. With `0.0.0.0` the snippets on
-Access keep `127.0.0.1` and add a note: a client elsewhere puts this computer's address there (on macOS the
-firewall may ask once whether Python may accept incoming connections).
+Another value of `host` stops the start with exit 2; the launcher, Spine and the pages need `127.0.0.1`. It is set
+on the Server card (Sources → Search & server) or in the file and takes effect at the next start; until then the
+card shows "restart needed". The snippets on Access name `[server] public_host` (e.g. `myhost.local` or the LAN
+address), which takes effect at once; without it they keep `127.0.0.1`, and with `0.0.0.0` add a note that a client
+elsewhere puts this computer's address there (on macOS the firewall may ask once whether Python may accept incoming
+connections).
 
 A taken port stops the start with exit 2 (`port 8700 is taken; change [server] port in …`). There is no fallback
 port: the clients know this one. All exit codes: [operations.md](operations.md).
@@ -49,19 +51,25 @@ a client on Access.
 ## The pages
 
 - **Sources**: three tabs. **Sources** lists the own and included sources, one row each with chips for state
-  (ready, warming up, error, "not reachable since …"), trust, token and the like, with purpose, warnings, notices
+  (ready, warming up, error, "not reachable since …"; a wiki embedding for the search by meaning shows "embedding
+  done/total" until it is through), trust, token and the like, with purpose, warnings, notices
   and a line of help. **Connections** lists the connections. **Search & server** holds the cards of `[semantic]`,
   `[search_all]` and `[server]`. "Edit" folds out the form of an own connection or source, or the override of an
   included source, under its row (an inherited or default value shows grey in the field); the forms that add one
   ("Add Wiki source", "Add Hindsight connection" etc.) fold out under the list. "Save" saves a new entry and a
-  change alike; "Remove" takes an own entry out of the file. A token is set as "Local token" (pasted; stored as a
+  change alike; "Remove" takes an own entry out of the file. A source's own token (rare: one that differs from its
+  connection's) is under "Advanced". A token is set as "Local token" (pasted; stored as a
   file in `secrets/`, taken over at once) or "From an environment variable (server)" (the variable's name; for
-  `thalamus serve`, read only at the start). The forms of `[semantic]` and `[search_all]` fold out in their cards
-  (the help names the HTTP APIs the endpoints must speak); `[server]` is only shown: change it by hand in the file.
-  Every field of a form has a line of help.
-- **Check** (a button on Sources for each active source and for `[semantic]`): runs the source's smoke test (as
-  `thalamus smoke`) or one embedding and one rerank of a fixed probe text, in the running app; a panel at the top of
-  the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
+  `thalamus serve`, read only at the start). The forms of `[semantic]`, `[search_all]` and `[server]` fold out in
+  their cards: `[semantic]` in the parts Embedding and Reranking (each naming the HTTP API its endpoint must speak),
+  `[server]` with host, port, public_host, name and log_queries; the minor settings fold under "Advanced". A long
+  purpose is written into the file as a `"""` block with line breaks (it reads back unchanged). Every field of a
+  form has a line of help.
+- **Check** (a button on Sources for each active source, each connection in use and `[semantic]`): runs the source's
+  smoke test (as `thalamus smoke`), probes the connection with its token (a wiki: `git ls-remote` of its branch and,
+  on Forgejo, the repository's API; Hindsight: the MCP tool list of a bank a source names on it, a warning when
+  none does; LightRAG: the first page of documents) or one embedding and one rerank of a fixed probe text, in the
+  running app; a panel at the top of the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
   so the panel shows foreign error texts (an upstream's answer) in full even with `[server] log_queries` off, and
   these lines reach the app log unshortened as well.
 - **Access**: the tokens; under them, per client (Claude Code, Claude Desktop, Hermes Agent, another client),

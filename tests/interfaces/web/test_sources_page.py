@@ -155,25 +155,19 @@ async def test_overridden_source_marked(make_web, login):
     assert "Override" in _chips(_row((await client.get("/sources")).text, "team"))
 
 
-async def test_server_sections_read_only(make_web, login):
+async def test_server_card(make_web, login):
     state, client = await make_web(toml=TOML.replace("port = 8700", "port = 8700\nmax_jobs = 25"))
     await login(client, state)
     page = (await client.get("/sources/search")).text
     server = _row(page, "server", "data-section")
-    assert _chips(server) == ["Port 8700", "Name thalamus", "log_queries off"]
-    assert "max_jobs = 25" in server and "port = " not in server
-    hint = (
-        '<span class="hint" data-hint="host">(the app takes 127.0.0.1 (this computer only) or 0.0.0.0 (/mcp also from '
-        "other computers and containers; the pages stay on 127.0.0.1))"
-    )
-    assert f"host = 127.0.0.1 {hint}" in server
+    assert _chips(server)[:4] == ["127.0.0.1", "Port 8700", "Name thalamus", "log_queries off"]
+    assert "max_jobs = 25" in server and "port = " not in server and "public_host" not in server
     german = (await client.get("/sources/search", headers={"Accept-Language": "de"})).text
-    assert "die Oberfläche nimmt 127.0.0.1 (nur dieser Rechner) oder 0.0.0.0" in german
     assert "log_queries aus" in _chips(_row(german, "server", "data-section"))
     for section in ("semantic", "search_all", "server"):
         assert f'<section class="card" id="settings-{section}"' in page
     card = page.split('id="settings-server"', 1)[1].split("</section>", 1)[0]
-    assert 'name="port"' not in page and "<input" not in card and "<details" not in card  # no form
+    assert 'data-entry="settings-server"' in card  # its form folds under it
     assert 'data-hint="clients"' not in page  # the file has no [clients]
 
 
@@ -281,6 +275,30 @@ async def test_local_network_hint(make_web, login):
     plain = await make_web(builders={k: lambda n, s, a: Unreachable(n) for k in ("wiki", "hindsight", "lightrag")})
     await login(plain[1], plain[0])
     assert "local-network" not in _row((await plain[1].get("/sources")).text, "facts_wiki")
+
+
+class Embedding(FakeSource):
+    """A wiki whose background embedding is under way (`done` of `total`; total 0: not counted yet)."""
+
+    progress = (1200, 7528)
+
+    async def status(self) -> SourceStatus:
+        return SourceStatus("ready", embedding=self.progress)
+
+
+async def test_embedding_progress_chip(make_web, login):
+    builders = {kind: lambda name, section, app: Embedding(name) for kind in ("wiki", "hindsight", "lightrag")}
+    state, client = await make_web(builders=builders)
+    await login(client, state)
+    row = _row((await client.get("/sources")).text, "facts_wiki")
+    assert "embedding 1200/7528" in _chips(row) and 'data-chip="embedding"' in row
+    german = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "facts_wiki")
+    assert "Einbettung 1200/7528" in _chips(german)
+    Embedding.progress = (0, 0)
+    try:
+        assert "embedding starts" in _chips(_row((await client.get("/sources")).text, "facts_wiki"))
+    finally:
+        Embedding.progress = (1200, 7528)
 
 
 async def test_connection_row_shows_address_and_token_state(make_web, login):

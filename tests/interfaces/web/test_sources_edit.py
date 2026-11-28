@@ -296,7 +296,7 @@ async def test_delete_connection(make_web, login, post):
 
 
 async def test_delete_connection_an_included_bank_uses(make_web, login, post):
-    sink = '[sinks.team_memory]\nprovider = "hindsight"\nhindsight = "mini"\nbank = "team"\n'
+    sink = '[sinks.team_memory]\nprovider = "hindsight"\nhindsight = "mini"\nbank = "team_memory"\n'
     state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE + sink})
     await post(client, "/sources/source/hs/delete")
     assert state.live.current.specs["team_memory"].origin is not None  # resolved through the own [hindsight.mini]
@@ -307,7 +307,7 @@ async def test_delete_connection_an_included_bank_uses(make_web, login, post):
 
 async def test_delete_connection_an_included_file_also_defines(make_web, login, post):
     spine = SPINE + '[hindsight.mini]\nurl = "http://spine:8888"\n'
-    spine += '[sinks.team_memory]\nprovider = "hindsight"\nhindsight = "mini"\nbank = "team"\n'
+    spine += '[sinks.team_memory]\nprovider = "hindsight"\nhindsight = "mini"\nbank = "team_memory"\n'
     state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": spine})
     await post(client, "/sources/source/hs/delete")
     r = await post(client, "/sources/connection/hindsight/mini/delete")  # the bank falls back on the included one

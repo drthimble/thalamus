@@ -2,6 +2,7 @@ import pytest
 
 from thalamus.core.config import StrictModel
 from thalamus.core.search_all import DEFAULT_PURPOSE, SearchAllConfig
+from thalamus.core.config import ServerConfig
 from thalamus.core.semantic import SemanticConfig
 from thalamus.interfaces.web import fields as fields_module
 from thalamus.interfaces.web.i18n import LANGUAGES, catalog
@@ -90,6 +91,7 @@ def test_every_field_has_its_help_in_every_catalog():
     every = [f for kind in ("wiki", "hindsight", "lightrag") for f in advanced_fields(kind)]
     every += section_fields(SemanticConfig, TOKEN_KEYS, "semantic")
     every += section_fields(SearchAllConfig, set(), "search_all")
+    every += section_fields(ServerConfig, set(), "server")
     assert {f.help_key for f in every} >= {"fields.wiki.pull_ttl", "fields.hindsight.explore.timeout"}
     for lang in LANGUAGES:
         missing = [f.help_key for f in every if f.help_key not in catalog(lang).texts]

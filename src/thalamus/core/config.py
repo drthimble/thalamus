@@ -88,6 +88,9 @@ class ServerConfig(StrictModel):
     name: str = "thalamus"
     host: str = "127.0.0.1"  # the container config sets 0.0.0.0 explicitly
     port: int = Field(8000, ge=1, le=65535)
+    # The address clients reach this computer by (myhost.local, 192.0.2.10): the app's snippets use it instead
+    # of 127.0.0.1. Unset: 127.0.0.1. A host name or IP address, no scheme, no port.
+    public_host: str | None = Field(None, pattern=r"^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]{0,252})|\[[0-9A-Fa-f:.]+\])$")
     job_ttl: PositiveDuration = 3600.0  # a finished job result stays fetchable this long
     max_running_jobs: int = Field(3, ge=1)  # per client
     max_jobs: int = Field(20, ge=1)  # per client; above it the oldest finished job is dropped

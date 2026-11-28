@@ -72,20 +72,27 @@ def _hermes(name: str, url: str, token: str) -> list[Snippet]:
 
 
 def snippets(
-    kind: str, *, name: str, port: int, token: str, platform: str = sys.platform, everywhere: bool = False
+    kind: str,
+    *,
+    name: str,
+    port: int,
+    token: str,
+    platform: str = sys.platform,
+    everywhere: bool = False,
+    host: str | None = None,
 ) -> list[Snippet]:
-    """The snippets that connect a client of `kind` to the server `name` ([server] name) on `port` with `token`.
-    `everywhere`: the app listens on every address ([server] host = "0.0.0.0"), so the first snippet gets a note that
-    a client on another computer or in a container uses this computer's address instead of 127.0.0.1."""
-    shown = _snippets(kind, name=name, port=port, token=token, platform=platform)
-    if everywhere:
+    """The snippets that connect a client of `kind` to the server `name` ([server] name) at `host` ([server]
+    public_host; None: 127.0.0.1) on `port` with `token`. `everywhere`: the app listens on every address ([server] host
+    = "0.0.0.0"); without a `host` the first snippet then gets a note that a client on another computer or in a
+    container uses this computer's address instead of 127.0.0.1 (public_host puts it in)."""
+    shown = _snippets(kind, name=name, url=f"http://{host or '127.0.0.1'}:{port}/mcp", token=token, platform=platform)
+    if everywhere and not host:
         first = shown[0]
         shown[0] = Snippet(first.label, first.text, (*first.notes, "tokens.notes.other_computer"))
     return shown
 
 
-def _snippets(kind: str, *, name: str, port: int, token: str, platform: str) -> list[Snippet]:
-    url = f"http://127.0.0.1:{port}/mcp"
+def _snippets(kind: str, *, name: str, url: str, token: str, platform: str) -> list[Snippet]:
     bearer = f"Bearer {token}"
     if kind == "claude_code" and platform == "win32":
         command = f'claude mcp add --transport http {_powershell(name)} {url} --header "Authorization: {bearer}"'

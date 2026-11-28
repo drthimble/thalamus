@@ -68,15 +68,15 @@ def test_purpose_without_description(tmp_path):
     assert "{" not in spec.section["purpose"] and "Wiki team," in spec.section["purpose"]
 
 
-def test_derived_bank_named_after_first_sink(tmp_path):
+def test_derived_bank_named_after_the_bank(tmp_path):
     cfg = load(tmp_path, "")
     inc = Included(tmp_path / "spine.toml", {"wikis": {}, "hindsight": {"server": {"url": "http://h:8888"}}},
                    (Bank("main", "server", "knowledge"),), ())
     spec, = resolve(cfg, [inc]).specs
-    assert (spec.name, spec.kind, spec.origin) == ("main", "hindsight", tmp_path / "spine.toml")
+    assert (spec.name, spec.kind, spec.origin) == ("knowledge", "hindsight", tmp_path / "spine.toml")
     assert spec.section["url"] == "http://h:8888/mcp/knowledge/" and spec.section["trust"] == "conversational"
     assert spec.section["purpose"].startswith("Hindsight memory bank knowledge, filled by the knowledge pipeline")
-    assert "main_explore" in spec.section["purpose"]
+    assert "knowledge_explore" in spec.section["purpose"]
     assert "bank" not in spec.section and "hindsight" not in spec.section
 
 
@@ -84,7 +84,13 @@ def test_same_bank_in_two_files_is_one_source(tmp_path):
     server = {"server": {"url": "http://h:1"}}
     first = spine(tmp_path, hindsight=server, banks=[Bank("main", "server", "knowledge")])
     second = spine(tmp_path, "b.toml", hindsight=server, banks=[Bank("other", "server", "knowledge")])
-    assert [s.name for s in resolve(load(tmp_path, ""), [first, second]).specs] == ["main"]
+    assert [s.name for s in resolve(load(tmp_path, ""), [first, second]).specs] == ["knowledge"]
+
+
+def test_a_bank_whose_name_breaks_the_rule_is_named_after_its_sink(tmp_path):
+    inc = spine(tmp_path, hindsight={"server": {"url": "http://h:1"}}, banks=[Bank("main", "server", "My-Bank")])
+    spec, = resolve(load(tmp_path, ""), [inc]).specs
+    assert (spec.name, spec.section["url"]) == ("main", "http://h:1/mcp/My-Bank/")
 
 
 def test_bank_on_missing_connection_warns(tmp_path):
@@ -253,14 +259,14 @@ def test_spec_order(tmp_path):
                          '[sources.alpha]\nlightrag="books"\npurpose="A."\n')
     server = {"server": {"url": "http://h:1"}}
     first = spine(tmp_path, wikis={"w2": wiki("w2"), "w1": wiki("w1")}, hindsight=server,
-                  banks=[Bank("b1", "server", "one")])
+                  banks=[Bank("b1", "server", "b1")])
     second = spine(tmp_path, "b.toml", wikis={"w3": wiki("w3")})
     names = [spec.name for spec in resolve(cfg, [first, second]).specs]
     assert names == ["zeta", "alpha", "w2", "w1", "b1", "w3"]  # per file: its wikis, then its banks
 
 
 def test_first_included_file_wins_across_kinds(tmp_path):
-    first = spine(tmp_path, hindsight={"server": {"url": "http://h:1"}}, banks=[Bank("team", "server", "knowledge")])
+    first = spine(tmp_path, hindsight={"server": {"url": "http://h:1"}}, banks=[Bank("sink", "server", "team")])
     second = spine(tmp_path, "b.toml", wikis={"team": wiki("team")})
     resolved = resolve(load(tmp_path, ""), [first, second])
     spec, = resolved.specs
@@ -269,7 +275,7 @@ def test_first_included_file_wins_across_kinds(tmp_path):
 
 
 def test_override_on_derived_bank(tmp_path):
-    cfg = load(tmp_path, '[sources.main]\ntrust="selected"\npurpose="Main bank."\n')
+    cfg = load(tmp_path, '[sources.knowledge]\ntrust="selected"\npurpose="Main bank."\n')
     inc = spine(tmp_path, hindsight={"server": {"url": "http://h:1"}}, banks=[Bank("main", "server", "knowledge")])
     spec, = resolve(cfg, [inc]).specs
     assert (spec.kind, spec.section["trust"], spec.section["purpose"]) == ("hindsight", "selected", "Main bank.")

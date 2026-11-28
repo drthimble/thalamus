@@ -241,7 +241,7 @@ async def test_sources_rows_have_check_buttons(make_web, login):
     page = (await client.get("/sources")).text
     assert 'action="/check/source/facts_wiki"' in page and 'action="/check/source/off"' not in page
     assert 'action="/check/semantic"' not in page and 'data-card="check"' not in page  # no check yet
-    assert "/check/" not in (await client.get("/sources/connections")).text
+    assert 'action="/check/connection/wikis/w"' in (await client.get("/sources/connections")).text
 
     _, client = await _open(make_web, login, TOML + SEMANTIC)
     page = (await client.get("/sources/search")).text
@@ -285,3 +285,83 @@ async def test_check_on_a_refused_form_returns_to_its_tab(make_web, login, post)
     r = await post(client, "/settings/semantic", {"adv.embed_url": "", "embed_token_mode": "none"})
     assert r.status_code == 400
     assert 'action="/check/semantic"><input type="hidden" name="back" value="/sources/search">' in r.text
+
+
+HS_LR = """\
+[hindsight.mini]
+url = "http://hs:8888"
+token_env = "HS_KEY"
+
+[hindsight.idle]
+url = "http://idle:8888"
+
+[sources.memory]
+hindsight = "mini"
+bank = "knowledge"
+purpose = "Memory."
+
+[lightrag.books]
+url = "http://lr:9621"
+token_env = "LR_KEY"
+"""
+
+
+async def test_check_connection_probes_hindsight_mcp_and_lightrag(make_web, login, post, monkeypatch):
+    from thalamus.interfaces.web import connection_check
+
+    asked = []
+
+    async def contract(self):
+        asked.append((self._url, self._token))
+        if self._token != "hs-secret":
+            raise RuntimeError("Client error '401 Unauthorized'")
+        return {"server_version": "x", "tools": {"recall": {}, "reflect": {}, "retain": {}}}
+
+    def handler(request):
+        assert request.headers.get("x-api-key") == "lr-secret"
+        return httpx2.Response(200, json={"documents": [], "pagination": {}})
+
+    monkeypatch.setattr(connection_check.HindsightUpstream, "contract", contract)
+    monkeypatch.setattr(connection_check, "TRANSPORT", httpx2.MockTransport(handler))
+    monkeypatch.setenv("HS_KEY", "hs-secret")
+    monkeypatch.setenv("LR_KEY", "lr-secret")
+    state, client = await _open(make_web, login, TOML + HS_LR)
+    page = (await client.get("/sources/connections")).text
+    assert 'action="/check/connection/hindsight/mini"' in page and 'action="/check/connection/lightrag/books"' in page
+    r = await post(client, "/check/connection/hindsight/mini", {"back": "/sources/connections"})
+    assert r.status_code == 303 and r.headers["location"] == "/sources/connections"
+    panel = await _finished(state, client)
+    assert state.check.state == "ok" and "Check: [hindsight.mini]" in panel and "MCP of bank knowledge: 3 tools" in panel
+    assert asked == [("http://hs:8888/mcp/knowledge/", "hs-secret")]  # the bank its source names
+    await post(client, "/check/connection/lightrag/books", {"back": "/sources/connections"})
+    panel = await _finished(state, client)
+    assert state.check.state == "ok" and "token accepted, documents listed" in panel and "secret" not in panel
+
+    await post(client, "/check/connection/hindsight/idle", {"back": "/sources/connections"})
+    panel = await _finished(state, client)
+    assert state.check.state == "warn" and "no source names a bank on this connection" in panel
+
+    monkeypatch.setenv("HS_KEY", "wrong")
+    await post(client, "/check/connection/hindsight/mini", {"back": "/sources/connections"})
+    panel = await _finished(state, client)
+    assert state.check.state == "fail" and "401" in panel and "wrong" not in panel
+
+
+async def test_check_connection_unknown_is_404(make_web, login, post):
+    state, client = await _open(make_web, login)
+    for path in ("/check/connection/wikis/nope", "/check/connection/clients/w"):
+        assert (await post(client, path, {"back": "/sources/connections"})).status_code == 404
+
+
+async def test_check_wiki_connection_names_a_missing_branch(make_web, login, post, monkeypatch):
+    from thalamus.interfaces.web import connection_check
+
+    async def run(self, *args, **kwargs):
+        assert args[:2] == ("ls-remote", "--heads") and args[2] == "https://g.x/a/w.git" and args[3] == "main"
+        return b""
+
+    monkeypatch.setattr(connection_check.Git, "run", run)
+    state, client = await _open(make_web, login)
+    await post(client, "/check/connection/wikis/w", {"back": "/sources/connections"})
+    panel = await _finished(state, client)
+    assert state.check.state == "fail" and "no branch &#39;main&#39;" in panel

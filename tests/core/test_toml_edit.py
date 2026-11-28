@@ -1,5 +1,6 @@
 import os
 import stat
+import tomllib
 
 import pytest
 import tomlkit
@@ -176,3 +177,35 @@ def test_probe_rejects_search_all_without_semantic(tmp_path):
         probe(write(tmp_path, search_all))
     with pytest.raises(ConfigError, match=r"\[search_all\]"):
         probe(write(tmp_path, SEMANTIC + '[search_all]\npurpose = ""\n'))
+
+
+LONG = (
+    "Authoritative, human-curated current facts: ports, configs, paths, host setups, recipes, plant care. Check here "
+    "first before stating any hard current fact; on conflict with Hindsight the wiki wins for current facts."
+)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        LONG,
+        LONG.replace(". ", ".   "),  # runs of spaces at the cuts
+        LONG + '\n\nSecond paragraph with "quotes", a \\backslash, a\ttab and a quote at the end: "',
+        "x" * 150 + " " + "y" * 30,  # a word longer than a line
+        "  leading spaces " * 12,
+        'ends in a quote """' + " word" * 30 + '"',
+    ],
+)
+def test_a_long_purpose_is_a_triple_quoted_block_that_reads_back_unchanged(text):
+    doc = tomlkit.parse("[sources.x]\nwiki = \"w\"\n")
+    set_table(doc, ["sources", "x"], {"wiki": "w", "purpose": text})
+    written = tomlkit.dumps(doc)
+    assert 'purpose = """\n' in written and max(map(len, written.splitlines())) <= 160
+    assert tomllib.loads(written)["sources"]["x"]["purpose"] == text
+    assert tomlkit.parse(written)["sources"]["x"]["purpose"] == text  # tomlkit reads it back too
+
+
+def test_a_short_purpose_stays_one_line():
+    doc = tomlkit.parse("[sources.x]\n")
+    set_table(doc, ["sources", "x"], {"purpose": "Facts."})
+    assert 'purpose = "Facts."' in tomlkit.dumps(doc)
