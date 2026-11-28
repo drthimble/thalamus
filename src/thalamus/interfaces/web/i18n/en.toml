@@ -15,6 +15,7 @@ fold = "Collapse sidebar"
 unfold = "Expand sidebar"
 
 [base.nav]
+overview = "Overview"
 sources = "Sources"
 tokens = "Access"
 users = "Users & groups"
@@ -32,6 +33,9 @@ copied = "Copied"
 
 # Dates and times, as Spine's: the months by name, never from the system's locale.
 [format]
+# The day with its weekday, as Spine's overview names it: "Saturday, November 14".
+weekdays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+long_date = "{weekday}, {month} {day}"
 months = ["January", "February", "March", "April", "May", "June", "July", "August",
           "September", "October", "November", "December"]
 # A moment in local time, "14 November 2026, 09:41" ({hhmm} is the 24-hour time).
@@ -441,48 +445,65 @@ user_exists = "A user named {name} already exists."
 group_exists = "A group named {name} already exists."
 max_trust = "Choose a trust level or no limit."
 
-[log]
-title = "Log"
-help = "How Thalamus is doing: the state of the sources, the problems of the last 24 hours and how many calls went through; without [server] log_queries it shows no user, token or arguments — app-log lines written while the switch was on keep their text here for 24 hours."
-# With [server] log_queries on: the call log holds users, tokens and arguments.
-queries_on_html = "Queries are logged (<code>[server] log_queries</code>)."
-refresh = "Refresh"
+# The start page (overview.html): Thalamus at a glance.
+[overview]
+title = "Overview"
 warnings = "Warnings"
-# The app log is there but reading it failed (permissions, not a file).
-app_unreadable = "The app log cannot be read; check the permissions of logs/thalamus.log."
 
-# The three tiles: the sources by state and the last switch (the start or the last reload that
-# worked), the problems of the last 24 hours, the calls today and yesterday.
-[log.tiles]
+# The tiles: the sources by state and the last switch (the start or the last reload that
+# worked), the problems of the last 24 hours, the calls today and yesterday, and who is set up.
+[overview.tiles]
 sources = "Sources"
 switched = "loaded {time}"
 problems = "Problems (24 h)"
 calls = "Calls today"
 yesterday = "yesterday: {n}"
+access = "Access"
 
-[log.tiles.errors]
+[overview.tiles.users]
+one = "{count} user"
+other = "{count} users"
+
+[overview.tiles.tokens]
+one = "{count} token"
+other = "{count} tokens"
+
+[overview.tiles.groups]
+one = "{count} group"
+other = "{count} groups"
+
+[overview.tiles.errors]
 one = "{count} error"
 other = "{count} errors"
 
-[log.tiles.warnings]
+[overview.tiles.warnings]
 one = "{count} warning"
 other = "{count} warnings"
 
-[log.tiles.state.ready]
+[overview.tiles.state.ready]
 one = "{count} ready"
 other = "{count} ready"
 
-[log.tiles.state.warming]
+[overview.tiles.state.warming]
 one = "{count} warming up"
 other = "{count} warming up"
 
-[log.tiles.state.error]
+[overview.tiles.state.error]
 one = "{count} with an error"
 other = "{count} with errors"
 
-[log.tiles.state.unreachable]
+[overview.tiles.state.unreachable]
 one = "{count} unreachable"
 other = "{count} unreachable"
+
+[log]
+title = "Log"
+help = "The problems of the last 24 hours and how many calls went through, by day, tool and source; the summary is on the Overview. Without [server] log_queries it shows no user, token or arguments — app-log lines written while the switch was on keep their text here for 24 hours."
+# With [server] log_queries on: the call log holds users, tokens and arguments.
+queries_on_html = "Queries are logged (<code>[server] log_queries</code>)."
+refresh = "Refresh"
+# The app log is there but reading it failed (permissions, not a file).
+app_unreadable = "The app log cannot be read; check the permissions of logs/thalamus.log."
 
 # Failed calls and the app log's warnings and errors of the last 24 hours; the same ones bundled.
 [log.problems]

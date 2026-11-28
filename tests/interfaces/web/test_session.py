@@ -23,7 +23,7 @@ async def test_start_with_wrong_key_refused(web):
 async def test_start_sets_cookie_and_hides_key(web):
     state, client = web
     r = await client.get(f"/start?key={state.secret}")
-    assert r.status_code == 303 and r.headers["location"] == "/sources"
+    assert r.status_code == 303 and r.headers["location"] == "/overview"
     cookie = r.headers["set-cookie"]
     assert "HttpOnly" in cookie and "SameSite=Strict" in cookie and "Max-Age=31536000" in cookie
     assert cookie.startswith(f"{cookie_name(state.instance)}={state.token};") and state.secret not in cookie
@@ -31,11 +31,11 @@ async def test_start_sets_cookie_and_hides_key(web):
     assert r.status_code == 200
 
 
-async def test_root_leads_to_sources(web, login):
+async def test_root_leads_to_overview(web, login):
     state, client = web
     await login(client, state)
     r = await client.get("/")
-    assert r.status_code == 303 and r.headers["location"] == "/sources"
+    assert r.status_code == 303 and r.headers["location"] == "/overview"
 
 
 async def test_health_proves_the_secret(web):
@@ -111,7 +111,7 @@ async def test_brand_and_nav(web, login):
     assert '<link rel="icon" href="/static/thalamus.ico" sizes="32x32">' in page  # for browsers without SVG favicons
     assert '<link rel="icon" href="/static/thalamus-favicon.svg" type="image/svg+xml">' in page  # day or night itself
     nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.S).group(1)
-    assert re.findall(r'href="([^"]+)"', nav) == ["/sources", "/access", "/users", "/log"]
+    assert re.findall(r'href="([^"]+)"', nav) == ["/overview", "/sources", "/access", "/users", "/log"]
     assert re.findall(r'class="on" aria-current="page" href="([^"]+)"', nav) == ["/users"]
     assert "Beenden" in page and 'name="next" value="/users"' in page
 
@@ -151,7 +151,7 @@ async def test_sidebar_names_the_release_only(web, login, monkeypatch):
 async def test_each_page_has_its_head(web, login):
     state, client = web
     await login(client, state)
-    for path, title, tab in (("/sources", "Sources", "Sources · "), ("/sources/connections", "Sources", "Connections · "),
+    for path, title, tab in (("/overview", "Overview", ""), ("/sources", "Sources", "Sources · "), ("/sources/connections", "Sources", "Connections · "),
                              ("/access", "Access", ""), ("/users", "Users &amp; groups", "Users · "),
                              ("/users/groups", "Users &amp; groups", "Groups · "), ("/log", "Log", "")):
         r = await client.get(path)

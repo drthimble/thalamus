@@ -3,7 +3,7 @@
 import logging
 import re
 import string
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from importlib import resources
 from pathlib import Path
 
@@ -144,6 +144,16 @@ def test_local_time_in_the_page_language():
     token = render_module._language.set("de")
     try:
         assert render_module.local_time(moment) == "4. März 2026, 09:05"
+    finally:
+        render_module._language.reset(token)
+
+
+def test_long_date_in_the_page_language():
+    # As Spine's overview names the day: weekday, day and month, no year.
+    assert render_module.long_date(date(2026, 11, 28)) == "Saturday, November 28"
+    token = render_module._language.set("de")
+    try:
+        assert render_module.long_date(date(2026, 11, 28)) == "Samstag, 28. November"
     finally:
         render_module._language.reset(token)
 

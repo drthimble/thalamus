@@ -1,6 +1,4 @@
-"""The page "Log" (GET /log): how Thalamus is doing, in three tiles (the sources by state and the last switch, the
-problems of the last 24 hours, the calls today and yesterday), the live state's warnings, the problems of the last 24
-hours bundled (log_view.problems) and the amount of calls of the last 7 days (log_view.amount). The page reads the
+"""The page "Log" (GET /log): the problems of the last 24 hours bundled (log_view.problems) and the amount of calls of the last 7 days (log_view.amount). The page reads the
 call log (calls.jsonl, with .1) and the app log (logs/thalamus.log, with .1) on every request, in a thread.
 
 Only with [server] log_queries the card "Calls" lists the latest tool calls (GET /log?user=&tool=&outcome=), newest
@@ -11,7 +9,8 @@ duration. "Refresh" fetches the rows alone (GET /log/rows, same filters) with ht
 
 The log holds no results and no secrets: a client's token by its name, the arguments as the server shortened them.
 They come from the clients and are shown as text (autoescaped). As on the other pages, the data comes from functions
-without a request (read_calls, log_view, read_logs, tiles); the routes only render."""
+without a request (read_calls, log_view, read_logs, tiles: the three tiles of the page Overview, overview.py); the
+routes only render."""
 
 from __future__ import annotations
 
@@ -30,8 +29,7 @@ from starlette.routing import Route
 
 from thalamus.app.instance import LOG_NAME
 from thalamus.core.observability import read_all
-from thalamus.core.source import SourceStatus, source_status
-from thalamus.core.stand import rights_warnings
+from thalamus.core.source import SourceStatus
 from thalamus.interfaces.web.log_view import Amount, Problem, amount, problems, read_app_log
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import web_state
@@ -177,19 +175,14 @@ def tiles(statuses: list[SourceStatus], switched_at: datetime, logs: Logs) -> Ti
 
 async def page(request: Request) -> Response:
     state = web_state(request)
-    live = state.live
-    stand = live.current  # one state for the whole page
-    queries = stand.config.server.log_queries
+    queries = state.live.current.config.server.log_queries
     now = datetime.now().astimezone()
     logs = await asyncio.to_thread(read_logs, state.call_log, state.instance.logs_dir / LOG_NAME, now, queries)
-    statuses = await asyncio.gather(*(source_status(source) for source in stand.sources.values()))
     return render(
         request,
         "log.html",
         nav="log",
         queries=queries,
-        tiles=tiles(statuses, live.switched_at, logs),
-        warnings=[*stand.warnings, *rights_warnings(live.access, stand.info)],  # as on /sources
         problems=logs.problems,
         amount=logs.amount,
         calls_unreadable=logs.calls_unreadable,
