@@ -23,8 +23,9 @@ claude mcp add --transport http thalamus http://127.0.0.1:<port>/mcp --header "A
 
 Claude Desktop: a block for `claude_desktop_config.json` (macOS `~/Library/Application Support/Claude/`, Windows
 `%APPDATA%\Claude\`, elsewhere `~/.config/Claude/`), into its `mcpServers` if it has one. Quit Claude Desktop first
-(⌘Q): it writes the file anew when it quits. Needs Node.js (`npx` fetches `mcp-remote`). The token's `wait`
-defaults to `40s`: Claude Desktop gives up on a call after 60 s, so a slower one returns a job ticket.
+(⌘Q): it writes the file anew when it quits. Needs Node.js (`npx` fetches `mcp-remote`; `-y` lets it install without
+asking, which Claude Desktop could not answer). The token's `wait` defaults to `40s`: Claude Desktop gives up on a
+call after 60 s, so a slower one returns a job ticket.
 
 ```json
 {
@@ -32,6 +33,7 @@ defaults to `40s`: Claude Desktop gives up on a call after 60 s, so a slower one
     "thalamus": {
       "command": "npx",
       "args": [
+        "-y",
         "mcp-remote",
         "http://127.0.0.1:<port>/mcp",
         "--allow-http",

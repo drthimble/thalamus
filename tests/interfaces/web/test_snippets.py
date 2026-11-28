@@ -36,6 +36,7 @@ def test_desktop_snippet():
     server = json.loads(s.text)["mcpServers"]["thalamus"]
     assert server["command"] == "npx"
     assert server["args"] == [
+        "-y",  # npx must not ask: Claude Desktop has no terminal
         "mcp-remote",
         "http://127.0.0.1:8700/mcp",
         "--allow-http",

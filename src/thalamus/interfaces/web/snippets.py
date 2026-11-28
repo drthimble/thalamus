@@ -105,7 +105,8 @@ def _snippets(kind: str, *, name: str, url: str, token: str, platform: str) -> l
     if kind == "claude_desktop":
         server = {
             "command": "npx",
-            "args": ["mcp-remote", url, "--allow-http", "--header", "Authorization:${THALAMUS_AUTH}"],
+            # -y: npx installs mcp-remote without asking; Claude Desktop has no terminal to answer, it would hang.
+            "args": ["-y", "mcp-remote", url, "--allow-http", "--header", "Authorization:${THALAMUS_AUTH}"],
             "env": {"THALAMUS_AUTH": bearer},
         }
         block = json.dumps({"mcpServers": {name: server}}, indent=2, ensure_ascii=False)
