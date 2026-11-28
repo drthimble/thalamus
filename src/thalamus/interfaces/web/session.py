@@ -15,7 +15,7 @@ from thalamus.interfaces.web.security import cookie_name, matches
 from thalamus.interfaces.web.state import web_state
 
 COOKIE_MAX_AGE = 31_536_000  # a year: it outlives a restart of the browser, not of the app
-HOME = "/sources"  # where the start and / lead
+HOME = "/overview"  # where the start and / lead
 
 
 async def start(request: Request) -> Response:

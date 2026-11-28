@@ -14,6 +14,7 @@ fold = "Seitenleiste einklappen"
 unfold = "Seitenleiste ausklappen"
 
 [base.nav]
+overview = "Übersicht"
 sources = "Quellen"
 tokens = "Zugänge"
 users = "Nutzer & Gruppen"
@@ -31,6 +32,9 @@ copied = "Kopiert"
 
 # Daten und Uhrzeiten, wie Spines: die Monate beim Namen, nie aus dem Gebietsschema des Systems.
 [format]
+# Der Tag mit Wochentag, wie Spines Übersicht ihn nennt: „Samstag, 14. November“.
+weekdays = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"]
+long_date = "{weekday}, {day}. {month}"
 months = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September",
           "Oktober", "November", "Dezember"]
 # Ein Zeitpunkt in Ortszeit, „14. November 2026, 09:41“ ({hhmm} ist die Uhrzeit, 24 Stunden).
@@ -441,48 +445,89 @@ user_exists = "Einen Nutzer namens {name} gibt es schon."
 group_exists = "Eine Gruppe namens {name} gibt es schon."
 max_trust = "Wähle eine Trust-Stufe oder „ohne“."
 
-[log]
-title = "Log"
-help = "Wie es Thalamus geht: der Zustand der Quellen, die Probleme der letzten 24 Stunden und wie viele Aufrufe durchgingen; ohne [server] log_queries zeigt sie keine Nutzer, Tokens oder Argumente – Zeilen des App-Logs, die bei eingeschaltetem Schalter geschrieben wurden, behalten hier ihren Text für 24 Stunden."
-# Mit [server] log_queries: Das Aufruf-Log hält Nutzer, Tokens und Argumente.
-queries_on_html = "Fragen werden mitgeschrieben (<code>[server] log_queries</code>)."
-refresh = "Aktualisieren"
+# Die Startseite (overview.html): Thalamus auf einen Blick.
+[overview]
+title = "Übersicht"
 warnings = "Warnungen"
-# Das Log der App ist da, aber nicht lesbar (Rechte, keine Datei).
-app_unreadable = "Das Log der App ist nicht lesbar; prüfe die Rechte von logs/thalamus.log."
+# Die Karte Endpunkt: die Adresse von /mcp, wer sie erreicht, ein Link zum Anbinden auf Zugänge.
+[overview.endpoint]
+title = "Endpunkt"
+local = "Nur dieser Rechner erreicht ihn."
+everywhere = "Auch Clients auf anderen Rechnern erreichen ihn."
+connect = "Client anbinden"
 
-# Die drei Kacheln: die Quellen nach Zustand und der letzte Wechsel (der Start oder das letzte
-# Neuladen, das geklappt hat), die Probleme der letzten 24 Stunden, die Aufrufe heute und gestern.
-[log.tiles]
+# Die Karte Begleit-Apps: die Apps, die mit Thalamus kommen, je eine Zeile; die von Spine nur,
+# solange die Konfiguration eine spine.toml einbindet. Thalamus öffnet und startet Spine, stoppt es nie.
+[overview.companions]
+title = "Begleit-Apps"
+spine = "sammelt deine Chats und schreibt die Wikis und Banken"
+open = "Öffnen ↗"
+start = "Starten"
+no_output = "keine Ausgabe, siehe logs/spine.log"
+
+[overview.companions.state]
+not_installed = "Spine ist nicht installiert."
+starting = "Spine startet …"
+running = "Spine läuft."
+not_running = "Spine läuft nicht oder antwortet nicht."
+failed = "Spine ist nicht gestartet:"
+
+
+# Die Kacheln: die Quellen nach Zustand und der letzte Wechsel (der Start oder das letzte
+# Neuladen, das geklappt hat), die Probleme der letzten 24 Stunden, die Aufrufe heute und gestern,
+# und wer eingerichtet ist.
+[overview.tiles]
 sources = "Quellen"
 switched = "geladen {time}"
 problems = "Probleme (24 h)"
 calls = "Aufrufe heute"
 yesterday = "gestern: {n}"
+access = "Zugang"
 
-[log.tiles.errors]
+[overview.tiles.users]
+one = "{count} Nutzer"
+other = "{count} Nutzer"
+
+[overview.tiles.tokens]
+one = "{count} Token"
+other = "{count} Tokens"
+
+[overview.tiles.groups]
+one = "{count} Gruppe"
+other = "{count} Gruppen"
+
+[overview.tiles.errors]
 one = "{count} Fehler"
 other = "{count} Fehler"
 
-[log.tiles.warnings]
+[overview.tiles.warnings]
 one = "{count} Warnung"
 other = "{count} Warnungen"
 
-[log.tiles.state.ready]
+[overview.tiles.state.ready]
 one = "{count} bereit"
 other = "{count} bereit"
 
-[log.tiles.state.warming]
+[overview.tiles.state.warming]
 one = "{count} wärmt auf"
 other = "{count} wärmen auf"
 
-[log.tiles.state.error]
+[overview.tiles.state.error]
 one = "{count} mit Fehler"
 other = "{count} mit Fehler"
 
-[log.tiles.state.unreachable]
+[overview.tiles.state.unreachable]
 one = "{count} nicht erreichbar"
 other = "{count} nicht erreichbar"
+
+[log]
+title = "Log"
+help = "Die Probleme der letzten 24 Stunden und wie viele Aufrufe durchgingen, nach Tag, Werkzeug und Quelle; die Zusammenfassung steht auf der Übersicht. Ohne [server] log_queries zeigt sie keine Nutzer, Tokens oder Argumente – Zeilen des App-Logs, die bei eingeschaltetem Schalter geschrieben wurden, behalten hier ihren Text für 24 Stunden."
+# Mit [server] log_queries: Das Aufruf-Log hält Nutzer, Tokens und Argumente.
+queries_on_html = "Fragen werden mitgeschrieben (<code>[server] log_queries</code>)."
+refresh = "Aktualisieren"
+# Das Log der App ist da, aber nicht lesbar (Rechte, keine Datei).
+app_unreadable = "Das Log der App ist nicht lesbar; prüfe die Rechte von logs/thalamus.log."
 
 # Fehlgeschlagene Aufrufe und die Warnungen und Fehler des App-Logs der letzten 24 Stunden; gleiche
 # gebündelt.

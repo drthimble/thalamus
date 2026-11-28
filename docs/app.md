@@ -1,6 +1,6 @@
 # The app
 
-`thalamus app` serves `/mcp` and four pages in the browser, on `127.0.0.1` (see "Clients on other computers"), in
+`thalamus app` serves `/mcp` and five pages in the browser, on `127.0.0.1` (see "Clients on other computers"), in
 English or German. Its users, groups
 and tokens live in the instance's database, so a client gets its token on a page, not from the config file.
 
@@ -50,6 +50,23 @@ a client on Access.
 
 ## The pages
 
+- **Overview**, the start page: Thalamus at a glance. Tiles: the sources by state (with "not reachable since …") and
+  the last reload, the problems of the last 24 hours (errors and warnings), the calls today and yesterday, and who is
+  set up: the tokens, users and groups; each number links to the page with the details. Above them the live state's
+  warnings. The card **Endpoint** shows the address of `/mcp` for the clients (with `[server] public_host`, as the
+  snippets on Access) with "Copy", whether only this computer or also clients on other computers reach it (where the
+  app listens now), "restart needed" while the file's `host` or `port` differ from that, the note "Queries are logged"
+  with `[server] log_queries`, and "Connect a client" (Access). The card **Companion apps** shows only while the
+  config includes a `spine.toml`, with Spine's row: "**Spine**: collects your chats and writes the wikis and banks".
+  The row loads on its own, so the page never waits for Spine: `spine-app --url --config <spine.toml>` (at most 3 s)
+  says whether it runs. **Spine is running.** comes with **Open ↗** (as **Spine** in the sidebar), **Spine is not
+  running or does not answer.** with **Start**, which starts Spine as `spine-app --config <spine.toml> --no-browser`,
+  detached, its output appended to `logs/spine.log`, and waits until it answers (up to 20 s); meanwhile the row says
+  **Spine is starting …** and updates itself every second. A start that fails says so with the last lines it wrote
+  to `logs/spine.log` ("no output, see logs/spine.log" when it wrote none) and offers **Start** again. Without
+  `spine-app` the row says Spine is not installed. A second click while a start runs starts nothing; one while Spine
+  runs already is harmless (Spine starts no second app and ends with 0). There is no **Stop**: Spine is the base the
+  wikis and banks come from, and quitting Thalamus never ends it.
 - **Sources**: three tabs. **Sources** lists the own and included sources, one row each with chips for state
   (ready, warming up, error, "not reachable since …"; a wiki embedding for the search by meaning shows "embedding
   done/total" until it is through), trust, token and the like, with purpose, warnings, notices
@@ -81,9 +98,7 @@ a client on Access.
   and create it anew. Deleting goes through a page that says what it costs first: a user's tokens, whose agents lose
   access at once, or per member of a group the rights it loses; "Delete permanently" does it. Rights:
   [architecture.md](architecture.md).
-- **Log**: how Thalamus is doing. Tiles: the sources by state (with "not reachable since …") and the last reload, the
-  problems of the last 24 hours, the calls today and yesterday; the problems of the last 24 hours bundled (failed
-  calls and the app log's warnings and errors); the amount of calls of the last 7 days by day, tool and source. Only
+- **Log**: the details behind the Overview's tiles: the problems of the last 24 hours bundled (failed calls and the app log's warnings and errors); the amount of calls of the last 7 days by day, tool and source. Only
   with `[server] log_queries` a banner says "Queries are logged" and a list shows the latest calls: who called which
   tool with which arguments, outcome, items, duration; never results (see "Call log" in
   [operations.md](operations.md)).
@@ -96,6 +111,10 @@ The pages follow the system's light or dark mode. Their texts are in the catalog
 
 ## Spine and Dr.Thimble
 
+Thalamus' card "Companion apps" (Overview) starts Spine with `spine-app --config <spine.toml> --no-browser`
+(detached, output in `logs/spine.log` of Thalamus' instance) and asks it with `spine-app --url --config <spine.toml>`;
+it never calls `spine-app --quit`. Thalamus never reads or writes `spine.toml` beyond including it.
+
 Thalamus' row on Spine's card "Companion apps" starts Thalamus with
 `thalamus app --include <spine.toml> --no-browser`, opens the output of `thalamus app --url` in a tab (exit 0 means
 running) and stops it with `thalamus app --quit`. Spine never reads or writes `thalamus.toml`.
@@ -103,7 +122,8 @@ running) and stops it with `thalamus app --quit`. Spine never reads or writes `t
 What Spine and [Dr.Thimble](https://git.example.com/tcgoellnitz/drthimble) (the package that installs Spine and
 Thalamus together) rely on, so a change here needs a change there: the project and command name `thalamus`;
 `thalamus app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
-`--quit`; the instance folder above, which the installers name; the connection blocks `[wikis.*]` and
+`--quit`; the instance folder above, which the installers name; `spine-app --url --config` and
+`spine-app --config … --no-browser` (exit 0 also when Spine runs already); the connection blocks `[wikis.*]` and
 `[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; `static/base.css` and `static/htmx.min.js`,
 byte-identical with Spine's; and both tools in the same uv tool bin folder: a start from the bundle or the Start menu
 has no PATH with that folder, so Spine finds `thalamus`, and Thalamus finds `spine-app`, next to its own program

@@ -2,8 +2,8 @@
 in the look and structure of Spine's app (knowledge-pipeline, spine_app/web).
 
 Each page has a module with its routes (`routes`, the counterpart of a Spine blueprint): `session` (the start URL,
-the health check, quitting), `language` (the switcher), `sidebar` (folding it), `sources_page` (the tabs of the page
-Sources; `sources` holds its data, `sources_render` renders it), `tokens`, `users`, `log` and `spine` (the sidebar's
+the health check, quitting), `language` (the switcher), `sidebar` (folding it), `overview` (the start page),
+`sources_page` (the tabs of the page Sources; `sources` holds its data, `sources_render` renders it), `tokens`, `users`, `log` and `spine` (the sidebar's
 link to Spine's app); `sources_edit` holds the forms of the page Sources, `settings_edit`
 those of its `[semantic]` and `[search_all]`, `check` their "Check" buttons. Their routes are plain functions that
 read what the app shares from its WebState (`state`); `render` renders a template with the texts of the request's
@@ -21,6 +21,7 @@ from thalamus.interfaces.web import (
     check,
     language,
     log,
+    overview,
     session,
     settings_edit,
     sidebar,
@@ -33,7 +34,9 @@ from thalamus.interfaces.web import (
 from thalamus.interfaces.web.security import WebGuard
 from thalamus.interfaces.web.state import WebState
 
-PAGE_MODULES = (session, language, sidebar, sources_page, sources_edit, settings_edit, check, tokens, users, log, spine)
+PAGE_MODULES = (
+    session, language, sidebar, overview, sources_page, sources_edit, settings_edit, check, tokens, users, log, spine
+)
 
 
 def build_app(state: WebState, mcp_app: Starlette | None = None) -> Starlette:

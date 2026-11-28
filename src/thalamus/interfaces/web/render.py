@@ -17,7 +17,7 @@ import logging
 import re
 from collections.abc import Mapping
 from contextvars import ContextVar
-from datetime import datetime
+from datetime import date, datetime
 
 from jinja2 import Environment, PackageLoader
 from markupsafe import Markup, escape
@@ -78,6 +78,18 @@ def local_time(moment: datetime | str, seconds: bool = False) -> str:
     return texts.t("format.time", day=local.day, month=month, year=local.year, hhmm=hhmm)
 
 
+def long_date(day: date) -> str:
+    """`day` with its weekday, as Spine's overview names it: "Saturday, November 14" (format.long_date), in the
+    language of the page being rendered."""
+    texts = catalog(_language.get())
+    return texts.t(
+        "format.long_date",
+        weekday=texts.list("format.weekdays")[day.weekday()],
+        day=day.day,
+        month=texts.list("format.months")[day.month - 1],
+    )
+
+
 _CODE_SPAN = re.compile(r"`([^`\n]+)`")
 
 
@@ -97,6 +109,7 @@ def since(moment: datetime) -> str:
 env = Environment(loader=PackageLoader("thalamus.interfaces.web"), autoescape=True)
 env.globals["t"] = t
 env.filters["local_time"] = local_time
+env.filters["long_date"] = long_date
 env.filters["code_spans"] = code_spans
 env.filters["since"] = since
 env.globals["language_names"] = LANGUAGE_NAMES

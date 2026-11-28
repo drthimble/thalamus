@@ -1,4 +1,4 @@
-"""The page "Log": tiles of health, problems and amount; warnings of the live state; with [server] log_queries also the
+"""The page "Log": problems and amount (the tiles are on the Overview); with [server] log_queries also the
 latest calls of the call log, newest first, with filters for user, tool and outcome, and the rows alone for htmx's
 "Refresh" (GET /log/rows)."""
 
@@ -42,13 +42,6 @@ ENTRIES = [
     {"ts": _ago(1), "user": "hermes", "token": "bot", "tool": "facts_wiki_search", "source": "facts_wiki",
      "args": {"query": "q_second"}, "outcome": "ok", "items": 0, "ms": 7},
 ]
-
-
-class Unreachable(FakeSource):
-    """A source whose upstream check fails."""
-
-    async def status(self) -> SourceStatus:
-        return SourceStatus("unreachable", "ConnectError", NOW)
 
 
 def write_log(state, entries=ENTRIES):
@@ -101,19 +94,6 @@ async def test_switch_on_shows_calls_and_banner(make_web, login):
     assert "Fragen werden mitgeschrieben (<code>[server] log_queries</code>)." in german.text
 
 
-async def test_tiles_show_health_problems_calls(make_web, login):
-    builders = {kind: lambda name, section, app: Unreachable(name) for kind in ("wiki", "hindsight", "lightrag")}
-    failed = [{**ENTRIES[1], "ts": NOW.isoformat()}, {**ENTRIES[1], "ts": NOW.isoformat()}]
-    _, client = await _open(make_web, login, failed, toml=TOML, builders=builders)
-    page = (await client.get("/log")).text
-    assert 'data-count="unreachable">1 unreachable<' in page and 'data-count="ready"' not in page
-    assert 'data-count="errors">2 errors<' in page and 'data-count="warnings">0 warnings<' in page
-    assert '<div class="v" data-count="today">2</div>' in page
-    assert page.count("<tr data-problem>") == 1 and "2× since" in page  # the two calls bundled
-    german = (await client.get("/log", headers={"Accept-Language": "de"})).text
-    assert 'data-count="unreachable">1 nicht erreichbar<' in german and 'data-count="errors">2 Fehler<' in german
-
-
 async def test_repeated_problem_since_yesterday_has_its_date(make_web, login):
     midnight = datetime.now().astimezone().replace(hour=0, minute=0, second=0, microsecond=0)
     first = midnight - timedelta(seconds=1)  # yesterday, within the last 24 hours
@@ -131,16 +111,6 @@ async def test_problems_from_app_log(web, login):
     (state.instance.logs_dir / LOG_NAME).write_text(record * 3, encoding="utf-8")
     page = (await client.get("/log")).text
     assert page.count("<tr data-problem>") == 1 and "contract of hindsight drifted" in page and "3× since" in page
-    assert 'data-count="warnings">3 warnings<' in page
-
-
-async def test_stand_warnings_shown(make_web, login):
-    toml = TOML + '\n[sources.lost]\nwiki = "missing"\npurpose = "Lost."\n'
-    state, client = await make_web(toml=toml)
-    await login(client, state)
-    assert state.live.current.warnings
-    page = (await client.get("/log")).text
-    assert all(str(escape(warning)) in page for warning in state.live.current.warnings)
 
 
 async def test_log_page_filters(make_web, login):

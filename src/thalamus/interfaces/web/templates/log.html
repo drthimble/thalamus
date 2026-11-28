@@ -1,7 +1,6 @@
 {# The page Log (web.log), top to bottom: with [server] log_queries (`queries`) a note that queries
-   are logged; the live state's warnings as on /sources; a note per log that cannot be read; a
-   sentence of help; three tiles as Spine's overview (`tiles`: the sources by state and the last
-   switch, the problems of 24 h, the calls today and yesterday); the card Problems (`problems`: time
+   are logged; a note per log that cannot be read; a sentence of help (the tiles that sum it up are
+   on the Overview); the card Problems (`problems`: time
    of the latest, where, kind (an error's in red), text, how often since when, duration); the
    card Amount (`amount`: per day, tool and source, calls and errors); with `queries` only, the
    card Calls: the filters (GET /log: a user, a tool, an outcome among those of the entries read,
@@ -31,33 +30,10 @@
 
 {% block main %}
 {% if queries %}{{ note("warn", text=t("log.queries_on_html")) }}{% endif %}
-{% if warnings %}{% call note("warn", t("log.warnings")) %}<ul>{% for warning in warnings %}<li>{{ warning }}</li>{% endfor %}</ul>{% endcall %}{% endif %}
 {% if calls_unreadable %}{{ note("warn", text=t("log.list.unreadable")) }}{% endif %}
 {% if app_unreadable %}{{ note("warn", text=t("log.app_unreadable")) }}{% endif %}
 
-{# The help and the tiles in a stack, so the help keeps its distance; the tiles' own margin parts them from the cards. #}
-<div class="stack">
 <div class="help plain" data-help><p>{{ t("log.help") }}</p></div>
-<div class="stats">
-  <div class="stat" data-tile="sources">
-    <div class="k">{{ t("log.tiles.sources") }}</div>
-    <div class="v" data-count="sources">{{ tiles.sources.values()|sum }}</div>
-    {% set sep = joiner(" · ") %}
-    {% if tiles.sources.values()|sum %}<div class="s">{% for state, n in tiles.sources.items() if n %}{{ sep() }}{% set key = "log.tiles.state." ~ state %}<span{% if state in ("error", "unreachable") %} class="err"{% endif %} data-count="{{ state }}">{{ t(key, count=n) }}</span>{% endfor %}</div>{% endif %}
-    <div class="s">{{ t("log.tiles.switched", time=tiles.switched_at|local_time) }}</div>
-  </div>
-  <div class="stat" data-tile="problems">
-    <div class="k">{{ t("log.tiles.problems") }}</div>
-    <div class="v" data-count="problems">{{ tiles.errors + tiles.warnings }}</div>
-    <div class="s"><span{% if tiles.errors %} class="err"{% endif %} data-count="errors">{{ t("log.tiles.errors", count=tiles.errors) }}</span> · <span data-count="warnings">{{ t("log.tiles.warnings", count=tiles.warnings) }}</span></div>
-  </div>
-  <div class="stat" data-tile="calls">
-    <div class="k">{{ t("log.tiles.calls") }}</div>
-    <div class="v" data-count="today">{{ tiles.today }}</div>
-    <div class="s" data-count="yesterday">{{ t("log.tiles.yesterday", n=tiles.yesterday) }}</div>
-  </div>
-</div>
-</div>
 
 {% call card(t("log.problems.title"), card="problems", id="problems") %}
 {% if problems %}
