@@ -2,13 +2,12 @@
    Spine's overview; the live state's warnings as on /sources; a note per log that cannot be read;
    four tiles as Spine's (`tiles`: the sources by state and the last switch, the problems of 24 h,
    the calls today and yesterday; `access`: users, groups and tokens), each number a link to the
-   page with its details; the card Endpoint (`endpoint`): the address of /mcp with "Copy", who
-   reaches it, "restart needed" as on Sources (its title says where the app listens, `running`),
+   page with its details; the card Server (`server`): where Thalamus listens and who reaches it, "restart needed" as on Sources (its title says where the app listens, `running`),
    the note that queries are logged, and a link to connect a client on Access; the card Companion
    apps only while the config includes a spine.toml (`companions`), its row loaded on its own
    (_companions.html), so the page does not wait for Spine. #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, note, card, copy_button %}
+{% from "_ui.html" import page_head, note, card %}
 {% block title %}{{ t("overview.title") }}{% endblock %}
 {% block head %}{{ page_head(t("overview.title"), crumbs=[(day|long_date, none)]) }}{% endblock %}
 
@@ -44,12 +43,12 @@
 </div>
 
 <div class="cols">
-{% call card(t("overview.endpoint.title"), card="endpoint") %}
+{% call card(t("overview.server.title"), card="server") %}
   <div class="row"><div class="grow">
-    <div class="t"><code id="endpoint-url">{{ endpoint.url }}</code> {{ copy_button("endpoint-url") }}</div>
-    <div class="d">{{ t("overview.endpoint.everywhere") if endpoint.everywhere else t("overview.endpoint.local") }}{% if endpoint.restart %} <span class="chip" data-chip="restart" title="{{ t('sources.server.restart_title', host=running.host, port=running.port) }}">{{ t("sources.server.restart") }}</span>{% endif %}</div>
-  </div><a class="btn plain small" href="/access">{{ t("overview.endpoint.connect") }}</a></div>
-  {% if endpoint.queries %}{{ note("warn", text=t("log.queries_on_html"), inset=true) }}{% endif %}
+    <div class="t"><code>{{ server.listen }}</code></div>
+    <div class="d">{{ t("overview.server.everywhere") if server.everywhere else t("overview.server.local") }}{% if server.restart %} <span class="chip" data-chip="restart" title="{{ t('sources.server.restart_title', host=running.host, port=running.port) }}">{{ t("sources.server.restart") }}</span>{% endif %}</div>
+  </div><a class="btn plain small" href="/access">{{ t("overview.server.connect") }}</a></div>
+  {% if server.queries %}{{ note("warn", text=t("log.queries_on_html"), inset=true) }}{% endif %}
 {% endcall %}
 {% if companions %}
 {% call card(t("overview.companions.title"), card="companions") %}

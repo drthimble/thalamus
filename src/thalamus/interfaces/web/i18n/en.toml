@@ -449,9 +449,9 @@ max_trust = "Choose a trust level or no limit."
 [overview]
 title = "Overview"
 warnings = "Warnings"
-# The card Endpoint: the address of /mcp, who reaches it, a link to connect a client on Access.
-[overview.endpoint]
-title = "Endpoint"
+# The card Server: where Thalamus listens, who reaches it, a link to connect a client on Access.
+[overview.server]
+title = "Server"
 local = "Only this computer reaches it."
 everywhere = "Clients on other computers reach it too."
 connect = "Connect a client"

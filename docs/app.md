@@ -53,10 +53,10 @@ a client on Access.
 - **Overview**, the start page: Thalamus at a glance. Tiles: the sources by state (with "not reachable since …") and
   the last reload, the problems of the last 24 hours (errors and warnings), the calls today and yesterday, and who is
   set up: the tokens, users and groups; each number links to the page with the details. Above them the live state's
-  warnings. The card **Endpoint** shows the address of `/mcp` for the clients (with `[server] public_host`, as the
-  snippets on Access) with "Copy", whether only this computer or also clients on other computers reach it (where the
-  app listens now), "restart needed" while the file's `host` or `port` differ from that, the note "Queries are logged"
-  with `[server] log_queries`, and "Connect a client" (Access). The card **Companion apps** shows only while the
+  warnings. The card **Server** shows where the app listens (`127.0.0.1:8700`) and whether only this computer or also
+  clients on other computers reach it, "restart needed" while the file's `host` or `port` differ from that, the note
+  "Queries are logged" with `[server] log_queries`, and "Connect a client", which leads to Access: a client gets the
+  address there together with its token. The card **Companion apps** shows only while the
   config includes a `spine.toml`, with Spine's row: "**Spine**: collects your chats and writes the wikis and banks".
   The row loads on its own, so the page never waits for Spine: `spine-app --url --config <spine.toml>` (at most 3 s)
   says whether it runs. **Spine is running.** comes with **Open ↗** (as **Spine** in the sidebar), **Spine is not
