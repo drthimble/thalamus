@@ -33,9 +33,6 @@ table.list td:first-child:not([colspan]){white-space:nowrap}
 .group{flex:1 1 100%;margin-top:6px}
 .group h4{margin:0;font-size:13px;font-weight:600;color:var(--text)}
 .group .hint{margin:2px 0 0}
-/* The overview's four tiles (overview.html) in one row on a wide window; base.css, byte-identical with Spine's,
-   lays out three and keeps its narrower steps (two below 1020px, one below 760px). */
-@media (min-width:1021px){.stats.four{grid-template-columns:repeat(4,1fr)}}
 /* What a failed start of Spine wrote (overview's card Companion apps): wrapped in its box, as an output box. */
 /* as base.css's .help pre */
 .tail{margin:6px 0 0;padding:8px 10px;background:var(--soft);border:1px solid var(--line2);border-radius:6px;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}

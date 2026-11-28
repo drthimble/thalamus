@@ -282,14 +282,20 @@ async def test_start_needs_origin(make_web, login, monkeypatch):
     assert state.spine_start is None and not called
 
 
-async def test_four_tiles_in_one_row(web, login):
-    # base.css (byte-identical with Spine's) lays out three tiles a row; app.css gives the overview's four one row on a
-    # wide window and leaves base.css's narrower steps (two, then one) as they are.
+async def test_four_tiles_in_one_row_and_cards_side_by_side(web, login):
+    # base.css (byte-identical with Spine's) holds the layout both apps share: four tiles a row on a wide window (its
+    # narrower steps, two and then one, stay), two cards side by side, one below 1020px.
     state, client = web
     await login(client, state)
-    assert '<div class="stats four">' in (await client.get("/overview")).text
-    css = (await client.get("/static/app.css")).text
-    assert "@media (min-width:1021px){.stats.four{grid-template-columns:repeat(4,1fr)}}" in css
+    page = (await client.get("/overview")).text
+    assert '<div class="stats four">' in page and '<div class="cols">' in page
+    base = (await client.get("/static/base.css")).text
+    assert "@media (min-width:1021px){.stats.four{grid-template-columns:repeat(4,1fr)}}" in base
+    assert ".cols{display:grid;grid-template-columns:1fr 1fr;gap:20px}" in base and ".cols>*{min-width:0}" in base
+    narrow = base[base.index("@media (max-width:1020px){") :]
+    assert ".cols{grid-template-columns:1fr}" in narrow[: narrow.index("\n}\n")]
+    app = (await client.get("/static/app.css")).text
+    assert ".stats.four" not in app and ".cols" not in app  # in one place only
 
 
 async def test_start_runs_in_a_daemon_thread(make_web, login, post, monkeypatch):
