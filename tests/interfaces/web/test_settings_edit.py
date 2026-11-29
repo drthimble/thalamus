@@ -52,7 +52,7 @@ async def test_semantic_form_creates_section(make_web, login, post):
     assert 'name="embed_token_mode"' in form and 'name="adv.embed_token_env"' not in form
     assert "/settings/semantic/delete" not in form  # nothing to remove yet
     r = await post(client, "/settings/semantic", {**FORM, "adv.batch_size": "32", "adv.query_timeout": "10s"})
-    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1#settings-semantic"
+    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1&open=settings-semantic#settings-semantic"
     assert _doc(path)["semantic"] == {"embed_url": EMBED, "rerank_url": RERANK}  # the defaults stay out
     assert state.live.current.config.semantic == {"embed_url": EMBED, "rerank_url": RERANK}
     form = await _form(client)
@@ -69,7 +69,7 @@ async def test_semantic_form_changes_and_removes(make_web, login, post):
     assert r.status_code == 303
     assert _doc(path)["semantic"] == {"embed_url": EMBED, "rerank_url": RERANK, "max_concurrent": 4}
     r = await post(client, "/settings/semantic/delete", {})
-    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1#settings-semantic"
+    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1&open=settings-semantic#settings-semantic"
     assert "semantic" not in _doc(path) and state.live.current.config.semantic is None
 
 
@@ -137,7 +137,7 @@ async def test_search_all_needs_semantic(make_web, login, post):
     assert r.status_code == 400 and "needs [semantic]" in r.text and path.read_bytes() == before
     state, client, path = await _open(make_web, login, TOML + SEMANTIC)
     r = await post(client, "/settings/search_all", {"adv.purpose": "Search all.", "adv.rerank_texts": "32"})
-    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1#settings-search_all"
+    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1&open=settings-search_all#settings-search_all"
     assert _doc(path)["search_all"] == {"purpose": "Search all.", "rerank_texts": 32}
     r = await post(client, "/settings/search_all", {"adv.purpose": ""})  # empty: the default purpose
     assert r.status_code == 303 and _doc(path)["search_all"] == {}
@@ -168,7 +168,7 @@ async def test_server_form_saves_host_port_and_public_host(make_web, login, post
     assert 'name="adv.job_ttl"' in card.split('<details class="advanced"', 1)[1]  # the job limits fold away
     form = {"adv.host": "0.0.0.0", "adv.port": "8700", "adv.public_host": "myhost.local", "adv.max_jobs": ""}
     r = await post(client, "/settings/server", form)
-    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1#settings-server"
+    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1&open=settings-server#settings-server"
     server = state.live.current.config.server
     assert (server.host, server.port, server.public_host) == ("0.0.0.0", 8700, "myhost.local")
     assert 'host = "0.0.0.0"' in path.read_text()
@@ -196,7 +196,7 @@ async def test_settings_forms_fold_in_their_cards(make_web, login):
 async def test_settings_saved_returns_to_search_tab(make_web, login, post):
     state, client, _ = await _open(make_web, login)
     r = await post(client, "/settings/semantic", FORM)
-    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1#settings-semantic"
+    assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1&open=settings-semantic#settings-semantic"
 
 
 async def test_refused_settings_render_search_tab(make_web, login, post):

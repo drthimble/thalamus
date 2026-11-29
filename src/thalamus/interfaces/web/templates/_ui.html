@@ -44,11 +44,11 @@
 <a class="btn plain" href="{{ href }}">{{ t("ui.cancel") }}</a>
 {%- endmacro %}
 
-{# A card: its head with the title (and "Copy" of the element `copy` names, or one line of
-   `state` beside the title, as Spine's cards of the sinks), the caller its body. #}
-{% macro card(title, card=none, id=none, copy=none, state=none) -%}
+{# A card: its head with the title (and "Copy" of the element `copy` names), the caller its
+   body. #}
+{% macro card(title, card=none, id=none, copy=none) -%}
 <section class="card"{% if id %} id="{{ id }}"{% endif %}{% if card %} data-card="{{ card }}"{% endif %}>
-  {% if title %}<div class="card-h"><h3>{{ title }}</h3>{% if state %}<span class="state" data-state>{{ state }}</span>{% endif %}{% if copy %}{{ copy_button(copy) }}{% endif %}</div>{% endif %}
+  {% if title %}<div class="card-h"><h3>{{ title }}</h3>{% if copy %}{{ copy_button(copy) }}{% endif %}</div>{% endif %}
 {{ caller() }}
 </section>
 {%- endmacro %}

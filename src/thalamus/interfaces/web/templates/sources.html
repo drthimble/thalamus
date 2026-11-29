@@ -18,7 +18,7 @@
    included one passed over for an own one of its name has none); the panel of the last check (_check.html) stands
    under the head. #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, note, card, more, check_button, tabs %}
+{% from "_ui.html" import page_head, note, fold, more, check_button, tabs %}
 {% from "_source_forms.html" import entry_fold %}
 {% from "_check.html" import check_panel, check_live %}
 {% block title %}{% set tab_key = "sources.tabs." ~ tab %}{{ t(tab_key) }} · {{ t("sources.title") }}{% endblock %}
@@ -102,7 +102,8 @@
 {# The card of [semantic] or [search_all] (a FileSection): "not set up", or its settings, its form
    folded under "Edit" or "Set up", and its help. #}
 {% macro file_card(section, title, help) -%}
-{% call card(title, card=section.name, id="settings-" ~ section.name) %}
+{% set at = "settings-" ~ section.name %}
+{% call fold(title, open=at in opened, card=section.name, id=at, state=t("sources.settings.set") if section.present else t("sources.settings.unset")) %}
 <div class="row" data-section="{{ section.name }}">
   <div class="grow">
     <div class="t"><code>[{{ section.name }}]</code>{% if not section.present %}<span class="chip" data-chip>{{ t("sources.settings.unset") }}</span>{% endif %}</div>
@@ -175,9 +176,12 @@
 {% if notices %}{% call note("info", t("sources.notices")) %}<ul>{% for notice in notices %}<li data-notice="{{ notice.name }}">{{ t("sources.notice.removed", name=notice.name) }} ({{ origin_name(notice.origin) }}){% if notice.users %}, {{ t("sources.notice.granted", users=notice.users|join(", ")) }}{% endif %}</li>{% endfor %}</ul>{% endcall %}{% endif %}
 
 <div class="stack">
+{#- One help above the cards: the page's, then what this tab's cards share; their details fold under one "More". #}
 <div class="help plain" data-help>
   <p>{{ t("sources.help") }}</p>
+  {% if tab == "sources" %}<p>{{ t("sources.list.help") }}</p>{% elif tab == "connections" %}<p>{{ t("sources.connections.help") }}</p>{% endif %}
   {% call more() %}
+    {% if tab == "sources" %}<p>{{ t("sources.list.states") }}</p>{% elif tab == "connections" %}<p>{{ t("sources.connections.more") }}</p>{% endif %}
     <p>{{ t("sources.more.includes") }}</p>
     <p>{{ t("sources.more.overrides") }}</p>
     <p>{{ t("sources.more.tokens") }}</p>
@@ -185,13 +189,9 @@
 </div>
 
 {% if tab == "sources" %}
-<div class="help plain" data-help>
-  <p>{{ t("sources.list.help") }}</p>
-  {% call more() %}<p>{{ t("sources.list.states") }}</p>{% endcall %}
-</div>
 {% for kind in source_kinds %}
 {% set rows = sources|selectattr("kind", "equalto", kind)|list %}
-{% call card(kind_name(kind), card="sources-" ~ kind, id="sources-" ~ kind, state=source_state(rows)) %}
+{% call fold(kind_name(kind), open=("sources-" ~ kind) in opened, card="sources-" ~ kind, id="sources-" ~ kind, state=source_state(rows)) %}
 {% for row in rows %}{{ source_row(row) }}{% else %}
 <div class="row"><div class="d">{{ t("sources.list.none", kind=kind_name(kind)) }}</div></div>
 {% endfor %}
@@ -201,7 +201,7 @@
 {% endfor %}
 {% set orphans = sources|rejectattr("kind", "in", source_kinds)|list %}
 {% if orphans %}
-{% call card(t("sources.list.orphans"), card="sources-orphans", id="sources-orphans", state=source_state(orphans)) %}
+{% call fold(t("sources.list.orphans"), open="sources-orphans" in opened, card="sources-orphans", id="sources-orphans", state=source_state(orphans)) %}
 {% for row in orphans %}{{ source_row(row) }}{% endfor %}
 <div class="help" data-help><p>{{ t("sources.list.orphans_help") }}</p></div>
 {% endcall %}
@@ -209,13 +209,9 @@
 
 {% endif %}
 {% if tab == "connections" %}
-<div class="help plain" data-help>
-  <p>{{ t("sources.connections.help") }}</p>
-  {% call more() %}<p>{{ t("sources.connections.more") }}</p>{% endcall %}
-</div>
 {% for kind in connection_kinds %}
 {% set rows = connections|selectattr("kind", "equalto", kind)|list %}
-{% call card(kind_name(kind), card="connections-" ~ kind, id="connections-" ~ kind, state=t("sources.connections.count", count=rows|length) if rows else t("sources.connections.state_none")) %}
+{% call fold(kind_name(kind), open=("connections-" ~ kind) in opened, card="connections-" ~ kind, id="connections-" ~ kind, state=t("sources.connections.count", count=rows|length) if rows else t("sources.connections.state_none")) %}
 {% for connection in rows %}{{ connection_row(connection) }}{% else %}
 <div class="row"><div class="d">{{ t("sources.connections.none", kind=kind_name(kind)) }}</div></div>
 {% endfor %}
@@ -229,8 +225,9 @@
 {{ file_card(settings.semantic, t("sources.semantic.title"), t("sources.semantic.help")) }}
 {{ file_card(settings.search_all, t("sources.search_all.title"), t("sources.search_all.help")) }}
 
-{% call card(t("sources.server.title"), card="server", id="settings-server") %}
 {% set server = settings.server.values %}
+{% set server_state %}{{ server["host"] }}:{{ server["port"] }} · {{ server["name"] }}{% if restart %} · {{ t("sources.server.restart") }}{% endif %}{% endset %}
+{% call fold(t("sources.server.title"), open="settings-server" in opened, card="server", id="settings-server", state=server_state) %}
 <div class="row" data-section="server">
   <div class="grow">
     <div class="t"><code>[server]</code><span class="chip" data-chip>{{ server["host"] }}</span><span class="chip" data-chip>{{ t("sources.server.port", port=server["port"]) }}</span><span class="chip" data-chip>{{ t("sources.server.name", name=server["name"]) }}</span><span class="chip" data-chip>{% if server["log_queries"] == "true" %}{{ t("sources.server.log_queries_on") }}{% else %}{{ t("sources.server.log_queries_off") }}{% endif %}</span>{% if restart %}<span class="chip" data-chip="restart" title="{{ t('sources.server.restart_title', host=running.host, port=running.port) }}">{{ t("sources.server.restart") }}</span>{% endif %}</div>
