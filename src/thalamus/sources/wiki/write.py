@@ -23,8 +23,8 @@ from thalamus.core.access import CLIENT
 from thalamus.core.envelope import Envelope, Item
 from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
+from thalamus.forges import Forge
 from thalamus.sources.wiki.config import WikiConfig
-from thalamus.sources.wiki.forge import Forge
 from thalamus.sources.wiki.page import with_updated
 from thalamus.sources.wiki.pages import has_hidden_characters, is_ignored, page_path
 from thalamus.sources.wiki.repo import COMMIT_ID, GitError, WikiMirror, literal

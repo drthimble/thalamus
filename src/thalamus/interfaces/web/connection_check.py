@@ -24,9 +24,9 @@ from thalamus.core.config import ConfigError, optional_secret
 from thalamus.core.connections import CONNECTION_KINDS, clone_url, forge_urls, hindsight_mcp_url
 from thalamus.core.source import SmokeResult, describe, elapsed_ms, smoke_lines
 from thalamus.core.stand import Stand
+from thalamus.forges import FORGES, PR_FORGES
 from thalamus.sources.hindsight.upstream import HindsightUpstream
 from thalamus.sources.lightrag.upstream import LightRagUpstream
-from thalamus.sources.wiki.forge import FORGES
 from thalamus.sources.wiki.repo import Git
 
 TIMEOUT = 15.0  # seconds per probe request
@@ -65,7 +65,7 @@ async def _wiki(block: dict[str, Any], token: str | None, banks: list[str]) -> S
         return SmokeResult("git", False, f"reachable, but there is no branch {branch!r}", elapsed_ms(started))
     detail = f"branch {branch} at {out.split()[0][:10].decode()}"
     warnings: list[str] = []
-    forge = FORGES.get(block["forge"])
+    forge = FORGES.get(block["forge"]) if block["forge"] in PR_FORGES else None
     if forge is not None:
         api_url, _ = forge_urls(block["forge"], block["web_url"], branch)
         errors, notes = await forge(api_url, token, transport=TRANSPORT).check()

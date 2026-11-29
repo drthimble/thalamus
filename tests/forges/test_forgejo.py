@@ -6,7 +6,8 @@ import pytest
 
 from thalamus.core.privacy import set_log_queries
 from thalamus.core.source import SourceError
-from thalamus.sources.wiki.forge import FORGES, ForgejoForge
+from thalamus.forges import FORGES
+from thalamus.forges.forgejo import ForgejoForge
 
 API = "https://git.example/api/v1/repos/tc/wiki"
 PR_URL = "https://git.example/tc/wiki/pulls/7"

@@ -11,6 +11,7 @@ from jsonschema.exceptions import SchemaError
 from pydantic import Field, ValidationError, field_validator
 
 from thalamus.core.config import StrictModel
+from thalamus.forges import ForgeName
 from thalamus.sources.wiki.schema.rules import RULE_CODES
 
 SCHEMA_FILE = "wiki-schema.toml"
@@ -44,7 +45,7 @@ class WikiSchema(StrictModel):
     max_age_days: int | None = Field(None, ge=1)
     frontmatter: dict[str, Any] = {}  # JSON Schema (Draft 2020-12) for every page
     types: dict[str, TypeRule] = {}
-    anchors: Literal["forgejo", "gitlab"] = "forgejo"  # how the forge builds heading anchors (LINK)
+    anchors: ForgeName = "forgejo"  # how the forge builds heading anchors (LINK)
     managed_by: Literal["spine"] | None = None  # Spine writes this wiki
 
     def type_for(self, path: str) -> str | None:

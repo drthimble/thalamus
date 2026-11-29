@@ -12,6 +12,7 @@ from urllib.parse import unquote
 
 from jsonschema import Draft202012Validator
 
+from thalamus.forges import FORGES
 from thalamus.sources.wiki.page import FENCE, INLINE_CODE, Page, Section
 from thalamus.sources.wiki.repo import follow_rename
 
@@ -156,16 +157,13 @@ def link_target(page_path: str, href: str) -> tuple[str, str] | None:
 def slugs(page: Page, anchors: str = "forgejo") -> set[str]:
     """Heading anchors as the forge builds them; repeated headings get -1, -2, …
 
-    forgejo: the runs of word characters joined by `-`, lowercase. gitlab: lowercase, everything but word
-    characters, `-` and the space removed, then every space a `-` (no run of `-` collapsed).
+    `anchors` names the forge whose rule applies (thalamus/forges/: its class's `slug`).
     """
+    rule = FORGES[anchors].slug
     seen: dict[str, int] = {}
     result = set()
     for heading in page.headings:
-        if anchors == "gitlab":
-            slug = re.sub(r"[^\w\- ]", "", heading.text.lower()).replace(" ", "-")
-        else:
-            slug = "-".join(re.findall(r"\w+", heading.text)).lower()
+        slug = rule(heading.text)
         count = seen.get(slug, 0)
         seen[slug] = count + 1
         result.add(f"{slug}-{count}" if count else slug)

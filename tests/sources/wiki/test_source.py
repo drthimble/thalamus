@@ -11,8 +11,8 @@ from thalamus.core.registry import build_source
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import Searchable
 from thalamus.core.source import Source, SourceError, SourceStatus, cancel, source_status
+from thalamus.forges.forgejo import ForgejoForge
 from thalamus.sources.wiki import WikiSource, build
-from thalamus.sources.wiki.forge import ForgejoForge
 from thalamus.sources.wiki.repo import auth_header
 from thalamus.sources.wiki.write import IDENTITY
 

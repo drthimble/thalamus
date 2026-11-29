@@ -43,9 +43,10 @@ from thalamus.core.registry import source_models
 from thalamus.core.resolve import SourceSpec, resolve
 from thalamus.core.stand import Stand
 from thalamus.core.toml_edit import ConfigEditor, probe_config, remove_table, set_table, write_secret
+from thalamus.forges import FORGES
 from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
-from thalamus.interfaces.web.sources import FORGE_NAMES, env_name, source_token
+from thalamus.interfaces.web.sources import env_name, source_token
 from thalamus.interfaces.web.sources_render import EntryForm, Tab, render_tab
 from thalamus.interfaces.web.state import WebState, web_state
 
@@ -57,7 +58,6 @@ CONNECTION_FIELDS = {
     kind: tuple(key for key in model.model_fields if key not in ("token_env", "token_file"))
     for kind, model in CONNECTION_KINDS.items()
 }
-FORGES = ("forgejo", "gitlab")
 URL_EXAMPLES = {"hindsight": "http://localhost:8888", "lightrag": "http://localhost:9621"}  # a server's usual address
 WRITE_MODES = ("pr_only", "direct_write")  # a wiki's modes beside the default "read"
 
@@ -173,7 +173,7 @@ def connection_page(stand: Stand, kind: str, name: str | None) -> dict[str, Any]
             return None
     values = {key: _text(table.get(key)) for key in CONNECTION_FIELDS[kind]}
     if name is None and "forge" in values:
-        values["forge"] = FORGES[0]
+        values["forge"] = next(iter(FORGES))
     return {
         "what": "connection",
         "kind": kind,
@@ -182,7 +182,7 @@ def connection_page(stand: Stand, kind: str, name: str | None) -> dict[str, Any]
         "action": f"/sources/connection/{kind}/{name or NEW}",
         "delete": f"/sources/connection/{kind}/{name}/delete" if name else None,
         "fields": CONNECTION_FIELDS[kind],
-        "forges": [(forge, FORGE_NAMES[forge]) for forge in FORGES],
+        "forges": [(forge, cls.NAME) for forge, cls in FORGES.items()],
         "example": URL_EXAMPLES.get(kind, ""),
         "token": _token_state(table),
         "values": {"name": name or "", **values, **_token_values(table)},

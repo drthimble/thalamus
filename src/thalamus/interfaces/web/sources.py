@@ -22,11 +22,11 @@ from thalamus.core.envelope import Trust
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.source import SourceStatus, source_status
 from thalamus.core.stand import Live, Stand
+from thalamus.forges import FORGES
 from thalamus.interfaces.web.fields import flatten
 
 # The file's own sections, each with its form (settings_edit).
 FILE_SECTIONS = ("server", "semantic", "search_all")
-FORGE_NAMES = {"forgejo": "Forgejo", "gitlab": "GitLab"}  # a forge as the pages name it
 _TOKEN_KEYS = ("token_env", "token_file")
 # The userinfo of a URL: whatever stands between "scheme://" (git and curl also read "scheme:///") and the last "@"
 # before the path.
@@ -57,7 +57,7 @@ class ConnectionRow:
     origin: Path | None  # the included file; None = the own file
     address: str  # web_url or url, without userinfo
     description: str  # a wiki's description; "" without one
-    forge: str  # a wiki's forge by its name (FORGE_NAMES); "" for another kind
+    forge: str  # a wiki's forge by its name (its class's NAME); "" for another kind
     branch: str  # a wiki's branch, the default if the file sets none; "" for another kind
     token: str  # "set", "env:<NAME>" or "none": never its value
     active: bool = True  # the live state uses it: an included one passed over for one of its name is not
@@ -188,7 +188,7 @@ def _connection(kind: str, name: str, origin: Path | None, table: Mapping[str, A
         origin,
         address=shown.get("web_url") or shown.get("url", ""),
         description=shown.get("description", ""),
-        forge=FORGE_NAMES.get(forge, forge),
+        forge=FORGES[forge].NAME if forge in FORGES else forge,
         branch=shown.get("branch", WikiConnection.model_fields["branch"].default) if wiki else "",
         token=shown.get("token", "none"),
     )
