@@ -22,6 +22,10 @@ web_url    = "https://git.example/team/wiki"
 forge      = "gitlab"
 token_file = ".team-wiki-token"
 
+[wikis.gh_wiki]
+web_url    = "https://github.com/you/wiki"
+forge      = "github"
+
 [sinks.main]                                    # a Hindsight bank: one source "main"
 provider      = "hindsight"
 hindsight     = "server"

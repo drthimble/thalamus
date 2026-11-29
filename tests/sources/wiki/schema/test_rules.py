@@ -193,6 +193,7 @@ def test_slugs_follow_the_anchor_rule(heading, forgejo, gitlab):
     p = page("a.md", f"# {heading}\n")
     assert slugs(p) == {forgejo}
     assert slugs(p, "gitlab") == {gitlab}
+    assert slugs(p, "github") == {gitlab}  # GitHub's rule is gitlab.com's today
 
 
 def test_index(tmp_path):

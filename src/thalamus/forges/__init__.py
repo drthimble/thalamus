@@ -10,10 +10,11 @@ from urllib.parse import quote
 
 from thalamus.forges.base import Forge, ForgeName
 from thalamus.forges.forgejo import ForgejoForge
+from thalamus.forges.github import GitHubForge
 from thalamus.forges.gitlab import GitLabForge
 
 # A wiki connection's `forge` names the entry; the order is the one of the app's forms (the first is the default).
-FORGES: dict[str, type[Forge]] = {"forgejo": ForgejoForge, "gitlab": GitLabForge}
+FORGES: dict[str, type[Forge]] = {"forgejo": ForgejoForge, "gitlab": GitLabForge, "github": GitHubForge}
 
 
 def forge_urls(forge: str, web_url: str, branch: str) -> tuple[str, str]:

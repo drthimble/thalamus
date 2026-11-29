@@ -54,6 +54,7 @@ def test_contract_fixture():
                      "token_env": "SPINE_WIKI_TOKEN", "description": "My notes, written from my chats"},
             "team_wiki": {"web_url": "https://git.example/team/wiki", "forge": "gitlab",
                           "token_file": str(base / ".team-wiki-token")},
+            "gh_wiki": {"web_url": "https://github.com/you/wiki", "forge": "github"},
         },
         "hindsight": {"server": {"url": "http://hindsight.example:8989",
                                  "token_file": str(base / "secrets/hindsight.key")}},

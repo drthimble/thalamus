@@ -86,8 +86,8 @@ def test_forge_is_required():
         {**PR, "forge": None},  # pr_only needs a forge
         {"forge": None},  # always set: from the connection
         {**PR, "token_env": None},  # a write mode needs a token
-        {**PR, "forge": {**FORGE, "type": "github"}},
-        {"forge": {**FORGE, "type": "github"}},
+        {**PR, "forge": {**FORGE, "type": "bitbucket"}},
+        {"forge": {**FORGE, "type": "bitbucket"}},
         {**PR, "forge": {**FORGE, "api_url": "https://bot:pw@git.example/api/v1/repos/tc/facts"}},
         {**PR, "forge": {**FORGE, "api_url": FORGE["api_url"] + "?access_token=x"}},  # api_url is logged
         {**PR, "forge": {"type": "forgejo"}},

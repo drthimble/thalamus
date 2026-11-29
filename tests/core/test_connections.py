@@ -92,6 +92,11 @@ def test_wiki_connection_web_url_must_fit_forge():
     with pytest.raises(ValidationError, match="web_url"):
         WikiConnection(web_url="https://gitlab.com/a/b/c", forge="forgejo")
     assert WikiConnection(web_url="https://gitlab.com/a/b/c", forge="gitlab")
+    with pytest.raises(ValidationError, match="web_url"):
+        WikiConnection(web_url="https://github.com/a/b/c", forge="github")
+    assert WikiConnection(web_url="https://github.com/a/b", forge="github")
+    with pytest.raises(ValidationError, match="forge"):
+        WikiConnection(web_url="https://bitbucket.org/a/b", forge="bitbucket")
 
 
 # The same vectors as Spine's test of its rule (tests/test_config.py): both apps read one [wikis.<name>] block.

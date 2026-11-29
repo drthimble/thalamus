@@ -14,7 +14,7 @@ TIMEOUT = 15.0
 
 # The known forges: the values of a connection's `forge` and of a wiki-schema.toml's `anchors` (a forge's anchor
 # rule has the forge's name). Kept equal to the keys of FORGES by a test.
-ForgeName = Literal["forgejo", "gitlab"]
+ForgeName = Literal["forgejo", "gitlab", "github"]
 
 # As in Spine: the host is a name or an IPv6 address in [], with an optional port; names use the characters the
 # forges allow ([0-9], not \d, which takes any Unicode digit).

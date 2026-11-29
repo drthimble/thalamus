@@ -85,7 +85,7 @@ def test_max_age_and_frontmatter_fragment_per_type(tmp_path):
         ("base = 1\n[types.fact]\npaths = [\"**\"]\nsection = [\"Facts\"]\n", "section"),
         ("base = 1\n[types.fact]\npaths = []\n", "paths"),
         ("base = \n", "line 1"),
-        ('base = 1\nanchors = "github"\n', "anchors"),
+        ('base = 1\nanchors = "bitbucket"\n', "anchors"),
         ('base = 1\nmanaged_by = "me"\n', "managed_by"),
         (
             'base = 1\n[types.fact]\npaths = ["**"]\nfrontmatter = { properties = { x = { "$ref" = "https://example.invalid/s.json" } } }\n',
@@ -118,6 +118,7 @@ def test_new_keys_load(tmp_path):
     text += '[types.chat]\npaths = ["chats/**"]\nskip_rules = ["PLACEHOLDER", "FRESH"]\n'
     schema = load_schema(write(tmp_path, text))
     assert (schema.anchors, schema.managed_by) == ("gitlab", "spine")
+    assert load_schema(write(tmp_path, 'base = 1\nanchors = "github"\n')).anchors == "github"
     assert schema.types["chat"].skip_rules == ["PLACEHOLDER", "FRESH"]
     default = load_schema(write(tmp_path, 'base = 1\n[types.fact]\npaths = ["**"]\n'))
     assert (default.anchors, default.managed_by, default.types["fact"].skip_rules) == ("forgejo", None, [])
