@@ -151,7 +151,7 @@ set_up = "Einrichten"
 
 [sources.semantic]
 title = "Semantische Suche"
-help = "Embeddings und ein Reranker: die Suche der Wikis nach Bedeutung und die gemeinsame Rangfolge von memory_search_all."
+help = "Optional. Ohne sie suchen die Wikis nur nach Wörtern, und memory_search_all gibt es nicht. Wer sie einrichtet, braucht beides: einen Embedding-Server für die Suche der Wikis nach Bedeutung und einen Reranker, der die Treffer der Wikis und von memory_search_all reiht. Ein Embedding-Server allein reicht nicht."
 
 [sources.search_all]
 title = "Suche über alle"
@@ -267,7 +267,7 @@ remove = "Entfernen"
 fields_help = "Leer gelassen gilt die Vorgabe (grau im Feld); nur was davon abweicht, steht in der Datei."
 
 [settings.semantic]
-help = "Embeddings und ein Reranker: die Suche der Wikis nach Bedeutung und die gemeinsame Rangfolge von memory_search_all. Kleinere Stellschrauben stehen unter „Erweitert“."
+help = "Beide Endpunkte sind nötig, Embedding und Reranking: die Suche der Wikis nach Bedeutung braucht beide, memory_search_all den Reranker. Kleinere Stellschrauben stehen unter „Erweitert“."
 
 [settings.group]
 embed = "Embedding"
