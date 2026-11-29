@@ -1,7 +1,7 @@
 """log_view: the call log and the app log read into problems (bundled, newest first) and amounts (days, tools,
 sources) for the page "Log"."""
 
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
@@ -17,7 +17,7 @@ def _local(hour, minute=0, second=0, day=26):
 
 def _ts(moment):
     """A call's `ts` as CallLog writes it: UTC, ISO."""
-    return moment.astimezone(timezone.utc).isoformat(timespec="milliseconds")
+    return moment.astimezone(UTC).isoformat(timespec="milliseconds")
 
 
 DRIFT = "WARNING thalamus.core.drift: test_install: drift check failed: RuntimeError"

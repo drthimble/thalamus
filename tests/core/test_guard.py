@@ -2,8 +2,8 @@ import asyncio
 import inspect
 
 import pytest
-from fakes import FakeSource, WhoAmISource
 
+from fakes import FakeSource, WhoAmISource
 from thalamus.core import guard as guard_module
 from thalamus.core.envelope import Envelope, Item, Trust
 from thalamus.core.guard import Guard, guarded

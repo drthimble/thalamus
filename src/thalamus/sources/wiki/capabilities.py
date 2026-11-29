@@ -4,7 +4,7 @@ mode, <name>_propose or <name>_write. Tool texts live here."""
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Any
 from urllib.parse import quote
@@ -89,7 +89,7 @@ class WikiTools:
     def _envelope(self, items: list[Item], notices: list[Notice] | None = None) -> Envelope:
         stale = self.mirror.error is not None
         warnings = ([Notice("sync_failed", SYNC_FAILED)] if stale else []) + (notices or [])
-        as_of = self.mirror.last_sync or datetime.now(timezone.utc)
+        as_of = self.mirror.last_sync or datetime.now(UTC)
         return Envelope(
             source=self.name, trust=self.config.trust, items=items, warnings=warnings, stale=stale, as_of=as_of
         )

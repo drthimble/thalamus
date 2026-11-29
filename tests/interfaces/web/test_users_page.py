@@ -7,7 +7,6 @@ import re
 from html.parser import HTMLParser
 
 from fakes import FakeSource
-
 from thalamus.core.access import Rights, SourceInfo
 from thalamus.core.capability import Capability
 from thalamus.core.envelope import Trust

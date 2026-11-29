@@ -80,12 +80,12 @@
 {% set entry = forms.get(at) %}{% if entry %}{{ entry_fold(entry, label or t("sources.edit.edit"), refused == at) }}{% endif %}
 {%- endmacro %}
 
-{# The forms that add a source (`what` "source": per kind, new-source-<kind>) or a connection ("connection":
-   new-connection-<table>) under the list, each folded under "Add <kind> …". #}
-{% macro adds(what) -%}
-{% for at, entry in forms.items() if at.startswith("new-" ~ what ~ "-") %}
+{# The form that adds a source (`what` "source": new-source-<kind>) or a connection ("connection":
+   new-connection-<table>) by its anchor `at`, under its card's list, folded under "Add <kind> …". #}
+{% macro adds(at, what) -%}
+{% set entry = forms.get(at) %}{% if entry %}
 {% set key = "sources.edit.add_" ~ what %}{{ entry_fold(entry, t(key, kind=entry.page.label), refused == at, add=true) }}
-{% endfor %}
+{% endif %}
 {%- endmacro %}
 
 {# A purpose: a long one shows its start, the whole text folds out below it. #}
@@ -121,6 +121,51 @@
 {% endcall %}
 {%- endmacro %}
 
+{# A card's head line: how many sources, and the active ones in trouble by their state, as the
+   tab's chip names them. #}
+{% macro source_state(rows) -%}
+{% if rows %}{{ t("sources.list.count", count=rows|length) }}
+{%- for state in ("error", "unreachable") %}{% set names = rows|selectattr("active")|selectattr("status")|selectattr("status.state", "equalto", state)|map(attribute="name")|list %}
+{%- set key = "sources.tabs." ~ state %}{% if names %} · {{ t(key, names=names|join(", ")) }}{% endif %}{% endfor %}
+{%- else %}{{ t("sources.list.state_none") }}{% endif %}
+{%- endmacro %}
+
+{# A source's row, its form folded under it. Its card names its kind. #}
+{% macro source_row(row) -%}
+<div class="row" data-source="{{ row.name }}" id="source-{{ row.name }}">
+  <div class="grow">
+    <div class="t">{{ row.name }}
+      {{- origin_chip(row.origin) }}
+      {%- if row.overridden %}<span class="chip" data-chip>{{ t("sources.overridden") }}</span>{% endif %}
+      {{- state(row) }}
+      {%- if row.trust %}<span class="chip" data-chip>{{ row.trust.value }}</span>{% endif %}
+      {{- token_chip(row.token) }}</div>
+    <div class="d list">{{ purpose(row.purpose) }}{% if row.tools %}<span class="sub">{{ row.tools|join(", ") }}</span>{% endif %}</div>
+    {%- if row.status and row.status.local_network %}
+    <div class="d list" data-hint="local-network">{{ t("sources.state.local_network", name=interpreter) }}</div>
+    {%- endif %}
+  </div>
+  {% if row.active %}<div class="acts">{{ check_button("/check/source/" ~ row.name, tab_urls[tab]) }}</div>{% endif %}
+</div>
+{{ edit("source-" ~ row.name) }}
+{%- endmacro %}
+
+{# A connection's row, an own one's form folded under it. Its card names its kind. #}
+{% macro connection_row(connection) -%}
+<div class="row" data-connection="{{ connection.kind }}.{{ connection.name }}"{% if not connection.origin %} id="connection-{{ connection.kind }}-{{ connection.name }}"{% endif %}>
+  <div class="grow">
+    <div class="t">{{ connection.name }}
+      {%- if connection.forge %}<span class="chip" data-chip>{{ connection.forge }}</span>{% endif %}
+      {%- if connection.branch %}{{ chip(connection.branch) }}{% endif %}
+      {{- origin_chip(connection.origin) }}
+      {{- token_chip(connection.token) }}</div>
+    <div class="d">{{ connection.address }}{% if connection.description %} · {{ connection.description }}{% endif %}</div>
+  </div>
+  {% if connection.active %}<div class="acts">{{ check_button("/check/connection/" ~ connection.kind ~ "/" ~ connection.name, tab_urls[tab]) }}</div>{% endif %}
+</div>
+{% if not connection.origin %}{{ edit("connection-" ~ connection.kind ~ "-" ~ connection.name) }}{% endif %}
+{%- endmacro %}
+
 {% block main %}
 {% if last_error %}
 {% if saved %}{{ note("warn", t("sources.last_error.saved"), last_error) }}{% else %}{{ note("warn", t("sources.last_error.broken"), last_error) }}{% endif %}
@@ -140,61 +185,44 @@
 </div>
 
 {% if tab == "sources" %}
-{% call card(t("sources.list.title"), card="sources", id="sources") %}
-{% for row in sources %}
-<div class="row" data-source="{{ row.name }}" id="source-{{ row.name }}">
-  <div class="grow">
-    <div class="t">{{ row.name }}
-      {%- if row.kind %}<span class="chip" data-chip>{{ kind_name(row.kind) }}</span>{% endif %}
-      {{- origin_chip(row.origin) }}
-      {%- if row.overridden %}<span class="chip" data-chip>{{ t("sources.overridden") }}</span>{% endif %}
-      {{- state(row) }}
-      {%- if row.trust %}<span class="chip" data-chip>{{ row.trust.value }}</span>{% endif %}
-      {{- token_chip(row.token) }}</div>
-    <div class="d list">{{ purpose(row.purpose) }}{% if row.tools %}<span class="sub">{{ row.tools|join(", ") }}</span>{% endif %}</div>
-    {%- if row.status and row.status.local_network %}
-    <div class="d list" data-hint="local-network">{{ t("sources.state.local_network", name=interpreter) }}</div>
-    {%- endif %}
-  </div>
-  {% if row.active %}<div class="acts">{{ check_button("/check/source/" ~ row.name, tab_urls[tab]) }}</div>{% endif %}
-</div>
-{{ edit("source-" ~ row.name) }}
-{% else %}
-<div class="row"><div class="d">{{ t("sources.list.none") }}</div></div>
-{% endfor %}
-{{ adds("source") }}
-<div class="help" data-help>
+<div class="help plain" data-help>
   <p>{{ t("sources.list.help") }}</p>
   {% call more() %}<p>{{ t("sources.list.states") }}</p>{% endcall %}
 </div>
+{% for kind in source_kinds %}
+{% set rows = sources|selectattr("kind", "equalto", kind)|list %}
+{% call card(kind_name(kind), card="sources-" ~ kind, id="sources-" ~ kind, state=source_state(rows)) %}
+{% for row in rows %}{{ source_row(row) }}{% else %}
+<div class="row"><div class="d">{{ t("sources.list.none", kind=kind_name(kind)) }}</div></div>
+{% endfor %}
+{{ adds("new-source-" ~ kind, "source") }}
+{% set help = "sources.list.help_" ~ kind %}<div class="help" data-help><p>{{ t(help) }}</p></div>
 {% endcall %}
+{% endfor %}
+{% set orphans = sources|rejectattr("kind", "in", source_kinds)|list %}
+{% if orphans %}
+{% call card(t("sources.list.orphans"), card="sources-orphans", id="sources-orphans", state=source_state(orphans)) %}
+{% for row in orphans %}{{ source_row(row) }}{% endfor %}
+<div class="help" data-help><p>{{ t("sources.list.orphans_help") }}</p></div>
+{% endcall %}
+{% endif %}
 
 {% endif %}
 {% if tab == "connections" %}
-{% call card(t("sources.connections.title"), card="connections", id="connections") %}
-{% for connection in connections %}
-<div class="row" data-connection="{{ connection.kind }}.{{ connection.name }}"{% if not connection.origin %} id="connection-{{ connection.kind }}-{{ connection.name }}"{% endif %}>
-  <div class="grow">
-    <div class="t">{{ connection.name }}
-      {%- if connection.kind %}<span class="chip" data-chip>{{ kind_name(connection.kind) }}</span>{% endif %}
-      {%- if connection.forge %}<span class="chip" data-chip>{{ connection.forge }}</span>{% endif %}
-      {%- if connection.branch %}{{ chip(connection.branch) }}{% endif %}
-      {{- origin_chip(connection.origin) }}
-      {{- token_chip(connection.token) }}</div>
-    <div class="d">{{ connection.address }}{% if connection.description %} · {{ connection.description }}{% endif %}</div>
-  </div>
-  {% if connection.active %}<div class="acts">{{ check_button("/check/connection/" ~ connection.kind ~ "/" ~ connection.name, tab_urls[tab]) }}</div>{% endif %}
-</div>
-{% if not connection.origin %}{{ edit("connection-" ~ connection.kind ~ "-" ~ connection.name) }}{% endif %}
-{% else %}
-<div class="row"><div class="d">{{ t("sources.connections.none") }}</div></div>
-{% endfor %}
-{{ adds("connection") }}
-<div class="help" data-help>
+<div class="help plain" data-help>
   <p>{{ t("sources.connections.help") }}</p>
   {% call more() %}<p>{{ t("sources.connections.more") }}</p>{% endcall %}
 </div>
+{% for kind in connection_kinds %}
+{% set rows = connections|selectattr("kind", "equalto", kind)|list %}
+{% call card(kind_name(kind), card="connections-" ~ kind, id="connections-" ~ kind, state=t("sources.connections.count", count=rows|length) if rows else t("sources.connections.state_none")) %}
+{% for connection in rows %}{{ connection_row(connection) }}{% else %}
+<div class="row"><div class="d">{{ t("sources.connections.none", kind=kind_name(kind)) }}</div></div>
+{% endfor %}
+{{ adds("new-connection-" ~ kind, "connection") }}
+{% set help = "sources.connections.help_" ~ kind %}<div class="help" data-help><p>{{ t(help) }}</p></div>
 {% endcall %}
+{% endfor %}
 
 {% endif %}
 {% if tab == "search" %}

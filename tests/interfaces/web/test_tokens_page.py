@@ -1,12 +1,12 @@
-"""The page "Access": every user's tokens, the forms that make one for Claude Code, Claude Desktop, Hermes Agent or
-another client (folded under the list), and the answer that shows a new token once with its snippets. Only the
-token's hash is stored; deleting a token locks it."""
+"""The page "Access": a card per client (Claude Code, Claude Desktop, Hermes Agent, another) with its tokens of
+every user, the most recently used first, and its form (folded under its tokens), and the answer that shows a new
+token once with its snippets. Only the token's hash is stored; deleting a token locks it. A user's page lists its
+tokens too."""
 
 import re
 import sqlite3
 
 from pages import duplicate_ids, fold_of, folds, open_folds
-
 from thalamus.core.access import hash_token
 
 TOKEN = re.compile(r'id="token">([A-Za-z0-9_-]+)<')
@@ -50,7 +50,8 @@ async def test_page_lists_tokens(web, login):
 async def test_page_without_tokens(web, login):
     _, client = await _open(web, login)
     page = await client.get("/access")
-    assert page.status_code == 200 and "No tokens yet." in page.text
+    assert page.status_code == 200 and "No tokens for Claude Code yet." in page.text
+    assert "No tokens for Other clients yet." in page.text
 
 
 async def test_form_has_the_kinds_defaults(web, login):
@@ -113,7 +114,7 @@ async def test_delete_token(web, login, post):
     state, client = await _open(web, login)
     state.db.add_token("me", "laptop", "claude_code", None)
     r = await post(client, "/access/me/laptop/delete")
-    assert r.status_code == 303 and r.headers["location"] == "/access?deleted=1#tokens"
+    assert r.status_code == 303 and r.headers["location"] == "/access?deleted=1#tokens-claude_code"
     assert state.db.tokens() == []
     page = await client.get("/access?deleted=1")
     assert "Token deleted." in page.text
@@ -167,3 +168,71 @@ async def test_refused_token_form_renders_page(web, login, post):
     assert r.status_code == 400 and open_folds(r.text) == ["new-token-hermes"] and duplicate_ids(r.text) == []
     form = fold_of(r.text, "new-token-hermes")
     assert 'role="alert"' in form and 'id="new-token-hermes_error"' in form and 'name="name" value=""' in form
+
+
+# --- a card per client, the most recently used first ---
+
+
+def _card(page: str, kind: str) -> str:
+    start = page.index(f'<section class="card" id="tokens-{kind}"')
+    return page[start : page.index("</section>", start)]
+
+
+async def test_a_card_per_client_with_its_tokens_and_form(web, login):
+    state, client = await _open(web, login)
+    state.db.add_token("me", "laptop", "claude_code", None)
+    state.db.add_token("me", "nas", "hermes", None)
+    page = (await client.get("/access")).text
+    cards = ["claude_code", "claude_desktop", "hermes", "other"]
+    places = [page.index(f'id="tokens-{kind}"') for kind in cards]
+    assert places == sorted(places)
+    code, hermes, other = _card(page, "claude_code"), _card(page, "hermes"), _card(page, "other")
+    assert 'data-token="me.laptop"' in code and 'data-token="me.nas"' not in code
+    assert 'data-token="me.nas"' in hermes and 'data-entry="new-token-hermes"' in hermes
+    assert '<span class="state" data-state>1 token · 1 never used</span>' in code
+    assert '<h3>Other clients</h3><span class="state" data-state>none</span>' in other
+    assert "No tokens for Other clients yet." in other and 'data-entry="new-token-other"' in other
+
+
+async def test_most_recently_used_first_never_used_last(web, login):
+    state, client = await _open(web, login)
+    old = state.db.add_token("me", "old", "claude_code", None)
+    state.db.add_token("me", "fresh", "claude_code", None)
+    new = state.db.add_token("me", "new", "claude_code", None)
+    state.db.touch(hash_token(old), "2026-01-01T10:00:00+00:00")
+    state.db.touch(hash_token(new), "2026-11-01T10:00:00+00:00")
+    card = _card((await client.get("/access")).text, "claude_code")
+    order = [card.index(f'data-token="me.{name}"') for name in ("new", "old", "fresh")]
+    assert order == sorted(order)
+    assert '<span class="state" data-state>3 tokens · 1 never used</span>' in card
+
+
+async def test_german_cards(web, login):
+    _, client = await _open(web, login)
+    page = (await client.get("/access", headers={"Accept-Language": "de"})).text
+    assert '<h3>Andere Clients</h3><span class="state" data-state>keine</span>' in _card(page, "other")
+    assert "Noch keine Tokens für Claude Code." in _card(page, "claude_code")
+
+
+# --- a user's page lists its tokens ---
+
+
+async def test_users_page_links_count_to_the_users_tokens(web, login):
+    state, client = await _open(web, login)
+    state.db.add_token("me", "laptop", "claude_desktop", 40.0)
+    page = (await client.get("/users")).text
+    assert '<a href="/users/user/me#tokens">1</a>' in page
+    page = (await client.get("/users/user/me")).text
+    card = page[page.index('data-card="tokens" id="tokens"') :]
+    assert 'data-token="me.laptop"' in card and "<td>Claude Desktop</td>" in card and 'href="/access"' in card
+    assert '<input type="hidden" name="back" value="user">' in card
+
+
+async def test_delete_from_the_users_page_comes_back_to_it(web, login, post):
+    state, client = await _open(web, login)
+    state.db.add_token("me", "laptop", "claude_code", None)
+    r = await post(client, "/access/me/laptop/delete", {"back": "user"})
+    assert r.status_code == 303 and r.headers["location"] == "/users/user/me?deleted=1#tokens"
+    assert state.db.tokens() == []
+    page = (await client.get("/users/user/me?deleted=1")).text
+    assert "Token deleted." in page and "No tokens yet." in page

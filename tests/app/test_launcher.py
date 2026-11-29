@@ -11,11 +11,11 @@ import socket
 
 import httpx2
 import pytest
-from fakes import SERVED, FakeSource
 from fastmcp import Client
 from fastmcp.exceptions import ToolError
 from mcp.shared.exceptions import MCPError
 
+from fakes import SERVED, FakeSource
 from thalamus.app import instance as instance_module
 from thalamus.app import launcher
 from thalamus.app.instance import load_or_create_secret, open_instance

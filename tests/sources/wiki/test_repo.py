@@ -8,7 +8,7 @@ import stat
 import subprocess
 import sys
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -411,7 +411,7 @@ async def test_dead_remote_keeps_the_last_good_state(remote, tmp_path):
 async def test_adopted_clone_reports_the_last_good_sync_not_the_last_fetch_attempt(remote, tmp_path):
     m = mirror(tmp_path, remote.url, ttl=0)
     await m.ensure()
-    backdated = datetime(2020, 9, 13, 12, 26, 40, tzinfo=timezone.utc)
+    backdated = datetime(2020, 9, 13, 12, 26, 40, tzinfo=UTC)
     os.utime(m.directory / ".git" / "thalamus-synced", (backdated.timestamp(),) * 2)
     remote.bare.rename(remote.bare.with_name("gone.git"))
     await m.ensure()  # fails, and git rewrites FETCH_HEAD even so

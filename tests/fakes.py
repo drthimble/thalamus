@@ -16,7 +16,7 @@ from thalamus.core.connections import CONNECTION_KINDS
 from thalamus.core.envelope import Envelope, Item, Trust
 from thalamus.core.observability import CallLog
 from thalamus.core.search_all import SearchAll
-from thalamus.core.source import Source, SmokeResult, SourceError
+from thalamus.core.source import SmokeResult, Source, SourceError
 from thalamus.core.stand import Live
 from thalamus.interfaces.mcp.server import build_server
 

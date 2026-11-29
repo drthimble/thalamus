@@ -12,8 +12,8 @@ from unittest.mock import Mock
 
 import httpx2
 import pytest
-from fakes import FakeSource
 
+from fakes import FakeSource
 from thalamus.app.instance import open_instance
 from thalamus.core.config import ServerConfig
 from thalamus.core.observability import CallLog

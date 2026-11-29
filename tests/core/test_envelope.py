@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -39,7 +39,7 @@ def test_item_can_downgrade_but_never_upgrade():
 
 
 def test_to_dict_shape():
-    ts = datetime(2026, 10, 5, 10, 12, tzinfo=timezone.utc)
+    ts = datetime(2026, 10, 5, 10, 12, tzinfo=UTC)
     env = Envelope(
         source="hindsight",
         trust=Trust.CONVERSATIONAL,

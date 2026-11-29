@@ -128,7 +128,7 @@ async def test_ignored_pages_can_still_be_read(tools):
         "x/.git/y.md",
         ".GIT/config.md",  # the same directory on a case-insensitive file system
         "a\nb.md",
-        "a‮b.md",  # a bidi override spoofs the name
+        "a‮b.md",  # noqa: PLE2502 -- a bidi override spoofs the name
         "\ud800.md",  # a lone surrogate is no character at all
     ],
 )

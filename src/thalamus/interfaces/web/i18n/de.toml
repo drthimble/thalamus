@@ -85,11 +85,22 @@ granted = "freigegeben für {users}"
 saved = "Gespeichert, aber nicht übernommen"
 broken = "Datei fehlerhaft, der letzte gute Stand bleibt"
 
+# Die Quellen stehen in einer Karte pro Art (Wiki, Hindsight, LightRAG), wie Spines Ziele.
 [sources.list]
-title = "Quellen"
-none = "Noch keine Quellen."
+none = "Noch keine {kind}-Quellen."
+state_none = "keine"
+help_wiki = "Ein Wiki aus Markdown-Seiten in einem Git-Repository: Agenten suchen und lesen seine Seiten; mit mode pr_only oder direct_write schreiben sie auch (als Vorschlag oder direkt)."
+help_hindsight = "Eine Bank eines Hindsight-Servers: Agenten rufen das Gespeicherte ab (recall), erkunden es (explore) und denken darüber nach (reflect)."
+help_lightrag = "Ein Arbeitsbereich eines LightRAG-Servers: Agenten fragen seinen Wissensgraphen und seine Dokumente."
+# Overrides (enabled = false), deren eingebundene Quelle es nicht mehr gibt: ohne Art.
+orphans = "Ohne eingebundene Quelle"
+orphans_help = "Diese Overrides schalten eine eingebundene Quelle ab, die keine eingebundene Datei mehr liefert. Sie wirken nicht; man kann sie entfernen."
 help = "Jede Quelle gibt den Agenten ihre Werkzeuge. „Ändern“ unter einer Quelle klappt ihr Formular auf, unter einer eingebundenen Quelle ihren Override."
 states = "Bereit: sie antwortet. Wärmt auf: sie baut ihren Index. Fehler: sie konnte nicht starten, oder ihre letzte Prüfung fand Probleme. Nicht erreichbar: ihr Dienst antwortet seit dieser Zeit nicht. Deaktiviert: enabled = false. Inaktiv: eine Warnung oben sagt, warum."
+
+[sources.list.count]
+one = "{count} Quelle"
+other = "{count} Quellen"
 
 # Der Zustands-Chip einer aktiven Quelle; `time` ist die Ortszeit der ersten fehlgeschlagenen Prüfung.
 [sources.state]
@@ -118,11 +129,19 @@ env = "Token aus ${name}"
 connection = "Token über Verbindung"
 none = "kein Token"
 
+# Die Verbindungen stehen in einer Karte pro Art, wie die Quellen.
 [sources.connections]
-title = "Verbindungen"
-none = "Noch keine Verbindungen."
+none = "Noch keine {kind}-Verbindungen."
+state_none = "keine"
+help_wikis = "Das Git-Repository eines Wikis auf einer Forge (Forgejo oder GitLab), mit Branch und Token."
+help_hindsight = "Ein Hindsight-Server; seine Quellen nennen je eine Bank."
+help_lightrag = "Ein LightRAG-Server; seine Quellen nennen je einen Arbeitsbereich."
 help = "Eine Verbindung sagt, wo ein Dienst ist und wie Thalamus sich dort anmeldet; Quellen nennen sie. Die Verbindungen einer eingebundenen Datei haben hier kein Formular."
 more = "Eine Wiki-Verbindung nennt ihr Repository (die gezeigte Adresse; die Klon-Adresse erscheint, wenn der Mauszeiger darauf ruht), ihre Forge und ihren Branch; Hindsight und LightRAG nur ihre Adresse. Ihr Token gilt für jede Quelle, die sie nutzt und kein eigenes setzt."
+
+[sources.connections.count]
+one = "{count} Verbindung"
+other = "{count} Verbindungen"
 
 # [semantic], [search_all] und [server]: ihre Karten; die ersten beiden haben Formulare, [server] ändert man von Hand.
 [sources.settings]
@@ -279,16 +298,24 @@ claude_desktop = "Claude Desktop anbinden"
 hermes = "Hermes Agent anbinden"
 other = "Anderen Client anbinden"
 
+# Die Tokens stehen in einer Karte pro Client, wie Spines Ziele; dies sind ihre Titel.
+[tokens.card]
+claude_code = "Claude Code"
+claude_desktop = "Claude Desktop"
+hermes = "Hermes Agent"
+other = "Andere Clients"
+
 [tokens.kind]
 claude_code = "Claude Code"
 claude_desktop = "Claude Desktop"
 hermes = "Hermes Agent"
 other = "anderer"
 
+# In einer Karte steht das zuletzt benutzte Token oben, ein nie benutztes unten.
 [tokens.list]
-title = "Tokens"
-help = "Ein Token hat die Rechte seines Nutzers. Löschen sperrt es: Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
-none = "Noch keine Tokens."
+help = "Ein Token hat die Rechte seines Nutzers. In jeder Karte steht das zuletzt benutzte oben, ein nie benutztes unten. Löschen sperrt es: Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
+none = "Noch keine Tokens für {kind}."
+state_none = "keine"
 user = "Nutzer"
 name = "Name"
 kind = "Client"
@@ -298,6 +325,14 @@ created = "Erstellt"
 last_used = "Zuletzt benutzt"
 never = "nie"
 delete = "Löschen"
+
+[tokens.list.count]
+one = "{count} Token"
+other = "{count} Tokens"
+
+[tokens.list.unused]
+one = "{count} nie benutzt"
+other = "{count} nie benutzt"
 
 # Das Formular, das ein Token erzeugt (tokens.html), eines je Client.
 [tokens.new]
@@ -395,6 +430,11 @@ groups = "Gruppen"
 no_groups = "Noch keine Gruppen: lege eine im Tab Gruppen an."
 delete = "Nutzer löschen"
 delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab seiner nächsten Anfrage abgewiesen."
+# Die Karte seiner Tokens auf der Seite eines Nutzers; neue entstehen auf der Seite Zugänge.
+tokens = "Tokens"
+no_tokens = "Noch keine Tokens."
+tokens_help = "Jedes Token hat die Rechte dieses Nutzers; das zuletzt benutzte steht oben. Ein neues Token entsteht auf der Seite Zugänge, beim Client, den es anbindet."
+tokens_link = "Zu den Zugängen"
 
 [users.group]
 title = "Gruppe {name}"

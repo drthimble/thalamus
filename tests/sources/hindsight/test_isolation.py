@@ -1,11 +1,11 @@
 """End to end through the real server: client -> facade -> upstream. The upstream must never see client credentials."""
 
-import pytest
 import contextlib
 
-from fakes import serve
+import pytest
 from fastmcp.utilities.tests import asgi_client
 
+from fakes import serve
 from thalamus.sources.hindsight import HindsightSource
 from thalamus.sources.hindsight.config import HindsightConfig
 from thalamus.sources.hindsight.upstream import HindsightUpstream

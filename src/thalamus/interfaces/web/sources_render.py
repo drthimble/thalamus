@@ -6,7 +6,8 @@ script and without state on the server. Each form's ids start with its anchor (E
 A refused form comes back on its tab unfolded (`refused`), with its inputs and its message.
 
 Above every tab stands what went wrong (the last error of a reload, the warnings, the notices) and the panel of the
-last check; a tab with a source in trouble carries Spine's red chip (attention)."""
+last check; a tab with a source in trouble carries Spine's red chip (attention). Sources and connections stand in a
+card per kind, as Spine's sinks, each with its rows and the form that adds one; a kind with none still has its card."""
 
 from __future__ import annotations
 
@@ -19,6 +20,7 @@ from starlette.responses import Response
 from thalamus.app.launcher import APP_HOSTS
 from thalamus.core import lan
 from thalamus.core.config import ServerConfig
+from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
 from thalamus.core.stand import rights_warnings
 from thalamus.interfaces.web.forms import Form
 from thalamus.interfaces.web.render import render
@@ -80,7 +82,9 @@ async def render_tab(
         forms=forms,
         refused=refused.at if refused is not None else "",
         sources=sources,
+        source_kinds=tuple(SOURCE_KEY.values()),  # a card per kind, in this order
         connections=connection_rows(stand),
+        connection_kinds=tuple(CONNECTION_KINDS),
         settings=file_settings(stand.config),
         skipped_clients=stand.config.skipped_clients,  # [clients.*] of the file: only `thalamus serve` reads them
         warnings=[*stand.warnings, *rights_warnings(live.access, stand.info)],  # rights change without a reload

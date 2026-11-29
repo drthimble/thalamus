@@ -6,7 +6,6 @@ import sqlite3
 
 from thalamus.sources.wiki.page import Page, Section
 
-
 _EDGE_PUNCTUATION = "\"'.,;:!?()[]{}<>“”‘’„«»"  # stripped around a word, kept inside ("192.0.2.10")
 _MAX_WORDS = 32  # every word is an OR term; thousands of them would block the event loop for seconds
 _MAX_WORD = 64  # a word is a phrase of all its trigrams: a 30,000-character word took seconds and 300 MB
