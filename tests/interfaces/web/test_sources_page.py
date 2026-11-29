@@ -4,10 +4,10 @@ settings, and above them what went wrong (the last error, the state's warnings, 
 import re
 from datetime import UTC, datetime
 
-from fakes import FakeSource
 from markupsafe import escape
-from pages import fold_of
 
+from fakes import FakeSource
+from pages import fold_of
 from thalamus.core import lan
 from thalamus.core.access import Rights
 from thalamus.core.envelope import Trust
@@ -144,7 +144,7 @@ async def test_notice_names_origin_and_users(make_web, login):
     state.db.add_token("anna", "laptop", "claude_code", None)
     (state.instance.config_path.parent / "spine.toml").write_text("", encoding="utf-8")
     assert await state.live.reload()
-    spine = '<span title="{}">spine.toml</span>'.format(state.live.current.config.include[0])
+    spine = f'<span title="{state.live.current.config.include[0]}">spine.toml</span>'
     english = (await client.get("/sources")).text
     assert f"team removed ({spine}), granted to anna</li>" in english
     german = (await client.get("/sources", headers={"Accept-Language": "de"})).text

@@ -6,12 +6,10 @@ import json
 import threading
 from datetime import UTC, datetime, timedelta
 
-from fakes import FakeSource
 from markupsafe import escape
 
 from thalamus.app.instance import LOG_NAME
 from thalamus.core.observability import read_all
-from thalamus.core.source import SourceStatus
 from thalamus.interfaces.web import log
 
 TOML = """\

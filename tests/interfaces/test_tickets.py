@@ -5,9 +5,9 @@ import re
 import time
 
 import pytest
-from fakes import FakeSource, WhoAmISource, serve
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
+from fakes import FakeSource, WhoAmISource, serve
 from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Envelope, Item

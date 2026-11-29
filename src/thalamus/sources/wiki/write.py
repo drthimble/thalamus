@@ -13,7 +13,7 @@ import secrets
 import unicodedata
 from collections.abc import Coroutine, Iterable
 from dataclasses import asdict, dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
@@ -298,7 +298,7 @@ class WikiWriter:
 
     async def _propose(self, client: str, title: str, description: str, changes: list[Change], base: str) -> Envelope:
         done = await self._commit(title, client, changes, base)
-        day = datetime.now(timezone.utc).date().isoformat()
+        day = datetime.now(UTC).date().isoformat()
         branch = f"thalamus/{client}/{day}-{_slug(title)}-{secrets.token_hex(2)}"
         try:
             if await self._tip(branch):

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -21,7 +21,7 @@ class CallLog:
         path.parent.mkdir(parents=True, exist_ok=True)
 
     def write(self, entry: dict[str, Any]) -> None:
-        record = {"ts": datetime.now(timezone.utc).isoformat(timespec="milliseconds"), **entry}
+        record = {"ts": datetime.now(UTC).isoformat(timespec="milliseconds"), **entry}
         line = json.dumps(record, ensure_ascii=False, default=str)
         # JSON leaves these raw, but line-based readers split on them.
         line = line.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029").replace("\x85", "\\u0085")

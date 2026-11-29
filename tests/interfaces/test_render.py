@@ -1,10 +1,10 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.interfaces.mcp.jobs import Job
 from thalamus.interfaces.mcp.render import NOTICE, jobs_result, render_text, ticket_result, to_tool_result
 
-TS = datetime(2026, 10, 5, tzinfo=timezone.utc)
+TS = datetime(2026, 10, 5, tzinfo=UTC)
 
 
 def _env(**kwargs):

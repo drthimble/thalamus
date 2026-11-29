@@ -1,11 +1,9 @@
 import pytest
 
-from thalamus.core.config import StrictModel
+from thalamus.core.config import ServerConfig, StrictModel
 from thalamus.core.search_all import DEFAULT_PURPOSE, SearchAllConfig
-from thalamus.core.config import ServerConfig
 from thalamus.core.semantic import SemanticConfig
 from thalamus.interfaces.web import fields as fields_module
-from thalamus.interfaces.web.i18n import LANGUAGES, catalog
 from thalamus.interfaces.web.fields import (
     CORE_KEYS,
     REQUIRED,
@@ -17,6 +15,7 @@ from thalamus.interfaces.web.fields import (
     section_fields,
     show,
 )
+from thalamus.interfaces.web.i18n import LANGUAGES, catalog
 
 TOKEN_KEYS = {f"{p}token_{part}" for p in ("embed_", "rerank_") for part in ("env", "file")}
 

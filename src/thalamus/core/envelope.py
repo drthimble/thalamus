@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import StrEnum
 from typing import Any
 
@@ -59,7 +59,7 @@ class Envelope:
     items: list[Item] = field(default_factory=list)
     warnings: list[Notice] = field(default_factory=list)
     stale: bool = False
-    as_of: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    as_of: datetime = field(default_factory=lambda: datetime.now(UTC))
 
     def effective(self, item: Item) -> tuple[Trust, str | None]:
         """The trust an item is delivered with, and its reason (only for a downgrade)."""

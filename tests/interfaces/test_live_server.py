@@ -7,10 +7,10 @@ import logging
 
 import httpx2
 import pytest
-from fake_tei import FakeTei, count_matches
-from fakes import HitSource, WhoAmISource
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
+from fake_tei import FakeTei, count_matches
+from fakes import HitSource, WhoAmISource
 from thalamus.core import stand as stand_module
 from thalamus.core.access import Principal, Rights, TomlClients, hash_token
 from thalamus.core.capability import Capability

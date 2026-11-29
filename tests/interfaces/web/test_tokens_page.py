@@ -7,7 +7,6 @@ import re
 import sqlite3
 
 from pages import duplicate_ids, fold_of, folds, open_folds
-
 from thalamus.core.access import hash_token
 
 TOKEN = re.compile(r'id="token">([A-Za-z0-9_-]+)<')

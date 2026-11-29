@@ -149,7 +149,7 @@ def parse_page(path: str, text: str) -> Page:
     error = None
     if source is not None:
         try:
-            loaded = yaml.load(source, Loader=_Loader)  # noqa: S506 - SafeLoader subclass
+            loaded = yaml.load(source, Loader=_Loader)  # a SafeLoader subclass
         except (yaml.YAMLError, ValueError, KeyError, RecursionError) as exc:
             error = f"front matter is not valid YAML ({type(exc).__name__})"
         else:

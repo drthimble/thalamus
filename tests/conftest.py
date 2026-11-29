@@ -3,8 +3,8 @@
 import logging
 
 import pytest
-from fake_tei import FakeTei
 
+from fake_tei import FakeTei
 from thalamus.core.privacy import set_log_queries
 
 

@@ -8,10 +8,10 @@ import re
 import stat
 import tomllib
 
-from fakes import FakeSource
 from markupsafe import escape
-from pages import duplicate_ids, fold_of, folds, open_folds
 
+from fakes import FakeSource
+from pages import duplicate_ids, fold_of, folds, open_folds
 from thalamus.core.config import optional_secret
 from thalamus.core.envelope import Trust
 from thalamus.interfaces.web.sources_edit import _Pending, _Secret, _token

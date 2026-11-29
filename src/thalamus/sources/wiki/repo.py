@@ -21,7 +21,7 @@ import subprocess
 import sys
 import time
 from collections.abc import Callable, Iterator
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from thalamus.core.privacy import detail
@@ -73,7 +73,9 @@ def git_base_args(windows: bool = IS_WINDOWS) -> tuple[str, ...]:
 def kill_tree(pid: int, windows: bool = IS_WINDOWS) -> None:
     """Kill git and its helpers (git-remote-http); a process that is gone already is fine."""
     if windows:  # taskkill fails on a process that is gone; there is nothing left to do then
-        subprocess.run(["taskkill", "/T", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL, capture_output=True)
+        subprocess.run(
+            ["taskkill", "/T", "/F", "/PID", str(pid)], stdin=subprocess.DEVNULL, capture_output=True, check=False
+        )
     else:  # git runs in its own process group (`start_new_session`)
         with contextlib.suppress(ProcessLookupError):
             os.killpg(pid, signal.SIGKILL)
@@ -219,7 +221,7 @@ def _synced_at(directory: Path) -> datetime | None:
     """Time of the last successful sync, from our own marker. FETCH_HEAD would not do: git rewrites it on
     failed fetches too, and a fresh clone never writes it."""
     try:
-        return datetime.fromtimestamp((directory / ".git" / "thalamus-synced").stat().st_mtime, timezone.utc)
+        return datetime.fromtimestamp((directory / ".git" / "thalamus-synced").stat().st_mtime, UTC)
     except OSError:
         return None
 
@@ -276,7 +278,7 @@ class WikiMirror:
                 log.warning("%s: wiki sync failed: %s", self.name, exc)
             else:
                 self.error = None
-                self.last_sync = datetime.now(timezone.utc)
+                self.last_sync = datetime.now(UTC)
                 with contextlib.suppress(OSError):  # best effort: without the marker a restart just reports no time
                     marker = self.directory / ".git" / "thalamus-synced"
                     marker.touch()

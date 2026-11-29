@@ -5,18 +5,18 @@ import time
 
 import httpx2
 import pytest
+
 from fake_tei import FakeTei, count_matches
 from fakes import FakeSource, HitSource, app
-
 from thalamus.core.access import GRANT, Grant
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Item, Notice, Trust
 from thalamus.core.search_all import (
     DEFAULT_PURPOSE,
     TOOL,
+    Searchable,
     SearchAll,
     SearchAllConfig,
-    Searchable,
     best_windows,
     build_search_all,
     fit,
@@ -26,7 +26,6 @@ from thalamus.core.search_all import (
 )
 from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
-
 
 READS = {"laptop": {"alpha", "beta", "gamma"}, "hermes": {"alpha"}}  # the sources each client may read
 

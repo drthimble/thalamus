@@ -1,6 +1,6 @@
 import pytest
-from fake_hindsight import DEFAULT_PAGES, DEFAULT_TREE, default_page_hits
 
+from fake_hindsight import DEFAULT_PAGES, DEFAULT_TREE, default_page_hits
 from thalamus.core.source import SourceError
 from thalamus.sources.hindsight.pages import hit_items, page_item, tree_items
 

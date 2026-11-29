@@ -32,7 +32,7 @@ def _git(root: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
         cmd = ["git", *git_base_args(), "-C", str(root), *args]
         # git must not walk up to an enclosing repository
         env = {**git_env(Path(home)), "GIT_CEILING_DIRECTORIES": str(Path(root).absolute().parent)}
-        return subprocess.run(cmd, env=env, capture_output=True, timeout=60)
+        return subprocess.run(cmd, env=env, capture_output=True, timeout=60, check=False)  # callers read returncode
 
 
 def _renames(root: Path) -> dict[str, str]:

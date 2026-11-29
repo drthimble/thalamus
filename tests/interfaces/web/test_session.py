@@ -110,7 +110,7 @@ async def test_brand_and_nav(web, login):
     assert re.findall(r'<link rel="stylesheet" href="([^"]+)">', page) == ["/static/base.css", "/static/app.css"]
     assert '<link rel="icon" href="/static/thalamus.ico" sizes="32x32">' in page  # for browsers without SVG favicons
     assert '<link rel="icon" href="/static/thalamus-favicon.svg" type="image/svg+xml">' in page  # day or night itself
-    nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.S).group(1)
+    nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.DOTALL).group(1)
     assert re.findall(r'href="([^"]+)"', nav) == ["/overview", "/sources", "/access", "/users", "/log"]
     assert re.findall(r'class="on" aria-current="page" href="([^"]+)"', nav) == ["/users"]
     assert "Beenden" in page and 'name="next" value="/users"' in page
@@ -124,7 +124,7 @@ async def test_sidebar_names_the_release_only(web, login, monkeypatch):
     async def label(lang="en"):
         page = await client.get("/log", headers={"Accept-Language": lang})
         assert page.status_code == 200
-        return re.search(r'<div class="label">(.*?)</div>', page.text, re.S).group(1)  # hidden when folded
+        return re.search(r'<div class="label">(.*?)</div>', page.text, re.DOTALL).group(1)  # hidden when folded
 
     monkeypatch.setattr(thalamus, "__version__", "2.0.0rc1+26k26p07")
     shown = await label()
