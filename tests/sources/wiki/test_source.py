@@ -12,6 +12,7 @@ from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import Searchable
 from thalamus.core.source import Source, SourceError, SourceStatus, cancel, source_status
 from thalamus.forges.forgejo import ForgejoForge
+from thalamus.forges.gitlab import GitLabForge
 from thalamus.sources.wiki import WikiSource, build
 from thalamus.sources.wiki.repo import auth_header
 from thalamus.sources.wiki.write import IDENTITY
@@ -113,11 +114,11 @@ def test_build_gives_writes_their_own_clone(remote, tmp_path, monkeypatch):
     assert make_source(remote, tmp_path).writer is None and make_source(remote, tmp_path).forge is None
 
 
-def test_build_makes_no_forge_for_a_forge_without_pull_requests(remote, tmp_path, monkeypatch):
+def test_build_makes_a_gitlab_forge(remote, tmp_path, monkeypatch):
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
     gitlab = {"type": "gitlab", "api_url": "https://git.example/api/v4/projects/tc%2Ffacts"}
     source = make_source(remote, tmp_path, forge=gitlab, **DIRECT)
-    assert source.writer is not None and source.forge is None and source.writer.forge is None
+    assert isinstance(source.forge, GitLabForge) and source.writer.forge is source.forge
 
 
 def test_build_rejects_invalid_sections(remote, tmp_path):

@@ -14,8 +14,6 @@ from thalamus.forges.gitlab import GitLabForge
 
 # A wiki connection's `forge` names the entry; the order is the one of the app's forms (the first is the default).
 FORGES: dict[str, type[Forge]] = {"forgejo": ForgejoForge, "gitlab": GitLabForge}
-# The forges that open pull requests (Task 2 makes this all of FORGES).
-PR_FORGES = frozenset({"forgejo"})
 
 
 def forge_urls(forge: str, web_url: str, branch: str) -> tuple[str, str]:
@@ -28,4 +26,4 @@ def forge_urls(forge: str, web_url: str, branch: str) -> tuple[str, str]:
     return cls.api_of(web_url), cls.page_prefix(web_url, quote(branch, safe="/"))
 
 
-__all__ = ["FORGES", "PR_FORGES", "Forge", "ForgeName", "forge_urls"]
+__all__ = ["FORGES", "Forge", "ForgeName", "forge_urls"]

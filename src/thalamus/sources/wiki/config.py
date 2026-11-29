@@ -10,7 +10,7 @@ from pydantic import Field, field_validator, model_validator
 from thalamus.core.config import Duration, StrictModel, no_credentials
 from thalamus.core.connections import branch_name
 from thalamus.core.envelope import Trust
-from thalamus.forges import PR_FORGES, ForgeName
+from thalamus.forges import ForgeName
 
 WRITE_TOOLS = {"pr_only": "propose", "direct_write": "write"}  # the write tool <name>_<tool> of each write mode
 # The purpose of a wiki that sets none, by its trust (default_purpose); hand-curated, a wiki's own purpose replaces it.
@@ -33,7 +33,7 @@ def fix_hint(name: str, mode: str) -> str:
 
 class ForgeConfig(StrictModel):
     """`forge = { type, api_url }`, derived from the connection: the forge that hosts the wiki and the repository's
-    full API address. Only types in PR_FORGES open pull requests."""
+    full API address."""
 
     type: ForgeName
     # Forgejo: https://<host>/api/v1/repos/<owner>/<repo>; GitLab: https://<host>/api/v4/projects/<owner>%2F<repo>
@@ -94,8 +94,6 @@ class WikiConfig(StrictModel):
             return self
         if not (self.token_env or self.token_file):
             raise ValueError(f"mode {self.mode!r} needs token_env or token_file (a token with write access)")
-        if self.mode == "pr_only" and self.forge.type not in PR_FORGES:
-            raise ValueError(f"pr_only needs a forge that opens pull requests ({', '.join(sorted(PR_FORGES))})")
         if self.mode == "direct_write" and self.trust.rank < Trust.UNVERIFIED.rank:
             raise ValueError("mode 'direct_write' needs trust 'unverified' or 'external': nobody reviews the writes")
         return self

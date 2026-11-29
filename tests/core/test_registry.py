@@ -9,6 +9,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
 from thalamus.core.registry import _builders, accept_tools, build_source, build_sources, source_models
 from thalamus.core.resolve import SourceSpec
+from thalamus.forges.gitlab import GitLabForge
 
 GITLAB = {
     "purpose": "p",
@@ -44,10 +45,10 @@ def test_build_source_from_spec(tmp_path):
     assert source.name == "w" and source.forge is None  # read mode: no forge object
 
 
-def test_pr_only_on_gitlab_is_refused(tmp_path):
+def test_pr_only_on_gitlab_builds_its_forge(tmp_path, monkeypatch):
+    monkeypatch.setenv("T", "tok")
     spec = replace(spec_gitlab, section={**spec_gitlab.section, "mode": "pr_only", "token_env": "T"})
-    with pytest.raises(ConfigError, match=r"pr_only needs a forge that opens pull requests \(forgejo\)"):
-        build_source(spec, app(tmp_path))
+    assert isinstance(build_source(spec, app(tmp_path)).forge, GitLabForge)
 
 
 def test_build_source_passes_the_section_and_app_to_the_kinds_builder(tmp_path):

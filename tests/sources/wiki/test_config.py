@@ -56,9 +56,8 @@ def test_a_forge_without_pull_requests_serves_read_and_direct_write():
     assert (direct.mode, direct.forge.type) == ("direct_write", "gitlab")
 
 
-def test_pr_only_needs_a_forge_that_opens_pull_requests():
-    with pytest.raises(ValidationError, match=r"pr_only needs a forge that opens pull requests \(forgejo\)"):
-        WikiConfig(**{**BASE, **PR, "forge": GITLAB})
+def test_pr_only_on_gitlab():
+    assert WikiConfig(**{**BASE, **PR, "forge": GITLAB}).forge.type == "gitlab"
 
 
 def test_forge_is_required():
@@ -89,7 +88,6 @@ def test_forge_is_required():
         {**PR, "token_env": None},  # a write mode needs a token
         {**PR, "forge": {**FORGE, "type": "github"}},
         {"forge": {**FORGE, "type": "github"}},
-        {**PR, "forge": GITLAB},  # GitLab opens no pull requests (yet)
         {**PR, "forge": {**FORGE, "api_url": "https://bot:pw@git.example/api/v1/repos/tc/facts"}},
         {**PR, "forge": {**FORGE, "api_url": FORGE["api_url"] + "?access_token=x"}},  # api_url is logged
         {**PR, "forge": {"type": "forgejo"}},

@@ -13,7 +13,7 @@ from thalamus.core.envelope import Envelope
 from thalamus.core.privacy import detail
 from thalamus.core.semantic import semantic_client
 from thalamus.core.source import SmokeResult, SourceError, SourceStatus, cancel, describe, elapsed_ms
-from thalamus.forges import FORGES, PR_FORGES, Forge
+from thalamus.forges import FORGES, Forge
 from thalamus.sources.wiki.capabilities import WikiTools
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
@@ -164,8 +164,8 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     semantic = None
     if tei is not None:
         semantic = Semantic(tei, EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite"))
-    forge = None  # only a write mode on a forge that opens pull requests needs one (pr_only; smoke for direct_write)
-    if config.mode != "read" and config.forge.type in PR_FORGES:
+    forge = None  # only a write mode needs one (pr_only; smoke for direct_write)
+    if config.mode != "read" and config.forge.type in FORGES:
         forge = FORGES[config.forge.type](config.forge.api_url, token)
     writer = None
     if config.mode != "read":  # writes go through a clone of their own, never the read mirror (spec §9.6)
