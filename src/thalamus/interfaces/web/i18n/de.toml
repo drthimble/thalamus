@@ -145,6 +145,7 @@ other = "{count} Verbindungen"
 
 # [semantic], [search_all] und [server]: ihre Karten; die ersten beiden haben Formulare, [server] ändert man von Hand.
 [sources.settings]
+set = "eingerichtet"
 unset = "nicht eingerichtet"
 set_up = "Einrichten"
 

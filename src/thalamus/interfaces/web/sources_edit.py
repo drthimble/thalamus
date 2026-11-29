@@ -449,7 +449,7 @@ async def save_connection(request: Request) -> Response:
             raise Refused("sources.edit.errors.gone")
         set_table(doc, [kind, name], values | _token(form, current or {}, kind, name, pending))
 
-    return await _save(request, change, pending, f"/sources/connections?saved=1#connection-{kind}-{name}", refused)
+    return await _save(request, change, pending, f"/sources/connections?saved=1&open=connection-{kind}-{name}#connection-{kind}-{name}", refused)
 
 
 def _derived_users(stand: Stand, kind: str, name: str) -> list[str]:
@@ -478,7 +478,7 @@ async def delete_connection(request: Request) -> Response:
             raise Refused("sources.edit.errors.connection_used", names=", ".join(users))
         remove_table(doc, [kind, name])
 
-    return await _save(request, change, _Pending(), "/sources/connections?saved=1", refused)
+    return await _save(request, change, _Pending(), f"/sources/connections?saved=1&open=new-connection-{kind}#connections-{kind}", refused)
 
 
 # --- own sources ---
@@ -544,7 +544,7 @@ async def save_source(request: Request) -> Response:
         token = _token(form, current or {}, "sources", name, pending)
         set_table(doc, ["sources", name], _before_tables(values | token))
 
-    return await _save(request, change, pending, f"/sources?saved=1#source-{name}", refused)
+    return await _save(request, change, pending, f"/sources?saved=1&open=source-{name}#source-{name}", refused)
 
 
 def _before_tables(values: Mapping[str, Any]) -> dict[str, Any]:
@@ -570,7 +570,7 @@ async def _reset(
         flat.pop(key, None)
         set_table(doc, ["sources", name], nest(flat))
 
-    return await _save(request, change, _Pending(), f"/sources?saved=1#source-{name}", refused)
+    return await _save(request, change, _Pending(), f"/sources?saved=1&open=source-{name}#source-{name}", refused)
 
 
 async def delete_source(request: Request) -> Response:
@@ -587,7 +587,8 @@ async def delete_source(request: Request) -> Response:
             raise Refused("sources.edit.errors.gone")
         remove_table(doc, ["sources", name])
 
-    return await _save(request, change, _Pending(), "/sources?saved=1", refused)
+    kind = page["kind"]  # back to the card the source stood in
+    return await _save(request, change, _Pending(), f"/sources?saved=1&open=new-source-{kind}#sources-{kind}", refused)
 
 
 # --- overrides of included sources ---
@@ -622,7 +623,7 @@ async def save_override(request: Request) -> Response:
     async def refused(refusal: Refusal) -> Response:
         return await _refused(request, "sources", f"source-{name}", page, refusal, form)
 
-    return await _save(request, change, pending, f"/sources?saved=1#source-{name}", refused)
+    return await _save(request, change, pending, f"/sources?saved=1&open=source-{name}#source-{name}", refused)
 
 
 async def delete_override(request: Request) -> Response:
@@ -639,7 +640,8 @@ async def delete_override(request: Request) -> Response:
     async def refused(refusal: Refusal) -> Response:
         return await _refused(request, "sources", f"source-{name}", page, refusal)
 
-    return await _save(request, change, _Pending(), "/sources?saved=1", refused)
+    # the included source stays, without its override
+    return await _save(request, change, _Pending(), f"/sources?saved=1&open=source-{name}#source-{name}", refused)
 
 
 routes = [

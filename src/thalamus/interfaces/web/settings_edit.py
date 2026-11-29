@@ -150,7 +150,7 @@ async def _settings(
 
 
 def _location(section: str) -> str:
-    return f"/sources/search?saved=1#settings-{section}"
+    return f"/sources/search?saved=1&open=settings-{section}#settings-{section}"
 
 
 async def save_settings(request: Request) -> Response:

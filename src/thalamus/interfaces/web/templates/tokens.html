@@ -8,7 +8,7 @@
    its ids start with its anchor new-token-<kind>); a refused one comes back unfolded (`refused`) with its inputs and
    message. Last the card's help: what the client gets. #}
 {% extends "base.html" %}
-{% from "_ui.html" import page_head, note, card %}
+{% from "_ui.html" import page_head, note, card, fold %}
 {% from "_forms.html" import form_note, text_field, select_field %}
 {% from "_tokens.html" import token_table, token_state %}
 {% block title %}{{ t("tokens.title") }}{% endblock %}
@@ -34,7 +34,7 @@
 {% set kind, at = page.kind, page.at %}
 {% set rows = tokens|selectattr("kind", "equalto", kind)|list %}
 {% set title, connect, help = "tokens.card." ~ kind, "tokens.connect." ~ kind, "tokens.new.help." ~ kind %}
-{% call card(t(title), card="tokens-" ~ kind, id="tokens-" ~ kind, state=token_state(rows)) %}
+{% call fold(t(title), open=("tokens-" ~ kind) in opened, card="tokens-" ~ kind, id="tokens-" ~ kind, state=token_state(rows)) %}
 {% if rows %}
 {{ token_table(rows) }}
 {% else %}

@@ -3,8 +3,6 @@
 
 /* --- cards and rows -------------------------------------------------------------------------- */
 .card>.row:first-child{border-top:0}   /* a card without a head: its border is the line */
-/* the state line beside a plain card's title (sources: count and trouble per kind); Spine shows a state only in folds */
-.card-h>.state{min-width:0;margin-left:12px;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 /* A row's buttons (acts): they wrap below its facts on a narrow window (base.css), as one group. */
 .row .acts{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:flex-end;margin-left:auto}
 

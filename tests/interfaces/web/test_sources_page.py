@@ -94,6 +94,22 @@ async def test_state_and_detail_shown(make_web, login):
     assert '<h3>Wiki</h3><span class="state" data-state>1 source · error (facts_wiki)</span>' in page  # its card's head
 
 
+async def test_cards_fold_open_where_needed(make_web, login):
+    builders = {kind: lambda name, section, app: Broken(name) for kind in ("wiki", "hindsight", "lightrag")}
+    state, client = await make_web(builders=builders)
+    await login(client, state)
+    page = (await client.get("/sources")).text
+    folds = re.findall(r'<section class="card" id="([^"]+)" data-card="[^"]+"><details class="fold"( open)?>', page)
+    assert folds == [("sources-wiki", " open"), ("sources-hindsight", ""), ("sources-lightrag", "")]  # its error
+    page = (await client.get("/sources/connections?open=new-connection-lightrag")).text
+    folds = re.findall(r'<section class="card" id="([^"]+)" data-card="[^"]+"><details class="fold"( open)?>', page)
+    assert folds == [("connections-wikis", ""), ("connections-hindsight", ""), ("connections-lightrag", " open")]
+    page = (await client.get("/sources/search?open=settings-server")).text
+    folds = re.findall(r'<section class="card" id="([^"]+)" data-card="[^"]+"><details class="fold"( open)?>', page)
+    assert folds == [("settings-semantic", ""), ("settings-search_all", ""), ("settings-server", " open")]
+    assert '<span class="state" data-state>127.0.0.1:' in page  # the server's state line, while folded
+
+
 async def test_a_card_per_kind(make_web, login):
     gone = '\n[sources.gone]\nenabled = false\n'  # an override whose included source no file yields
     state, client = await make_web(toml=TOML + gone)
@@ -350,8 +366,12 @@ async def test_page_and_cards_have_help(make_web, login):
         assert all("data-help" in card for card in cards)
         every.append((head, cards))
     assert [len(cards) for _, cards in every] == [3, 3, 3]  # a card per kind, as Spine's sinks
-    # Connections and Sources: what all their cards share stands once above them, as Spine's "shared" help.
-    assert all(head.count('<div class="help plain" data-help>') == 2 for head, _ in every[:2])
+    # One help above the cards, its details under one "More": the page's, and on Connections and Sources what their
+    # cards share, as Spine's "shared" help.
+    assert all(head.count('<div class="help plain" data-help>') == 1 for head, _ in every)
+    assert all(head.count('<details class="more">') == 1 for head, _ in every)
+    (connections, _), (sources, _), _ = every
+    assert "sources name it" in connections and "Each source gives the agents its tools" in sources
 
 
 async def test_semantic_card_unset(make_web, login):
