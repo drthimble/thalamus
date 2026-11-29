@@ -71,7 +71,14 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       bot, required approvals ≥ 1 (without such a rule the bot, as a collaborator with write access,
       could merge its own pull requests); later the validator as status check.
 - [ ] `main` of the agent wiki (`direct_write`): push allowed for the bot, no force push, no deletion.
-- [ ] `thalamus smoke` on a wiki with a write `mode` and `forge = "forgejo"`: a bot user without write permission on
+**GitLab and GitHub**
+- [ ] The same rules: wiki repos private, one token per wiki connection of a user (or bot) without admin rights.
+      GitLab: a project token or a member with the role Developer, scopes `read_repository` (read) or `api` and
+      `write_repository` (write); Maintainer and Owner count as admin. GitHub: a fine-grained token limited to the
+      wiki repository, Contents: Read (read) or Read and write plus Pull requests: Read and write (write); the owner
+      of a personal repository is always admin, so the warning stays until the agent gets an account of its own.
+
+- [ ] `thalamus smoke` on a wiki with a write `mode`: a bot user without write permission on
       the repository (the API's `permissions.push`, not branch protection) → error, with admin rights → warning. It
       sees the user's rights, not the token's scope: a token without `write:repository` shows only on the first
       push ("… (write permission or branch protection?)").

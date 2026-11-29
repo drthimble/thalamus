@@ -36,7 +36,7 @@ max_jobs = 20           # stored jobs per client; above it the oldest finished j
 # links to pages derive from it and `forge`; Thalamus clones web_url + ".git" (no SSH).
 [wikis.facts]
 web_url = "https://git.example.com/tcgoellnitz/facts"
-forge = "forgejo"                              # or "gitlab" (read only: pull requests need forgejo)
+forge = "forgejo"                              # or "gitlab" or "github"
 branch = "main"
 token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:repository with a write mode); bot user
 # Optional; used only in the purpose of a source derived from an included wiki of this name:
@@ -82,8 +82,8 @@ smoke_query = "ports"
 ignore = ["skill/**", "**/_*", "**/_*/**"]    # not indexed, not listed, never written (still readable by path);
                                               # the default is the last two: a path segment starting with "_"
 # Write tools (docs/tools.md: Wiki write tools), off by default, only for wikis of this file. pr_only: agents
-# propose changes as pull requests, you merge; the token then needs write:repository, the connection's forge must be
-# forgejo, and clients need the source in `write`. A write mode needs a token; otherwise the file is in error
+# propose changes as pull requests, you merge; the token then needs write:repository (GitLab: api and
+# write_repository; GitHub: Contents and Pull requests read and write), and clients need the source in `write`. A write mode needs a token; otherwise the file is in error
 # (docs/architecture.md: The live state).
 # The repository needs a valid wiki-schema.toml; without one every write is refused.
 # mode = "pr_only"

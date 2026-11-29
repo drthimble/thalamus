@@ -80,7 +80,8 @@ async def test_create_connection_and_source(make_web, login, post):
     form = fold_of(page.text, "new-connection-wikis")
     assert page.status_code == 200 and 'name="web_url"' in form
     assert 'action="/sources/connection/wikis/new#new-connection-wikis"' in form
-    assert '<option value="forgejo" selected>Forgejo</option><option value="gitlab">GitLab</option>' in form
+    assert ('<option value="forgejo" selected>Forgejo</option><option value="gitlab">GitLab</option>'
+            '<option value="github">GitHub</option>') in form
     r = await post(client, "/sources/connection/wikis/new", NEW_WIKI)
     assert r.status_code == 303 and r.headers["location"] == "/sources/connections?saved=1&open=connection-wikis-team2#connection-wikis-team2"
     form = fold_of((await client.get("/sources")).text, "new-source-wiki")
@@ -96,6 +97,16 @@ async def test_create_connection_and_source(make_web, login, post):
     page = (await client.get("/sources?saved=1")).text
     assert "Saved and applied" in page and 'id="source-team2_wiki"' in page
     assert 'id="connection-wikis-team2"' in (await client.get("/sources/connections")).text
+
+
+async def test_sources_edit_github(make_web, login, post):
+    state, client, _ = await _open(make_web, login)
+    wiki = {**NEW_WIKI, "name": "gh", "forge": "github", "web_url": "https://github.com/you/wiki"}
+    r = await post(client, "/sources/connection/wikis/new", wiki)
+    assert r.status_code == 303
+    assert _doc(state)["wikis"]["gh"] == {"web_url": "https://github.com/you/wiki", "forge": "github"}
+    page = (await client.get("/sources/connections")).text
+    assert "GitHub" in fold_of(page, "connection-wikis-gh")
 
 
 async def test_source_purpose_default(make_web, login, post):

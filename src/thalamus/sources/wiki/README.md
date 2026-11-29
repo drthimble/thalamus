@@ -1,17 +1,21 @@
 # Source: Wiki
 
-Adapter for a Markdown wiki in a git repository on a forge (Forgejo or GitLab). A source `[sources.<name>]` names
+Adapter for a Markdown wiki in a git repository on a forge (Forgejo, GitLab or GitHub). A source `[sources.<name>]` names
 its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `forge`, `branch` and
 the token (see [docs/configuration.md](../../../../docs/configuration.md)). Each wiki of an included file becomes a
 read-only source of its own. Read tools always; write tools only with `mode` in an own source (see "Write tools").
 
-The connection's `web_url` and `forge` give the forge API address and the page links (`core.connections.forge_urls`):
+The connection's `web_url` and `forge` give the forge API address and the page links (`thalamus.forges.forge_urls`):
 Forgejo `http(s)://<host>/<owner>/<repo>` → API `http(s)://<host>/api/v1/repos/<owner>/<repo>`, page links
 `<web_url>/src/branch/<branch>/<path>`; GitLab `http(s)://<host>/<group>[/<subgroup>…]/<project>` → API
 `http(s)://<host>/api/v4/projects/<group%2F…%2Fproject>`, page links `<web_url>/-/blob/<branch>/<path>`. A wiki
 repository on GitLab (a normal project, not GitLab's built-in wiki) is read the same way: `forge = "gitlab"`, a token
 with `read_repository`; it is cloned from `<web_url>.git` like every wiki (tried against gitlab.com, 2026-11-24).
-Only Forgejo opens pull requests (`pr_only`).
+GitHub `http(s)://<host>/<owner>/<repo>` → API `https://api.github.com/repos/<owner>/<repo>` on github.com,
+`http(s)://<host>/api/v3/repos/<owner>/<repo>` on GitHub Enterprise Server, page links
+`<web_url>/blob/<branch>/<path>`; a fine-grained token limited to the repository, with Contents: Read (and write, with
+a write `mode`) and Pull requests: Read and write for `pr_only`. All three forges open pull requests (`pr_only`;
+GitLab: a merge request).
 
 | Facade tool | Returns |
 |---|---|
@@ -55,7 +59,7 @@ leading `/` are normalized away.
   (`http.followRedirects=false`), `GIT_CEILING_DIRECTORIES` (git never searches above the mirror).
   The token (`token_env`/`token_file` of the source or else of its connection, optional without a write `mode`)
   travels only as `http.extraHeader` (`Authorization: Basic base64("thalamus:" + token)`, see `repo.auth_header`;
-  Forgejo and GitLab take the user from the token, not from the name), never in a URL, `.git/config` or the process
+  the forges take the user from the token, not from the name), never in a URL, `.git/config` or the process
   list.
 - A missing or wrong token shows in the log as `could not read Username … terminal prompts disabled`
   (git has no prompt to fall back to), not as 401.
@@ -158,7 +162,7 @@ age: the source's `purpose` tells agents how to read `updated`. With a write `mo
 (`base = 1`, one function per code) are in `schema/rules.py`. The validator refuses a symlinked
 `wiki-schema.toml` and `$ref`, `$dynamicRef` or `$recursiveRef` in its front matter schemas, so it never reads
 outside the clone or the network. Heading anchors are checked the way the forge builds them: `anchors =
-"forgejo"` (default) or `"gitlab"`. `skip_rules` in `[types.<t>]` lists issue codes not reported for pages of
+"forgejo"` (default), `"gitlab"` or `"github"` (each forge's rule: its class's `slug`). `skip_rules` in `[types.<t>]` lists issue codes not reported for pages of
 that type (an unknown code is a schema error; index pages have no type). `managed_by = "spine"` marks a wiki
 that Spine writes. `ignore` in
 `wiki-schema.toml` affects the validator and, with a write `mode`, the write tools (those paths are never written);
@@ -252,10 +256,16 @@ Error texts carry no absolute server paths: `schema.without_root` cuts the write
 validator errors, and why the clone could not be updated goes to the log only. Paths in messages are cut
 to 200 characters. No force push, no ref deletion; every refspec is built in `write.py`.
 
-`forge.py` holds the `Forge` protocol and `FORGES = {"forgejo": ForgejoForge}`: `open_pr`
-(`POST {api_url}/pulls`) and `check` (`GET {api_url}` → `permissions` of the token's user, not the
-token's scope; no `push` is an error, `admin` a warning in `thalamus smoke`), with `Authorization: token …`,
-no redirects and 15 s for the whole request (`asyncio.timeout`). `api_url` is no config key: it is the API address
+The forges live in `src/thalamus/forges/`, one file per forge (`forgejo.py`, `gitlab.py`, `github.py`), their
+protocol and shared parts in `base.py`, the registry `FORGES` in `__init__.py`. Each class has its name on the pages
+(`NAME`), its address rules (`api_of`, `page_prefix`), its anchor rule (`slug`), `open_pr` and `check`. `open_pr`:
+Forgejo and GitHub `POST {api_url}/pulls`, GitLab `POST {api_url}/merge_requests`. `check` reads the rights of the
+token's user, not the token's scope: Forgejo and GitHub `GET {api_url}` → `permissions`; GitLab the user's role
+(`GET /user`, `GET {api_url}/members/all/<id>`: Developer may push, Maintainer counts as admin). No push right is an
+error, admin a warning in `thalamus smoke` (on GitHub the owner of a personal repository is always admin: give the
+agent an account of its own). The token goes in `Authorization: token …` (Forgejo), `PRIVATE-TOKEN` (GitLab) or
+`Authorization: Bearer …` (GitHub), with no redirects and 15 s for the whole request (`asyncio.timeout`). Adding a
+forge: one file there, one entry in `ForgeName` and `FORGES`. `api_url` is no config key: it is the API address
 derived from the connection's `web_url` (see the top), handed to the source in the internal `forge` field of its
 resolved section (`ForgeConfig`), which also requires a host and no query or fragment (it is logged on every
 failure). Every failure becomes a generic error ("opening the pull request failed", or a `thalamus smoke` error

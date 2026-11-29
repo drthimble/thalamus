@@ -84,7 +84,7 @@ a client on Access.
   form has a line of help.
 - **Check** (a button on Sources for each active source, each connection in use and `[semantic]`): runs the source's
   smoke test (as `thalamus smoke`), probes the connection with its token (a wiki: `git ls-remote` of its branch and,
-  on Forgejo, the repository's API; Hindsight: the MCP tool list of a bank a source names on it, a warning when
+  the forge's API for the token's rights; Hindsight: the MCP tool list of a bank a source names on it, a warning when
   none does; LightRAG: the first page of documents) or one embedding and one rerank of a fixed probe text, in the
   running app; a panel at the top of the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
   so the panel shows foreign error texts (an upstream's answer) in full even with `[server] log_queries` off, and

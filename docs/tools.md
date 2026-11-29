@@ -66,11 +66,11 @@ state" in [architecture.md](architecture.md)).
 
 - `mode = "pr_only"` → `<wiki>_propose(title, changes, description, base)`: one commit on a new branch
   `thalamus/<user>/<date>-<slug>-<hex>` (under `serve` the user is the client), then a pull request on the forge of
-  the wiki's connection, which must be `forge = "forgejo"` (otherwise the own file is in error, as above). Nothing
-  changes on `main` until you merge.
+  the wiki's connection (Forgejo, GitLab: a merge request, or GitHub). Nothing changes on `main` until you
+  merge.
 - `mode = "direct_write"` → `<wiki>_write(message, changes, base)`: one commit pushed to the branch of an agent wiki;
   needs `trust = "unverified"` (or `external`). The forge is used only by `thalamus smoke` here, to check the bot's
-  rights on Forgejo.
+  rights on the forge.
 
 Every write needs a valid `wiki-schema.toml` in the repository, the facts wiki's too: without one every
 write is refused. Errors that already exist on a changed page or on a page linking to it block a write

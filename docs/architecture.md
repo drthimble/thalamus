@@ -30,8 +30,8 @@ file; `$THALAMUS_CONFIG` does not apply to `app`. `token new` and `validate` rea
 
 ## Connections and sources
 
-A **connection** says where data lives and how Thalamus reaches it: `[wikis.<name>]` (a git repository on Forgejo or
-GitLab), `[hindsight.<name>]` (a Hindsight server), `[lightrag.<name>]` (a LightRAG server). A **source** says what
+A **connection** says where data lives and how Thalamus reaches it: `[wikis.<name>]` (a git repository on Forgejo,
+GitLab or GitHub), `[hindsight.<name>]` (a Hindsight server), `[lightrag.<name>]` (a LightRAG server). A **source** says what
 Thalamus offers from it: `[sources.<name>]` names exactly one connection, and its name prefixes its tools
 (`facts_wiki_search`). The connection key is the source's **kind** (wiki, Hindsight, LightRAG); each kind is one
 folder under `src/thalamus/sources/` (see [extending.md](extending.md)).
