@@ -50,7 +50,7 @@
     <td>{{ reads(user.reads) }}</td>
     <td><span title="{{ user.writes|join(', ') }}">{{ user.writes|length }}</span></td>
     <td>{% if user.admin %}{{ t("users.user.admin") }}{% endif %}</td>
-    <td>{{ user.tokens }}</td>
+    <td>{% if user.tokens %}<a href="/users/user/{{ user.name }}{{ with_q() }}#tokens">{{ user.tokens }}</a>{% else %}0{% endif %}</td>
     <td class="title"><a class="btn plain" href="/users/user/{{ user.name }}{{ with_q() }}">{{ t("users.edit") }}</a></td>
   </tr>
   {% endfor %}

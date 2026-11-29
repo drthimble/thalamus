@@ -1,11 +1,14 @@
 {# The page of a user or a group (web.users, `card`, `form`), or of a new one: its form with "Save" and "Cancel" (a
    link back to its tab, `back`, the filter `q` kept; the crumb leads there too), and for an existing entry "Delete …",
-   which leads to the page that says what deleting costs (users_delete.html). A user's form: name (fixed; a new one's
+   which leads to the page that says what deleting costs (users_delete.html). An existing user's page lists its
+   tokens below (`tokens`, _tokens.html, the most recently used first), each with "Delete", which comes back here
+   (?deleted=1), and a link to Access, where new ones are made. A user's form: name (fixed; a new one's
    typed in), email and admin in one row, its groups and its own rights; a group's: its rights. A refused form comes
    back with its inputs and the message (`form.refusal`). #}
 {% extends "base.html" %}
 {% from "_ui.html" import page_head, note, cancel_link %}
 {% from "_forms.html" import form_note, text_field, boxes, rights_fields %}
+{% from "_tokens.html" import token_table %}
 {% set new = not card.name %}
 {% set keys = "users." ~ card.what %}
 {% set title_key = keys ~ (".new" if new else ".title") %}
@@ -44,4 +47,13 @@
 </div>
 {% endif %}
 </section>
+{% if card.what == "user" and not new %}
+{% if deleted %}{{ note("ok", t("tokens.deleted")) }}{% endif %}
+<section class="card" data-card="tokens" id="tokens">
+  <div class="card-h"><h3>{{ t("users.user.tokens") }}</h3></div>
+{% if tokens %}{{ token_table(tokens, of_user=card.name) }}{% else %}<div class="row"><div class="d">{{ t("users.user.no_tokens") }}</div></div>{% endif %}
+<div class="row"><a class="btn plain" href="/access">{{ t("users.user.tokens_link") }}</a></div>
+<div class="help" data-help><p>{{ t("users.user.tokens_help") }}</p></div>
+</section>
+{% endif %}
 {% endblock %}

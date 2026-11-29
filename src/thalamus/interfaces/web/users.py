@@ -4,7 +4,8 @@ read, what they write). Each entry has a page of its own with its form: GET /use
 ("Edit" in its row, which passes the filter on, `?q=`, so "Cancel" and the crumb return to it), a new one GET
 /users/user and /users/group ("Add user", "Add group"); a name that names nothing is 404. A user has an email
 (optional, for a later OAuth), `admin` (no effect locally, meant for the container), its groups and its own rights; a
-group has rights. A name is fixed: renaming is deleting and creating anew.
+group has rights; an existing user's page also lists its tokens (tokens.token_rows), each with "Delete", and links to
+Access, where new ones are made. A name is fixed: renaming is deleting and creating anew.
 
 The rights (rights_view) offer a box for `@all` ("All sources") and each source of the live state in `read`, one for
 each writable source in `write`, and `max_trust`. A saved name without such a source stays ticked and marked until it is
@@ -45,6 +46,7 @@ from thalamus.core.userdb import DbError, Group, User, UserDb
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.tokens import token_rows
 
 What = Literal["user", "group"]
 Tab = Literal["users", "groups"]
@@ -351,6 +353,8 @@ def _entry_page(request: Request, inputs: Inputs, refusal: Refusal | None = None
         q=q,
         back=_back(inputs.what, q),
         trusts=[(trust, trust) for trust in TRUSTS],
+        tokens=token_rows(state.db, inputs.name) if inputs.what == "user" and not inputs.new else [],
+        deleted=request.query_params.get("deleted") == "1",
     )
 
 
