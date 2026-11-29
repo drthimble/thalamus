@@ -14,7 +14,7 @@ with `read_repository`; it is cloned from `<web_url>.git` like every wiki (tried
 GitHub `http(s)://<host>/<owner>/<repo>` → API `https://api.github.com/repos/<owner>/<repo>` on github.com,
 `http(s)://<host>/api/v3/repos/<owner>/<repo>` on GitHub Enterprise Server, page links
 `<web_url>/blob/<branch>/<path>`; a fine-grained token limited to the repository, with Contents: Read (and write, with
-a write `mode`) and Pull requests: Read and write for `pr_only`. All three forges open pull requests (`pr_only`;
+a write `mode`) and Pull requests: Read and write for `pr_only` (tried against github.com, 2026-11-29: check, push, pull request). All three forges open pull requests (`pr_only`;
 GitLab: a merge request).
 
 | Facade tool | Returns |
