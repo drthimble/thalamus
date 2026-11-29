@@ -12,8 +12,9 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Protocol
 
-from thalamus.core.config import ALL, ClientConfig, ConfigError
+from thalamus.core.config import ALL, ClientConfig, coded_error
 from thalamus.core.envelope import Trust
+from thalamus.core.messages import message
 
 
 def hash_token(token: str) -> str:
@@ -123,7 +124,7 @@ class TomlClients(AccessStore):
         seen: dict[str, str] = {}
         for digest, principal in self._clients:
             if digest in seen:
-                raise ConfigError(f"clients {seen[digest]!r} and {principal.user!r} share the same token")
+                raise coded_error(message("config.shared_token", first=seen[digest], second=principal.user))
             seen[digest] = principal.user
 
     def verify(self, token: str) -> Principal | None:

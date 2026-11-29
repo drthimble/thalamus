@@ -25,7 +25,8 @@ from thalamus.core.config import ServerConfig
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
 from thalamus.core.stand import rights_warnings
 from thalamus.interfaces.web.forms import Form
-from thalamus.interfaces.web.render import render
+from thalamus.interfaces.web.language import current_language
+from thalamus.interfaces.web.render import core_text, render
 from thalamus.interfaces.web.sources import SourceRow, connection_rows, file_settings, source_rows
 from thalamus.interfaces.web.state import WebState, web_state
 
@@ -112,7 +113,7 @@ async def render_tab(
         skipped_clients=stand.config.skipped_clients,  # [clients.*] of the file: only `thalamus serve` reads them
         warnings=[*stand.warnings, *rights_warnings(live.access, stand.info)],  # rights change without a reload
         notices=live.notices[::-1],
-        last_error=live.last_error,
+        last_error=core_text(current_language(request), live.last_error) if live.last_error else None,
         saved=request.query_params.get("saved") == "1",  # back from a form's save: did the reload take it?
         check=state.check,
         interpreter=lan.interpreter(),  # the Local Network hint names it

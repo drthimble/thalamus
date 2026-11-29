@@ -234,7 +234,7 @@ def test_a_broken_own_file_is_a_config_error(tmp_path, capsys):
     with socket.create_server(("127.0.0.1", 0)) as busy:  # were the file taken, the start would still fail
         config = config_file(tmp_path, port=busy.getsockname()[1], extra="\n[nonsense]\n")
         assert main(str(config), None, browser=False) == 2
-    assert "config error: unknown top-level sections" in capsys.readouterr().err
+    assert "config error: unknown top-level key(s): nonsense" in capsys.readouterr().err
 
 
 @pytest.mark.skipif(not hasattr(signal, "SIGHUP"), reason="no SIGHUP on Windows")

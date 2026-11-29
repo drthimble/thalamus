@@ -316,7 +316,7 @@ class Live:
                 draft = await self._prepare(previous, seen)
             except ConfigError as exc:
                 log.warning("config %s: %s; keeping the last good state", self.path, exc)
-                self.last_error = str(exc)
+                self.last_error = exc.text  # coded: the page shows it in its language
                 return False
             except Exception as exc:  # its message may hold a value: name only the type, log the rest
                 log.error(

@@ -25,6 +25,7 @@ from starlette.requests import Request
 from starlette.responses import HTMLResponse
 
 import thalamus
+from thalamus.core.messages import messages_of
 from thalamus.interfaces.web.i18n import DEFAULT_LANGUAGE, LANGUAGE_NAMES, MissingKey, catalog
 from thalamus.interfaces.web.language import current_language
 from thalamus.interfaces.web.sidebar import is_folded
@@ -55,6 +56,15 @@ def text(lang: str, key: str, /, count: int | None = None, **params) -> str:
         except MissingKey:
             shown = key
     return Markup(shown) if key.endswith("_html") else shown
+
+
+def core_text(lang: str, shown: str) -> str:
+    """A text of the core as a page shows it: a CodedText (a coded ConfigError's text) in `lang`, its messages'
+    catalog texts core.<code>, one line each; any other text as it is (the core's English)."""
+    held = messages_of(shown)
+    if not held:
+        return shown
+    return "\n".join(text(lang, f"core.{m.code}", **m.params) for m in held)
 
 
 def t(key: str, /, count: int | None = None, **params) -> str:

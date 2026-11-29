@@ -127,7 +127,7 @@ def test_source_names_two_connections(tmp_path):
 @pytest.mark.parametrize(
     "text,needle",
     [
-        ('[sources.x]\nhindsight="h"\npurpose="p"\n', "source 'x': missing 'bank'"),
+        ('[sources.x]\nhindsight="h"\npurpose="p"\n', "source 'x' bank is missing"),
     ],
 )
 def test_source_required_keys(tmp_path, text, needle):
@@ -305,7 +305,7 @@ def test_missing_file(tmp_path):
         ("= broken", "kp.toml"),
         ("semantic = 5", "[semantic] must be a table"),
         ("search_all = 5", "[search_all] must be a table"),
-        ("[tei]\nembed_url = 'http://e:1'", "unknown top-level sections: ['tei']"),  # the old section name
+        ("[tei]\nembed_url = 'http://e:1'", "unknown top-level key(s): tei; valid: "),  # the old section name
         ("unlock = 'unsupported'", "unlock must be a list of 'unsupported', 'experimental'"),
         ("unlock = ['expert']", "unlock must be a list of"),
     ],
@@ -352,9 +352,12 @@ wait = "40s"
     "text,needle",
     [
         ("[server]\nmax_running_jobs = 3\nmax_jobs = 2", "max_jobs (2) must be >= max_running_jobs (3)"),
-        ("[server]\nmax_running_jobs = 0", "greater than or equal to 1"),
-        ('[server]\njob_ttl = "0s"', "greater than 0"),
-        (f'[clients.desktop]\ntoken_sha256 = "{HASH}"\nwait = "0s"', "greater than 0"),
+        ("[server]\nmax_running_jobs = 0", "[server] max_running_jobs must be an integer of at least 1"),
+        ('[server]\njob_ttl = "0s"', "[server] job_ttl must be a duration above 0"),
+        (
+            f'[clients.desktop]\ntoken_sha256 = "{HASH}"\nwait = "0s"',
+            "client 'desktop' wait must be a duration above 0",
+        ),
     ],
 )
 def test_invalid_job_settings(tmp_path, text, needle):
@@ -437,7 +440,7 @@ def test_parse_section_errors_start_with_the_section():
     assert parse_section(ServerConfig, {"port": 8080}, "[server]").port == 8080
     with pytest.raises(ConfigError) as exc:
         parse_section(ServerConfig, {"port": 0}, "[server]")
-    assert str(exc.value).startswith("[server]: ")
+    assert str(exc.value) == "[server] port must be an integer from 1 to 65535"
 
 
 def test_section_secret_errors_start_with_the_section(monkeypatch):

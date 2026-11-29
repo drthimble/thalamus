@@ -61,7 +61,7 @@ def test_set_table_nested_dicts_become_subtables(tmp_path):
 
 def test_set_table_refuses_a_value_where_a_table_belongs():
     doc = tomlkit.parse("hindsight = 3\n")
-    with pytest.raises(ConfigError, match=r"\[hindsight\] is not a table"):
+    with pytest.raises(ConfigError, match=r"\[hindsight\] must be a table"):
         set_table(doc, ("hindsight", "mini"), {"url": "http://h:1"})
 
 

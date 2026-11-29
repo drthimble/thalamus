@@ -201,7 +201,7 @@ def test_own_wiki_and_lightrag_sections(tmp_path):
 def test_source_key_the_connection_provides_is_an_error(tmp_path):
     cfg = load(tmp_path, '[lightrag.books]\nurl="http://l:1"\n'
                          '[sources.stories]\nlightrag="books"\nurl="http://other:1"\npurpose="S."\n')
-    with pytest.raises(ConfigError, match=r"stories.*'url'.*\[lightrag\.books\]"):
+    with pytest.raises(ConfigError, match=r"source 'stories': the connection \[lightrag\.books\] sets url"):
         resolve(cfg, [])
 
 
@@ -224,8 +224,8 @@ def test_own_relative_token_files_are_absolute(tmp_path):
 @pytest.mark.parametrize(
     "text,needle",
     [
-        ('[hindsight.mini]\nurl="http://h:1"\ntoken_file="~nosuchuser_kp/k"\n', r"\[hindsight\.mini\]: token_file"),
-        ('[sources.team]\ntoken_file="~nosuchuser_kp/k"\n', r"source 'team': token_file"),
+        ('[hindsight.mini]\nurl="http://h:1"\ntoken_file="~nosuchuser_kp/k"\n', r"\[hindsight\.mini\] token_file: cannot expand ~"),
+        ('[sources.team]\ntoken_file="~nosuchuser_kp/k"\n', r"source 'team' token_file: cannot expand ~"),
     ],
 )
 def test_unexpandable_own_token_file_is_an_error(tmp_path, text, needle):
@@ -285,10 +285,10 @@ def test_override_on_derived_bank(tmp_path):
 @pytest.mark.parametrize(
     "text,needle",
     [
-        ('trust="bogus"\n', "'trust' must be one of"),
-        ("trust=3\n", "'trust' must be one of"),
-        ('purpose=""\n', "'purpose' must be a non-empty string"),
-        ("purpose=5\n", "'purpose' must be a non-empty string"),
+        ('trust="bogus"\n', "source 'team' trust must be one of curated, "),
+        ("trust=3\n", "source 'team' trust must be one of curated, "),
+        ('purpose=""\n', "source 'team' purpose must be a non-empty string"),
+        ("purpose=5\n", "source 'team' purpose must be a non-empty string"),
         ('token_env="not a name"\n', "'token_env' is not a valid environment variable name"),
         ('token_env="T"\ntoken_file="/s/t"\n', "set at most one of 'token_env' or 'token_file'"),
     ],
@@ -301,7 +301,7 @@ def test_invalid_override_is_an_own_error(tmp_path, text, needle):
 
 
 def test_invalid_override_without_included_source_is_an_error_too(tmp_path):
-    with pytest.raises(ConfigError, match="source 'gone': 'trust'"):
+    with pytest.raises(ConfigError, match="source 'gone' trust must be one of"):
         resolve(load(tmp_path, '[sources.gone]\ntrust="bogus"\n'), [])
 
 

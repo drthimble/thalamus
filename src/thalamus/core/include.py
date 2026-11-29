@@ -13,7 +13,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from thalamus.core.config import NAME_RULE, valid_name
+from thalamus.core.config import NAME_RULE, section_messages, valid_name
 from thalamus.core.connections import CONNECTION_KINDS
 
 INCLUDED_KINDS = ("wikis", "hindsight")  # the connection kinds Spine's file has; it has no [lightrag.*]
@@ -78,21 +78,14 @@ def _blocks(raw: dict[str, Any], kind: str, warn: list[str]) -> dict[str, dict[s
     return blocks
 
 
-def _errors(exc: ValidationError) -> str:
-    # Built from loc and msg only: the model hides inputs, and this leaves out pydantic's header and doc links.
-    return "; ".join(
-        f"{'.'.join(map(str, error['loc']))}: {error['msg']}" if error["loc"] else error["msg"]
-        for error in exc.errors(include_url=False, include_context=False, include_input=False)
-    )
-
-
 def _connection(kind: str, name: str, block: dict[str, Any], base: Path, warn: list[str]) -> dict[str, Any] | None:
     model = CONNECTION_KINDS[kind]
     known = {key: value for key, value in block.items() if key in model.model_fields}
     try:
         model.model_validate(known)
     except ValidationError as exc:
-        warn.append(f"[{kind}.{name}] skipped: {_errors(exc)}")
+        errors = "; ".join(m.text for m in section_messages(model, exc, f"[{kind}.{name}]"))
+        warn.append(f"{errors}; the block is skipped")
         return None
     if known.get("token_file"):
         try:
