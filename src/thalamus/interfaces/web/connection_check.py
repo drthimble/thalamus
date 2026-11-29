@@ -2,8 +2,8 @@
 and does it take the token? Only what the connection itself says is probed, no bank and no workspace (those are the
 sources'; their own check goes further):
 
-- `[wikis.*]`: `git ls-remote` of the clone address for the branch, with the token as the wiki source sends it; with
-  Forgejo also the repository's API (the token's rights on it, as information).
+- `[wikis.*]`: `git ls-remote` of the clone address for the branch, with the token as the wiki source sends it; with a
+  token also the forge's API (the token's rights on it, as information; an API the token may not read is no fault).
 - `[hindsight.*]`: the MCP tool list of a bank a source names on it (own sources first, then the included sinks'
   banks), with the token as Bearer: Hindsight's MCP is per bank, its REST list of banks may be switched off. With no
   bank named on it nothing is probed (a warning).
@@ -64,17 +64,23 @@ async def _wiki(block: dict[str, Any], token: str | None, banks: list[str]) -> S
     if not out.strip():
         return SmokeResult("git", False, f"reachable, but there is no branch {branch!r}", elapsed_ms(started))
     detail = f"branch {branch} at {out.split()[0][:10].decode()}"
-    warnings: list[str] = []
     forge = FORGES.get(block["forge"])
-    if forge is not None:
+    if forge is not None and token is None:
+        # Without a token the forge's API tells nothing of rights (GitHub and GitLab show none to an anonymous
+        # caller); a public repository needs none for reading.
+        detail += "; forge API not asked (no token)"
+    elif forge is not None:
         api_url, _ = forge_urls(block["forge"], block["web_url"], branch)
         errors, notes = await forge(api_url, token, transport=TRANSPORT).check()
         if errors and errors[0].startswith("forge API not usable"):
-            warnings.append(errors[0])
+            # git took the token: a token that may read the repository but not the API (GitLab's
+            # read_repository) is enough for reading. Only a write mode needs more, which `thalamus smoke` checks.
+            detail += ("; forge API not usable with this token (enough for reading; a write mode needs the token's "
+                       "write rights there)")
         else:
             detail += "; forge API ok, " + ("read only" if errors else "push allowed")
             detail += ", admin" if notes else ""
-    return SmokeResult("git", True, detail, elapsed_ms(started), warnings)
+    return SmokeResult("git", True, detail, elapsed_ms(started))
 
 
 async def _hindsight(block: dict[str, Any], token: str | None, banks: list[str]) -> SmokeResult:
