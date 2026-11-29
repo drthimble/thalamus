@@ -86,11 +86,22 @@ granted = "granted to {users}"
 saved = "Saved, but not applied"
 broken = "The file has an error; the last good state stays"
 
+# The sources stand in a card per kind (Wiki, Hindsight, LightRAG), as Spine's sinks.
 [sources.list]
-title = "Sources"
-none = "No sources yet."
+none = "No {kind} sources yet."
+state_none = "none"
+help_wiki = "A wiki of Markdown pages in a Git repository: agents search and read its pages; with mode pr_only or direct_write they write too (as a proposal or directly)."
+help_hindsight = "A bank of a Hindsight server: agents recall what it holds, explore it and reflect on it."
+help_lightrag = "A workspace of a LightRAG server: agents query its knowledge graph and its documents."
+# Overrides (enabled = false) whose included source is gone: no kind.
+orphans = "Without an included source"
+orphans_help = "These overrides turn off an included source that no included file yields any more. They have no effect; they can be removed."
 help = "Each source gives the agents its tools. \"Edit\" under a source folds out its form; under an included source, its override."
 states = "Ready: it answers. Warming up: it builds its index. Error: it could not start, or its last check found problems. Not reachable: its service has not answered since that time. Disabled: enabled = false. Inactive: a warning above says why."
+
+[sources.list.count]
+one = "{count} source"
+other = "{count} sources"
 
 # The state chip of an active source; `time` is the local time of the first failed check.
 [sources.state]
@@ -119,11 +130,19 @@ env = "token from ${name}"
 connection = "token via connection"
 none = "no token"
 
+# The connections stand in a card per kind, as the sources.
 [sources.connections]
-title = "Connections"
-none = "No connections yet."
+none = "No {kind} connections yet."
+state_none = "none"
+help_wikis = "The Git repository of a wiki on a forge (Forgejo or GitLab), with branch and token."
+help_hindsight = "A Hindsight server; its sources each name a bank."
+help_lightrag = "A LightRAG server; its sources each name a workspace."
 help = "A connection says where a service is and how Thalamus signs in to it; sources name it. The connections of an included file have no form here."
 more = "A wiki connection names its repository (the address shown; the clone address appears when the pointer rests on it), its forge and its branch; Hindsight and LightRAG only their address. Its token counts for every source that uses it and sets none of its own."
+
+[sources.connections.count]
+one = "{count} connection"
+other = "{count} connections"
 
 # [semantic], [search_all] and [server]: their cards; the first two have forms, [server] is changed by hand.
 [sources.settings]

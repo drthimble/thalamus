@@ -85,11 +85,22 @@ granted = "freigegeben für {users}"
 saved = "Gespeichert, aber nicht übernommen"
 broken = "Datei fehlerhaft, der letzte gute Stand bleibt"
 
+# Die Quellen stehen in einer Karte pro Art (Wiki, Hindsight, LightRAG), wie Spines Ziele.
 [sources.list]
-title = "Quellen"
-none = "Noch keine Quellen."
+none = "Noch keine {kind}-Quellen."
+state_none = "keine"
+help_wiki = "Ein Wiki aus Markdown-Seiten in einem Git-Repository: Agenten suchen und lesen seine Seiten; mit mode pr_only oder direct_write schreiben sie auch (als Vorschlag oder direkt)."
+help_hindsight = "Eine Bank eines Hindsight-Servers: Agenten rufen das Gespeicherte ab (recall), erkunden es (explore) und denken darüber nach (reflect)."
+help_lightrag = "Ein Arbeitsbereich eines LightRAG-Servers: Agenten fragen seinen Wissensgraphen und seine Dokumente."
+# Overrides (enabled = false), deren eingebundene Quelle es nicht mehr gibt: ohne Art.
+orphans = "Ohne eingebundene Quelle"
+orphans_help = "Diese Overrides schalten eine eingebundene Quelle ab, die keine eingebundene Datei mehr liefert. Sie wirken nicht; man kann sie entfernen."
 help = "Jede Quelle gibt den Agenten ihre Werkzeuge. „Ändern“ unter einer Quelle klappt ihr Formular auf, unter einer eingebundenen Quelle ihren Override."
 states = "Bereit: sie antwortet. Wärmt auf: sie baut ihren Index. Fehler: sie konnte nicht starten, oder ihre letzte Prüfung fand Probleme. Nicht erreichbar: ihr Dienst antwortet seit dieser Zeit nicht. Deaktiviert: enabled = false. Inaktiv: eine Warnung oben sagt, warum."
+
+[sources.list.count]
+one = "{count} Quelle"
+other = "{count} Quellen"
 
 # Der Zustands-Chip einer aktiven Quelle; `time` ist die Ortszeit der ersten fehlgeschlagenen Prüfung.
 [sources.state]
@@ -118,11 +129,19 @@ env = "Token aus ${name}"
 connection = "Token über Verbindung"
 none = "kein Token"
 
+# Die Verbindungen stehen in einer Karte pro Art, wie die Quellen.
 [sources.connections]
-title = "Verbindungen"
-none = "Noch keine Verbindungen."
+none = "Noch keine {kind}-Verbindungen."
+state_none = "keine"
+help_wikis = "Das Git-Repository eines Wikis auf einer Forge (Forgejo oder GitLab), mit Branch und Token."
+help_hindsight = "Ein Hindsight-Server; seine Quellen nennen je eine Bank."
+help_lightrag = "Ein LightRAG-Server; seine Quellen nennen je einen Arbeitsbereich."
 help = "Eine Verbindung sagt, wo ein Dienst ist und wie Thalamus sich dort anmeldet; Quellen nennen sie. Die Verbindungen einer eingebundenen Datei haben hier kein Formular."
 more = "Eine Wiki-Verbindung nennt ihr Repository (die gezeigte Adresse; die Klon-Adresse erscheint, wenn der Mauszeiger darauf ruht), ihre Forge und ihren Branch; Hindsight und LightRAG nur ihre Adresse. Ihr Token gilt für jede Quelle, die sie nutzt und kein eigenes setzt."
+
+[sources.connections.count]
+one = "{count} Verbindung"
+other = "{count} Verbindungen"
 
 # [semantic], [search_all] und [server]: ihre Karten; die ersten beiden haben Formulare, [server] ändert man von Hand.
 [sources.settings]

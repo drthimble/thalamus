@@ -74,13 +74,13 @@ async def test_lists_own_and_included_sources(make_web, login):
     assert team.origin == state.live.current.config.include[0] and team.origin.name == "spine.toml"
     assert own.status == SourceStatus("ready") and own.purpose == "Facts." and not team.overridden
     page = (await client.get("/sources")).text
-    assert _chips(_row(page, "facts_wiki")) == ["Wiki", "ready", "curated", "no token"]  # no origin: the own file
+    assert _chips(_row(page, "facts_wiki")) == ["ready", "curated", "no token"]  # no origin: the own file
     assert "spine.toml" in _chips(_row(page, "team"))
     assert '<div class="t">facts_wiki<span' in _row(page, "facts_wiki")  # its name; "Edit" folds out below
     assert "<summary>Edit</summary>" in fold_of(page, "source-facts_wiki") and fold_of(page, "source-team")
     assert '<span class="sub">facts_wiki_echo</span>' in _row(page, "facts_wiki")
     german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
-    assert _chips(_row(german, "facts_wiki")) == ["Wiki", "bereit", "curated", "kein Token"]
+    assert _chips(_row(german, "facts_wiki")) == ["bereit", "curated", "kein Token"]
 
 
 async def test_state_and_detail_shown(make_web, login):
@@ -88,8 +88,31 @@ async def test_state_and_detail_shown(make_web, login):
     state, client = await make_web(builders=builders)
     await login(client, state)
     assert (await source_rows(state.live))[0].status == SourceStatus("error", "check: 2 errors")
-    row = _row((await client.get("/sources")).text, "facts_wiki")
+    page = (await client.get("/sources")).text
+    row = _row(page, "facts_wiki")
     assert '<span class="chip red" data-chip>error</span> <span class="hint" data-detail>check: 2 errors</span>' in row
+    assert '<h3>Wiki</h3><span class="state" data-state>1 source · error (facts_wiki)</span>' in page  # its card's head
+
+
+async def test_a_card_per_kind(make_web, login):
+    gone = '\n[sources.gone]\nenabled = false\n'  # an override whose included source no file yields
+    state, client = await make_web(toml=TOML + gone)
+    await login(client, state)
+    page = (await client.get("/sources", headers={"Accept-Language": "de"})).text
+    cards = re.findall(r'<section class="card" id="(sources-[a-z]+)"', page)
+    assert cards == ["sources-wiki", "sources-hindsight", "sources-lightrag", "sources-orphans"]
+    assert '<h3>Wiki</h3><span class="state" data-state>1 Quelle</span>' in page
+    assert '<h3>LightRAG</h3><span class="state" data-state>keine</span>' in page
+    assert "Noch keine Hindsight-Quellen." in page  # an empty kind keeps its card and its form that adds one
+    assert page.index('id="sources-orphans"') < page.index('data-source="gone"')
+    page = (await client.get("/sources/connections")).text
+    cards = re.findall(r'<section class="card" id="(connections-[a-z]+)"', page)
+    assert cards == ["connections-wikis", "connections-hindsight", "connections-lightrag"]
+    assert page.index('id="connections-wikis"') < page.index('data-connection="wikis.w"') < page.index(
+        'id="connections-hindsight"'
+    )
+    assert '<h3>Wiki</h3><span class="state" data-state>1 connection</span>' in page
+    assert "No Hindsight connections yet." in page
 
 
 async def test_warnings_notices_and_last_error(make_web, login):
@@ -225,7 +248,7 @@ async def test_rows_use_chips(make_web, login):
     page = (await client.get("/sources", headers={"Accept-Language": "de"})).text
     assert "<table" not in page
     team = _row(page, "team")
-    assert _chips(team) == ["Wiki", "spine.toml", "Override", "bereit", "curated", "Token über Verbindung"]
+    assert _chips(team) == ["spine.toml", "Override", "bereit", "curated", "Token über Verbindung"]
     assert '<span class="chip" data-chip title="{}">spine.toml</span>'.format(rows["team"].origin) in team
     assert '<div class="row" data-source="team" id="source-team">' in page and "t0psecret" not in page
 
@@ -310,7 +333,7 @@ async def test_connection_row_shows_address_and_token_state(make_web, login):
     page = (await client.get("/sources/connections", headers={"Accept-Language": "de"})).text
     row = _row(page, "wikis.w", "data-connection")
     assert '<div class="d">https://g.x/a/w · Team notes.</div>' in row
-    assert _chips(row) == ["Wiki", "GitLab", "wiki", "Token gesetzt"]  # no `key = value`
+    assert _chips(row) == ["GitLab", "wiki", "Token gesetzt"]  # no `key = value`
     assert '<div class="t">w<span' in row and "<summary>Ändern</summary>" in fold_of(page, "connection-wikis-w")
     assert "tok-value" not in row
 
@@ -325,9 +348,10 @@ async def test_page_and_cards_have_help(make_web, login):
         assert '<div class="help plain" data-help>' in head and '<details class="more">' in head
         assert "Spine writes these wikis and banks (there: sinks)" in head  # Spine's word for them
         assert all("data-help" in card for card in cards)
-        every.append(cards)
-    assert [len(cards) for cards in every] == [1, 1, 3]
-    assert all('<details class="more">' in cards[0] for cards in every[:2])  # Connections, Sources
+        every.append((head, cards))
+    assert [len(cards) for _, cards in every] == [3, 3, 3]  # a card per kind, as Spine's sinks
+    # Connections and Sources: what all their cards share stands once above them, as Spine's "shared" help.
+    assert all(head.count('<div class="help plain" data-help>') == 2 for head, _ in every[:2])
 
 
 async def test_semantic_card_unset(make_web, login):
