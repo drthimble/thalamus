@@ -1,7 +1,8 @@
 """Connection sections `[wikis.*]`, `[hindsight.*]`, `[lightrag.*]` (spec §5.2): where a source's data lives and
 how Thalamus reaches it. A wiki connection names its forge and its web page; the forge API address and the
-prefix of page links are derived from `web_url` by the forge's rules (thalamus/forges/, as Spine's spine/wiki/forges/), the clone address too
-(clone_url), so both tools read one `[wikis.<name>]` block the same way."""
+prefix of page links are derived from `web_url` by the forge's rules (thalamus/forges/, as Spine's
+spine/wiki/forges/), the clone address too (clone_url), so both tools read one `[wikis.<name>]` block the same
+way."""
 
 from __future__ import annotations
 
@@ -15,8 +16,8 @@ from thalamus.forges import ForgeName, forge_urls
 
 
 def clone_url(web_url: str) -> str:
-    """What both apps clone, fetch and push: the repository's page + ".git", the https form Forgejo and GitLab give
-    (spec plan 20 §5.1). Spine derives it by the same rule."""
+    """What both apps clone, fetch and push: the repository's page + ".git", the https form Forgejo, GitLab and
+    GitHub give (spec plan 20 §5.1). Spine derives it by the same rule."""
     return f"{web_url}.git"
 
 

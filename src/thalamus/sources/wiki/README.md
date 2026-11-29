@@ -1,7 +1,7 @@
 # Source: Wiki
 
-Adapter for a Markdown wiki in a git repository on a forge (Forgejo, GitLab or GitHub). A source `[sources.<name>]` names
-its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `forge`, `branch` and
+Adapter for a Markdown wiki in a git repository on a forge (Forgejo, GitLab or GitHub). A source
+`[sources.<name>]` names its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `forge`, `branch` and
 the token (see [docs/configuration.md](../../../../docs/configuration.md)). Each wiki of an included file becomes a
 read-only source of its own. Read tools always; write tools only with `mode` in an own source (see "Write tools").
 

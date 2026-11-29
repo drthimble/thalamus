@@ -34,6 +34,9 @@ class GitHubForge:
         if match is None or match.group(4).endswith(".git") or {match.group(3), match.group(4)} & {".", ".."}:
             raise bad_address("repository's address http(s)://host/owner/repo")
         scheme, host, owner, repo = match.groups()
+        if host.lower() == "www.github.com":
+            # GitHub redirects it to github.com, and git follows no redirect (the token would follow it).
+            raise ValueError("web_url must name github.com, not www.github.com")
         if host.lower() == "github.com":
             if scheme != "https":
                 raise ValueError("web_url on github.com must start with https://")

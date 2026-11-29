@@ -36,7 +36,8 @@ class ForgeConfig(StrictModel):
     full API address."""
 
     type: ForgeName
-    # Forgejo: https://<host>/api/v1/repos/<owner>/<repo>; GitLab: https://<host>/api/v4/projects/<owner>%2F<repo>
+    # Forgejo: https://<host>/api/v1/repos/<owner>/<repo>; GitLab: https://<host>/api/v4/projects/<owner>%2F<repo>;
+    # GitHub: https://api.github.com/repos/<owner>/<repo>, Enterprise https://<host>/api/v3/repos/<owner>/<repo>
     api_url: str = Field(pattern=r"^https?://\S+$")
 
     _api_url = field_validator("api_url")(no_credentials)

@@ -58,6 +58,8 @@ def test_github_api_url(web_url, api):
         "https://github.com/../r",
         "ftp://github.com/o/r",
         "http://github.com/o/r",
+        "https://www.github.com/o/r",
+        "https://WWW.GitHub.com/o/r",
     ],
 )
 def test_github_rejects_other_addresses(bad):

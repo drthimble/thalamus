@@ -35,8 +35,8 @@ COMMIT_ID = re.compile(r"[0-9a-f]{7,40}")  # a full or short commit id in lower 
 
 
 def auth_header(token: str) -> str:
-    """HTTP header git sends to the wiki remote: the token as Basic password. Forgejo and GitLab take the user from
-    the token and do not check the user name."""
+    """HTTP header git sends to the wiki remote: the token as Basic password. The forges (Forgejo, GitLab, GitHub)
+    take the user from the token and do not check the user name."""
     return "Authorization: Basic " + base64.b64encode(f"thalamus:{token}".encode()).decode()
 
 

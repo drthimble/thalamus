@@ -30,3 +30,7 @@ def test_forge_urls_quote_the_branch():
         "https://h/api/v4/projects/g%2Fs%2Fp",
         "https://h/g/s/p/-/blob/main/",
     )
+    assert forge_urls("github", "https://github.com/o/r", "a b/c") == (
+        "https://api.github.com/repos/o/r",
+        "https://github.com/o/r/blob/a%20b/c/",
+    )

@@ -83,8 +83,8 @@ ignore = ["skill/**", "**/_*", "**/_*/**"]    # not indexed, not listed, never w
                                               # the default is the last two: a path segment starting with "_"
 # Write tools (docs/tools.md: Wiki write tools), off by default, only for wikis of this file. pr_only: agents
 # propose changes as pull requests, you merge; the token then needs write:repository (GitLab: api and
-# write_repository; GitHub: Contents and Pull requests read and write), and clients need the source in `write`. A write mode needs a token; otherwise the file is in error
-# (docs/architecture.md: The live state).
+# write_repository; GitHub: Contents and Pull requests read and write), and clients need the source in
+# `write`. A write mode needs a token; otherwise the file is in error (docs/architecture.md: The live state).
 # The repository needs a valid wiki-schema.toml; without one every write is refused.
 # mode = "pr_only"
 # max_changes = 20                             # changes per call

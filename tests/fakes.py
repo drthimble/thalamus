@@ -141,7 +141,7 @@ class WhoAmISource(FakeSource):
 
 
 class FakeForge:
-    """In-memory forge (sources.wiki.forge.Forge): records pull requests, may fail; `check` answers as configured."""
+    """In-memory forge (thalamus.forges.Forge): records pull requests, may fail; `check` answers as configured."""
 
     def __init__(self, fail: bool = False, errors: tuple[str, ...] = (), warnings: tuple[str, ...] = ()):
         self.fail = fail
