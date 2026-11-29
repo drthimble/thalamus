@@ -7,11 +7,11 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from fakes import FakeForge, app, serve
 from fastmcp.exceptions import ToolError
 from fastmcp.utilities.tests import asgi_client
 from pydantic import ValidationError
 
+from fakes import FakeForge, app, serve
 from thalamus.core.access import CLIENT
 from thalamus.core.privacy import set_log_queries
 from thalamus.core.source import SourceError
@@ -266,7 +266,7 @@ async def test_excluded_paths_stay_closed_in_another_spelling(direct, v2_remote)
         ({"title": "two\nlines"}, "one non-empty line"),
         ({"title": "nul\0byte"}, "one non-empty line"),
         ({"title": "x" * 201}, "one non-empty line"),
-        ({"title": "evil‮txt.md"}, "one non-empty line"),  # a bidi override spoofs what a title says
+        ({"title": "evil‮txt.md"}, "one non-empty line"),  # noqa: PLE2502 -- a bidi override spoofs what a title says
         ({"description": "x" * 10_001}, "description"),
         ({"description": "a\0b"}, "description must not contain NUL"),  # a Forgejo on PostgreSQL rejects it late
         ({"base": "HEAD~1"}, "base must be a commit id"),

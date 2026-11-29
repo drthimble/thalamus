@@ -3,8 +3,9 @@
 from contextlib import AsyncExitStack
 
 import pytest
-from fake_hindsight import make_fake_hindsight
 from fastmcp.utilities.tests import run_server_async
+
+from fake_hindsight import make_fake_hindsight
 
 
 @pytest.fixture

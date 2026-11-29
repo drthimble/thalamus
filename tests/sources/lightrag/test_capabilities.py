@@ -1,8 +1,8 @@
 from typing import get_args, get_type_hints
 
 import pytest
-from fake_lightrag import NOVEL, RULES, document, documents_reply
 
+from fake_lightrag import NOVEL, RULES, document, documents_reply
 from thalamus.core.envelope import Notice
 from thalamus.core.source import SourceError
 from thalamus.sources.lightrag.capabilities import LightRagTools, budget, day

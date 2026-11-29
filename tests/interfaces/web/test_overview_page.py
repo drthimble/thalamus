@@ -7,9 +7,9 @@ import threading
 from datetime import UTC, datetime
 from pathlib import Path
 
-from fakes import FakeSource
 from markupsafe import escape
 
+from fakes import FakeSource
 from thalamus.app.instance import LOG_NAME
 from thalamus.core.source import SourceStatus
 from thalamus.core.userdb import Group, Rights
@@ -79,7 +79,7 @@ async def test_access_tile_counts_users_groups_tokens(make_web, login):
     state.db.add_token("me", "laptop", "claude_code", None)
     state.db.add_token("me", "desk", "claude_code", None)
     page = (await client.get("/overview")).text
-    tile = re.search(r'<div class="stat" data-tile="access">(.*?)</div>\s*</div>', page, re.S).group(1)
+    tile = re.search(r'<div class="stat" data-tile="access">(.*?)</div>\s*</div>', page, re.DOTALL).group(1)
     users, groups, tokens = len(state.db.users()), len(state.db.groups()), len(state.db.tokens())
     assert tokens == 2
     assert f'<a href="/users" data-count="users">{users} user' in tile
@@ -118,7 +118,7 @@ async def test_nav_marks_overview(web, login):
     state, client = web
     await login(client, state)
     page = (await client.get("/overview")).text
-    nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.S).group(1)
+    nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.DOTALL).group(1)
     assert re.findall(r'href="([^"]+)"', nav) == ["/overview", "/sources", "/access", "/users", "/log"]
     assert re.findall(r'class="on" aria-current="page" href="([^"]+)"', nav) == ["/overview"]
     assert "<h2>Overview</h2>" in page and "<title>Overview · Thalamus" in page
@@ -126,7 +126,7 @@ async def test_nav_marks_overview(web, login):
 
 
 def _card(page, name):
-    return re.search(rf'<section class="card"[^>]*data-card="{name}">(.*?)</section>', page, re.S).group(1)
+    return re.search(rf'<section class="card"[^>]*data-card="{name}">(.*?)</section>', page, re.DOTALL).group(1)
 
 
 async def test_server_card_local(web, login):
@@ -186,7 +186,7 @@ async def _with_spine(make_web, login, monkeypatch, *, installed=True, running=F
 
 
 def _row(page):
-    return re.search(r'<div class="row" data-companion="spine" data-state="([a-z_]+)"(.*)', page, re.S)
+    return re.search(r'<div class="row" data-companion="spine" data-state="([a-z_]+)"(.*)', page, re.DOTALL)
 
 
 async def test_companions_card_only_with_spine_include(make_web, login, post, monkeypatch):
@@ -234,7 +234,6 @@ async def test_start_button_starts_once(make_web, login, post, monkeypatch):
     def start(exe, cfg, log, timeout=spine.START_TIMEOUT):
         calls.append((exe, cfg, log))
         go.wait(5)
-        return None
 
     monkeypatch.setattr(spine, "start", start)
     for _ in range(2):  # a double click, or a second tab

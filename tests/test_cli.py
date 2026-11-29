@@ -6,10 +6,10 @@ import signal
 from dataclasses import replace
 
 import pytest
-from fakes import FakeSource
 from fastmcp import Client, FastMCP
 from fastmcp.utilities.http import find_available_port
 
+from fakes import FakeSource
 from thalamus.cli import cmd_smoke, cmd_upstream, main, serve
 from thalamus.core import registry
 from thalamus.core.access import hash_token

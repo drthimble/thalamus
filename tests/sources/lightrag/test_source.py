@@ -3,10 +3,10 @@ from datetime import UTC, datetime
 
 import httpx2
 import pytest
-from fake_lightrag import NOVEL, RULES, document, documents_reply
-from fakes import app, serve
 from fastmcp.utilities.tests import asgi_client
 
+from fake_lightrag import NOVEL, RULES, document, documents_reply
+from fakes import app, serve
 from thalamus.cli import cmd_upstream
 from thalamus.core.config import ConfigError
 from thalamus.core.drift import HasContract, load_lock, write_lock

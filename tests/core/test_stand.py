@@ -5,8 +5,8 @@ from datetime import UTC
 from pathlib import Path
 
 import pytest
-from fakes import WhoAmISource
 
+from fakes import WhoAmISource
 from thalamus.core import stand as stand_module
 from thalamus.core.access import GRANT, Grant, TomlClients, hash_token
 from thalamus.core.capability import Capability

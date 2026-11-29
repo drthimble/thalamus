@@ -2,9 +2,9 @@ import asyncio
 import shutil
 
 import pytest
-from fakes import FakeForge, app, serve
 from fastmcp.utilities.tests import asgi_client
 
+from fakes import FakeForge, app, serve
 from thalamus.core.config import ConfigError
 from thalamus.core.drift import HasContract
 from thalamus.core.registry import build_source

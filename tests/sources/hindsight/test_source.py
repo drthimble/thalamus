@@ -2,9 +2,9 @@ import copy
 from datetime import UTC, datetime
 
 import pytest
-from fakes import app, serve
 from fastmcp.utilities.tests import asgi_client
 
+from fakes import app, serve
 from thalamus.core.config import ConfigError
 from thalamus.core.drift import HasContract, load_lock, write_lock
 from thalamus.core.registry import build_source

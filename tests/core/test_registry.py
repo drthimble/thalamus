@@ -3,8 +3,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from fakes import FakeSource, app
 
+from fakes import FakeSource, app
 from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
 from thalamus.core.registry import _builders, accept_tools, build_source, build_sources, source_models

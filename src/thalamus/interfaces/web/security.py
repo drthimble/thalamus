@@ -110,10 +110,10 @@ class WebGuard:
         if request.method not in SAFE_METHODS and not _from_own_page(request, host):
             return render(request, "forbidden.html", status=403, reason="origin")
         path = request.url.path
-        if path not in OPEN_PATHS and not path.startswith("/static/"):
-            if not matches(request.cookies.get(cookie_name(self.state.instance)), self.state.token):
-                headers = {"HX-Refresh": "true"} if "HX-Request" in request.headers else None
-                return render(request, "locked.html", status=401, headers=headers)
+        is_open = path in OPEN_PATHS or path.startswith("/static/")
+        if not is_open and not matches(request.cookies.get(cookie_name(self.state.instance)), self.state.token):
+            headers = {"HX-Refresh": "true"} if "HX-Request" in request.headers else None
+            return render(request, "locked.html", status=401, headers=headers)
         return None
 
 

@@ -3,10 +3,10 @@ import json
 
 import httpx2
 import pytest
-from fake_tei import FakeTei, count_matches
-from fakes import SERVED, FakeSource, HitSource, WhoAmISource, clients, serve
 from fastmcp.utilities.tests import asgi_client, asgi_server
 
+from fake_tei import FakeTei, count_matches
+from fakes import SERVED, FakeSource, HitSource, WhoAmISource, clients, serve
 from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Envelope, Item, Trust
@@ -347,11 +347,10 @@ async def test_requests_without_a_valid_token_get_401(log_path):
         "params": {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}},
     }
     accept = {"Accept": "application/json, text/event-stream"}
-    async with server([FakeSource("alpha")], log_path) as mcp, asgi_server(mcp) as srv:
-        async with srv.http_client() as http:
-            for auth in ({}, {"Authorization": "Bearer nope"}):
-                response = await http.post(srv.url, json=body, headers={**accept, **auth})
-                assert response.status_code == 401
+    async with server([FakeSource("alpha")], log_path) as mcp, asgi_server(mcp) as srv, srv.http_client() as http:
+        for auth in ({}, {"Authorization": "Bearer nope"}):
+            response = await http.post(srv.url, json=body, headers={**accept, **auth})
+            assert response.status_code == 401
 
 
 # Only the setting is checked; the fake upstream does not expose request _meta.

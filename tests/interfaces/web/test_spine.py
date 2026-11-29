@@ -60,7 +60,7 @@ async def test_nav_shows_spine_only_with_spine_include(make_web, login):
     page = (await client.get("/sources")).text
     assert '<a href="/spine" target="_blank" rel="noreferrer"' in page
     # Spine's logo (the copy of its favicon, day or night itself) instead of a line icon; alt="", the label names it
-    link = re.search(r'<a href="/spine"[^>]*>(.*?)</a>', page, re.S).group(1)
+    link = re.search(r'<a href="/spine"[^>]*>(.*?)</a>', page, re.DOTALL).group(1)
     assert link == f'{LOGO}<span class="label">Spine</span>'
 
     state, client = await make_web()

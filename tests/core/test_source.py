@@ -1,7 +1,6 @@
 import time
 
 from fakes import FakeSource
-
 from thalamus.core.guard import Guard, guarded
 from thalamus.core.source import SourceStatus, describe, elapsed_ms, one_line, source_status
 

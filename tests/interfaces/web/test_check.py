@@ -8,8 +8,8 @@ import re
 from pathlib import Path
 
 import httpx2
-from fakes import FakeSource
 
+from fakes import FakeSource
 from thalamus.core.capability import Capability
 from thalamus.core.privacy import HIDDEN, detail
 from thalamus.core.semantic import SemanticConfig, TeiClient

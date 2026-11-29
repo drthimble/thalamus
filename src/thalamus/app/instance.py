@@ -15,6 +15,7 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
 # The lock of try_lock, chosen once: a lock of the first byte with msvcrt on Windows, flock on POSIX; _HELD is the
 # error _lock_now raises when another holder has the lock.
@@ -174,7 +175,7 @@ class InstanceLock:
             finally:
                 os.close(fd)
 
-    def __enter__(self) -> InstanceLock:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc_info: object) -> None:

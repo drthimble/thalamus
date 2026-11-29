@@ -43,3 +43,23 @@ filterwarnings = [
     # listening socket (laddr, no raddr); the garbage collector reports it later, in whatever test runs then
     '''ignore:Exception ignored while finalizing socket <socket.socket [^>]*laddr=\([^)]*\)>:pytest.PytestUnraisableExceptionWarning''',
 ]
+
+[tool.ruff]
+line-length = 120
+target-version = "py314"
+src = ["src", "tests"]  # the test helpers (fakes, pages, ...) are first-party, as thalamus
+
+[tool.ruff.lint]
+ignore = [
+    "BLE001",  # `except Exception` stands only at boundaries (smoke, checks, warm-up, forge calls), each commented
+    "RUF012",  # the "mutable" class defaults are pydantic fields (copied per instance) and a test recorder
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = [
+    "RUF059",  # fixtures hand out tuples (state, client, ...): a test unpacks what it does not use
+    "ISC004",  # expected messages split over lines inside tuples, on purpose
+]
+
+[tool.ruff.lint.flake8-bugbear]
+extend-immutable-calls = ["thalamus.core.access.Rights"]  # a frozen dataclass: safe as a dataclass default
