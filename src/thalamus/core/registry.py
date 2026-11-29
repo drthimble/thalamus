@@ -7,7 +7,8 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any
 
-from thalamus.core.config import AppConfig, ConfigError, StrictModel
+from thalamus.core.config import AppConfig, ConfigError, StrictModel, coded_error
+from thalamus.core.messages import message
 from thalamus.core.privacy import exc_info
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import NAME as SEARCH_ALL
@@ -85,7 +86,7 @@ def build_sources(
         if clashes:
             owner = taken.get(clashes[0], name)
             if own:
-                raise ConfigError(f"tool {clashes[0]!r} is offered by both {owner!r} and {name!r}")
+                raise coded_error(message("config.tool_clash", tool=clashes[0], owner=owner, name=name))
             warnings.append(f"{spec.origin}: source {name!r} skipped: tool {clashes[0]!r} is offered by {owner!r}")
             continue
         sources[name] = source

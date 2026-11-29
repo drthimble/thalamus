@@ -17,9 +17,10 @@ from pydantic import Field
 
 from thalamus.core.access import GRANT
 from thalamus.core.capability import Capability
-from thalamus.core.config import AppConfig, ConfigError, PositiveDuration, StrictModel, parse_section
+from thalamus.core.config import AppConfig, PositiveDuration, StrictModel, coded_error, parse_section
 from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.core.guard import Guard
+from thalamus.core.messages import message
 from thalamus.core.privacy import exc_info
 from thalamus.core.semantic import SemanticError, TeiClient, semantic_client
 from thalamus.core.source import Source, SourceError, elapsed_ms
@@ -314,8 +315,8 @@ def build_search_all(app: AppConfig, sources: list[Source]) -> SearchAll | None:
         return None
     config = parse_section(SearchAllConfig, app.search_all, "[search_all]")
     if app.semantic is None:
-        raise ConfigError(NEEDS_SEMANTIC)
+        raise coded_error(message("config.search_all_needs_semantic"))
     if any(source.name == NAME for source in sources):
-        raise ConfigError(f"no source may be named {NAME!r} with [search_all]: tool {TOOL}")
+        raise coded_error(message("config.search_all_name", name=NAME, tool=TOOL))
     searchable = [source for source in sources if isinstance(source, Searchable)]
     return SearchAll(config, searchable, semantic_client(app.semantic, app.path.parent))

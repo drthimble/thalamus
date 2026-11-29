@@ -131,3 +131,35 @@ def test_a_page_shows_a_coded_error_in_its_language():
     ]
     assert core_text("en", exc.text) == str(exc)
     assert core_text("de", f"prefix: {exc.text}") == f"prefix: {exc.text}"  # a plain str is shown as it is
+
+
+@pytest.mark.parametrize(
+    ("text", "code", "line"),
+    [
+        ("include = 3\n", "config.include_not_list", "include must be a list of paths (strings)"),
+        ("unlock = ['expert']\n", "config.unlock_not_list", "unlock must be a list of 'unsupported', 'experimental'"),
+        ("[sources.Bad]\nwiki = 'w'\n", "config.bad_source_name", "invalid source name 'Bad': start with a lowercase"),
+        ("[wikis.Bad]\nweb_url = 'https://g.x/a/b'\n", "config.bad_connection_name", "invalid connection name 'Bad'"),
+        ("[sources.x]\nwiki = 'w'\nlightrag = 'l'\n", "config.one_connection", "source 'x': name exactly one"),
+        ("[sources.x]\npurpose = 'p'\nurl = 'u'\n", "config.override_keys", "source 'x': without a connection key"),
+        ("[sources.x]\nhindsight = 'h'\n", "config.missing_key", "source 'x' bank is missing"),
+    ],
+)
+def test_the_core_s_own_rules_are_coded(tmp_path, text, code, line):
+    path = tmp_path / "t.toml"
+    path.write_text(text, encoding="utf-8")
+    with pytest.raises(ConfigError) as exc:
+        load_config(path, env={})
+    assert [m.code for m in exc.value.messages] == [code] and str(exc.value).startswith(line)
+
+
+def test_a_secret_error_names_its_section_never_its_value():
+    from thalamus.core.config import resolve_secret, section_secret
+
+    with pytest.raises(ConfigError) as exc:
+        section_secret({"token_env": "KP_UNSET_FOR_SURE"}, "token", "[semantic]")
+    assert str(exc.value) == "[semantic]: environment variable KP_UNSET_FOR_SURE (from 'token_env') is unset or empty"
+    assert core_text("de", exc.value.text).startswith("[semantic]: Die Umgebungsvariable KP_UNSET_FOR_SURE")
+    with pytest.raises(ConfigError) as exc:
+        resolve_secret({"token_env": "not a name sk-123"}, "token", env={})
+    assert str(exc.value) == "'token_env' is not a valid environment variable name"

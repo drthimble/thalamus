@@ -20,10 +20,9 @@ from pydantic import ValidationError
 
 from thalamus.core.config import (
     ENV_NAME,
-    NAME_RULE,
     AppConfig,
-    ConfigError,
     StrictModel,
+    coded_error,
     parse_section,
     source_kind,
     valid_name,
@@ -31,6 +30,7 @@ from thalamus.core.config import (
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY, clone_url, forge_urls, hindsight_mcp_url
 from thalamus.core.envelope import Trust
 from thalamus.core.include import Included, IncludeError, read_included
+from thalamus.core.messages import message
 
 WIKI_PURPOSE = (
     "Wiki {name}, maintained by Spine: LLM summaries of the user's AI chats, organized by topic, "
@@ -70,11 +70,11 @@ class Resolved:
 def _absolute(value: Any, base: Path, where: str) -> str:
     """An own-file token_file, absolute against the own file's directory. Never names the value."""
     if not isinstance(value, str) or not value:
-        raise ConfigError(f"{where}: token_file must be a non-empty string")
+        raise coded_error(message("config.not_a_string", where=where, key="token_file"))
     try:
         path = Path(value).expanduser()
     except RuntimeError:  # `~user` unknown, or no home directory
-        raise ConfigError(f"{where}: token_file: cannot expand ~") from None
+        raise coded_error(message("config.cannot_expand", where=f"{where} token_file:")) from None
     return str((base / path).absolute())
 
 
@@ -156,7 +156,7 @@ def _derived(included: Sequence[Included], connections: Connections, warn: list[
 def _enabled(name: str, raw: Mapping[str, Any]) -> bool:
     enabled = raw.get("enabled", True)
     if not isinstance(enabled, bool):
-        raise ConfigError(f"source {name!r}: 'enabled' must be true or false")
+        raise coded_error(message("config.not_a_boolean", where=f"source {name!r}", key="enabled"))
     return enabled
 
 
@@ -165,13 +165,14 @@ def _check_override(name: str, raw: Mapping[str, Any]) -> None:
     warning about the included file: the error is the own file's."""
     where = f"source {name!r}"
     if "trust" in raw and raw["trust"] not in {trust.value for trust in Trust}:
-        raise ConfigError(f"{where}: 'trust' must be one of {[trust.value for trust in Trust]}")
+        valid = ", ".join(str(trust.value) for trust in Trust)
+        raise coded_error(message("config.not_one_of", where=where, key="trust", valid=valid))
     if "purpose" in raw and not (isinstance(raw["purpose"], str) and raw["purpose"].strip()):
-        raise ConfigError(f"{where}: 'purpose' must be a non-empty string")
+        raise coded_error(message("config.not_a_string", where=where, key="purpose"))
     if "token_env" in raw and not (isinstance(raw["token_env"], str) and ENV_NAME.fullmatch(raw["token_env"])):
-        raise ConfigError(f"{where}: 'token_env' is not a valid environment variable name")  # may be the secret
+        raise coded_error(message("config.secret_env_name", where=f"{where}: ", key="token"))  # may be the secret
     if all(token in raw for token in _TOKEN):
-        raise ConfigError(f"{where}: set at most one of 'token_env' or 'token_file'")
+        raise coded_error(message("config.secret_at_most_one", where=f"{where}: ", key="token"))
 
 
 def _own_source(name: str, raw: Mapping[str, Any], base: Path) -> dict[str, Any]:
@@ -195,10 +196,13 @@ def _spec(
     key = SOURCE_KEY[kind]
     connection_name = raw[key]
     if not isinstance(connection_name, str) or not valid_name(connection_name):
-        raise ConfigError(f"{where}: '{key}' must name a [{kind}.*] connection: {NAME_RULE}")
+        raise coded_error(message("config.bad_connection_ref", where=where, key=key, kind=kind))
     clash = set(raw) & _FROM_CONNECTION[kind]
     if clash:
-        raise ConfigError(f"{where}: {sorted(clash)} come from the connection [{kind}.{connection_name}]")
+        keys = ", ".join(sorted(clash))
+        raise coded_error(
+            message("config.from_connection", where=where, keys=keys, kind=kind, connection=connection_name)
+        )
     connection = connections[kind].get(connection_name)
     if connection is None:
         warn.append(f"{where} skipped: no connection [{kind}.{connection_name}]")
@@ -216,7 +220,7 @@ def _spec(
     elif kind == "hindsight":
         bank = raw["bank"]
         if not isinstance(bank, str) or not bank:
-            raise ConfigError(f"{where}: 'bank' must be a non-empty string")
+            raise coded_error(message("config.not_a_string", where=where, key="bank"))
         section["url"] = hindsight_mcp_url(connection.url, bank)
     else:
         section["url"] = connection.url

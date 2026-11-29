@@ -17,12 +17,12 @@ from tomlkit.container import Container, OutOfOrderTableProxy
 from tomlkit.exceptions import TOMLKitError
 from tomlkit.items import InlineTable, String, StringType, Table, Trivia
 
-from thalamus.core.config import ConfigError, _include, _printable, coded_error, load_config, parse_section
+from thalamus.core.config import _include, _printable, coded_error, load_config, parse_section
 from thalamus.core.include import Included
 from thalamus.core.messages import message
 from thalamus.core.registry import source_models
 from thalamus.core.resolve import resolve
-from thalamus.core.search_all import NEEDS_SEMANTIC, SearchAllConfig
+from thalamus.core.search_all import SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
 
 _TABLES = (Container, Table, InlineTable, OutOfOrderTableProxy)
@@ -82,7 +82,7 @@ def probe_config(path: Path, included: Sequence[Included], env: Mapping[str, str
     if config.search_all is not None:
         parse_section(SearchAllConfig, config.search_all, "[search_all]")
         if config.semantic is None:
-            raise ConfigError(NEEDS_SEMANTIC)
+            raise coded_error(message("config.search_all_needs_semantic"))
 
 
 def _draft(path: Path, data: bytes, mode: int) -> Path:
@@ -181,7 +181,7 @@ def _walk(doc: tomlkit.TOMLDocument, keys: Sequence[str], create: bool) -> Any:
             table[key] = tomlkit.table(is_super_table=depth < len(keys) - 1)
         table = table[key]
         if not isinstance(table, _TABLES):
-            raise ConfigError(f"[{'.'.join(keys[: depth + 1])}] is not a table")
+            raise coded_error(message("config.not_a_table", where=f"[{'.'.join(keys[: depth + 1])}]"))
     return table
 
 
@@ -207,7 +207,7 @@ def add_include(path: Path, entry: Path) -> bool:
     try:
         target = entry.expanduser().resolve()
     except RuntimeError:  # `~user` unknown, or no home directory
-        raise ConfigError("include: cannot expand ~") from None
+        raise coded_error(message("config.cannot_expand", where="include:")) from None
     doc = _read(path)
     current = doc.get("include")
     if target in _include(current.unwrap() if current is not None else [], path.parent):
@@ -229,7 +229,7 @@ def write_secret(config_path: Path, file_name: str, token: str) -> str:
     value = token.strip()
     if not value:
         raise ValueError("the pasted value is empty")
-    _printable(value, "the pasted value")  # a ConfigError, which is a ValueError
+    _printable(value, message("config.pasted_not_printable"))  # a ConfigError, which is a ValueError
     folder = Path(config_path).parent / "secrets"
     folder.mkdir(mode=0o700, exist_ok=True)
     if os.name != "nt":

@@ -17,7 +17,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, ValidationEr
 from pydantic.fields import FieldInfo
 
 from thalamus.core.envelope import Trust
-from thalamus.core.messages import CodedText, Message, message, messages_of
+from thalamus.core.messages import NAME_RULE, CodedText, Message, message, messages_of
 
 
 class ConfigError(ValueError):
@@ -42,7 +42,6 @@ _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h)")
 _UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-NAME_RULE = "start with a lowercase letter, then lowercase letters, digits or '_', at most 40 characters"
 _SECTIONS = {"server", "wikis", "hindsight", "lightrag", "sources", "clients", "semantic", "search_all"}
 _TOP_LEVEL = _SECTIONS | {"include", "unlock"}
 # Keys a message never lists as valid: only who knows of them sets them.
@@ -337,16 +336,16 @@ def source_kind(section: Mapping[str, Any]) -> str | None:
 
 def _include(value: Any, base: Path) -> tuple[Path, ...]:
     if not isinstance(value, list) or not all(isinstance(entry, str) and entry for entry in value):
-        raise ConfigError("include must be a list of paths (strings)")
+        raise coded_error(message("config.include_not_list"))
     try:
         return tuple((base / Path(entry).expanduser()).resolve() for entry in value)
     except RuntimeError:  # `~user` unknown, or no home directory; the value is not named
-        raise ConfigError("include: cannot expand ~") from None
+        raise coded_error(message("config.cannot_expand", where="include:")) from None
 
 
 def _unlock(value: Any) -> frozenset[str]:
     if not isinstance(value, list) or not all(isinstance(entry, str) and entry in UNLOCKS for entry in value):
-        raise ConfigError(f"unlock must be a list of {', '.join(repr(u) for u in UNLOCKS)}")
+        raise coded_error(message("config.unlock_not_list", valid=", ".join(repr(u) for u in UNLOCKS)))
     return frozenset(value)
 
 
@@ -359,7 +358,7 @@ def _connections(raw: Mapping[str, Any]) -> dict[str, dict[str, dict[str, Any]]]
         tables = _table(raw.get(kind, {}), f"[{kind}]")
         for name, table in tables.items():
             if not valid_name(name):
-                raise ConfigError(f"invalid connection name {name!r} in [{kind}]: {NAME_RULE}")
+                raise coded_error(message("config.bad_connection_name", name=name, kind=kind))
             _table(table, f"[{kind}.{name}]")
         connections[kind] = tables
     return connections
@@ -374,17 +373,21 @@ def _check_source(name: str, section: Any) -> None:
     section = _table(section, where)
     keys = [key for key in SOURCE_KEY.values() if key in section]
     if len(keys) > 1:
-        raise ConfigError(f"{where}: name exactly one connection, not {keys}")
+        raise coded_error(message("config.one_connection", where=where, keys=", ".join(keys)))
     if not keys:
         extra = set(section) - OVERRIDE_KEYS
         if extra:
-            raise ConfigError(
-                f"{where}: without a connection key it overrides an included source and may only set "
-                f"{sorted(OVERRIDE_KEYS)}, not {sorted(extra)}"
+            raise coded_error(
+                message(
+                    "config.override_keys",
+                    where=where,
+                    valid=", ".join(sorted(OVERRIDE_KEYS)),
+                    keys=", ".join(sorted(extra)),
+                )
             )
         return
     if keys == ["hindsight"] and "bank" not in section:
-        raise ConfigError(f"{where}: missing 'bank'")
+        raise coded_error(message("config.missing_key", where=where, key="bank"))
 
 
 def load_config(
@@ -420,14 +423,14 @@ def load_config(
     sources = _table(raw.get("sources", {}), "[sources]")
     for name, section in sources.items():
         if not valid_name(name):
-            raise ConfigError(f"invalid source name {name!r}: {NAME_RULE}")
+            raise coded_error(message("config.bad_source_name", name=name))
         _check_source(name, section)
     client_configs = {}
     raw_clients = _table(raw.get("clients", {}), "[clients]") if clients else {}
     skipped = raw.get("clients", {}) if not clients else {}
     for name, section in raw_clients.items():
         if not valid_name(name):
-            raise ConfigError(f"invalid client name {name!r}: {NAME_RULE}")
+            raise coded_error(message("config.bad_client_name", name=name))
         client_configs[name] = parse_section(ClientConfig, section, f"client {name!r}")
     semantic, search_all = raw.get("semantic"), raw.get("search_all")
     for name, value in (("semantic", semantic), ("search_all", search_all)):
@@ -449,47 +452,53 @@ def load_config(
     )
 
 
-def _printable(value: str, source: str) -> str:
+def _printable(value: str, refused: Message) -> str:
     # A BOM, no-break or zero-width space or a line break inside would make the HTTP library fail with
     # the whole `Bearer <value>` header in its message, and that message is logged: never let such a value through.
     if not (value.isascii() and value.isprintable()):
-        raise ConfigError(f"{source} must be printable ASCII (a BOM or line break in it?)")
+        raise coded_error(refused)
     return value
 
 
 def resolve_secret(
-    section: Mapping[str, Any], key: str, env: Mapping[str, str] | None = None, base: Path | None = None
+    section: Mapping[str, Any],
+    key: str,
+    env: Mapping[str, str] | None = None,
+    base: Path | None = None,
+    where: str = "",
 ) -> str:
     """Read a secret referenced by `<key>_env` (environment variable) or `<key>_file`. A relative `<key>_file`
-    counts from `base`, the directory of the file that names it."""
+    counts from `base`, the directory of the file that names it. Errors start with `where` ("" or "[semantic]: ")."""
     env = os.environ if env is None else env
     env_name, file_name = section.get(f"{key}_env"), section.get(f"{key}_file")
     if bool(env_name) == bool(file_name):
-        raise ConfigError(f"set exactly one of '{key}_env' or '{key}_file'")
+        raise coded_error(message("config.secret_one_of", where=where, key=key))
     if env_name:
         if not ENV_NAME.fullmatch(str(env_name)):  # may be the pasted secret: never echo it
-            raise ConfigError(f"'{key}_env' is not a valid environment variable name")
+            raise coded_error(message("config.secret_env_name", where=where, key=key))
         value = env.get(str(env_name), "")
         if not value.strip():
-            raise ConfigError(f"environment variable {env_name} (from '{key}_env') is unset or empty")
-        return _printable(value.strip(), f"environment variable {env_name} (from '{key}_env')")
+            raise coded_error(message("config.secret_env_unset", where=where, key=key, name=env_name))
+        return _printable(
+            value.strip(), message("config.secret_env_not_printable", where=where, key=key, name=env_name)
+        )
     try:
         value = (Path(str(file_name)) if base is None else base / str(file_name)).read_text(encoding="utf-8")
     except OSError as exc:
-        raise ConfigError(f"cannot read {key}_file {file_name}: {exc.strerror}") from None
+        why = exc.strerror or type(exc).__name__
+        raise coded_error(
+            message("config.secret_file_unreadable", where=where, key=key, file=file_name, why=why)
+        ) from None
     except UnicodeDecodeError:
-        raise ConfigError(f"{key}_file {file_name} is not UTF-8 text") from None
+        raise coded_error(message("config.secret_file_not_utf8", where=where, key=key, file=file_name)) from None
     if not value.strip():
-        raise ConfigError(f"{key}_file {file_name} is empty")
-    return _printable(value.strip(), f"{key}_file {file_name}")
+        raise coded_error(message("config.secret_file_empty", where=where, key=key, file=file_name))
+    return _printable(value.strip(), message("config.secret_file_not_printable", where=where, key=key, file=file_name))
 
 
 def section_secret(section: Mapping[str, Any], key: str, where: str, base: Path | None = None) -> str:
     """`resolve_secret` for a config section; errors start with `where`, like those of `parse_section`."""
-    try:
-        return resolve_secret(section, key, base=base)
-    except ConfigError as exc:
-        raise ConfigError(f"{where}: {exc}") from None
+    return resolve_secret(section, key, base=base, where=f"{where}: ")
 
 
 def optional_secret(section: Mapping[str, Any], key: str, where: str, base: Path | None = None) -> str | None:

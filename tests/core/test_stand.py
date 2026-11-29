@@ -313,7 +313,7 @@ async def test_invalid_override_keeps_last_good(files, fake, started, caplog):
     with caplog.at_level(logging.WARNING):
         assert await live.reload() is False
     assert live.current is before and fake.built == ["alpha", "team"]
-    assert "source 'team': 'trust' must be one of" in caplog.text and "bogus" not in caplog.text
+    assert "source 'team' trust must be one of" in caplog.text and "bogus" not in caplog.text
 
 
 async def test_broken_own_file_at_start_refuses(files, started):

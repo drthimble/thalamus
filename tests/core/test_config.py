@@ -127,7 +127,7 @@ def test_source_names_two_connections(tmp_path):
 @pytest.mark.parametrize(
     "text,needle",
     [
-        ('[sources.x]\nhindsight="h"\npurpose="p"\n', "source 'x': missing 'bank'"),
+        ('[sources.x]\nhindsight="h"\npurpose="p"\n', "source 'x' bank is missing"),
     ],
 )
 def test_source_required_keys(tmp_path, text, needle):
