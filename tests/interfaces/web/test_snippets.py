@@ -101,7 +101,8 @@ def test_hermes_snippet_quotes_a_name_yaml_reads_as_no_string(name):
 
 
 def test_hermes_env_name():
-    assert hermes_env_name("knowledge-proxy") == "MCP_KNOWLEDGE_PROXY_API_KEY"
+    assert hermes_env_name("thalamus") == "MCP_THALAMUS_API_KEY"
+    assert hermes_env_name("my-memory") == "MCP_MY_MEMORY_API_KEY"
 
 
 def test_kinds_and_default_waits():

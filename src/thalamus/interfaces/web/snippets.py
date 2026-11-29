@@ -48,7 +48,7 @@ def _desktop_path_note(platform: str) -> str:
 
 def hermes_env_name(server: str) -> str:
     """The variable in Hermes' .env that holds the token of the server `server` ([server] name): MCP_<NAME>_API_KEY,
-    after the user's own MCP_KNOWLEDGE_PROXY_API_KEY."""
+    after the user's own MCP_THALAMUS_API_KEY."""
     return "MCP_" + re.sub(r"[^A-Za-z0-9]", "_", server).upper() + "_API_KEY"
 
 

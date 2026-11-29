@@ -1,5 +1,5 @@
 """The sidebar's item "Spine" (GET /spine), the counterpart of Spine's "Thalamus" (spine_app/thalamus.py and GET
-/thalamus in knowledge-pipeline): shown only while the config includes a spine.toml; a click asks the running Spine
+/thalamus in Spine): shown only while the config includes a spine.toml; a click asks the running Spine
 app for its start URL and sends the browser there.
 
 The contract is the call of Spine's CLI: `spine-app --url --config <spine.toml>` prints the start URL of the running

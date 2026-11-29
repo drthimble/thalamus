@@ -2,7 +2,7 @@
 
 The thalamus is the brain's relay: it routes signals to the right area and
 gates what passes, as the proxy does for memory sources. Sister icon of Spine's
-(knowledge-pipeline/icon/spine_logo.py): same 64-unit grid, bevelled edge,
+(spine/icon/spine_logo.py): same 64-unit grid, bevelled edge,
 grain, vignette and mint or 405 nm violet glow.
 
 Painterly instead of exact: the gyri are seeded meandering brush strokes (dark
