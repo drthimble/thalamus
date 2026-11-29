@@ -111,7 +111,7 @@ async def test_cards_fold_open_where_needed(make_web, login):
 
 
 async def test_a_card_per_kind(make_web, login):
-    gone = '\n[sources.gone]\nenabled = false\n'  # an override whose included source no file yields
+    gone = "\n[sources.gone]\nenabled = false\n"  # an override whose included source no file yields
     state, client = await make_web(toml=TOML + gone)
     await login(client, state)
     page = (await client.get("/sources", headers={"Accept-Language": "de"})).text
@@ -148,8 +148,10 @@ async def test_warnings_notices_and_last_error(make_web, login):
     page = (await client.get("/sources")).text
     assert state.live.last_error and "The file has an error; the last good state stays" in page
     assert page.index("facts_wiki removed (own file)") < page.index("other removed (own file)")  # newest first
+    assert "invalid TOML in " in page
     german = (await client.get("/sources", headers={"Accept-Language": "de"})).text
     assert "facts_wiki entfällt (eigene Datei)" in german
+    assert "Ungültiges TOML in " in german  # the coded error in the page's language
     assert "no connection [wikis.nope]" in page  # the warnings of the last good state
 
 
@@ -307,7 +309,7 @@ async def test_local_network_hint(make_web, login):
     state, client = await make_web(builders=builders)
     await login(client, state)
     german = _row((await client.get("/sources", headers={"Accept-Language": "de"})).text, "facts_wiki")
-    assert "Lokales Netzwerk" in german and "data-hint=\"local-network\"" in german
+    assert "Lokales Netzwerk" in german and 'data-hint="local-network"' in german
     assert lan.interpreter() in german
     english = _row((await client.get("/sources")).text, "facts_wiki")
     assert "Local Network" in english

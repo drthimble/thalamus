@@ -279,7 +279,7 @@ async def test_last_error_set_and_cleared(files, started):
     assert live.last_error is None
     files[0].write_text("[sources.alpha\n", encoding="utf-8")
     assert await live.reload() is False
-    assert live.last_error is not None and live.last_error.startswith(f"{files[0].resolve()}: ")
+    assert live.last_error is not None and live.last_error.startswith(f"invalid TOML in {files[0].resolve()}: ")
     files[0].write_text(own_file(), encoding="utf-8")
     assert await live.reload() is True
     assert live.last_error is None

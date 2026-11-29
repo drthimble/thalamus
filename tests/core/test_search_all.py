@@ -465,10 +465,20 @@ async def test_build_search_all_takes_the_searchable_sources(tmp_path):
     ("section", "semantic", "names", "needle"),
     [
         ({"purpose": "All."}, None, [], "[search_all] needs [semantic] (the common reranker)"),
-        ({"purpose": ""}, SEMANTIC, [], "[search_all]: "),  # an empty purpose is no purpose
-        ({"purpose": "All.", "rerank_texts": 0}, SEMANTIC, [], "[search_all]: "),
-        ({"purpose": "All.", "timeout": "0s"}, SEMANTIC, [], "[search_all]: "),
-        ({"purpose": "All.", "extra": 1}, SEMANTIC, [], "[search_all]: "),
+        (
+            {"purpose": ""},
+            SEMANTIC,
+            [],
+            "[search_all] purpose must be a non-empty string",
+        ),  # an empty purpose is no purpose
+        (
+            {"purpose": "All.", "rerank_texts": 0},
+            SEMANTIC,
+            [],
+            "[search_all] rerank_texts must be an integer from 1 to",
+        ),
+        ({"purpose": "All.", "timeout": "0s"}, SEMANTIC, [], "[search_all] timeout must be a duration above 0"),
+        ({"purpose": "All.", "extra": 1}, SEMANTIC, [], "[search_all]: unknown key(s): extra; valid: "),
         ({"purpose": "All."}, SEMANTIC, ["memory"], "no source may be named 'memory'"),
     ],
 )

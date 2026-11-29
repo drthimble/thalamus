@@ -36,7 +36,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from thalamus.core.config import source_kind, valid_name
+from thalamus.core.config import ConfigError, source_kind, valid_name
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
 from thalamus.core.envelope import Trust
 from thalamus.core.registry import source_models
@@ -145,7 +145,10 @@ def _current(doc: Mapping[str, Any], *keys: str) -> dict[str, Any] | None:
 
 
 def _reason(exc: Exception) -> str:
-    """The message of a refused change, without pydantic's links."""
+    """The message of a refused change: a ConfigError's text as raised (coded: shown in the page's language), any
+    other without pydantic's links."""
+    if isinstance(exc, ConfigError):
+        return exc.text
     return "\n".join(line for line in str(exc).splitlines() if "errors.pydantic.dev" not in line)
 
 

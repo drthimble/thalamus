@@ -17,8 +17,9 @@ from tomlkit.container import Container, OutOfOrderTableProxy
 from tomlkit.exceptions import TOMLKitError
 from tomlkit.items import InlineTable, String, StringType, Table, Trivia
 
-from thalamus.core.config import ConfigError, _include, _printable, load_config, parse_section
+from thalamus.core.config import ConfigError, _include, _printable, coded_error, load_config, parse_section
 from thalamus.core.include import Included
+from thalamus.core.messages import message
 from thalamus.core.registry import source_models
 from thalamus.core.resolve import resolve
 from thalamus.core.search_all import NEEDS_SEMANTIC, SearchAllConfig
@@ -114,11 +115,13 @@ def _read(path: Path) -> tomlkit.TOMLDocument:
     try:
         return tomlkit.parse(path.read_bytes().decode("utf-8"))
     except FileNotFoundError:
-        raise ConfigError(f"config file not found: {path}") from None
+        raise coded_error(message("config.not_found", path=path)) from None
+    except UnicodeDecodeError:
+        raise coded_error(message("config.not_utf8", path=path)) from None
     except OSError as exc:
-        raise ConfigError(f"cannot read config {path}: {exc.strerror}") from None
-    except (UnicodeDecodeError, TOMLKitError) as exc:
-        raise ConfigError(f"{path}: {exc}") from None
+        raise coded_error(message("config.unreadable", path=path, why=exc.strerror or type(exc).__name__)) from None
+    except TOMLKitError as exc:
+        raise coded_error(message("config.invalid_toml", path=path, why=exc)) from None
 
 
 def _write(path: Path, doc: tomlkit.TOMLDocument, probe: Callable[[Path], None] | None = None) -> None:

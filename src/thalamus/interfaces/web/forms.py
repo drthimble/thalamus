@@ -12,7 +12,7 @@ from typing import Any
 from starlette.requests import Request
 
 from thalamus.interfaces.web.language import current_language
-from thalamus.interfaces.web.render import text
+from thalamus.interfaces.web.render import core_text, text
 
 AT = "edit"  # the place of a form page's message: one form per page
 
@@ -52,7 +52,10 @@ class Form:
 
 
 def translated(request: Request, refusal: Refusal | None) -> Refusal | None:
-    """`refusal` with its message in the request's language; a core message stays as it is."""
-    if refusal is None or refusal.core:
+    """`refusal` with its message in the request's language; a core message stays as it is, unless it is coded
+    (core_text)."""
+    if refusal is None:
         return refusal
+    if refusal.core:
+        return replace(refusal, message=core_text(current_language(request), refusal.message))
     return replace(refusal, message=text(current_language(request), refusal.message, **refusal.params))
