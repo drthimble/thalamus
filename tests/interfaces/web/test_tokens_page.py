@@ -114,7 +114,8 @@ async def test_delete_token(web, login, post):
     state, client = await _open(web, login)
     state.db.add_token("me", "laptop", "claude_code", None)
     r = await post(client, "/access/me/laptop/delete")
-    assert r.status_code == 303 and r.headers["location"] == "/access?deleted=1#tokens-claude_code"
+    assert r.headers["location"] == "/access?deleted=1&open=tokens-claude_code#tokens-claude_code"  # its card, open
+    assert r.status_code == 303
     assert state.db.tokens() == []
     page = await client.get("/access?deleted=1")
     assert "Token deleted." in page.text
@@ -236,3 +237,17 @@ async def test_delete_from_the_users_page_comes_back_to_it(web, login, post):
     assert state.db.tokens() == []
     page = (await client.get("/users/user/me?deleted=1")).text
     assert "Token deleted." in page and "No tokens yet." in page
+
+
+FOLD = r'<section class="card" id="(tokens-[a-z_]+)" data-card="[^"]+"><details class="fold"( open)?>'
+
+
+async def test_cards_fold_open_where_needed(web, login, post):
+    state, client = await _open(web, login)
+    assert all(not opened for _, opened in re.findall(FOLD, (await client.get("/access")).text))  # all folded
+    page = (await client.get("/access?open=tokens-hermes")).text
+    assert dict(re.findall(FOLD, page))["tokens-hermes"] == " open"
+    r = await post(client, "/access/new", {"kind": "claude_desktop", "user": "me", "name": "laptop"})
+    assert [card for card, opened in re.findall(FOLD, r.text) if opened] == ["tokens-claude_desktop"]  # the new one
+    r = await post(client, "/access/new", {"kind": "other", "user": "nobody", "name": "x"})
+    assert [card for card, opened in re.findall(FOLD, r.text) if opened] == ["tokens-other"]  # the refused form

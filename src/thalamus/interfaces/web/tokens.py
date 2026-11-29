@@ -113,13 +113,17 @@ def _page(
     created: dict[str, Any] | None = None,
 ) -> Response:
     """The page: the token just made on top (`created`), then per kind a card with its tokens and its form
-    (`refused` in place of its kind's, unfolded)."""
+    (`refused` in place of its kind's, unfolded). The cards fold as Spine's; open are the one of a refused form, of
+    the token just made, and those `?open=` names (back from "Delete")."""
     db = web_state(request).db
     users = [user.name for user in db.users()]
     forms = []
+    opened = set(request.query_params.getlist("open"))
     for form_data in (_form_of(users, kind) for kind in KINDS):
         form = refused if refused is not None and refused.at == form_data["at"] else None
         forms.append((form_data, form or Form(form_data["values"], at=form_data["at"])))
+        if form is not None or (created is not None and created["kind"] == form_data["kind"]):
+            opened.add(f"tokens-{form_data['kind']}")
     return render(
         request,
         "tokens.html",
@@ -130,6 +134,7 @@ def _page(
         deleted=request.query_params.get("deleted") == "1",
         forms=forms,
         refused=refused.at if refused is not None else "",
+        opened=opened,
         created=created,
     )
 
@@ -171,7 +176,9 @@ async def create(request: Request) -> Response:
     shown = snippets(
         kind, name=server.name, port=state.port, token=token, everywhere=everywhere, host=server.public_host
     )
-    return _page(request, headers=NO_STORE, created={"user": user, "name": name, "token": token, "snippets": shown})
+    return _page(
+        request, headers=NO_STORE, created={"user": user, "name": name, "kind": kind, "token": token, "snippets": shown}
+    )
 
 
 def _refused(request: Request, form_data: dict[str, Any], refusal: Refusal, inputs: Mapping[str, str]) -> Response:
@@ -191,7 +198,9 @@ async def delete(request: Request) -> Response:
         state.db.delete_token(user, name)
     if back == "user":
         return RedirectResponse(f"/users/user/{quote(user)}?deleted=1#tokens", status_code=303)
-    return RedirectResponse(f"/access?deleted=1#tokens-{kinds[0]}" if kinds else "/access?deleted=1", status_code=303)
+    return RedirectResponse(
+        f"/access?deleted=1&open=tokens-{kinds[0]}#tokens-{kinds[0]}" if kinds else "/access?deleted=1", status_code=303
+    )
 
 
 routes = [

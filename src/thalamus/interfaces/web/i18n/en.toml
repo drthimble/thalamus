@@ -146,6 +146,7 @@ other = "{count} connections"
 
 # [semantic], [search_all] and [server]: their cards; the first two have forms, [server] is changed by hand.
 [sources.settings]
+set = "set up"
 unset = "not set up"
 set_up = "Set up"
 

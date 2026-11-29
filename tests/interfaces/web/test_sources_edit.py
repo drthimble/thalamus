@@ -82,12 +82,12 @@ async def test_create_connection_and_source(make_web, login, post):
     assert 'action="/sources/connection/wikis/new#new-connection-wikis"' in form
     assert '<option value="forgejo" selected>Forgejo</option><option value="gitlab">GitLab</option>' in form
     r = await post(client, "/sources/connection/wikis/new", NEW_WIKI)
-    assert r.status_code == 303 and r.headers["location"] == "/sources/connections?saved=1#connection-wikis-team2"
+    assert r.status_code == 303 and r.headers["location"] == "/sources/connections?saved=1&open=connection-wikis-team2#connection-wikis-team2"
     form = fold_of((await client.get("/sources")).text, "new-source-wiki")
     assert '<option value="team2"' in form and 'name="adv.pull_ttl"' in form
     source = {"new": "1", "kind": "wiki", "name": "team2_wiki", "connection": "team2", "purpose": "Team wiki."}
     r = await post(client, "/sources/source/new", {**source, "trust": "", "enabled": "true", "mode": "read"})
-    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-team2_wiki"
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-team2_wiki#source-team2_wiki"
     doc = _doc(state)
     team2 = {"web_url": "https://g.x/a/team2", "forge": "forgejo"}
     assert doc["wikis"]["team2"] == team2
@@ -152,7 +152,7 @@ async def test_probe_refusal_shows_message_and_inputs(make_web, login, post):
 async def test_valid_but_harsh_value_is_written(make_web, login, post):
     state, client, path = await _open(make_web, login)
     r = await post(client, "/sources/source/hs", {**HS, "adv.timeout": "1s", "adv.explore.timeout": "90s"})
-    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-hs"
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-hs#source-hs"
     hs = _doc(state)["sources"]["hs"]
     assert hs["timeout"] == "1s" and "explore" not in hs  # 90s is the default: no key
 
@@ -217,7 +217,7 @@ async def test_override_included_source(make_web, login, post):
     assert "as included: conversational" in fold_of((await client.get("/sources")).text, "source-team")
     data = {"trust": "curated", "purpose": default, "enabled": "true", "token_mode": "none"}
     r = await post(client, "/sources/override/team", data)
-    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-team"
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-team#source-team"
     assert _doc(state)["sources"]["team"] == {"trust": "curated"}  # the default purpose is left out
     assert (path.parent / "spine.toml").read_bytes() == spine
     assert state.live.current.sources["team"].trust is Trust.CURATED
@@ -243,7 +243,7 @@ async def test_delete_override_returns_to_the_included_source(make_web, login, p
     form = fold_of((await client.get("/sources")).text, "source-team")
     assert 'action="/sources/override/team/delete#source-team"' in form
     r = await post(client, "/sources/override/team/delete")
-    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1"
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-team#source-team"
     assert "team" not in _doc(state)["sources"] and (path.parent / "spine.toml").read_bytes() == spine
     assert state.live.current.sources["team"].trust is Trust.CONVERSATIONAL  # the included trust again
     form = fold_of((await client.get("/sources")).text, "source-team")
@@ -268,7 +268,7 @@ async def test_reset_advanced_field_removes_key(make_web, login, post):
     assert 'form="source-hs-reset" name="reset" value="explore.timeout"' in form
     assert 'value="30s"' in form and "Default: 1m" in form
     r = await post(client, "/sources/source/hs", {"reset": "explore.timeout"})
-    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1#source-hs"  # the row: every browser
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-hs#source-hs"  # the row: every browser
     hs = _doc(state)["sources"]["hs"]
     assert "explore" not in hs and hs["timeout"] == "5s" and hs["purpose"] == "Memory."
     r = await post(client, "/sources/source/hs", {"reset": "purpose"})
@@ -278,7 +278,7 @@ async def test_reset_advanced_field_removes_key(make_web, login, post):
 async def test_delete_own_source(make_web, login, post):
     state, client, path = await _open(make_web, login)
     r = await post(client, "/sources/source/facts_wiki/delete")
-    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1"
+    assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=new-source-wiki#sources-wiki"
     assert "facts_wiki" not in _doc(state)["sources"] and "facts_wiki" not in state.live.current.sources
     assert 'data-entry="source-facts_wiki"' not in (await client.get("/sources")).text
 
@@ -530,7 +530,7 @@ async def test_refused_edit_unfolds_only_its_form(make_web, login, post):
 async def test_saved_connection_returns_to_connections_tab(make_web, login, post):
     state, client, _ = await _open(make_web, login)
     r = await post(client, "/sources/connection/wikis/new", NEW_WIKI)
-    assert r.status_code == 303 and r.headers["location"] == "/sources/connections?saved=1#connection-wikis-team2"
+    assert r.status_code == 303 and r.headers["location"] == "/sources/connections?saved=1&open=connection-wikis-team2#connection-wikis-team2"
 
 
 async def test_source_without_connection_points_to_connections(make_web, login):
