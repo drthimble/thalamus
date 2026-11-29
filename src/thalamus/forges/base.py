@@ -19,7 +19,7 @@ ForgeName = Literal["forgejo", "gitlab", "github"]
 # As in Spine: the host is a name or an IPv6 address in [], with an optional port; names use the characters the
 # forges allow ([0-9], not \d, which takes any Unicode digit).
 HOST = r"(?:[A-Za-z0-9.-]+|\[[0-9A-Fa-f:]+\])(?::[0-9]+)?"
-NAME = r"[A-Za-z0-9_.-]+"
+NAME_PART = r"[A-Za-z0-9_.-]+"
 
 ADMIN_WARNING = "the token's user has admin rights on the repository; use a bot user without admin"
 CANNOT_PUSH = "the token's user cannot push to the repository"

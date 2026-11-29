@@ -11,11 +11,11 @@ from urllib.parse import quote
 import httpx2
 
 from thalamus.core.source import SourceError
-from thalamus.forges.base import HOST, NAME, TIMEOUT, bad_address, client, describe, rights, unusable
+from thalamus.forges.base import HOST, NAME_PART, TIMEOUT, bad_address, client, describe, rights, unusable
 
 log = logging.getLogger(__name__)
 
-_URL = re.compile(rf"(https?)://({HOST})/({NAME}(?:/{NAME})+)")  # group[/subgroup…]/project
+_URL = re.compile(rf"(https?)://({HOST})/({NAME_PART}(?:/{NAME_PART})+)")  # group[/subgroup…]/project
 # GitLab's roles: from Developer a member may push to an unprotected branch (as in Spine), from Maintainer it may
 # change the project's settings and protections.
 _DEVELOPER = 30

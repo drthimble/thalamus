@@ -10,11 +10,11 @@ import re
 import httpx2
 
 from thalamus.core.source import SourceError
-from thalamus.forges.base import HOST, NAME, TIMEOUT, bad_address, client, describe, rights, unusable
+from thalamus.forges.base import HOST, NAME_PART, TIMEOUT, bad_address, client, describe, rights, unusable
 
 log = logging.getLogger(__name__)
 
-_URL = re.compile(rf"(https?)://({HOST})/({NAME})/({NAME})")  # exactly owner/repo
+_URL = re.compile(rf"(https?)://({HOST})/({NAME_PART})/({NAME_PART})")  # exactly owner/repo
 
 
 class ForgejoForge:
