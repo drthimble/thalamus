@@ -33,12 +33,12 @@ def by_name(resolved):
 
 def test_purpose_templates_verbatim():
     assert WIKI_PURPOSE == (
-        "Wiki {name}, maintained by the knowledge pipeline: LLM summaries of the user's AI chats, organized by "
+        "Wiki {name}, maintained by Spine: LLM summaries of the user's AI chats, organized by "
         "topic, plus the chat files. {description} Conversational: a summary can be wrong or dated, and `updated` "
         "is the date of the newest source chat, not of a review. On conflict, curated sources win."
     )
     assert HINDSIGHT_PURPOSE == (
-        "Hindsight memory bank {bank}, filled by the knowledge pipeline from the user's AI chats: past decisions, "
+        "Hindsight memory bank {bank}, filled by Spine from the user's AI chats: past decisions, "
         "discussions, experience. Experience, not current truth: cross-check hard facts in a curated source. "
         "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis."
     )
@@ -75,7 +75,7 @@ def test_derived_bank_named_after_the_bank(tmp_path):
     spec, = resolve(cfg, [inc]).specs
     assert (spec.name, spec.kind, spec.origin) == ("knowledge", "hindsight", tmp_path / "spine.toml")
     assert spec.section["url"] == "http://h:8888/mcp/knowledge/" and spec.section["trust"] == "conversational"
-    assert spec.section["purpose"].startswith("Hindsight memory bank knowledge, filled by the knowledge pipeline")
+    assert spec.section["purpose"].startswith("Hindsight memory bank knowledge, filled by Spine")
     assert "knowledge_explore" in spec.section["purpose"]
     assert "bank" not in spec.section and "hindsight" not in spec.section
 

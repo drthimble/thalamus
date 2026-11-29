@@ -7,7 +7,7 @@ glows: an open, flat arc (the skull), a stroke down (the spinal cord) and the th
 Mint (default) or violet (405 nm), like the night logo, but more saturated so that it carries on
 white.
 
-Sister icons, drawn by the same rules: Spine (knowledge-pipeline/icon/spine_day.py), Dr.Thimble
+Sister icons, drawn by the same rules: Spine (spine/icon/spine_day.py), Dr.Thimble
 (drthimble/icon/drthimble_day.py) and Colliculus (drthimble/icon/colliculus/colliculus_day.py).
 
     python3 icon/thalamus_day.py                                    # the app's copy (mint)

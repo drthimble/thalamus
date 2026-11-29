@@ -45,7 +45,7 @@ class WikiSchema(StrictModel):
     frontmatter: dict[str, Any] = {}  # JSON Schema (Draft 2020-12) for every page
     types: dict[str, TypeRule] = {}
     anchors: Literal["forgejo", "gitlab"] = "forgejo"  # how the forge builds heading anchors (LINK)
-    managed_by: Literal["spine"] | None = None  # the knowledge-pipeline (Spine) writes this wiki
+    managed_by: Literal["spine"] | None = None  # Spine writes this wiki
 
     def type_for(self, path: str) -> str | None:
         """The type with the most specific matching glob: most literal characters, then the longer glob."""
