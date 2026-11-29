@@ -99,11 +99,12 @@
 {%- else %}{{ key }} = {{ value }}{% endif %}
 {%- endmacro %}
 
-{# The card of [semantic] or [search_all] (a FileSection): "not set up", or its settings, its form
-   folded under "Edit" or "Set up", and its help. #}
+{# The card of [semantic] or [search_all] (a FileSection): its help first (whether it is needed, and
+   what it needs), then "not set up" or its settings, and its form folded under "Edit" or "Set up". #}
 {% macro file_card(section, title, help) -%}
 {% set at = "settings-" ~ section.name %}
 {% call fold(title, open=at in opened, card=section.name, id=at, state=t("sources.settings.set") if section.present else t("sources.settings.unset")) %}
+<div class="help top" data-help><p>{{ help }}</p></div>
 <div class="row" data-section="{{ section.name }}">
   <div class="grow">
     <div class="t"><code>[{{ section.name }}]</code>{% if not section.present %}<span class="chip" data-chip>{{ t("sources.settings.unset") }}</span>{% endif %}</div>
@@ -118,7 +119,6 @@
   {% if section.name == "semantic" and section.present %}<div class="acts">{{ check_button("/check/semantic", tab_urls[tab]) }}</div>{% endif %}
 </div>
 {{ edit("settings-" ~ section.name, none if section.present else t("sources.settings.set_up")) }}
-<div class="help" data-help><p>{{ help }}</p></div>
 {% endcall %}
 {%- endmacro %}
 

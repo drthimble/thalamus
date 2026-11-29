@@ -36,3 +36,5 @@ table.list td:first-child:not([colspan]){white-space:nowrap}
 /* What a failed start of Spine wrote (overview's card Companion apps): wrapped in its box, as an output box. */
 /* as base.css's .help pre */
 .tail{margin:6px 0 0;padding:8px 10px;background:var(--soft);border:1px solid var(--line2);border-radius:6px;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+/* The help of a settings card ([semantic], [search_all]) stands first, under the card head: it says whether one needs it. */
+.help.top{padding-top:6px}
