@@ -37,7 +37,7 @@ def test_github_is_registered():
     ("web_url", "api"),
     [
         ("https://github.com/o/r", "https://api.github.com/repos/o/r"),
-        ("http://github.com/o/r", "https://api.github.com/repos/o/r"),
+        ("http://ghe.example/o/r", "http://ghe.example/api/v3/repos/o/r"),
         ("https://ghe.example/o/r", "https://ghe.example/api/v3/repos/o/r"),
         ("http://github.com:8080/o/r", "http://github.com:8080/api/v3/repos/o/r"),
         ("https://[::1]:3000/o/r.x", "https://[::1]:3000/api/v3/repos/o/r.x"),
@@ -57,6 +57,7 @@ def test_github_api_url(web_url, api):
         "https://tok@github.com/o/r",
         "https://github.com/../r",
         "ftp://github.com/o/r",
+        "http://github.com/o/r",
     ],
 )
 def test_github_rejects_other_addresses(bad):

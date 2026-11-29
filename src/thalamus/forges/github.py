@@ -26,14 +26,17 @@ class GitHubForge:
 
     @staticmethod
     def api_of(web_url: str) -> str:
-        """github.com (no port) has its API on api.github.com, over https always; any other host is a GitHub
-        Enterprise Server with its API below /api/v3."""
+        """github.com (no port) has its API on api.github.com and takes https only (over http git would send the
+        token in clear, and the redirect fails it); any other host is a GitHub Enterprise Server with its API below
+        /api/v3."""
         match = _URL.fullmatch(web_url)
         # "." and ".." would make the API address climb out of /repos/.
         if match is None or match.group(4).endswith(".git") or {match.group(3), match.group(4)} & {".", ".."}:
             raise bad_address("repository's address http(s)://host/owner/repo")
         scheme, host, owner, repo = match.groups()
         if host.lower() == "github.com":
+            if scheme != "https":
+                raise ValueError("web_url on github.com must start with https://")
             return f"https://api.github.com/repos/{owner}/{repo}"
         return f"{scheme}://{host}/api/v3/repos/{owner}/{repo}"
 
