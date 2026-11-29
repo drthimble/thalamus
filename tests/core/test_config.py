@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import pytest
 
 from thalamus.core.config import (
@@ -266,6 +268,14 @@ def test_search_all_section_is_kept_raw_and_optional(tmp_path):
     assert load_config(write(tmp_path, ""), env={}).search_all is None
 
 
+def test_unlock_is_optional_and_hidden(tmp_path):
+    # A top-level list of hidden options; none unless named.
+    assert load_config(write(tmp_path, ""), env={}).unlock == frozenset()
+    cfg = load_config(write(tmp_path, 'unlock = ["unsupported", "experimental"]\n[server]\nport = 8001\n'), env={})
+    assert cfg.unlock == frozenset({"unsupported", "experimental"}) and cfg.server.port == 8001
+    assert "unlock" not in (Path(__file__).parents[2] / "config.example.toml").read_text(encoding="utf-8")
+
+
 def test_missing_file(tmp_path):
     with pytest.raises(ConfigError) as exc:
         load_config(tmp_path / "nope.toml", env={})
@@ -296,6 +306,8 @@ def test_missing_file(tmp_path):
         ("semantic = 5", "[semantic] must be a table"),
         ("search_all = 5", "[search_all] must be a table"),
         ("[tei]\nembed_url = 'http://e:1'", "unknown top-level sections: ['tei']"),  # the old section name
+        ("unlock = 'unsupported'", "unlock must be a list of 'unsupported', 'experimental'"),
+        ("unlock = ['expert']", "unlock must be a list of"),
     ],
 )
 def test_invalid_configs(tmp_path, text, needle):
