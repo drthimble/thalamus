@@ -26,7 +26,13 @@ _UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
 NAME_RULE = "start with a lowercase letter, then lowercase letters, digits or '_', at most 40 characters"
-_TOP_LEVEL = {"include", "server", "wikis", "hindsight", "lightrag", "sources", "clients", "semantic", "search_all"}
+_SECTIONS = {"server", "wikis", "hindsight", "lightrag", "sources", "clients", "semantic", "search_all"}
+_TOP_LEVEL = _SECTIONS | {"include", "unlock"}
+# The hidden options a top-level `unlock` list may name; the app offers an option of one only once it is named. The key
+# is left out of config.example.toml and the docs, so only who knows of it sets it: hidden is all it is, not a lock.
+# "unsupported" offers what works but is kept up by nobody, "experimental" what is not done yet. Spine has the same in
+# its spine.toml ([app] unlock). No option is hidden yet.
+UNLOCKS = ("unsupported", "experimental")
 # What a source section without a connection key may set: it overrides an included source (spec §5.3).
 OVERRIDE_KEYS = {"trust", "purpose", "enabled", "token_env", "token_file"}
 ALL = "@all"  # every source, also those to come
@@ -139,6 +145,7 @@ class AppConfig:
     skipped_clients: tuple[str, ...] = ()  # names of the file's [clients.*] that clients=False passed over
     semantic: dict[str, Any] | None = None  # raw [semantic] section; core.semantic validates it
     search_all: dict[str, Any] | None = None  # raw [search_all] section; core.search_all validates it
+    unlock: frozenset[str] = frozenset()  # the hidden options the app offers too (UNLOCKS)
 
 
 def _table(value: Any, where: str) -> dict[str, Any]:
@@ -169,6 +176,12 @@ def _include(value: Any, base: Path) -> tuple[Path, ...]:
         return tuple((base / Path(entry).expanduser()).resolve() for entry in value)
     except RuntimeError:  # `~user` unknown, or no home directory; the value is not named
         raise ConfigError("include: cannot expand ~") from None
+
+
+def _unlock(value: Any) -> frozenset[str]:
+    if not isinstance(value, list) or not all(isinstance(entry, str) and entry in UNLOCKS for entry in value):
+        raise ConfigError(f"unlock must be a list of {', '.join(repr(u) for u in UNLOCKS)}")
+    return frozenset(value)
 
 
 def _connections(raw: Mapping[str, Any]) -> dict[str, dict[str, dict[str, Any]]]:
@@ -228,6 +241,7 @@ def load_config(
         raise ConfigError(f"unknown top-level sections: {sorted(unknown)}")
     server = parse_section(ServerConfig, raw.get("server", {}), "[server]")
     include = _include(raw.get("include", []), path.parent)
+    unlock = _unlock(raw.get("unlock", []))
     connections = _connections(raw)
     sources = _table(raw.get("sources", {}), "[sources]")
     for name, section in sources.items():
@@ -257,6 +271,7 @@ def load_config(
         skipped_clients=tuple(skipped) if isinstance(skipped, dict) else (),
         semantic=semantic,
         search_all=search_all,
+        unlock=unlock,
     )
 
 
