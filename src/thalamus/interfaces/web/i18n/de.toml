@@ -298,16 +298,24 @@ claude_desktop = "Claude Desktop anbinden"
 hermes = "Hermes Agent anbinden"
 other = "Anderen Client anbinden"
 
+# Die Tokens stehen in einer Karte pro Client, wie Spines Ziele; dies sind ihre Titel.
+[tokens.card]
+claude_code = "Claude Code"
+claude_desktop = "Claude Desktop"
+hermes = "Hermes Agent"
+other = "Andere Clients"
+
 [tokens.kind]
 claude_code = "Claude Code"
 claude_desktop = "Claude Desktop"
 hermes = "Hermes Agent"
 other = "anderer"
 
+# In einer Karte steht das zuletzt benutzte Token oben, ein nie benutztes unten.
 [tokens.list]
-title = "Tokens"
-help = "Ein Token hat die Rechte seines Nutzers. Löschen sperrt es: Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
-none = "Noch keine Tokens."
+help = "Ein Token hat die Rechte seines Nutzers. In jeder Karte steht das zuletzt benutzte oben, ein nie benutztes unten. Löschen sperrt es: Ein Client, der es benutzt, wird ab seiner nächsten Anfrage abgewiesen."
+none = "Noch keine Tokens für {kind}."
+state_none = "keine"
 user = "Nutzer"
 name = "Name"
 kind = "Client"
@@ -317,6 +325,14 @@ created = "Erstellt"
 last_used = "Zuletzt benutzt"
 never = "nie"
 delete = "Löschen"
+
+[tokens.list.count]
+one = "{count} Token"
+other = "{count} Tokens"
+
+[tokens.list.unused]
+one = "{count} nie benutzt"
+other = "{count} nie benutzt"
 
 # Das Formular, das ein Token erzeugt (tokens.html), eines je Client.
 [tokens.new]
@@ -414,6 +430,11 @@ groups = "Gruppen"
 no_groups = "Noch keine Gruppen: lege eine im Tab Gruppen an."
 delete = "Nutzer löschen"
 delete_help = "Seine Tokens gehen mit: Ein Client, der eines nutzt, wird ab seiner nächsten Anfrage abgewiesen."
+# Die Karte seiner Tokens auf der Seite eines Nutzers; neue entstehen auf der Seite Zugänge.
+tokens = "Tokens"
+no_tokens = "Noch keine Tokens."
+tokens_help = "Jedes Token hat die Rechte dieses Nutzers; das zuletzt benutzte steht oben. Ein neues Token entsteht auf der Seite Zugänge, beim Client, den es anbindet."
+tokens_link = "Zu den Zugängen"
 
 [users.group]
 title = "Gruppe {name}"

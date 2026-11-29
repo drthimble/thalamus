@@ -1,6 +1,7 @@
-"""The page "Access" (GET /access): every user's tokens, with "Delete", and under them per client (Claude Code, Claude
-Desktop, Hermes Agent, another) the form that makes one, folded under "Connect …" (user, name and `wait`, each with
-its default; new_form).
+"""The page "Access" (GET /access): a card per client (Claude Code, Claude Desktop, Hermes Agent, another), as Spine's
+sinks: its tokens of every user, the most recently used first (by_last_use), each with "Delete", and under them the
+form that makes one, folded under "Connect …" (user, name and `wait`, each with its default; new_form). The page
+Users shows a user's tokens on its own page (users.py), sorted the same way.
 
 A new token is shown once, on top of the page that answers its form (POST /access/new, `Cache-Control: no-store`), with
 the snippets that connect the client (snippets); the page lists only user, name, kind, `wait` and its times. The token
@@ -16,6 +17,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from typing import Any
+from urllib.parse import quote
 
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -55,9 +57,16 @@ def _view(row: TokenRow) -> TokenView:
 # --- the data of the page and its forms (no request; the template makes the texts) ---
 
 
-def token_rows(db: UserDb) -> list[TokenView]:
-    """Every user's tokens, by user and name."""
-    return [_view(row) for row in db.tokens()]
+def by_last_use(rows: list[TokenView]) -> list[TokenView]:
+    """The most recently used first, those never used last; at the same time by user and name. A token unused for
+    long sinks to the bottom of its card, where one looks for the ones to delete."""
+    ordered = sorted(rows, key=lambda row: (row.user, row.name))
+    return sorted(ordered, key=lambda row: row.last_used, reverse=True)  # stable; "" (never) sorts last
+
+
+def token_rows(db: UserDb, user: str | None = None) -> list[TokenView]:
+    """Every user's tokens (or `user`'s), the most recently used first (by_last_use)."""
+    return by_last_use([_view(row) for row in db.tokens() if user is None or row.user == user])
 
 
 def new_form(db: UserDb, kind: str) -> dict[str, Any] | None:
@@ -103,8 +112,8 @@ def _page(
     refused: Form | None = None,
     created: dict[str, Any] | None = None,
 ) -> Response:
-    """The page: the token just made on top (`created`), the list, and per kind its form (`refused` in place of its
-    kind's, unfolded)."""
+    """The page: the token just made on top (`created`), then per kind a card with its tokens and its form
+    (`refused` in place of its kind's, unfolded)."""
     db = web_state(request).db
     users = [user.name for user in db.users()]
     forms = []
@@ -173,10 +182,16 @@ def _refused(request: Request, form_data: dict[str, Any], refusal: Refusal, inpu
 
 
 async def delete(request: Request) -> Response:
+    """Delete the token and go back to its card, or, from a user's page (the field `back` = "user"), to that page."""
     state = web_state(request)
+    user, name = request.path_params["user"], request.path_params["name"]
+    back = (await request.form()).get("back")
     async with state.edit_lock:
-        state.db.delete_token(request.path_params["user"], request.path_params["name"])
-    return RedirectResponse("/access?deleted=1#tokens", status_code=303)
+        kinds = [row.kind for row in state.db.tokens() if row.user == user and row.name == name]
+        state.db.delete_token(user, name)
+    if back == "user":
+        return RedirectResponse(f"/users/user/{quote(user)}?deleted=1#tokens", status_code=303)
+    return RedirectResponse(f"/access?deleted=1#tokens-{kinds[0]}" if kinds else "/access?deleted=1", status_code=303)
 
 
 routes = [

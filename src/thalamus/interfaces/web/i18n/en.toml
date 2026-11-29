@@ -298,16 +298,24 @@ claude_desktop = "Connect Claude Desktop"
 hermes = "Connect Hermes Agent"
 other = "Connect another client"
 
+# The tokens stand in a card per client, as Spine's sinks; these are their titles.
+[tokens.card]
+claude_code = "Claude Code"
+claude_desktop = "Claude Desktop"
+hermes = "Hermes Agent"
+other = "Other clients"
+
 [tokens.kind]
 claude_code = "Claude Code"
 claude_desktop = "Claude Desktop"
 hermes = "Hermes Agent"
 other = "other"
 
+# In a card the most recently used token stands on top, one never used at the bottom.
 [tokens.list]
-title = "Tokens"
-help = "A token has its user's rights. Deleting it locks it: a client that uses it is refused from its next request."
-none = "No tokens yet."
+help = "A token has its user's rights. In each card the most recently used stands on top, one never used at the bottom. Deleting it locks it: a client that uses it is refused from its next request."
+none = "No tokens for {kind} yet."
+state_none = "none"
 user = "User"
 name = "Name"
 kind = "Client"
@@ -317,6 +325,14 @@ created = "Created"
 last_used = "Last used"
 never = "never"
 delete = "Delete"
+
+[tokens.list.count]
+one = "{count} token"
+other = "{count} tokens"
+
+[tokens.list.unused]
+one = "{count} never used"
+other = "{count} never used"
 
 # The form that makes a token (tokens.html), one per client.
 [tokens.new]
@@ -414,6 +430,11 @@ groups = "Groups"
 no_groups = "No groups yet: create one on the tab Groups."
 delete = "Delete user"
 delete_help = "Its tokens go with it: a client that uses one is refused from its next request."
+# The card of its tokens on a user's page; new ones are made on the page Access.
+tokens = "Tokens"
+no_tokens = "No tokens yet."
+tokens_help = "Each token has this user's rights; the most recently used stands on top. A new token is made on the page Access, at the client it connects."
+tokens_link = "To Access"
 
 [users.group]
 title = "Group {name}"
