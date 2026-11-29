@@ -73,7 +73,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - [ ] `main` of the agent wiki (`direct_write`): push allowed for the bot, no force push, no deletion.
 **GitLab and GitHub**
 - [ ] The same rules: wiki repos private, one token per wiki connection of a user (or bot) without admin rights.
-      GitLab: a project token or a member with the role Developer, scopes `read_repository` (read) or `api` and
+      GitLab: a project token or a member with the role Developer, with `read_repository` (read) or `api` and
       `write_repository` (write); Maintainer and Owner count as admin. GitHub: a fine-grained token limited to the
       wiki repository, Contents: Read (read) or Read and write plus Pull requests: Read and write (write); the owner
       of a personal repository is always admin, so the warning stays until the agent gets an account of its own.
