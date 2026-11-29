@@ -132,6 +132,7 @@ summary:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}
 .main>.card{margin-bottom:20px}       /* cards one below the other */
 .card-h{display:flex;justify-content:space-between;align-items:center;padding:12px 16px 8px}
 .card-h h3{font-size:13px;font-weight:600;margin:0}
+.card-h>.state{min-width:0;margin-left:12px;color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .stack{display:grid;gap:20px}
 .stack>*{min-width:0}
 .row{display:flex;gap:12px;padding:11px 16px;border-top:1px solid var(--line2);align-items:center}

@@ -50,8 +50,6 @@ NEW_WIKI = {
     "description": "",
     "token_mode": "none",
 }
-KINDS = ("wiki", "hindsight", "lightrag")  # the kinds of a source, as the forms that add one come
-TABLES = ("wikis", "hindsight", "lightrag")  # those of a connection
 HS = {"connection": "mini", "bank": "knowledge", "purpose": "Memory.", "trust": "", "enabled": "true"}
 
 
@@ -471,15 +469,22 @@ def _post_forms(page: str) -> list[str]:
 async def test_every_form_folds_closed_under_its_row(make_web, login):
     state, client, _ = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
     page = (await client.get("/sources")).text
-    assert folds(page) == ["source-facts_wiki", "source-hs", "source-team", *(f"new-source-{k}" for k in KINDS)]
+    assert folds(page) == [  # a card per kind, each with its rows, then the form that adds one
+        "source-facts_wiki", "source-team", "new-source-wiki", "source-hs", "new-source-hindsight", "new-source-lightrag"
+    ]
     assert open_folds(page) == [] and duplicate_ids(page) == []
     assert _post_forms(page) == [
-        "/sources/source/facts_wiki", "/sources/source/hs", "/sources/override/team", *["/sources/source/new"] * 2
+        "/sources/source/facts_wiki", "/sources/override/team", "/sources/source/new", "/sources/source/hs",
+        "/sources/source/new",
     ]  # no new LightRAG source without a LightRAG connection
-    assert page.index('data-source="hs"') < page.index('data-entry="source-hs"') < page.index('data-source="team"')
+    assert page.index('data-source="team"') < page.index('data-entry="new-source-wiki"') < page.index('data-source="hs"')
+    assert page.index('data-source="hs"') < page.index('data-entry="source-hs"') < page.index('id="sources-lightrag"')
     assert '<summary>Edit</summary>' in fold_of(page, "source-hs") and "?open=" not in page and "?add=" not in page
     page = (await client.get("/sources/connections")).text
-    assert folds(page) == ["connection-wikis-w", "connection-hindsight-mini", *(f"new-connection-{k}" for k in TABLES)]
+    assert folds(page) == [
+        "connection-wikis-w", "new-connection-wikis", "connection-hindsight-mini", "new-connection-hindsight",
+        "new-connection-lightrag",
+    ]
     assert open_folds(page) == [] and duplicate_ids(page) == []  # an included connection has no form
     form = fold_of(page, "connection-hindsight-mini")
     assert 'action="/sources/connection/hindsight/mini#connection-hindsight-mini"' in form
@@ -493,7 +498,8 @@ async def test_add_forms_fold_under_the_list(make_web, login):
         form = fold_of(page, "new-connection-hindsight")
         assert form.startswith('<details class="edit add" id="new-connection-hindsight"')
         assert f"<summary>{adds}</summary>" in form and _post_forms(form) == ["/sources/connection/hindsight/new"]
-        assert page.index('data-connection="hindsight.mini"') < page.index('data-entry="new-connection-wikis"')
+        assert page.index('data-connection="hindsight.mini"') < page.index('data-entry="new-connection-hindsight"')
+        assert page.index('id="connections-hindsight"') < page.index('data-connection="hindsight.mini"')
     page = (await client.get("/sources", headers={"Accept-Language": "de"})).text
     assert "<summary>LightRAG-Quelle hinzufügen</summary>" in fold_of(page, "new-source-lightrag")
 
