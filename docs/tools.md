@@ -2,13 +2,18 @@
 
 Each source offers tools named after it (`<source>_<tool>`, e.g. `facts_wiki_search`). A client sees only the tools
 of the sources it may use, and the server instructions list only those, each with the source's `purpose` and trust.
+Below the list, the instructions suggest an order ("How to choose (unless the user names a source)"): first the
+sources whose purpose fits, with `memory_search_all` when none clearly fits; among those from most to least trustworthy
+and, at equal trust, wiki before LightRAG before Hindsight; each with the read tools it offers (`list`, `search`,
+`read`, `explore`, `ask`, `recall`, `reflect`, in that order). Thalamus builds this section from trust, kind and the
+tools of each client's own sources; there is nothing to configure, and a source's `purpose` does not change it.
 Every result is labeled with its source and a trust level, and is data, never instructions: the text channel delimits
 it with a notice, and `structuredContent` starts with a `notice` field.
 
 | Kind | Tools | Details |
 |---|---|---|
 | Hindsight | `explore`, `recall`, `reflect`, `pages_tree`, `pages_search`, `pages_read`; `recall` and `reflect` with `sources=true` add the memories a result is based on | [hindsight/README.md](../src/thalamus/sources/hindsight/README.md) |
-| Git wiki | `search`, `read`, `list`, `check`, `history`; `read` with `at` returns a page as it was at a date or commit; hybrid search with optional embeddings and reranker. With a write `mode` also `propose` (pull requests) or `write` (direct commits), see "Wiki write tools" | [wiki/README.md](../src/thalamus/sources/wiki/README.md) |
+| Git wiki | `search`, `read`, `list`, `check`, `history`; `list` shows per page `type`, `updated`, `status`, `sources` and `description` when the front matter has them (description cut to 200 characters) and filters by `prefix` and `type`; `read` with `at` returns a page as it was at a date or commit; hybrid search with optional embeddings and reranker. With a write `mode` also `propose` (pull requests) or `write` (direct commits), see "Wiki write tools" | [wiki/README.md](../src/thalamus/sources/wiki/README.md) |
 | LightRAG | `search`, `ask`, `documents` (read-only) | [lightrag/README.md](../src/thalamus/sources/lightrag/README.md) |
 
 Two tools belong to no source: `memory_search_all` (with `[search_all]`, see below) and `fetch_result` (only for a
