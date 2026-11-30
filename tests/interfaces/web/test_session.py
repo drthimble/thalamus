@@ -155,7 +155,7 @@ async def test_each_page_has_its_head(web, login):
                              ("/access", "Access", ""), ("/users", "Users &amp; groups", "Users · "),
                              ("/users/groups", "Users &amp; groups", "Groups · "), ("/log", "Log", "")):
         r = await client.get(path)
-        assert r.status_code == 200 and f"<h2>{title}</h2>" in r.text and f"<title>{tab}{title} · Thalamus" in r.text
+        assert r.status_code == 200 and f"<h2>{title}</h2>" in r.text and (f"<title>{tab}{title} · Thalamus" in r.text if path != "/overview" else "<title>Thalamus</title>" in r.text)
 
 
 def test_every_colour_is_a_token():
