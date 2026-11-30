@@ -5,6 +5,7 @@ import pytest
 from thalamus.core.config import ConfigError, load_config
 from thalamus.core.include import Bank, Included
 from thalamus.core.resolve import HINDSIGHT_PURPOSE, WIKI_PURPOSE, read_includes, resolve
+from thalamus.core.routing import NEWER_WINS
 
 WIKI = 'web_url="https://g.x/a/{n}"\nforge="forgejo"\n'
 
@@ -35,12 +36,12 @@ def test_purpose_templates_verbatim():
     assert WIKI_PURPOSE == (
         "Wiki {name}, maintained by Spine: LLM summaries of the user's AI chats, organized by "
         "topic, plus the chat files. {description} Conversational: a summary can be wrong or dated, and `updated` "
-        "is the date of the newest source chat, not of a review. On conflict, curated sources win."
+        "is the date of the newest source chat, not of a review. On conflict, curated sources win. " + NEWER_WINS
     )
     assert HINDSIGHT_PURPOSE == (
         "Hindsight memory bank {bank}, filled by Spine from the user's AI chats: past decisions, "
         "discussions, experience. Experience, not current truth: cross-check hard facts in a curated source. "
-        "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis."
+        "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis. " + NEWER_WINS
     )
 
 

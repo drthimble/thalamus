@@ -18,7 +18,8 @@ def test_routing_text_exact():
         "facts_search to find passages, facts_read to read a whole page\n"
         "   - mem (conversational): mem_explore to get an overview, mem_recall to find specifics, "
         "mem_reflect to analyze\n"
-        "3. Sources disagree: say so; for current facts the more trustworthy source wins."
+        "3. Sources disagree: say so; for current facts the more trustworthy source wins; "
+        "at the same trust, for decisions and preferences the newer one wins (compare dates)."
     )
 
 

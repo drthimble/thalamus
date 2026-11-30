@@ -318,7 +318,7 @@ async def test_serve_end_to_end(tmp_path):
     try:
         await wait_for_port(port, task)
         async with Client(f"http://127.0.0.1:{port}/mcp", auth="tok-laptop") as mcp:
-            assert await tool_names(mcp) == {"alpha_echo"}
+            assert await tool_names(mcp) == {"alpha_echo", "memory_guide"}
             result = await mcp.call_tool("alpha_echo", {"text": "hello"})
             assert "hello" in result.content[0].text
             path.write_text(base + source("beta"), encoding="utf-8")
@@ -326,7 +326,7 @@ async def test_serve_end_to_end(tmp_path):
                 if "beta_echo" in await tool_names(mcp):
                     break
                 await asyncio.sleep(0.02)
-            assert await tool_names(mcp) == {"alpha_echo", "beta_echo"}
+            assert await tool_names(mcp) == {"alpha_echo", "beta_echo", "memory_guide"}
     finally:
         task.cancel()
         await asyncio.wait({task})
