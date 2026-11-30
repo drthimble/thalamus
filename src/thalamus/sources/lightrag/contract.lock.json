@@ -1,5 +1,5 @@
 {
-  "server_version": "0344",
+  "server_version": "0355",
   "tools": {
     "POST /documents/paginated": {
       "parameters": [],
@@ -65,7 +65,8 @@
                   "processing",
                   "preprocessed",
                   "processed",
-                  "failed"
+                  "failed",
+                  "deleting"
                 ],
                 "title": "DocStatus",
                 "type": "string"
@@ -88,7 +89,8 @@
                     "processing",
                     "preprocessed",
                     "processed",
-                    "failed"
+                    "failed",
+                    "deleting"
                   ],
                   "title": "DocStatus",
                   "type": "string"
@@ -233,7 +235,8 @@
                     "processing",
                     "preprocessed",
                     "processed",
-                    "failed"
+                    "failed",
+                    "deleting"
                   ],
                   "title": "DocStatus",
                   "type": "string"
