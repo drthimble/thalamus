@@ -426,6 +426,7 @@ async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
             result = await client.call_tool("facts_wiki_search", {"query": "Sauerteig"})
     assert sorted(tools) == [
         "facts_wiki_check", "facts_wiki_history", "facts_wiki_list", "facts_wiki_read", "facts_wiki_search",
+        "memory_guide",
     ]
     assert tools["facts_wiki_search"].input_schema["properties"]["limit"]["maximum"] == 50
     assert tools["facts_wiki_search"].description.startswith("Curated facts.")

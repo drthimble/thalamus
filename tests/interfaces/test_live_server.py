@@ -119,14 +119,14 @@ def log_lines(tmp_path):
 async def test_tools_follow_rights(config, running):
     _, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}))
     async with asgi_client(mcp, auth="tok-hermes") as client:
-        assert names(await client.list_tools()) == ["alpha_whoami"]
+        assert names(await client.list_tools()) == ["alpha_whoami", "memory_guide"]
         assert (await client.call_tool("alpha_whoami", {"text": "x"})).structured_content["items"][0]["content"] == (
             "hermes"
         )
         refused = await client.call_tool("beta_whoami", {"text": "x"}, raise_on_error=False)
     assert refused.is_error and "Unknown tool" in refused.content[0].text
     async with asgi_client(mcp, auth="tok-laptop") as client:
-        assert names(await client.list_tools()) == ["alpha_whoami", "beta_whoami"]
+        assert names(await client.list_tools()) == ["alpha_whoami", "beta_whoami", "memory_guide"]
 
 
 @pytest.mark.parametrize("mode", ["auto", "legacy"])  # server/discover and initialize
@@ -142,10 +142,10 @@ async def test_instructions_list_only_readable_sources(config, running, mode):
 async def test_new_source_visible_on_next_list(config, running):
     live, mcp = await running(config({"alpha": "Alpha."}))
     async with asgi_client(mcp, auth="tok-laptop") as client:
-        assert names(await client.list_tools()) == ["alpha_whoami"]
+        assert names(await client.list_tools()) == ["alpha_whoami", "memory_guide"]
         config({"alpha": "Alpha.", "gamma": "Gamma."})
         assert await live.reload()
-        assert names(await client.list_tools()) == ["alpha_whoami", "gamma_whoami"]  # no reconnect
+        assert names(await client.list_tools()) == ["alpha_whoami", "gamma_whoami", "memory_guide"]  # no reconnect
         result = await client.call_tool("gamma_whoami", {"text": "x"})
     assert result.structured_content["items"][0]["content"] == "laptop"
 
@@ -153,10 +153,10 @@ async def test_new_source_visible_on_next_list(config, running):
 async def test_removed_source_call_refused(config, running):
     live, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}))
     async with asgi_client(mcp, auth="tok-laptop") as client:
-        assert names(await client.list_tools()) == ["alpha_whoami", "beta_whoami"]
+        assert names(await client.list_tools()) == ["alpha_whoami", "beta_whoami", "memory_guide"]
         config({"alpha": "Alpha."})
         assert await live.reload()
-        assert names(await client.list_tools()) == ["alpha_whoami"]
+        assert names(await client.list_tools()) == ["alpha_whoami", "memory_guide"]
         refused = await client.call_tool("beta_whoami", {"text": "x"}, raise_on_error=False)
     assert refused.is_error and "Unknown tool" in refused.content[0].text
 
@@ -174,7 +174,7 @@ async def test_named_right_works_again_when_its_source_comes_back(config, runnin
         refused = await client.call_tool("beta_whoami", {"text": "x"}, raise_on_error=False)
         config({"alpha": "Alpha.", "beta": "Beta."}, clients)
         assert await live.reload()
-        assert names(await client.list_tools()) == ["beta_whoami"]
+        assert names(await client.list_tools()) == ["beta_whoami", "memory_guide"]
         again = await client.call_tool("beta_whoami", {"text": "x"})
     assert refused.is_error and "Unknown tool" in refused.content[0].text
     assert again.structured_content["items"][0]["content"] == "hermes"
@@ -259,7 +259,7 @@ async def test_right_on_missing_source_is_harmless(config, running):
     live, mcp = await running(config({"alpha": "Alpha."}, clients))
     assert any("ghost" in warning for warning in rights_warnings(live.access, live.current.info))
     async with asgi_client(mcp, auth="tok-hermes") as client:
-        assert names(await client.list_tools()) == ["alpha_whoami"]
+        assert names(await client.list_tools()) == ["alpha_whoami", "memory_guide"]
         result = await client.call_tool("alpha_whoami", {"text": "x"})
     assert result.structured_content["items"][0]["content"] == "hermes"
 
@@ -424,7 +424,7 @@ async def test_tools_with_odd_scopes_are_not_offered(config, running, built, cap
     live, mcp = await running(config({"alpha": "Alpha."}))
     with caplog.at_level(logging.WARNING):
         async with asgi_client(mcp, auth="tok-laptop") as client:
-            assert names(await client.list_tools()) == ["alpha_whoami"]
+            assert names(await client.list_tools()) == ["alpha_whoami", "memory_guide"]
             refused = await client.call_tool("alpha_foreign", {"text": "x"}, raise_on_error=False)
     assert refused.is_error and "Unknown tool" in refused.content[0].text
     assert not live.current.info["alpha"].writable

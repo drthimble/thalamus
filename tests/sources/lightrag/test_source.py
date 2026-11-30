@@ -133,7 +133,7 @@ async def test_through_mcp_three_tools_files_in_the_text_and_bad_arguments_refus
         too_big = await client.call_tool(
             "stories_search", {"query": "Mira Holt", "max_tokens": 30001}, raise_on_error=False
         )
-    assert listed == ["stories_ask", "stories_documents", "stories_search"]
+    assert listed == ["memory_guide", "stories_ask", "stories_documents", "stories_search"]
     kinds = [item["meta"]["kind"] for item in found.structured_content["items"]]
     assert kinds == ["entity", "entity", "relation", "passage", "passage"]
     assert found.structured_content["trust"] == {"level": "selected", "rank": 2}

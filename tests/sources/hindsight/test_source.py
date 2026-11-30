@@ -69,6 +69,7 @@ async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_
         "hindsight_pages_tree",
         "hindsight_recall",
         "hindsight_reflect",
+        "memory_guide",
     ]
     assert recall.structured_content["warnings"] == [
         {

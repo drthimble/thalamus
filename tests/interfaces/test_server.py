@@ -4,6 +4,7 @@ import json
 import httpx2
 import pytest
 from fastmcp.utilities.tests import asgi_client, asgi_server
+from mcp.shared.exceptions import MCPError
 
 from fake_tei import FakeTei, count_matches
 from fakes import SERVED, FakeSource, HitSource, WhoAmISource, clients, serve
@@ -41,9 +42,9 @@ class FailingSource(FakeSource):
 async def test_client_sees_only_permitted_tools(log_path):
     async with server([FakeSource("alpha"), FakeSource("beta")], log_path) as mcp:
         async with asgi_client(mcp, auth="tok-hermes") as client:
-            assert [t.name for t in await client.list_tools()] == ["alpha_echo"]
+            assert [t.name for t in await client.list_tools()] == ["alpha_echo", "memory_guide"]
         async with asgi_client(mcp, auth="tok-laptop") as client:
-            assert sorted(t.name for t in await client.list_tools()) == ["alpha_echo", "beta_echo"]
+            assert sorted(t.name for t in await client.list_tools()) == ["alpha_echo", "beta_echo", "memory_guide"]
 
 
 async def test_forbidden_tool_is_not_callable(log_path):
@@ -457,3 +458,37 @@ async def test_memory_search_all_rejects_arguments_out_of_range(log_path):
             result = await client.call_tool("memory_search_all", args, raise_on_error=False)
             assert result.is_error and text in result.content[0].text  # a readable error, not a masked crash
     assert all(source.queries == [] for source in search_all.sources)  # nothing was asked
+
+
+async def test_guide_tool_returns_the_instructions(log_path):
+    async with server([SearchSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+        names = [t.name for t in await client.list_tools()]
+        result = await client.call_tool("memory_guide", {})
+        assert "memory_guide" in names  # offered without memory_search_all
+        assert result.content[0].text == client.instructions
+
+
+async def test_guide_resource_returns_the_instructions(log_path):
+    async with server([SearchSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+        listed = await client.list_resources()
+        assert [(str(r.uri), r.name, r.mime_type) for r in listed] == [("thalamus://guide", "guide", "text/plain")]
+        assert (await client.read_resource("thalamus://guide"))[0].text == client.instructions
+
+
+async def test_guide_needs_a_read_right(log_path):
+    async with serve([SearchSource("alpha")], log_path, {"nobody": []}) as mcp, asgi_client(
+        mcp, auth="tok-nobody"
+    ) as client:
+        assert "memory_guide" not in [t.name for t in await client.list_tools()]
+        assert await client.list_resources() == []
+        with pytest.raises(MCPError, match="Resource not found"):
+            await client.read_resource("thalamus://guide")
+
+
+async def test_guide_answers_without_ticket(log_path):
+    async with serve([SearchSource("alpha")], log_path, {"desktop": ["alpha"]}, {"desktop": 0.001}) as mcp, asgi_client(
+        mcp, auth="tok-desktop"
+    ) as client:
+        result = await client.call_tool("memory_guide", {})
+        assert result.content[0].text == client.instructions
+        assert result.structured_content is None or "job" not in result.structured_content
