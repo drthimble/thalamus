@@ -19,6 +19,8 @@ VERB_HINTS: tuple[tuple[str, str], ...] = (
     ("recall", "find specifics"),
     ("reflect", "analyze"),
 )
+# What an entry page offers: Spine's INDEX.md has every topic with its time span; a README.md only an overview.
+ENTRY_HINTS = {"INDEX.md": "to see what the wiki holds and how recent it is"}
 KIND_ORDER = {"wiki": 0, "lightrag": 1, "hindsight": 2}  # at equal trust: overview before memory; unknown kinds last
 _UNKNOWN_KIND = len(KIND_ORDER)
 HEADING = "How to choose (unless the user names a source):"
@@ -47,7 +49,8 @@ def _hints(route: Route) -> str:
     offered = set(route.tools)
     parts = [f"{route.name}_{verb} to {hint}" for verb, hint in VERB_HINTS if f"{route.name}_{verb}" in offered]
     if route.entry and f"{route.name}_read" in offered:
-        parts.insert(0, f"{route.name}_read '{route.entry}' to see what the wiki holds and how recent it is")
+        what = ENTRY_HINTS.get(route.entry, "for an overview of the wiki")
+        parts.insert(0, f"{route.name}_read '{route.entry}' {what}")
     return ", ".join(parts)
 
 

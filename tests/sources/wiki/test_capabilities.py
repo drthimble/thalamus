@@ -220,6 +220,7 @@ async def test_list_pages(tools):
 async def test_list_pages_type_filter(tools):
     assert [i.ref for i in (await tools.list_pages("", type="plant")).items] == ["garden/lavendel.md"]
     assert [i.ref for i in (await tools.list_pages("homelab/", type="plant")).items] == []
+    assert [i.ref for i in (await tools.list_pages("", type=" Plant ")).items] == ["garden/lavendel.md"]
 
 
 def test_list_meta_strings_and_truncation():
@@ -229,6 +230,11 @@ def test_list_meta_strings_and_truncation():
     assert meta["status"] == "active" and meta["sources"] == "28"
     assert len(meta["description"]) == 200 and meta["description"].endswith("…")
     assert list(meta) == ["type", "updated", "status", "sources", "description"]
+
+
+def test_list_meta_shows_only_text_numbers_and_dates():
+    head = "status: [a, b]\nsources: {n: 1}\ndescription: true\n"
+    assert list_meta(parse_page("c.md", f"---\n{head}---\n# C\n")) == {}
 
 
 def test_list_meta_leaves_out_missing_and_empty():

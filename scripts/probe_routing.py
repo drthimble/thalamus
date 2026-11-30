@@ -6,7 +6,9 @@ tool on a running Thalamus. Not part of the package; run it before and after a c
 `questions.txt`: one question per line (empty lines and lines starting with # are skipped). Prints the instructions
 the token gets, then one tab-separated line per call: question number, tool, bytes, seconds, error. Each wiki's
 `<wiki>_list` runs once; per question every `<wiki>_search` and every `<bank>_explore` runs. The token comes only
-from the environment variable named by --token-env.
+from the environment variable named by --token-env. Use a token without `wait`: with one, a slow call returns a job
+ticket, and the probe would measure the ticket instead of the answer. Whether the right page was found is for a person
+to judge from the answers; the probe only measures cost.
 """
 
 from __future__ import annotations

@@ -31,6 +31,13 @@ def test_entry_page_comes_first():
     )
 
 
+def test_readme_entry_promises_only_an_overview():
+    wiki = Route("notes", Trust.UNVERIFIED, "wiki", ("notes_read",), "README.md")
+    assert routing_text([wiki], None).splitlines()[4] == (
+        "   - notes (unverified): notes_read 'README.md' for an overview of the wiki, notes_read to read a whole page"
+    )
+
+
 def test_entry_without_read_tool_is_ignored():
     odd = Route("odd", Trust.CURATED, None, ("odd_search",), "INDEX.md")
     text = routing_text([odd], None)

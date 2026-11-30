@@ -42,11 +42,13 @@ MAX_DESCRIPTION = 200  # characters of a description in <name>_list
 
 
 def list_meta(page: Page) -> dict[str, str]:
-    """The meta of a page in <name>_list: type, updated, status, sources and description when set, all as strings;
-    a long description is cut to MAX_DESCRIPTION characters."""
+    """The meta of a page in <name>_list: type, updated, status, sources and description when set to a text or a
+    number, all as strings (lists, tables and true/false are left out); a long description is cut to MAX_DESCRIPTION
+    characters."""
     values: dict[str, Any] = {"type": page.type, "updated": page.updated}
     values |= {key: page.frontmatter.get(key) for key in LIST_FIELDS}
-    meta = {key: " ".join(str(value).split()) for key, value in values.items() if value is not None}
+    shown = {key: value for key, value in values.items() if isinstance(value, (str, int, float))}
+    meta = {key: " ".join(str(value).split()) for key, value in shown.items() if not isinstance(value, bool)}
     meta = {key: value for key, value in meta.items() if value}
     if len(meta.get("description", "")) > MAX_DESCRIPTION:
         meta["description"] = meta["description"][: MAX_DESCRIPTION - 1] + "…"
@@ -289,14 +291,14 @@ class WikiTools:
         )
 
     async def list_pages(self, prefix: str, type: str = "") -> Envelope:
-        """`type`: only pages of this type (front matter `type`); empty: all."""
+        """`type`: only pages of this type (front matter `type`, case-insensitive); empty: all."""
         index = await self.refresh()
         start = prefix.strip().lstrip("/")
-        wanted = type.strip()
+        wanted = type.strip().casefold()
         items = [
             Item(ref=path, title=page.title, content="", meta=list_meta(page), **_trust(page))
             for path, page in sorted(index.pages.items())
-            if path.startswith(start) and (not wanted or page.type == wanted)
+            if path.startswith(start) and (not wanted or (page.type or "").casefold() == wanted)
         ]
         return self._envelope(items, self.check.notices(self.mirror.head))
 
