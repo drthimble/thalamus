@@ -4,10 +4,11 @@ import pytest
 
 from thalamus.core.envelope import Trust
 from thalamus.core.source import SourceError
-from thalamus.sources.wiki.capabilities import WikiTools, page_path
+from thalamus.sources.wiki.capabilities import WikiTools, list_meta, page_path
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.index import SectionIndex
+from thalamus.sources.wiki.page import parse_page
 from thalamus.sources.wiki.pages import load_pages
 from thalamus.sources.wiki.repo import Git, WikiMirror
 
@@ -209,9 +210,29 @@ async def test_list_pages(tools):
     ]
     garden = (await tools.list_pages("/garden/")).items
     assert [(i.ref, i.title, i.meta, i.content) for i in garden] == [
-        ("garden/apfelbaum-goldparmäne.md", "Apfelbaum Goldparmäne", {}, ""),
-        ("garden/lavendel.md", "Lavendel", {"type": "plant"}, ""),
+        ("garden/apfelbaum-goldparmäne.md", "Apfelbaum Goldparmäne", {"updated": "2026-06-03"}, ""),  # v1 date line
+        ("garden/lavendel.md", "Lavendel", {"type": "plant", "updated": "2026-06-03"}, ""),
     ]
+    drafts = (await tools.list_pages("drafts/")).items
+    assert drafts[0].meta == {"type": "fact", "updated": "2026-10-01", "status": "draft"}
+
+
+async def test_list_pages_type_filter(tools):
+    assert [i.ref for i in (await tools.list_pages("", type="plant")).items] == ["garden/lavendel.md"]
+    assert [i.ref for i in (await tools.list_pages("homelab/", type="plant")).items] == []
+
+
+def test_list_meta_strings_and_truncation():
+    head = f"type: topic\nupdated: 2026-11-19\nstatus: active\nsources: 28\ndescription: {'x ' * 150}\n"
+    meta = list_meta(parse_page("a.md", f"---\n{head}---\n# A\n"))
+    assert meta["type"] == "topic" and meta["updated"] == "2026-11-19"
+    assert meta["status"] == "active" and meta["sources"] == "28"
+    assert len(meta["description"]) == 200 and meta["description"].endswith("…")
+    assert list(meta) == ["type", "updated", "status", "sources", "description"]
+
+
+def test_list_meta_leaves_out_missing_and_empty():
+    assert list_meta(parse_page("b.md", "---\nstatus: ''\n---\n# B\n")) == {}
 
 
 async def test_failed_sync_serves_the_last_good_state(remote, tmp_path):

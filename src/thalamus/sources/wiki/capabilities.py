@@ -37,6 +37,22 @@ CHANGES_HELP = (
 )
 
 
+LIST_FIELDS = ("status", "sources", "description")  # front matter fields <name>_list shows after type and updated
+MAX_DESCRIPTION = 200  # characters of a description in <name>_list
+
+
+def list_meta(page: Page) -> dict[str, str]:
+    """The meta of a page in <name>_list: type, updated, status, sources and description when set, all as strings;
+    a long description is cut to MAX_DESCRIPTION characters."""
+    values: dict[str, Any] = {"type": page.type, "updated": page.updated}
+    values |= {key: page.frontmatter.get(key) for key in LIST_FIELDS}
+    meta = {key: " ".join(str(value).split()) for key, value in values.items() if value is not None}
+    meta = {key: value for key, value in meta.items() if value}
+    if len(meta.get("description", "")) > MAX_DESCRIPTION:
+        meta["description"] = meta["description"][: MAX_DESCRIPTION - 1] + "…"
+    return meta
+
+
 def _scalars(frontmatter: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in frontmatter.items() if isinstance(v, (str, int, float, bool))}
 
@@ -272,15 +288,15 @@ class WikiTools:
             meta={k: v for k, v in meta.items() if v},
         )
 
-    async def list_pages(self, prefix: str) -> Envelope:
+    async def list_pages(self, prefix: str, type: str = "") -> Envelope:
+        """`type`: only pages of this type (front matter `type`); empty: all."""
         index = await self.refresh()
         start = prefix.strip().lstrip("/")
+        wanted = type.strip()
         items = [
-            Item(
-                ref=path, title=page.title, content="", meta={"type": page.type} if page.type else {}, **_trust(page)
-            )
+            Item(ref=path, title=page.title, content="", meta=list_meta(page), **_trust(page))
             for path, page in sorted(index.pages.items())
-            if path.startswith(start)
+            if path.startswith(start) and (not wanted or page.type == wanted)
         ]
         return self._envelope(items, self.check.notices(self.mirror.head))
 
@@ -312,8 +328,8 @@ class WikiTools:
         async def read(path: str, at: str = "") -> Envelope:
             return await self.read(path, at)
 
-        async def list_pages(prefix: str = "") -> Envelope:
-            return await self.list_pages(prefix)
+        async def list_pages(prefix: str = "", type: str = "") -> Envelope:
+            return await self.list_pages(prefix, type)
 
         async def check() -> Envelope:
             return await self.report()
@@ -352,8 +368,10 @@ class WikiTools:
             ),
             Capability(
                 f"{n}_list",
-                f"Compact list of all pages (path, title, type), optionally only below a path prefix such as "
-                f"'garden/'. For browsing; to find content use {n}_search.",
+                "Compact list of all pages: path, title and, when the page has them, type, updated, status, "
+                "sources (number of source chats) and description. Optionally only below a path prefix such as "
+                "'garden/' and only of one `type` such as 'topic'. Use it to see which pages exist and how recent "
+                f"they are; to find content use {n}_search.",
                 f"{n}:read",
                 list_pages,
                 timeout=FETCH_TIMEOUT + 5,
