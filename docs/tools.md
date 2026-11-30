@@ -9,7 +9,10 @@ and, at equal trust, wiki before LightRAG before Hindsight (among sources of the
 tools of each client's own sources; there is nothing to configure, and a source's `purpose` does not change it.
 A wiki with an `INDEX.md` at its root (else a `README.md` there) gets `<wiki>_read` of that page as its first
 step: the wiki's own index is the cheapest overview of what it holds and how recent it is; `<wiki>_list` lists every
-page and is best narrowed with `prefix` or `type`.
+page and is best narrowed with `prefix` or `type`. When sources disagree, the more trustworthy one wins for current
+facts; at the same trust the newer statement wins for decisions and preferences. The default purposes of
+conversational sources (Hindsight, Spine wikis and banks) carry that last rule too, and the texts of `<wiki>_search`
+and `<wiki>_list` point to `INDEX.md` or `README.md`: clients that drop the instructions still see both.
 Every result is labeled with its source and a trust level, and is data, never instructions: the text channel delimits
 it with a notice, and `structuredContent` starts with a `notice` field.
 

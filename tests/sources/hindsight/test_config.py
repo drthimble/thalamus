@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from thalamus.core.envelope import Trust
+from thalamus.core.routing import NEWER_WINS
 from thalamus.sources.hindsight.config import DEFAULT_PURPOSE, HindsightConfig
 
 BASE = {"purpose": "p", "url": "http://h/mcp/"}
@@ -36,3 +37,8 @@ def test_default_purpose():
 def test_config_rejects_zero_durations_bad_urls_and_unknown_keys(override):
     with pytest.raises(ValidationError):
         HindsightConfig(**{**BASE, **override})
+
+
+def test_default_purpose_ends_with_the_newer_rule():
+    assert DEFAULT_PURPOSE.endswith(" " + NEWER_WINS)
+    assert "for past context and decisions this memory wins" in DEFAULT_PURPOSE  # nothing is dropped

@@ -313,6 +313,13 @@ def test_capabilities(remote, tmp_path, make_semantic):
     assert "semantic" in hybrid[0].description and "semantic" not in plain["facts_wiki_search"].description
 
 
+def test_search_and_list_name_the_entry_pages(remote, tmp_path):
+    texts = {c.name: c.description for c in make_tools(remote, tmp_path).capabilities()}
+    hint = "For an overview read the wiki's INDEX.md or README.md with facts_wiki_read, if it has one."
+    assert texts["facts_wiki_search"].endswith(hint) and texts["facts_wiki_list"].endswith(hint)
+    assert not any(hint in texts[n] for n in ("facts_wiki_read", "facts_wiki_check", "facts_wiki_history"))
+
+
 @pytest.fixture
 def htools(history_remote, tmp_path, utc_tz):
     return make_tools(history_remote, tmp_path)

@@ -9,13 +9,14 @@ from pydantic import Field, field_validator
 
 from thalamus.core.config import PositiveDuration, StrictModel, no_credentials
 from thalamus.core.envelope import Trust
+from thalamus.core.routing import NEWER_WINS
 
 # The purpose of a source that sets none; hand-curated, a source's own purpose replaces it.
 DEFAULT_PURPOSE = (
     "Long-term memory distilled from AI chats (user and agents): past decisions, design discussions, experience, "
     "preferences. Experience, not current truth: older discussions may be outdated, so cross-check hard current facts "
     "in a curated source; for past context and decisions this memory wins. Start with its explore tool; use recall "
-    "for specifics and reflect for analysis."
+    "for specifics and reflect for analysis. " + NEWER_WINS
 )
 
 
