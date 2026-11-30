@@ -492,3 +492,14 @@ async def test_guide_answers_without_ticket(log_path):
         result = await client.call_tool("memory_guide", {})
         assert result.content[0].text == client.instructions
         assert result.structured_content is None or "job" not in result.structured_content
+
+
+async def test_guide_is_named_first_and_every_source_tool_points_to_it(log_path):
+    async with server([SearchSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+        tools = {t.name: t.description for t in await client.list_tools()}
+    assert tools["memory_guide"].startswith(
+        "Call this first, before your first memory search, unless the user names a source."
+    )
+    assert tools["alpha_search"].endswith(
+        "\n\nWhich source to use first: memory_guide (unless the user names a source)."
+    )

@@ -26,7 +26,10 @@ Three tools belong to no source: `memory_search_all` (with `[search_all]`, see b
 `fetch_result` (only for a token with `wait`, see [clients.md](clients.md)). `memory_guide` takes no arguments and
 returns the caller's server instructions (sources, purposes, "How to choose"); the resource `thalamus://guide` holds
 the same text. Both exist for clients that do not pass the instructions on to the model, and both are offered to
-everyone who may read at least one source. `memory_guide` answers at once, also for a token with `wait`.
+everyone who may read at least one source. `memory_guide` answers at once, also for a token with `wait`. Its description
+asks to call it before the first memory search unless the user names a source, and every other tool's description
+ends with a pointer to it: clients that list tools by name and one line only see that pointer on the tool they are
+about to call.
 
 ## Searching all sources
 
