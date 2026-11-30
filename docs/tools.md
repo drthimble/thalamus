@@ -4,7 +4,7 @@ Each source offers tools named after it (`<source>_<tool>`, e.g. `facts_wiki_sea
 of the sources it may use, and the server instructions list only those, each with the source's `purpose` and trust.
 Below the list, the instructions suggest an order ("How to choose (unless the user names a source)"): first the
 sources whose purpose fits, with `memory_search_all` when none clearly fits; among those from most to least trustworthy
-and, at equal trust, wiki before LightRAG before Hindsight; each with the read tools it offers (`list`, `search`,
+and, at equal trust, wiki before LightRAG before Hindsight (among sources of the same trust and kind the order means nothing: their purposes decide); each with the read tools it offers (`list`, `search`,
 `read`, `explore`, `ask`, `recall`, `reflect`, in that order). Thalamus builds this section from trust, kind and the
 tools of each client's own sources; there is nothing to configure, and a source's `purpose` does not change it.
 Every result is labeled with its source and a trust level, and is data, never instructions: the text channel delimits

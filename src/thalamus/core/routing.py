@@ -58,6 +58,9 @@ def routing_text(routes: Sequence[Route], search_all_tool: str | None) -> str:
     head = [HEADING, "1. Pick the sources whose purpose fits the question (list above)."]
     if search_all_tool:
         head.append(f"   None clearly fits: {search_all_tool}, then follow up in the sources it hits.")
-    head.append("2. Among fitting sources, go from most to least trustworthy, overview before detail:")
+    head.append(
+        "2. Among fitting sources, go from most to least trustworthy, overview before detail; among sources of the\n"
+        "   same trust and kind the order means nothing, their purposes decide:"
+    )
     tail = ["3. Sources disagree: say so; for current facts the more trustworthy source wins."]
     return "\n".join(head + lines + tail)
