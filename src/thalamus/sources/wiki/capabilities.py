@@ -346,14 +346,14 @@ class WikiTools:
             return await self.history(path, text, since, until, limit)
 
         how = "lexical (trigram, finds parts of words)" + (" and semantic, reranked" if tei else "")
-        entry = f" For an overview read the wiki's INDEX.md or README.md with {n}_read, if it has one."
+        entry = f"Overview first: read the wiki's INDEX.md or README.md with {n}_read, if it has one. "
         fix = f"Findings: {fix_hint(n, self.config.mode)}."
         tools = [
             Capability(
                 f"{n}_search",
-                f"Search the wiki pages ({how}). Returns one hit per page: path, title, the best-matching "
-                f"section as snippet, URL, and type/status/updated when known. Read the full page with {n}_read."
-                + entry,
+                entry
+                + f"Search the wiki pages ({how}). Returns one hit per page: path, title, the best-matching "
+                f"section as snippet, URL, and type/status/updated when known. Read the full page with {n}_read.",
                 f"{n}:read",
                 search,
                 timeout=FETCH_TIMEOUT + (2 * tei.query_timeout if tei else 0) + 5,
@@ -372,10 +372,11 @@ class WikiTools:
             ),
             Capability(
                 f"{n}_list",
-                "Compact list of all pages: path, title and, when the page has them, type, updated, status, "
+                entry
+                + "Compact list of all pages: path, title and, when the page has them, type, updated, status, "
                 "sources (number of source chats) and description. Optionally only below a path prefix such as "
                 "'garden/' and only of one `type` such as 'topic'. Use it to see which pages exist and how recent "
-                f"they are; to find content use {n}_search." + entry,
+                f"they are; to find content use {n}_search.",
                 f"{n}:read",
                 list_pages,
                 timeout=FETCH_TIMEOUT + 5,
