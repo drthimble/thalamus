@@ -14,12 +14,27 @@ def test_routing_text_exact():
         "   None clearly fits: kp_search_all, then follow up in the sources it hits.\n"
         "2. Among fitting sources, go from most to least trustworthy, overview before detail; among sources of the\n"
         "   same trust and kind the order means nothing, their purposes decide:\n"
-        "   - facts (curated): facts_list to see which pages exist and how recent they are, "
+        "   - facts (curated): facts_list to list pages (narrow with prefix or type), "
         "facts_search to find passages, facts_read to read a whole page\n"
         "   - mem (conversational): mem_explore to get an overview, mem_recall to find specifics, "
         "mem_reflect to analyze\n"
         "3. Sources disagree: say so; for current facts the more trustworthy source wins."
     )
+
+
+def test_entry_page_comes_first():
+    wiki = Route("facts", Trust.CURATED, "wiki", ("facts_search", "facts_read", "facts_list"), "INDEX.md")
+    assert routing_text([wiki], None).splitlines()[4] == (
+        "   - facts (curated): facts_read 'INDEX.md' to see what the wiki holds and how recent it is, "
+        "facts_list to list pages (narrow with prefix or type), facts_search to find passages, "
+        "facts_read to read a whole page"
+    )
+
+
+def test_entry_without_read_tool_is_ignored():
+    odd = Route("odd", Trust.CURATED, None, ("odd_search",), "INDEX.md")
+    text = routing_text([odd], None)
+    assert "INDEX.md" not in text and "   - odd (curated): odd_search to find passages" in text
 
 
 def test_without_search_all_no_fallback_line():

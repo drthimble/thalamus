@@ -11,7 +11,7 @@ from thalamus.core.envelope import Trust
 
 # Tool verb -> what it is for, in the order an agent should use them. A tool counts only as exactly <name>_<verb>.
 VERB_HINTS: tuple[tuple[str, str], ...] = (
-    ("list", "see which pages exist and how recent they are"),
+    ("list", "list pages (narrow with prefix or type)"),
     ("search", "find passages"),
     ("read", "read a whole page"),
     ("explore", "get an overview"),
@@ -30,6 +30,7 @@ class Route:
     trust: Trust
     kind: str | None  # the source kind of its spec ("wiki", "hindsight", "lightrag"); None if unknown
     tools: tuple[str, ...]  # the names of its read tools
+    entry: str | None = None  # the page to start with (a wiki's INDEX.md or README.md); None without one
 
 
 def ordered(routes: Sequence[Route]) -> list[Route]:
@@ -45,6 +46,8 @@ def ordered(routes: Sequence[Route]) -> list[Route]:
 def _hints(route: Route) -> str:
     offered = set(route.tools)
     parts = [f"{route.name}_{verb} to {hint}" for verb, hint in VERB_HINTS if f"{route.name}_{verb}" in offered]
+    if route.entry and f"{route.name}_read" in offered:
+        parts.insert(0, f"{route.name}_read '{route.entry}' to see what the wiki holds and how recent it is")
     return ", ".join(parts)
 
 

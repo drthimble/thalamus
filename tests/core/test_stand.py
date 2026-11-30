@@ -148,6 +148,8 @@ async def test_start_builds_and_starts(files, fake, started):
     assert not stand.info["alpha"].writable
     assert stand.purposes({"alpha"}) == [("alpha", Trust.CURATED, "Alpha.")]
     assert stand.routes({"alpha"}) == [Route("alpha", Trust.CURATED, "wiki", ("alpha_whoami", "alpha_read"))]
+    fake.instances["alpha"][0].entry_page = "INDEX.md"  # read through the guard
+    assert stand.routes({"alpha"})[0].entry == "INDEX.md"
     assert stand.specs["team"].origin == files[1] and stand.included[files[1]].path == files[1]
     assert stand.warnings == () and live.notices == []
     assert live.access.verify("tok-hermes").user == "hermes"

@@ -25,6 +25,7 @@ from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
 from thalamus.sources.wiki.write import IDENTITY, WikiWriter
 
 log = logging.getLogger(__name__)
+ENTRY_PAGES = ("INDEX.md", "README.md")  # at the root, in this order: the full index first
 
 MIN_FILL_INTERVAL = 60.0
 
@@ -57,6 +58,14 @@ class WikiSource:
 
     def capabilities(self) -> list[Capability]:
         return self._tools.capabilities()
+
+    @property
+    def entry_page(self) -> str | None:
+        """The page an agent starts with (the instructions' suggested order): INDEX.md at the wiki's root, else
+        README.md there, as of the last loaded index; None without either or before the first sync."""
+        if self._index is None:
+            return None
+        return next((name for name in ENTRY_PAGES if name in self._index.pages), None)
 
     async def search_hits(self, query: str) -> Envelope:
         return await self._tools.search_hits(query)

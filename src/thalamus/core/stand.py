@@ -60,13 +60,14 @@ class Stand:
 
     def routes(self, readable: Collection[str]) -> list[Route]:
         """The sources in `readable` for the instructions' suggested order (core/routing.py), in source order: trust,
-        kind from the spec, and the names of their read tools."""
+        kind from the spec, the names of their read tools and their entry page (`entry_page`, wikis only)."""
         return [
             Route(
                 name,
                 source.trust,
                 spec.kind if (spec := self.specs.get(name)) is not None else None,
                 tuple(cap.name for cap in source.capabilities() if cap.scope == f"{name}:read"),
+                entry if isinstance(entry := getattr(source, "entry_page", None), str) else None,
             )
             for name, source in self.sources.items()
             if name in readable

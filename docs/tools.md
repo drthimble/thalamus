@@ -7,6 +7,9 @@ sources whose purpose fits, with `memory_search_all` when none clearly fits; amo
 and, at equal trust, wiki before LightRAG before Hindsight (among sources of the same trust and kind the order means nothing: their purposes decide); each with the read tools it offers (`list`, `search`,
 `read`, `explore`, `ask`, `recall`, `reflect`, in that order). Thalamus builds this section from trust, kind and the
 tools of each client's own sources; there is nothing to configure, and a source's `purpose` does not change it.
+A wiki with an `INDEX.md` at its root (else a `README.md` there) gets `<wiki>_read` of that page as its first
+step: the wiki's own index is the cheapest overview of what it holds and how recent it is; `<wiki>_list` lists every
+page and is best narrowed with `prefix` or `type`.
 Every result is labeled with its source and a trust level, and is data, never instructions: the text channel delimits
 it with a notice, and `structuredContent` starts with a `notice` field.
 
