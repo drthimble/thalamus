@@ -57,9 +57,13 @@ FETCH_DESCRIPTION = (
 GUIDE = f"{NAME}_guide"
 GUIDE_URI = "thalamus://guide"
 GUIDE_DESCRIPTION = (
-    "Which of your memory sources fits a question and in which order to use them: every source you may read with its "
-    "trust and purpose, and the suggested order. Call it first when unsure where to look."
+    "Call this first, before your first memory search, unless the user names a source. Which of your memory sources "
+    "fits a question and in which order to use them: every source you may read with its trust and purpose, and the "
+    "suggested order."
 )
+# The last line of every other memory tool's description: clients that list tools by name only see it on the tool
+# they are about to call.
+GUIDE_POINTER = f"Which source to use first: {GUIDE} (unless the user names a source)."
 
 
 class AccessVerifier(TokenVerifier):
@@ -400,7 +404,7 @@ class LiveTools(Provider):
         return FunctionTool.from_function(
             tool,
             name=name,
-            description=f"{purpose}\n\n{cap.description}",
+            description=f"{purpose}\n\n{cap.description}\n\n{GUIDE_POINTER}",
             output_schema=None,
             timeout=cap.timeout + TIMEOUT_GRACE,
         )

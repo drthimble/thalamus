@@ -315,8 +315,8 @@ def test_capabilities(remote, tmp_path, make_semantic):
 
 def test_search_and_list_name_the_entry_pages(remote, tmp_path):
     texts = {c.name: c.description for c in make_tools(remote, tmp_path).capabilities()}
-    hint = "For an overview read the wiki's INDEX.md or README.md with facts_wiki_read, if it has one."
-    assert texts["facts_wiki_search"].endswith(hint) and texts["facts_wiki_list"].endswith(hint)
+    hint = "Overview first: read the wiki's INDEX.md or README.md with facts_wiki_read, if it has one. "
+    assert texts["facts_wiki_search"].startswith(hint) and texts["facts_wiki_list"].startswith(hint)
     assert not any(hint in texts[n] for n in ("facts_wiki_read", "facts_wiki_check", "facts_wiki_history"))
 
 
