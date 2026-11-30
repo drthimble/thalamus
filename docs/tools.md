@@ -9,7 +9,10 @@ and, at equal trust, wiki before LightRAG before Hindsight (among sources of the
 tools of each client's own sources; there is nothing to configure, and a source's `purpose` does not change it.
 A wiki with an `INDEX.md` at its root (else a `README.md` there) gets `<wiki>_read` of that page as its first
 step: the wiki's own index is the cheapest overview of what it holds and how recent it is; `<wiki>_list` lists every
-page and is best narrowed with `prefix` or `type`.
+page and is best narrowed with `prefix` or `type`. When sources disagree, the more trustworthy one wins for current
+facts; at the same trust the newer statement wins for decisions and preferences. The default purposes of
+conversational sources (Hindsight, Spine wikis and banks) carry that last rule too, and the texts of `<wiki>_search`
+and `<wiki>_list` point to `INDEX.md` or `README.md`: clients that drop the instructions still see both.
 Every result is labeled with its source and a trust level, and is data, never instructions: the text channel delimits
 it with a notice, and `structuredContent` starts with a `notice` field.
 
@@ -19,8 +22,11 @@ it with a notice, and `structuredContent` starts with a `notice` field.
 | Git wiki | `search`, `read`, `list`, `check`, `history`; `list` shows per page `type`, `updated`, `status`, `sources` and `description` when the front matter has them (description cut to 200 characters) and filters by `prefix` and `type`; `read` with `at` returns a page as it was at a date or commit; hybrid search with optional embeddings and reranker. With a write `mode` also `propose` (pull requests) or `write` (direct commits), see "Wiki write tools" | [wiki/README.md](../src/thalamus/sources/wiki/README.md) |
 | LightRAG | `search`, `ask`, `documents` (read-only) | [lightrag/README.md](../src/thalamus/sources/lightrag/README.md) |
 
-Two tools belong to no source: `memory_search_all` (with `[search_all]`, see below) and `fetch_result` (only for a
-token with `wait`, see [clients.md](clients.md)).
+Three tools belong to no source: `memory_search_all` (with `[search_all]`, see below), `memory_guide` and
+`fetch_result` (only for a token with `wait`, see [clients.md](clients.md)). `memory_guide` takes no arguments and
+returns the caller's server instructions (sources, purposes, "How to choose"); the resource `thalamus://guide` holds
+the same text. Both exist for clients that do not pass the instructions on to the model, and both are offered to
+everyone who may read at least one source. `memory_guide` answers at once, also for a token with `wait`.
 
 ## Searching all sources
 

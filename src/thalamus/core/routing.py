@@ -9,6 +9,10 @@ from dataclasses import dataclass
 
 from thalamus.core.envelope import Trust
 
+# Appended to the default purposes of conversational sources, so that clients which see only the tool descriptions get
+# the same rule as step 3 below.
+NEWER_WINS = "At the same trust, the newer statement wins for decisions and preferences, so compare dates."
+
 # Tool verb -> what it is for, in the order an agent should use them. A tool counts only as exactly <name>_<verb>.
 VERB_HINTS: tuple[tuple[str, str], ...] = (
     ("list", "list pages (narrow with prefix or type)"),
@@ -68,5 +72,10 @@ def routing_text(routes: Sequence[Route], search_all_tool: str | None) -> str:
         "2. Among fitting sources, go from most to least trustworthy, overview before detail; among sources of the\n"
         "   same trust and kind the order means nothing, their purposes decide:"
     )
-    tail = ["3. Sources disagree: say so; for current facts the more trustworthy source wins."]
+    tail = [
+        (
+            "3. Sources disagree: say so; for current facts the more trustworthy source wins; "
+            "at the same trust, for decisions and preferences the newer one wins (compare dates)."
+        )
+    ]
     return "\n".join(head + lines + tail)

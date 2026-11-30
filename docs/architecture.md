@@ -92,7 +92,8 @@ writable one in `write`, is a warning, never an error: the right works again onc
 A client sees only the tools of its sources, and the server instructions list only those, followed by a suggested
 order over them built from trust, kind and their read tools (`core/routing.py`, see [tools.md](tools.md)). With `[search_all]`,
 everyone who may read at least one source gets `memory_search_all` over exactly those; a token with `wait` gets
-`fetch_result`. Under `app`, a change on Users & groups takes effect with the next request. Tokens are stored as
+`fetch_result`. The same instructions also come as the tool `memory_guide` and the resource `thalamus://guide`, built
+per request for clients that drop the handshake's instructions. Under `app`, a change on Users & groups takes effect with the next request. Tokens are stored as
 SHA-256 hashes only.
 
 ## Jobs

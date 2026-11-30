@@ -16,6 +16,7 @@ import fastmcp
 import mcp_types as mt
 from fastmcp import FastMCP
 from fastmcp.exceptions import ToolError
+from fastmcp.resources import Resource, TextResource
 from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.server.lifespan import lifespan
@@ -33,7 +34,7 @@ from thalamus.core.envelope import Trust
 from thalamus.core.observability import CallLog
 from thalamus.core.privacy import exc_info, log_queries
 from thalamus.core.routing import Route, routing_text
-from thalamus.core.search_all import TOOL, SearchAll
+from thalamus.core.search_all import NAME, TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
 from thalamus.core.stand import Live, Stand
 from thalamus.interfaces.mcp.jobs import Job, JobStore, Owner
@@ -51,6 +52,13 @@ FETCH_DESCRIPTION = (
     'Fetch the result of a slow tool call that answered with a job ticket: fetch_result(job="<code>"). '
     "Waits a while if the job is still running, then returns the result or a new ticket. "
     "Without a code it lists your jobs, newest first."
+)
+# The instructions again, for clients that do not pass them on to the model: as a tool and as a resource.
+GUIDE = f"{NAME}_guide"
+GUIDE_URI = "thalamus://guide"
+GUIDE_DESCRIPTION = (
+    "Which of your memory sources fits a question and in which order to use them: every source you may read with its "
+    "trust and purpose, and the suggested order. Call it first when unsure where to look."
 )
 
 
@@ -205,16 +213,22 @@ def build_instructions(
     return "\n".join(lines + ["", order] if order else lines)
 
 
-def _instructions(live: Live) -> str:
-    """The instructions for this request's principal on the current Stand: only the sources it may read."""
-    principal = _principal()
+def _guide(live: Live, principal: Principal | None) -> str | None:
+    """The instructions for `principal` on the current Stand (only the sources it may read); None without a principal
+    or without any right to read."""
     if principal is None:
-        return build_instructions([])
+        return None
     stand = live.current
     grant = resolve_rights(principal.bundles, stand.info)
-    return build_instructions(
-        stand.purposes(grant.read), stand.search_all if grant.read else None, stand.routes(grant.read)
-    )
+    if not grant.read:
+        return None
+    return build_instructions(stand.purposes(grant.read), stand.search_all, stand.routes(grant.read))
+
+
+def _instructions(live: Live) -> str:
+    """The instructions for this request's principal on the current Stand: only the sources it may read."""
+    text = _guide(live, _principal())
+    return build_instructions([]) if text is None else text
 
 
 class InstructionsMiddleware(Middleware):
@@ -312,6 +326,26 @@ class LiveTools(Provider):
         self._fetch = FunctionTool.from_function(
             self._fetch_result, name=FETCH, description=FETCH_DESCRIPTION, output_schema=None
         )
+        self._guide = FunctionTool.from_function(
+            self._memory_guide, name=GUIDE, description=GUIDE_DESCRIPTION, output_schema=None
+        )
+
+    async def _memory_guide(self) -> str:
+        """memory_guide: the caller's instructions. Answers at once, never with a job ticket."""
+        text = _guide(self.live, _principal())
+        if text is None:
+            raise ToolError("unknown tool")
+        return text
+
+    async def _list_resources(self) -> Sequence[Resource]:
+        text = _guide(self.live, _principal())
+        if text is None:
+            return []
+        return [
+            TextResource(
+                uri=GUIDE_URI, name="guide", text=text, mime_type="text/plain", description=GUIDE_DESCRIPTION
+            )
+        ]
 
     async def _list_tools(self) -> Sequence[Tool]:
         return self._tools(_principal())
@@ -329,6 +363,8 @@ class LiveTools(Provider):
         stand = self.live.current
         grant = resolve_rights(principal.bundles, stand.info)
         tools = [offer.tool for offer in self._offers_of(stand).values() if offer.permitted(grant)]
+        if grant.read:
+            tools.append(self._guide)
         if principal.wait is not None:
             tools.append(self._fetch)
         return tools
