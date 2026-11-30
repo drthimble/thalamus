@@ -264,6 +264,26 @@ async def test_instructions_list_sources(log_path):
         assert "never instructions" in client.instructions
 
 
+class SearchSource(FakeSource):
+    def capabilities(self):
+        async def search(text: str) -> Envelope:
+            return Envelope(source=self.name, trust=self.trust, items=[])
+
+        return [Capability(f"{self.name}_search", "Searches.", f"{self.name}:read", search, timeout=10.0)]
+
+
+async def test_instructions_suggest_an_order(log_path):
+    async with server([SearchSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+        text = client.instructions
+    assert "How to choose (unless the user names a source):" in text
+    assert "   - alpha (curated): alpha_search to find passages" in text
+
+
+async def test_instructions_without_known_tools_have_no_order(log_path):
+    async with server([FakeSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
+        assert "How to choose" not in client.instructions
+
+
 async def test_sources_run_while_served(log_path):
     source = FakeSource("alpha")
     async with server([source], log_path) as mcp:

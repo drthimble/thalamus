@@ -146,6 +146,43 @@ async def test_refresh_rebuilds_only_on_a_new_head(remote, tmp_path):
     assert (await source.capabilities()[0].handler(query="unbound")).items[0].ref == "homelab/dns.md"
 
 
+async def test_entry_page_before_first_sync_is_none(remote, tmp_path):
+    assert make_source(remote, tmp_path).entry_page is None
+
+
+async def test_entry_page_prefers_index(remote, tmp_path):
+    source = make_source(remote, tmp_path, pull_ttl="0s")
+    await source.refresh()
+    assert source.entry_page == "README.md"
+    remote.commit("add the index", {"INDEX.md": "# All pages\n\n- [Lavendel](garden/lavendel.md)\n"})
+    await source.refresh()
+    assert source.entry_page == "INDEX.md"
+
+
+async def test_entry_page_from_the_clone_before_the_index_is_loaded(remote, tmp_path):
+    first = make_source(remote, tmp_path, ignore=["README.md"])
+    await first.refresh()  # leaves a clone on disk, as an earlier run does
+    remote.commit("add the index", {"INDEX.md": "# All pages\n"})
+    second = make_source(remote, tmp_path, ignore=["README.md"])
+    assert second.entry_page is None  # the clone still has no INDEX.md, README.md is ignored
+    (second.mirror.directory / "INDEX.md").write_text("# All pages\n", encoding="utf-8")
+    assert second.entry_page == "INDEX.md"
+
+
+async def test_entry_page_only_at_the_root(remote, tmp_path):
+    source = make_source(remote, tmp_path, pull_ttl="0s")
+    remote.commit("only folder indexes", {"garden/README.md": "# Garden\n"}, delete=["README.md"])
+    await source.refresh()
+    assert source.entry_page is None
+
+
+async def test_ignored_index_is_no_entry(remote, tmp_path):
+    source = make_source(remote, tmp_path, pull_ttl="0s", ignore=["INDEX.md"])
+    remote.commit("add the index", {"INDEX.md": "# All pages\n"})
+    await source.refresh()
+    assert source.entry_page == "README.md"
+
+
 async def test_search_items_carry_the_commit_of_their_index(remote, tmp_path, make_semantic):
     source = with_fake_tei(remote, tmp_path, make_semantic, pull_ttl="0s")
     await source.refresh()

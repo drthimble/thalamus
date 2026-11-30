@@ -89,7 +89,8 @@ A user has the union of its groups' rights and its own; each of its tokens has e
 `serve` is a user with one token and no groups. A name that matches no source (a typo, a source gone), or no
 writable one in `write`, is a warning, never an error: the right works again once the source is back.
 
-A client sees only the tools of its sources, and the server instructions list only those. With `[search_all]`,
+A client sees only the tools of its sources, and the server instructions list only those, followed by a suggested
+order over them built from trust, kind and their read tools (`core/routing.py`, see [tools.md](tools.md)). With `[search_all]`,
 everyone who may read at least one source gets `memory_search_all` over exactly those; a token with `wait` gets
 `fetch_result`. Under `app`, a change on Users & groups takes effect with the next request. Tokens are stored as
 SHA-256 hashes only.
