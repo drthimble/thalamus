@@ -18,13 +18,15 @@ from thalamus.sources.wiki.capabilities import WikiTools
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.index import SectionIndex
-from thalamus.sources.wiki.pages import load_pages
+from thalamus.sources.wiki.pages import is_ignored, load_pages
 from thalamus.sources.wiki.repo import Git, WikiMirror
 from thalamus.sources.wiki.search import hybrid_search
 from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
 from thalamus.sources.wiki.write import IDENTITY, WikiWriter
 
 log = logging.getLogger(__name__)
+# At the root, in this order: the full index first. The same files schema.rules.INDEX_NAMES knows as index pages.
+ENTRY_PAGES = ("INDEX.md", "README.md")
 
 MIN_FILL_INTERVAL = 60.0
 
@@ -57,6 +59,16 @@ class WikiSource:
 
     def capabilities(self) -> list[Capability]:
         return self._tools.capabilities()
+
+    @property
+    def entry_page(self) -> str | None:
+        """The page an agent starts with (the instructions' suggested order): INDEX.md at the wiki's root, else
+        README.md there, as of the last loaded index; before that, as of the clone on disk (an earlier run's), so a
+        client that connects during the warm-up gets it too. None without either."""
+        if self._index is not None:
+            return next((name for name in ENTRY_PAGES if name in self._index.pages), None)
+        on_disk = (n for n in ENTRY_PAGES if not is_ignored(n, self.config.ignore))
+        return next((n for n in on_disk if (self.mirror.directory / n).is_file()), None)
 
     async def search_hits(self, query: str) -> Envelope:
         return await self._tools.search_hits(query)

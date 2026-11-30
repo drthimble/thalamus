@@ -121,7 +121,7 @@ async def test_nav_marks_overview(web, login):
     nav = re.search(r'<nav class="nav">(.*?)</nav>', page, re.DOTALL).group(1)
     assert re.findall(r'href="([^"]+)"', nav) == ["/overview", "/sources", "/access", "/users", "/log"]
     assert re.findall(r'class="on" aria-current="page" href="([^"]+)"', nav) == ["/overview"]
-    assert "<h2>Overview</h2>" in page and "<title>Overview · Thalamus" in page
+    assert "<h2>Overview</h2>" in page and "<title>Thalamus</title>" in page
     assert "<h2>Übersicht</h2>" in (await client.get("/overview", headers={"Accept-Language": "de"})).text
 
 

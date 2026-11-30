@@ -23,6 +23,7 @@ from thalamus.core.include import Included
 from thalamus.core.privacy import exc_info, set_log_queries
 from thalamus.core.registry import SourceBuilder, build_sources
 from thalamus.core.resolve import SourceSpec, read_includes, resolve
+from thalamus.core.routing import Route
 from thalamus.core.search_all import TOOL as SEARCH_ALL_TOOL
 from thalamus.core.search_all import SearchAll, build_search_all
 from thalamus.core.source import Source
@@ -56,6 +57,21 @@ class Stand:
     def purposes(self, readable: Collection[str]) -> list[tuple[str, Trust, str]]:
         """(name, trust, purpose) of the sources in `readable`, in source order: the instructions' source list."""
         return [(name, source.trust, source.purpose) for name, source in self.sources.items() if name in readable]
+
+    def routes(self, readable: Collection[str]) -> list[Route]:
+        """The sources in `readable` for the instructions' suggested order (core/routing.py), in source order: trust,
+        kind from the spec, the names of their read tools and their entry page (`entry_page`, wikis only)."""
+        return [
+            Route(
+                name,
+                source.trust,
+                spec.kind if (spec := self.specs.get(name)) is not None else None,
+                tuple(cap.name for cap in source.capabilities() if cap.scope == f"{name}:read"),
+                entry if isinstance(entry := getattr(source, "entry_page", None), str) else None,
+            )
+            for name, source in self.sources.items()
+            if name in readable
+        ]
 
 
 @dataclass(frozen=True)

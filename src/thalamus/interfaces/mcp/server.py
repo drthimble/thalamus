@@ -32,6 +32,7 @@ from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Trust
 from thalamus.core.observability import CallLog
 from thalamus.core.privacy import exc_info, log_queries
+from thalamus.core.routing import Route, routing_text
 from thalamus.core.search_all import TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
 from thalamus.core.stand import Live, Stand
@@ -185,8 +186,11 @@ def _log_job(log: CallLog, live: Live, job: Job) -> None:
     _write(log, entry)
 
 
-def build_instructions(sources: Sequence[tuple[str, Trust, str]], search_all: SearchAll | None = None) -> str:
-    """The instructions for one principal: `sources` are the (name, trust, purpose) it may read (Stand.purposes)."""
+def build_instructions(
+    sources: Sequence[tuple[str, Trust, str]], search_all: SearchAll | None = None, routes: Sequence[Route] = ()
+) -> str:
+    """The instructions for one principal: `sources` are the (name, trust, purpose) it may read (Stand.purposes),
+    `routes` the same sources for the suggested order (Stand.routes)."""
     ladder = ", ".join(f"{t.rank} {t.value}" for t in Trust)
     lines = [
         "One memory endpoint with explicit tools per source; pick the source that fits.",
@@ -197,7 +201,8 @@ def build_instructions(sources: Sequence[tuple[str, Trust, str]], search_all: Se
     lines += [f"- {name} (trust: {trust.value}): {purpose}" for name, trust, purpose in sources]
     if search_all is not None:
         lines.append(f"- {TOOL} (all sources you may read): {search_all.purpose}")
-    return "\n".join(lines)
+    order = routing_text(routes, TOOL if search_all is not None else None)
+    return "\n".join(lines + ["", order] if order else lines)
 
 
 def _instructions(live: Live) -> str:
@@ -207,7 +212,9 @@ def _instructions(live: Live) -> str:
         return build_instructions([])
     stand = live.current
     grant = resolve_rights(principal.bundles, stand.info)
-    return build_instructions(stand.purposes(grant.read), stand.search_all if grant.read else None)
+    return build_instructions(
+        stand.purposes(grant.read), stand.search_all if grant.read else None, stand.routes(grant.read)
+    )
 
 
 class InstructionsMiddleware(Middleware):
