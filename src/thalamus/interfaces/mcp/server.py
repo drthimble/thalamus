@@ -37,6 +37,7 @@ from thalamus.core.routing import Route, routing_text
 from thalamus.core.search_all import NAME, TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
 from thalamus.core.stand import Live, Stand
+from thalamus.experimental import systemone_proxy
 from thalamus.interfaces.mcp.jobs import Job, JobStore, Owner
 from thalamus.interfaces.mcp.render import jobs_result, only_sources, ticket_result, to_tool_result
 
@@ -513,7 +514,7 @@ def build_server(
         finally:
             await jobs.close()  # running jobs end before the caller closes `live` and stops the sources
 
-    return FastMCP(
+    mcp = FastMCP(
         server.name,
         instructions=build_instructions([]),  # replaced per session by InstructionsMiddleware
         version=__version__,
@@ -523,3 +524,5 @@ def build_server(
         lifespan=close_jobs,
         mask_error_details=True,
     )
+    systemone_proxy.mount(mcp, live.current.config)  # experimental; only with its section and the unlock
+    return mcp

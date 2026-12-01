@@ -94,3 +94,5 @@ else, unknown keys inside these blocks too, is passed over, and its own `include
 - `[clients.<name>]` (only `thalamus serve`): `token_sha256` from `thalamus token new <client>`, the rights `read`,
   `write`, `max_trust` ([architecture.md](architecture.md), "Rights") and optionally `wait`. Under `thalamus app`
   users, groups and tokens live in the instance's database instead, and `[clients.*]` is passed over.
+- `[experimental.<name>]` (optional, needs `unlock = ["experimental"]`): prototypes that may change or be
+  removed ([experimental/README.md](experimental/README.md)).

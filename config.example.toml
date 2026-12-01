@@ -203,3 +203,16 @@ read = ["hindsight", "facts_wiki"]
 token_sha256 = "replace-with-the-hash-from-thalamus-token-new"
 read = ["@all"]
 wait = "40s"            # calls still running after 40 s return a job ticket for fetch_result
+
+# --- Experimental (docs/experimental/): prototypes that may change or be removed. Each runs only with
+# `unlock = ["experimental"]` at the top of this file; without it its section is ignored with a warning. ---
+# A System One proxy for a decision model behind Hindsight (docs/experimental/systemone-proxy.md). Hindsight gets
+# HINDSIGHT_API_DECISION_MODEL_BASE_URL=http://<this host>:8000/experimental and the client's token.
+# [experimental.systemone_proxy]
+# upstream_url = "https://llm.example.com"               # the base; the proxy posts to <upstream_url>/v1/systemone
+# upstream_token_file = "/run/secrets/systemone_token"   # or upstream_token_env; sent as Bearer upstream only
+# upstream_model = "decision-model"                      # replaces the `model` the client sends
+# max_questions = 60                                     # per upstream request; more are split into chunks
+# max_parallel = 4                                       # upstream requests at once for one split request
+# timeout = "60s"                                        # per upstream request
+# clients = { hindsight = "replace-with-the-hash-from-thalamus-token-new" }  # only these tokens may call

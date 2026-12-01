@@ -11,6 +11,7 @@ LEVELS = {"debug", "info", "warning", "error", "exception", "critical"}
 ALLOWED = [
     # A ConfigError names the problem of the admin's own file, never a value from it (test_stand: "bogus" stays out).
     ("core/stand.py", "config %s: %s; keeping the last good state"),
+    ("experimental/systemone_proxy/__init__.py", "%s ignored: %s"),  # the same: a ConfigError of its section
     # A GitError's message is generic by design ("git fetch failed (exit 128)"); git's stderr goes through detail().
     ("sources/wiki/repo.py", "wiki sync failed: %s"),
     # The scope comes from the source's own capability table, not from outside.

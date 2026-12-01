@@ -11,6 +11,7 @@ ROOT = Path(__file__).parents[1]
 DOCS = [
     ROOT / "README.md",
     *sorted((ROOT / "docs").glob("*.md")),  # not docs/superpowers/: specs, plans and reviews are history
+    *sorted((ROOT / "docs" / "experimental").glob("*.md")),
     ROOT / "config.example.toml",
     *sorted((ROOT / "src" / "thalamus" / "sources").glob("*/README.md")),
 ]
