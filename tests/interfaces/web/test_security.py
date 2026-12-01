@@ -1,8 +1,10 @@
-"""The guard of the pages: host, origin and cookie; /mcp untouched."""
+"""The guard of the pages: host, origin and cookie; /mcp and the System One proxy untouched."""
 
 import httpx2
 from starlette.routing import Route
 
+from thalamus.core.access import hash_token
+from thalamus.experimental.systemone_proxy import PATH as SYSTEMONE_PATH
 from thalamus.interfaces.web import build_app
 from thalamus.interfaces.web.security import NO_FRAMING, allowed_hosts, cookie_name, matches
 
@@ -87,6 +89,25 @@ async def test_mcp_not_guarded(make_web):
     assert "X-Frame-Options" not in r.headers
     r = await client.get("/mcp/other", headers={"Host": "evil.example"})  # below /mcp: FastMCP's answer too
     assert r.status_code == 404 and "X-Frame-Options" not in r.headers
+
+
+async def test_systemone_proxy_not_guarded(make_web):
+    toml = f"""\
+unlock = ["experimental"]
+
+[server]
+port = 8700
+
+[experimental.systemone_proxy]
+upstream_url = "https://llm.example.com"
+upstream_model = "decision-model"
+clients = {{ hindsight = "{hash_token("right")}" }}
+"""
+    _, client = await make_web(toml=toml, mcp=True)
+    # Foreign host, no cookie, no Origin: the proxy's own answer, not the guard's (wrong token, so no upstream call).
+    r = await client.post(SYSTEMONE_PATH, json={}, headers={"Host": "evil.example", "Authorization": "Bearer wrong"})
+    assert r.status_code == 401 and r.json() == {"detail": "invalid token"}
+    assert "X-Frame-Options" not in r.headers
 
 
 async def test_other_scopes_refused(web):

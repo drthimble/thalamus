@@ -59,6 +59,8 @@ Options and exit codes: [docs/operations.md](docs/operations.md).
 - [docs/operations.md](docs/operations.md): commands and exit codes, the hardening checklist, logs, operations
   notes, upgrading an upstream.
 - [docs/extending.md](docs/extending.md): adding or removing a source kind.
+- [docs/experimental/](docs/experimental/README.md): prototypes behind `unlock = ["experimental"]` that may
+  change or be removed, such as the System One proxy for a decision model behind Hindsight.
 - The source kinds: [wiki](src/thalamus/sources/wiki/README.md), [Hindsight](src/thalamus/sources/hindsight/README.md),
   [LightRAG](src/thalamus/sources/lightrag/README.md).
 

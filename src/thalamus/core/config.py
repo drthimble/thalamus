@@ -42,14 +42,14 @@ _DURATION = re.compile(r"(\d+(?:\.\d+)?)(ms|s|m|h)")
 _UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
 NAME = re.compile(r"[a-z][a-z0-9_]{0,39}")
 ENV_NAME = re.compile(r"[A-Za-z_][A-Za-z0-9_]*")
-_SECTIONS = {"server", "wikis", "hindsight", "lightrag", "sources", "clients", "semantic", "search_all"}
+_SECTIONS = {"server", "wikis", "hindsight", "lightrag", "sources", "clients", "semantic", "search_all", "experimental"}
 _TOP_LEVEL = _SECTIONS | {"include", "unlock"}
 # Keys a message never lists as valid: only who knows of them sets them.
 HIDDEN_KEYS = frozenset({"unlock"})
 # The hidden options a top-level `unlock` list may name; the app offers an option of one only once it is named. The key
 # is left out of config.example.toml and the docs, so only who knows of it sets it: hidden is all it is, not a lock.
 # "unsupported" offers what works but is kept up by nobody, "experimental" what is not done yet. Spine has the same in
-# its spine.toml ([app] unlock). No option is hidden yet.
+# its spine.toml ([app] unlock). Except "experimental": docs/experimental/ and the example name it.
 UNLOCKS = ("unsupported", "experimental")
 # What a source section without a connection key may set: it overrides an included source (spec §5.3).
 OVERRIDE_KEYS = {"trust", "purpose", "enabled", "token_env", "token_file"}
@@ -164,6 +164,7 @@ class AppConfig:
     semantic: dict[str, Any] | None = None  # raw [semantic] section; core.semantic validates it
     search_all: dict[str, Any] | None = None  # raw [search_all] section; core.search_all validates it
     unlock: frozenset[str] = frozenset()  # the hidden options the app offers too (UNLOCKS)
+    experimental: dict[str, Any] | None = None  # raw [experimental] section; thalamus.experimental reads it
 
 
 def _table(value: Any, where: str) -> dict[str, Any]:
@@ -432,8 +433,8 @@ def load_config(
         if not valid_name(name):
             raise coded_error(message("config.bad_client_name", name=name))
         client_configs[name] = parse_section(ClientConfig, section, f"client {name!r}")
-    semantic, search_all = raw.get("semantic"), raw.get("search_all")
-    for name, value in (("semantic", semantic), ("search_all", search_all)):
+    semantic, search_all, experimental = raw.get("semantic"), raw.get("search_all"), raw.get("experimental")
+    for name, value in (("semantic", semantic), ("search_all", search_all), ("experimental", experimental)):
         if value is not None:
             _table(value, f"[{name}]")
     data_dir = Path(env.get("THALAMUS_DATA_DIR") or "data")
@@ -449,6 +450,7 @@ def load_config(
         semantic=semantic,
         search_all=search_all,
         unlock=unlock,
+        experimental=experimental,
     )
 
 
