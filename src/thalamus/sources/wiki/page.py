@@ -43,7 +43,7 @@ _Loader.add_constructor("tag:yaml.org,2002:int", _construct_int)
 
 _HEADING = re.compile(r"(#{1,6})\s+(.+?)\s*#*\s*$")
 FENCE = re.compile(r"\s{0,3}(```|~~~)")  # a line that opens or closes a code block
-INLINE_CODE = re.compile(r"`[^`]*`")
+INLINE_CODE = re.compile(r"(?<!\\)`[^`]*`")  # an escaped backtick (\`) opens no code span (as Spine reads it)
 # The link text may hold backslash escapes: Spine writes brackets in titles as \[ and \].
 _LINK = re.compile(r"\[((?:[^\]\\]|\\.){0,300})\]\(\s*<?([^)\s>]{1,500})>?(?:\s+\"[^\"]*\")?\s*\)")
 # "- **Key**: Value", optionally as a task item ("- [ ] **Key**: Value", as Spine writes facts in chat files)

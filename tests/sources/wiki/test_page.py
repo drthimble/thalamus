@@ -72,6 +72,19 @@ def test_link_text_may_hold_escaped_brackets():
     assert page.links == [Link("2026-01-01 · Fix \\[x\\] in foo", "hermes-abcdef12.md", 3)]
 
 
+def test_link_text_may_hold_escaped_backticks():
+    """Spine escapes backticks in chat titles (`\\``) when it writes links into README.md/INDEX.md; an escaped
+    backtick opens no code span, so the link stays."""
+    line = "- [22.06.2026 Bank \\`knowledge_tagged\\`](claude-chat-26dea7d7.md)"
+    page = parse_page("chats/2026/README.md", f"# 2026\n\n{line}\n")
+    assert page.links == [Link("22.06.2026 Bank \\`knowledge_tagged\\`", "claude-chat-26dea7d7.md", 3)]
+
+
+def test_link_in_a_code_span_does_not_count():
+    page = parse_page("a.md", "# A\n\nWrite `[x](missing.md)` for a link.\n")
+    assert page.links == []
+
+
 def test_placeholder_date_is_not_an_update():
     page = parse_page("homelab/host.md", "# Host\n\n> Last updated: YYYY-MM-DD\n")
     assert page.legacy_updated == "YYYY-MM-DD"
