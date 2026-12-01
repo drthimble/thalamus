@@ -579,13 +579,19 @@ repeated = "{n}× since {time}"
 none = "No problems in the last 24 hours."
 
 [log.amount]
-title = "Amount (7 days)"
+per_day = "Calls per day"
+per_tool = "Per tool (7 days)"
+per_source = "Per source (7 days)"
 day = "Day"
 tool = "Tool"
 source = "Source"
 calls = "Calls"
-errors = "Errors"
+share = "Share"
 none = "No calls in the last 7 days."
+
+[log.amount.errors_n]
+one = "{count} error"
+other = "{count} errors"
 
 # The latest calls, only with [server] log_queries.
 [log.calls]

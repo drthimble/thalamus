@@ -581,13 +581,19 @@ repeated = "{n}× seit {time}"
 none = "Keine Probleme in den letzten 24 Stunden."
 
 [log.amount]
-title = "Menge (7 Tage)"
+per_day = "Aufrufe pro Tag"
+per_tool = "Pro Werkzeug (7 Tage)"
+per_source = "Pro Quelle (7 Tage)"
 day = "Tag"
 tool = "Werkzeug"
 source = "Quelle"
 calls = "Aufrufe"
-errors = "Fehler"
+share = "Anteil"
 none = "Keine Aufrufe in den letzten 7 Tagen."
+
+[log.amount.errors_n]
+one = "{count} Fehler"
+other = "{count} Fehler"
 
 # Die letzten Aufrufe, nur mit [server] log_queries.
 [log.calls]

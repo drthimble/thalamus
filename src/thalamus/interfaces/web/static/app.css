@@ -38,3 +38,21 @@ table.list td:first-child:not([colspan]){white-space:nowrap}
 .tail{margin:6px 0 0;padding:8px 10px;background:var(--soft);border:1px solid var(--line2);border-radius:6px;font:12px/1.45 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
 /* The help of a settings card ([semantic], [search_all]) stands first, under the card head: it says whether one needs it. */
 .help.top{padding-top:6px}
+/* The log's amount: three cards, per day and per source on the left, per tool (the longest list) on the right; one below
+   the other on a narrow window. A row: its name, a bar of its calls (the failed part red; the longest bar is the most
+   calls of the card), the number. */
+.amounts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-areas:"day tool" "source tool";
+  grid-template-rows:auto 1fr;gap:20px;align-items:start}
+.amounts>[data-card=amount-day]{grid-area:day}
+.amounts>[data-card=amount-tool]{grid-area:tool}
+.amounts>[data-card=amount-source]{grid-area:source}
+@media (max-width:1020px){.amounts{grid-template-columns:minmax(0,1fr);grid-template-areas:"day" "tool" "source";grid-template-rows:none}}
+table.list.amount td{padding-top:6px;padding-bottom:6px;vertical-align:middle}
+table.list.amount tbody tr:first-child td{border-top:0}
+table.list.amount td.title{min-width:4em}
+table.list.amount td.num{text-align:right;padding-right:16px;color:var(--text);font-variant-numeric:tabular-nums}
+table.list.amount td.num .chip{margin-left:6px}
+table.list.amount tr.none td{color:var(--faint)}
+.bar{display:flex;height:8px;border-radius:4px;background:var(--chip);overflow:hidden}
+.bar .ok{background:var(--brand)}
+.bar .err{background:var(--red)}

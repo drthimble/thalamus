@@ -67,6 +67,24 @@ async def test_old_entries_show_no_user_data(make_web, login):
     assert (await client.get("/log/rows")).status_code == 404
 
 
+async def test_amount_cards_show_bars_and_errors(make_web, login):
+    """The amount: three cards (per day, tool, source); a row's bar is its share of the card's most calls, its failed
+    part red, and its errors a red chip; a day without calls is dimmed."""
+    _, client = await _open(make_web, login, toml=TOML)
+    page = (await client.get("/log")).text
+    for card in ("amount-day", "amount-tool", "amount-source"):
+        assert f'data-card="{card}"' in page
+    assert 'id="amount"' in page  # the Overview's tile links to /log#amount
+    hindsight = page[page.index('<tr data-source="hindsight"'):]
+    hindsight = hindsight[: hindsight.index("</tr>")]
+    # facts_wiki has 2 calls, hindsight 1 that failed: half the longest bar, all of it red
+    assert '<span class="err" style="width:50.0%">' in hindsight and 'class="ok"' in hindsight
+    assert '<span class="chip red" data-chip>1 error</span>' in hindsight
+    facts = page[page.index('<tr data-source="facts_wiki"'):]
+    assert '<span class="ok" style="width:100.0%">' in facts[: facts.index("</tr>")]
+    assert 'class="none"' in page  # the six days before today have no calls
+
+
 async def test_call_message_only_with_switch(make_web, login):
     old = [{**ENTRIES[1], "ts": _ago(1), "message": "page q_secret not found"}]
     _, client = await _open(make_web, login, old, toml=TOML)
