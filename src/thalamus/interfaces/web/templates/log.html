@@ -2,7 +2,8 @@
    are logged; a note per log that cannot be read; a sentence of help (the tiles that sum it up are
    on the Overview); the card Problems (`problems`: time
    of the latest, where, kind (an error's in red), text, how often since when, duration); the
-   card Amount (`amount`: per day, tool and source, calls and errors); with `queries` only, the
+   amount (`amount`): three cards side by side (one below the other on a narrow window), per
+   day, per tool and per source, each row a bar of its calls and errors; with `queries` only, the
    card Calls: the filters (GET /log: a user, a tool, an outcome among those of the entries read,
    each "any" by default), "Filter", "Reset" while one is chosen, and "Refresh", which fetches the
    rows alone with the filters as they are set (GET /log/rows, htmx) into the table's body; the
@@ -13,19 +14,27 @@
 {% block title %}{{ t("log.title") }}{% endblock %}
 {% block head %}{{ page_head(t("log.title")) }}{% endblock %}
 
-{# A table of the amount: a name per row (a day, a tool, a source; `attr` its data attribute), its
-   calls and errors (in red when there are any). #}
-{% macro amount_table(head, rows, attr) -%}
-<div class="table-wrap"><table class="list">
-  <thead><tr><th>{{ head }}</th><th>{{ t("log.amount.calls") }}</th><th class="title">{{ t("log.amount.errors") }}</th></tr></thead>
+{# A list of the amount, in a card of its own: a name per row (a day, a tool, a source; `attr` its
+   data attribute), a bar of its calls (the failed part red, the longest bar the most calls of the
+   list), the calls and, when there are any, the errors in red. #}
+{% macro amount_card(title, head, rows, attr, id=none) -%}
+{% set top = rows|map(attribute="1")|max if rows else 0 %}
+{% call card(title, card="amount-" ~ attr, id=id) %}
+<div class="table-wrap"><table class="list amount">
+  <thead class="sr"><tr><th>{{ head }}</th><th>{{ t("log.amount.share") }}</th><th>{{ t("log.amount.calls") }}</th></tr></thead>
   <tbody>
   {% for name, calls, errors in rows %}
-  <tr data-{{ attr }}="{{ name }}"><td><b>{{ name }}</b></td><td>{{ calls }}</td><td class="title">{% if errors %}<span class="chip red" data-chip>{{ errors }}</span>{% else %}0{% endif %}</td></tr>
+  <tr data-{{ attr }}="{{ name }}"{% if not calls %} class="none"{% endif %}>
+    <td>{% if attr == "day" %}{{ name|long_date }}{% else %}{{ name }}{% endif %}</td>
+    <td class="title"><span class="bar" aria-hidden="true">{% if calls %}<span class="ok" style="width:{{ (100 * (calls - errors) / top)|round(1) }}%"></span>{% if errors %}<span class="err" style="width:{{ (100 * errors / top)|round(1) }}%"></span>{% endif %}{% endif %}</span></td>
+    <td class="num">{{ calls }}{% if errors %}<span class="chip red" data-chip>{{ t("log.amount.errors_n", count=errors) }}</span>{% endif %}</td>
+  </tr>
   {% else %}
   <tr><td class="title" colspan="3">{{ t("log.amount.none") }}</td></tr>
   {% endfor %}
   </tbody>
 </table></div>
+{% endcall %}
 {%- endmacro %}
 
 {% block main %}
@@ -33,6 +42,7 @@
 {% if calls_unreadable %}{{ note("warn", text=t("log.list.unreadable")) }}{% endif %}
 {% if app_unreadable %}{{ note("warn", text=t("log.app_unreadable")) }}{% endif %}
 
+<div class="stack">
 <div class="help plain" data-help><p>{{ t("log.help") }}</p></div>
 
 {% call card(t("log.problems.title"), card="problems", id="problems") %}
@@ -56,11 +66,11 @@
 {% endif %}
 {% endcall %}
 
-{% call card(t("log.amount.title"), card="amount", id="amount") %}
-{{ amount_table(t("log.amount.day"), amount.days|reverse, "day") }}
-{{ amount_table(t("log.amount.tool"), amount.tools, "tool") }}
-{{ amount_table(t("log.amount.source"), amount.sources, "source") }}
-{% endcall %}
+<div class="amounts" id="amount">
+{{ amount_card(t("log.amount.per_day"), t("log.amount.day"), amount.days|reverse|list, "day") }}
+{{ amount_card(t("log.amount.per_tool"), t("log.amount.tool"), amount.tools, "tool") }}
+{{ amount_card(t("log.amount.per_source"), t("log.amount.source"), amount.sources, "source") }}
+</div>
 
 {% if queries %}
 {% call card(t("log.calls.title"), card="log", id="log") %}
@@ -87,4 +97,5 @@
 </table></div>
 {% endcall %}
 {% endif %}
+</div>
 {% endblock %}
