@@ -98,7 +98,7 @@ a client on Access.
   and create it anew. Deleting goes through a page that says what it costs first: a user's tokens, whose agents lose
   access at once, or per member of a group the rights it loses; "Delete permanently" does it. Rights:
   [architecture.md](architecture.md).
-- **Log**: the details behind the Overview's tiles: the problems of the last 24 hours bundled (failed calls and the app log's warnings and errors); the amount of calls of the last 7 days by day, tool and source. Only
+- **Log**: the details behind the Overview's tiles: the problems of the last 24 hours bundled (failed calls and the app log's warnings and errors); the amount of calls of the last 7 days in three cards, per day, tool and source, each row a bar of its calls with the failed part in red. Only
   with `[server] log_queries` a banner says "Queries are logged" and a list shows the latest calls: who called which
   tool with which arguments, outcome, items, duration; never results (see "Call log" in
   [operations.md](operations.md)).
