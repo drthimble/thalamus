@@ -7,7 +7,8 @@ users and forged requests outside a browser). And no answer may be shown in a fr
 127.0.0.1 is the same site for the browser (SameSite ignores ports) and could otherwise frame the app and trick
 clicks into it.
 
-/mcp is none of this: its clients are no browsers, they send a bearer token, which FastMCP checks."""
+/mcp is none of this: its clients are no browsers, they send a bearer token, which FastMCP checks. Nor is the
+experimental System One proxy (SYSTEMONE_PATH, a route of the MCP app), which checks its own bearer token."""
 
 from __future__ import annotations
 
@@ -20,6 +21,7 @@ from starlette.status import WS_1008_POLICY_VIOLATION
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from thalamus.app.instance import Instance
+from thalamus.experimental.systemone_proxy import PATH as SYSTEMONE_PATH
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.state import WebState
 
@@ -62,9 +64,9 @@ class WebGuard:
     A 403 says why ("host" or "origin") on the page forbidden.html. Every response, a refusal as well, carries
     NO_FRAMING: no page may show the app in a frame.
 
-    /mcp and everything below it pass untouched, and so does the lifespan; any other scope that is no HTTP request
-    is refused (a websocket closed with 1008). The guard is plain ASGI, not BaseHTTPMiddleware, which would buffer
-    the streams of /mcp."""
+    /mcp and everything below it pass untouched, and so do SYSTEMONE_PATH and the lifespan; any other scope that is
+    no HTTP request is refused (a websocket closed with 1008). The guard is plain ASGI, not BaseHTTPMiddleware, which
+    would buffer the streams of /mcp."""
 
     def __init__(self, app: ASGIApp, *, state: WebState) -> None:
         self.app = app
@@ -72,7 +74,7 @@ class WebGuard:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
-        if scope["type"] == "lifespan" or path == MCP_PATH or path.startswith(MCP_PATH + "/"):
+        if scope["type"] == "lifespan" or path in (MCP_PATH, SYSTEMONE_PATH) or path.startswith(MCP_PATH + "/"):
             await self.app(scope, receive, send)
             return
         if scope["type"] != "http":  # a websocket (the pages have none) or a scope the guard does not know

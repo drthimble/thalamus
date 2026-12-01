@@ -273,7 +273,16 @@ def test_unlock_is_optional_and_hidden(tmp_path):
     assert load_config(write(tmp_path, ""), env={}).unlock == frozenset()
     cfg = load_config(write(tmp_path, 'unlock = ["unsupported", "experimental"]\n[server]\nport = 8001\n'), env={})
     assert cfg.unlock == frozenset({"unsupported", "experimental"}) and cfg.server.port == 8001
-    assert "unlock" not in (Path(__file__).parents[2] / "config.example.toml").read_text(encoding="utf-8")
+    # Only "experimental" is named in the example (and in docs/experimental/); "unsupported" stays hidden.
+    assert "unsupported" not in (Path(__file__).parents[2] / "config.example.toml").read_text(encoding="utf-8")
+
+
+def test_experimental_section_is_kept_raw_and_optional(tmp_path):
+    cfg = load_config(write(tmp_path, '[experimental.systemone_proxy]\nupstream_model = "m"\n'), env={})
+    assert cfg.experimental == {"systemone_proxy": {"upstream_model": "m"}}
+    assert load_config(write(tmp_path, ""), env={}).experimental is None
+    with pytest.raises(ConfigError, match=r"\[experimental\]"):
+        load_config(write(tmp_path, 'experimental = "on"\n'), env={})
 
 
 def test_missing_file(tmp_path):
