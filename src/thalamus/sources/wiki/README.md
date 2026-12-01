@@ -169,9 +169,8 @@ that Spine writes. `ignore` in
 for search, read and list only the source's own `ignore` (config) counts.
 
 Facts are list items with a bold key: `- **Key**: Value` (or `* `), optionally as a task item with `[ ]`, `[x]` or
-`[X]` before the key. Spine writes the hard facts of its chat files so, with front matter `updated: "<YYYY-MM-DD>"`
-(the date of the chat's last message): ``- [ ] **<topic> <key>**: `<value>` (<kind>; <scope>; <status>; <origin>)``.
-The key is the bold text without a trailing colon, the value the rest of the line as written (backticks and the
+`[X]` before the key. Spine's chat files carry no hard facts. The key is the bold text without a trailing colon, the
+value the rest of the line as written (backticks and the
 group in parentheses included); the first item with a key wins, items in fenced code do not count. `read` returns
 them as `meta.facts`; the `keys` of a `[types.<t>]` in `wiki-schema.toml` warn (`KEYS`, case ignored) when an
 expected key is missing.
