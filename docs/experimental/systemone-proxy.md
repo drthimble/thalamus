@@ -37,15 +37,18 @@ The proxy sits between Hindsight and the decision model and fixes both, without 
 
 3. **Splits** a request with more than `max_questions` questions into chunks of at most that many, in order. Each
    chunk carries the whole `state`. The chunks go upstream at once, at most `max_parallel` at a time, and their
-   answers are merged: `answers` united, `usage.input_tokens` summed, every other field from the first chunk.
+   answers are merged: `answers` united, every other field from the first chunk, and `usage.input_tokens` summed;
+   if a chunk's answer has no such count, the sum would be too low, so `input_tokens` is left out.
 4. **Forwards** to `<upstream_url>/v1/systemone` with the upstream token, `model` replaced by `upstream_model`.
-5. **Passes upstream answers through unchanged**, status and body: Hindsight reads 422 as "context too long" and
-   falls back on other errors. If one chunk fails, the first failing chunk's answer is returned, never a partial
-   result. The proxy's own errors: 400 (no System One body), 401 (bad token), 502 (upstream unreachable, or a split
-   answer that cannot be merged), 504 (upstream timeout).
+5. **Passes upstream answers through unchanged**: status, body, `Content-Type` and `Retry-After` (no other
+   header). Hindsight reads 422 as "context too long" and falls back on other errors. As soon as one chunk fails, its
+   answer is returned and the other chunks are cancelled: never a partial result. The proxy's own errors: 400 (no
+   System One body, also `NaN` or `Infinity` in it), 401 (bad token), 502 (upstream unreachable or its answer
+   unreadable, or a split answer that cannot be merged), 504 (upstream timeout).
 
-One log line per request: client, questions, how many were flattened, chunks, status and duration. Never the
-`state` nor a question: they hold memories.
+One log line per request, also for a request that fails: client, questions, how many were flattened, chunks, status
+(`error` for an unexpected failure, answered with 500) and duration. A failing upstream request adds a warning with
+its status or error class. Never the `state` nor a question: they hold memories.
 
 ## Configure Thalamus
 
@@ -54,6 +57,9 @@ Create a token for Hindsight; the hash goes into the section, the token to Hinds
 ```bash
 thalamus token new hindsight
 ```
+
+Take only the hash from its output: the `[clients.hindsight]` snippet it prints would make Hindsight an MCP client of
+`thalamus serve` as well.
 
 ```toml
 unlock = ["experimental"]   # at the top of the file
@@ -64,7 +70,7 @@ upstream_token_file = "/run/secrets/systemone_token"   # or upstream_token_env; 
 upstream_model = "decision-model"                      # the gateway's name of the decision model
 max_questions = 60                                     # per upstream request; keep it at or below every limit
 max_parallel = 4                                       # upstream requests at once for one split request
-timeout = "60s"                                        # per upstream request
+timeout = "60s"                                        # per phase of an upstream request (connect, read, ...)
 clients = { hindsight = "<the hash from thalamus token new>" }
 ```
 
@@ -86,7 +92,12 @@ reranker candidates to stay under the gateway's question limit.
 
 ## Limits
 
-- The section is read at start only; a change needs a restart.
+- The section and its token file are read at start only; a change needs a restart.
 - The flattening is fitted to Hindsight's current question shape and was measured on one model. Another model may
   want another wording.
 - A split request sends the whole `state` with every chunk.
+- The route is one of the MCP app's, so FastMCP's token check of `/mcp` also looks at the proxy's token on every
+  request (under `thalamus app` a lookup in its database). It cannot let anyone in, and the proxy checks its own
+  hashes either way.
+- Every request opens its own upstream connections (no keep-alive between requests). When Hindsight gives up on a
+  request, the proxy still finishes its upstream calls. The body size is not limited beyond the token check.

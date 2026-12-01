@@ -68,3 +68,25 @@ def test_merge_unites_answers_and_sums_input_tokens():
 def test_merge_refuses_what_is_no_system_one_answer(answers):
     with pytest.raises(ValueError):
         merge(answers)
+
+
+def test_labels_keep_the_rest_of_each_word():
+    assert flatten_instructions({"memory_2nd": "x", "memoryID": "y", "task": "T?"}) == "Memory 2nd: x\nMemoryID: y\nT?"
+
+
+@pytest.mark.parametrize(
+    ("usages", "expected"),
+    [
+        ([None, {"input_tokens": 2}], {}),  # the first chunk's count unknown: no sum
+        ([{"input_tokens": 1, "x": 9}, {}], {"x": 9}),  # a chunk without a count: no sum, the rest kept
+        ([{"input_tokens": True}, {"input_tokens": 2}], {}),  # a bool is no count
+        ([{"input_tokens": 1}, {"input_tokens": 2}], {"input_tokens": 3}),
+    ],
+)
+def test_merge_sums_input_tokens_only_when_every_chunk_has_one(usages, expected):
+    answers = [{"answers": {str(i): i}, "usage": usage} for i, usage in enumerate(usages)]
+    assert merge(answers)["usage"] == expected
+
+
+def test_merge_without_any_usage_adds_none():
+    assert merge([{"answers": {"a": 1}}, {"answers": {"b": 2}}]) == {"answers": {"a": 1, "b": 2}}

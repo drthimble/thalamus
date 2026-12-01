@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 
@@ -125,7 +126,6 @@ async def test_a_failing_chunk_answers_for_the_whole_request(proxy):
     upstream = FakeSystemOne(fail=lambda body: (503, "chunk two is down") if "q60" in body["questions"] else None)
     async with proxy(upstream) as client:
         r = await client.post(PATH, json=request_body(130), headers=auth())
-    assert len(upstream.requests) == 3
     assert r.status_code == 503 and r.text == "chunk two is down" and r.headers["content-type"].startswith("text/plain")
 
 
@@ -198,3 +198,101 @@ def test_a_section_in_error_is_ignored_with_a_warning(tmp_path, caplog):
 def test_unknown_experimental_sections_are_named(tmp_path, caplog):
     systemone_proxy.mount(FastMCP("t"), app(tmp_path, unlock=frozenset({"experimental"}), experimental={"other": {}}))
     assert "[experimental]: unknown sections ignored: other" in caplog.text
+
+
+class Handler:
+    """An upstream of its own: `handler` is the given (async) function."""
+
+    def __init__(self, handler):
+        self.handler = handler
+
+
+def answer_of(request: httpx2.Request, tokens: int = 1) -> httpx2.Response:
+    names = json.loads(request.content)["questions"]
+    return httpx2.Response(200, json={"answers": {n: 1 for n in names}, "usage": {"input_tokens": tokens}})
+
+
+async def test_at_most_max_parallel_requests_at_once(proxy):
+    running, peak = 0, 0
+
+    async def handler(request):
+        nonlocal running, peak
+        running += 1
+        peak = max(peak, running)
+        await asyncio.sleep(0.01)
+        running -= 1
+        return answer_of(request)
+
+    async with proxy(Handler(handler), max_questions=5, max_parallel=3) as client:
+        r = await client.post(PATH, json=request_body(100), headers=auth())
+    assert r.status_code == 200 and len(r.json()["answers"]) == 100 and r.json()["usage"] == {"input_tokens": 20}
+    assert peak == 3
+
+
+async def test_a_failing_chunk_cancels_the_others(proxy):
+    finished = []
+
+    async def handler(request):
+        if "q0" in json.loads(request.content)["questions"]:
+            return httpx2.Response(422, json={"detail": "too long"})
+        await asyncio.sleep(10)  # would hold the test for 10 s if not cancelled
+        finished.append(request)
+        return answer_of(request)
+
+    async with proxy(Handler(handler), max_questions=1) as client:
+        r = await asyncio.wait_for(client.post(PATH, json=request_body(3), headers=auth()), 2)
+    assert r.status_code == 422 and r.json() == {"detail": "too long"} and finished == []
+
+
+async def test_retry_after_passes_through(proxy):
+    def handler(request):
+        return httpx2.Response(429, text="slow down", headers={"Retry-After": "7", "X-Secret-Upstream": "x"})
+
+    async with proxy(Handler(handler)) as client:
+        r = await client.post(PATH, json=request_body(1), headers=auth())
+    assert r.status_code == 429 and r.headers["retry-after"] == "7" and "x-secret-upstream" not in r.headers
+
+
+async def test_an_unreadable_upstream_answer_is_502_and_logged(proxy, caplog):
+    def handler(request):
+        return httpx2.Response(200, content=b"no gzip", headers={"content-encoding": "gzip"})
+
+    caplog.set_level(logging.INFO, logger="thalamus.experimental")
+    async with proxy(Handler(handler)) as client:
+        r = await client.post(PATH, json=request_body(1), headers=auth())
+    assert r.status_code == 502
+    assert "upstream failed (DecodingError)" in caplog.text and "status=502" in caplog.text
+
+
+@pytest.mark.parametrize("body", [b'{"questions": {"q": NaN}}', b'{"questions": {"q": Infinity}}', b"[" * 100_000])
+async def test_bodies_python_reads_but_no_upstream_would_are_400(proxy, body):
+    upstream = FakeSystemOne()
+    async with proxy(upstream) as client:
+        r = await client.post(PATH, content=body, headers=auth())
+    assert r.status_code == 400 and upstream.requests == []
+
+
+async def test_an_unexpected_error_is_logged_with_its_request(tmp_path, caplog):
+    def handler(request):
+        raise RuntimeError("boom")
+
+    caplog.set_level(logging.INFO, logger="thalamus.experimental")
+    mcp = FastMCP("t")
+    assert systemone_proxy.mount(mcp, config(tmp_path), httpx2.MockTransport(handler))
+    transport = httpx2.ASGITransport(app=mcp.http_app(path="/mcp"), raise_app_exceptions=False)
+    async with httpx2.AsyncClient(transport=transport, base_url="http://thalamus.local:8000") as client:
+        r = await client.post(PATH, json=request_body(1), headers=auth())
+    assert r.status_code == 500
+    assert "systemone client=hindsight questions=1 flattened=1 chunks=1 status=error" in caplog.text
+
+
+async def test_upstream_token_from_env_or_none(proxy, monkeypatch):
+    monkeypatch.setenv("SYSTEMONE_TEST_TOKEN", "from-env")
+    upstream = FakeSystemOne()
+    async with proxy(upstream, upstream_token_file=None, upstream_token_env="SYSTEMONE_TEST_TOKEN") as client:
+        await client.post(PATH, json=request_body(1), headers=auth())
+    assert upstream.requests[0].headers["authorization"] == "Bearer from-env"
+    upstream = FakeSystemOne()
+    async with proxy(upstream, upstream_token_file=None) as client:
+        assert (await client.post(PATH, json=request_body(1), headers=auth())).status_code == 200
+    assert "authorization" not in upstream.requests[0].headers  # no upstream token: none, never the client's

@@ -13,8 +13,9 @@ unlock = ["experimental"]
 # ...
 ```
 
-Without the unlock a section is ignored, with a warning in the log. A section in error is ignored the same way: an
-experiment never stops Thalamus from starting. A section is read once, at start: change it, then restart Thalamus.
+Without the unlock a section is ignored, with a warning in the log; a section in error is ignored the same way. Only
+an `[experimental]` that is no table at all (`experimental = "on"`) is a config error like any other and stops the
+start. A section, and any token file it names, is read once, at start: change it, then restart Thalamus.
 
 The code lives in `src/thalamus/experimental/<name>/`, its tests in `tests/experimental/<name>/`.
 

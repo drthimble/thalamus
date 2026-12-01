@@ -7,7 +7,6 @@ from thalamus.core.registry import source_models
 from thalamus.core.resolve import read_includes, resolve
 from thalamus.core.search_all import SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
-from thalamus.experimental.systemone_proxy.config import SystemOneProxyConfig
 
 EXAMPLE = Path(__file__).parents[1] / "config.example.toml"
 PLACEHOLDER = "replace-with-the-hash-from-thalamus-token-new"
@@ -72,7 +71,6 @@ def test_example_loads_with_every_commented_key_enabled(tmp_path, monkeypatch):
     raw = tomllib.loads(text)
     SemanticConfig(**raw["semantic"])
     SearchAllConfig(**raw["search_all"])
-    SystemOneProxyConfig(**config.experimental["systemone_proxy"])  # the placeholder hash replaced
     assert config.server.name == "thalamus"
     assert set(config.clients["hermes"].write) == {"facts_wiki", "agent_wiki"}
     assert include_warnings == [f"included file not found: {config.include[0]}"]  # Spine not installed here

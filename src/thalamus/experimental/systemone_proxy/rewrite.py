@@ -15,8 +15,8 @@ TASK = "task"
 
 
 def label(key: str) -> str:
-    """`memory_a` -> `Memory A`, `source_text` -> `Source Text`."""
-    return key.replace("_", " ").title()
+    """`memory_a` -> `Memory A`, `source_text` -> `Source Text`: each word's first letter upper case, the rest kept."""
+    return " ".join(word[:1].upper() + word[1:] for word in key.split("_"))
 
 
 def as_text(value: Any) -> str:
@@ -59,16 +59,26 @@ def split(questions: Mapping[str, Any], size: int) -> list[dict[str, Any]]:
     return [dict(items[i : i + size]) for i in range(0, len(items), size)]
 
 
+def input_tokens(answer: dict[str, Any]) -> int | None:
+    usage = answer.get("usage")
+    count = usage.get("input_tokens") if isinstance(usage, dict) else None
+    return count if isinstance(count, int) and not isinstance(count, bool) else None
+
+
 def merge(answers: list[dict[str, Any]]) -> dict[str, Any]:
-    """One answer of the chunks' answers: `answers` united, `usage.input_tokens` summed, every other top-level field
-    from the first chunk. ValueError: an answer is not shaped like a System One answer."""
+    """One answer of the chunks' answers: `answers` united, every other top-level field from the first chunk, and
+    `usage.input_tokens` the sum over the chunks; if a chunk has no such count, the sum would be too low, so
+    `input_tokens` is left out. ValueError: an answer is not shaped like a System One answer."""
     if not answers or not all(isinstance(a, dict) and isinstance(a.get("answers", {}), dict) for a in answers):
         raise ValueError("unexpected System One answer")
     merged = dict(answers[0])
     merged["answers"] = {name: value for answer in answers for name, value in answer.get("answers", {}).items()}
-    tokens = [
-        answer.get("usage", {}).get("input_tokens") for answer in answers if isinstance(answer.get("usage"), dict)
-    ]
-    if tokens and all(isinstance(count, int) for count in tokens):
-        merged["usage"] = {**merged.get("usage", {}), "input_tokens": sum(tokens)}
+    counts = [input_tokens(answer) for answer in answers]
+    usage = merged.get("usage")
+    usage = dict(usage) if isinstance(usage, dict) else {}
+    usage.pop("input_tokens", None)
+    if all(count is not None for count in counts):
+        usage["input_tokens"] = sum(counts)
+    if usage or "usage" in merged:
+        merged["usage"] = usage
     return merged

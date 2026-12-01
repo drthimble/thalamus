@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import urlsplit
 
 from pydantic import Field, field_validator
 
@@ -33,12 +34,22 @@ class SystemOneProxyConfig(StrictModel):
 
     _url = field_validator("upstream_url")(no_credentials)
 
+    @field_validator("upstream_url")
+    @classmethod
+    def _base_only(cls, value: str) -> str:
+        parts = urlsplit(value)
+        if parts.query or parts.fragment or "?" in value or "#" in value:
+            raise ValueError("the base URL only, without ?query or #fragment (tokens go in upstream_token_*)")
+        return value
+
     @field_validator("clients")
     @classmethod
     def _names(cls, value: dict[str, str]) -> dict[str, str]:
         bad = [name for name in value if not valid_name(name)]
         if bad:
             raise ValueError(f"client names must match [a-z][a-z0-9_]{{0,39}}: {', '.join(map(repr, bad))}")
+        if len(set(value.values())) < len(value):
+            raise ValueError("two clients share a token hash: give each its own token")
         return value
 
 

@@ -49,8 +49,7 @@ HIDDEN_KEYS = frozenset({"unlock"})
 # The hidden options a top-level `unlock` list may name; the app offers an option of one only once it is named. The key
 # is left out of config.example.toml and the docs, so only who knows of it sets it: hidden is all it is, not a lock.
 # "unsupported" offers what works but is kept up by nobody, "experimental" what is not done yet. Spine has the same in
-# its spine.toml ([app] unlock). Only "experimental" is named in the docs (docs/experimental/): it runs the sections
-# of `[experimental]` (thalamus.experimental).
+# its spine.toml ([app] unlock). Except "experimental": docs/experimental/ and the example name it.
 UNLOCKS = ("unsupported", "experimental")
 # What a source section without a connection key may set: it overrides an included source (spec §5.3).
 OVERRIDE_KEYS = {"trust", "purpose", "enabled", "token_env", "token_file"}

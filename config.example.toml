@@ -214,5 +214,5 @@ wait = "40s"            # calls still running after 40 s return a job ticket for
 # upstream_model = "decision-model"                      # replaces the `model` the client sends
 # max_questions = 60                                     # per upstream request; more are split into chunks
 # max_parallel = 4                                       # upstream requests at once for one split request
-# timeout = "60s"                                        # per upstream request
+# timeout = "60s"                                        # per phase of an upstream request
 # clients = { hindsight = "replace-with-the-hash-from-thalamus-token-new" }  # only these tokens may call
