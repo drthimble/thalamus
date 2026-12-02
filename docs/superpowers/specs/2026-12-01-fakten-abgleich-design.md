@@ -155,6 +155,9 @@ repo     = "wikis/facts"            # Spines eigener Klon der Facts-Wiki
 - `spine check` prüft für ihn Klon, `origin`, Token und dass der Token **direkt** auf den Branch pushen darf. Einen
   Pull-Request-Weg gibt es nicht.
 - `spine wiki init --sink facts` klont wie bei einem Wiki-Sink.
+- Vor jedem Lauf holt der Sink die Facts-Wiki wie `confirm` (§8, Schritt 1): fetch und nur vorspulen, anders als der
+  Pull eines Wiki-Sinks (der Liegengebliebenes committet und Spines Seite nimmt). Scheitert das, wird der Sink
+  übersprungen (rc 2); die anderen Sinks laufen.
 - **Alter:** `max_chat_age_days` (Standard 30). Fakten aus Chats, deren `chat_date` älter ist, kommen nicht in den Korb,
   und Einträge im Korb, die älter werden, werden gelöscht (samt ihrem Vorschlag). So erzeugen weder der erste Lauf noch
   eine neue Anreicherung aller Chats eine Flut.
@@ -170,17 +173,24 @@ und Datum des Eintrags; ein älterer (etwa eine neue Anreicherung eines alten Ch
 überschriebene Eintrag zu einem offenen Vorschlag, wird dieser Vorschlag gelöscht; seine Einträge werden im selben Lauf
 neu zugeordnet.
 
-Ein Eintrag verlässt den Korb, wenn er entschieden ist (Ja oder Nein), wenn die Facts-Wiki ihn schon so enthält, wenn
-keine Seite passt (in dieser Scheibe) oder wenn er zu alt wird. Nennt ein späterer Chat denselben Fakt wieder, kommt er
-neu in den Korb: Ein neuerer Chat ist neue Auskunft.
+Ein Eintrag ist **erledigt**, wenn er entschieden ist (Ja oder Nein), wenn die Facts-Wiki ihn schon so enthält
+(`same`) oder wenn keine Seite passt (in dieser Scheibe). Ein erledigter Eintrag bleibt als Grabstein im Korb, ohne
+Vorschlag: Er wird nicht mehr zugeordnet, nicht gezählt und weder in der App noch von `spine facts` gezeigt. Den Korb
+verlässt er erst, wenn er zu alt wird, wie jeder Eintrag. Kommt derselbe Chat wieder (er ist gewachsen, neu angereichert,
+`--replay`) oder nennt ein späterer Chat denselben Wert, bleibt der Eintrag erledigt; ein Chat, der nicht älter ist,
+gibt ihm nur Chat und Datum. So kommt ein abgelehnter Fakt nicht wieder, und es kostet keinen Aufruf. Erst ein anderer
+Wert aus einem nicht älteren Chat öffnet den Eintrag wieder (wie oben: überschreiben). `spine delete` eines Chats
+löscht seine Einträge, erledigt oder nicht, samt den Vorschlägen, zu denen sie gehören; deren übrige Einträge werden
+neu zugeordnet.
 
 ### 3. Zuordnung zu Seiten
 
-Jeder Lauf arbeitet über die Einträge des Korbs ohne Vorschlag (neue, überschriebene, aus verfallenen Vorschlägen,
-aus gescheiterten Seiten). Ein LLM-Aufruf (je `route_batch` Einträge) bekommt den Seitenindex der Facts-Wiki — Pfad,
+Jeder Lauf arbeitet über die offenen Einträge des Korbs ohne Vorschlag (neue, überschriebene, aus verfallenen
+Vorschlägen, aus gescheiterten Seiten). Ein LLM-Aufruf (je `route_batch` Einträge) bekommt den Seitenindex der
+Facts-Wiki — Pfad,
 Titel, `type`, `description` und Überschriften jeder Seite außer `README.md`, `INDEX.md` und Pfaden mit `_` — und die
 Einträge (Thema, Schlüssel, Wert, Scope, Datum). Er liefert pro Eintrag einen Seitenpfad oder „keine“. Einträge ohne
-Seite werden gelöscht und gezählt (`unrouted`).
+Seite werden erledigt (§2) und gezählt (`unrouted`).
 
 ### 4. Ein Aufruf pro Seite
 
@@ -189,7 +199,7 @@ aktuellen Seitentext (aus Spines Klon, nach dem Pull) und alle Einträge der Sei
 Änderungen; jede nennt:
 
 - die Einträge, die sie umsetzt (einer oder mehrere, z. B. Port und Bind-Adresse in derselben Tabellenzeile),
-- `kind`: `change` (Wert weicht ab), `add` (neu auf der Seite) oder `same` (steht schon so da: Einträge löschen),
+- `kind`: `change` (Wert weicht ab), `add` (neu auf der Seite) oder `same` (steht schon so da: Einträge erledigt, §2),
 - `old`: ein Textausschnitt, der genau einmal auf der Seite vorkommt (bei `add` die Zeile, hinter der eingefügt wird),
 - `new`: der Ersatz (bei `add` die einzufügenden Zeilen),
 - eine Begründung in einem Satz.
@@ -204,17 +214,21 @@ Vorschlag im Korb, und der nächste Lauf versucht es wieder.
 Zwei neue Tabellen:
 
 - `fact_inbox`: ein Eintrag je (Sink, normalisierter Schlüssel, normalisierter Scope): Thema, Schlüssel, Art, Wert,
-  Scope, Status, Origin, Chat-Id, Chat-Datum, Id des Vorschlags oder leer.
+  Scope, Status, Origin, Chat-Id, Chat-Datum, Id des Vorschlags oder leer, und ob und warum er erledigt ist
+  (`confirmed`, `rejected`, `same`, `unrouted`; leer, solange er offen ist).
 - `fact_proposals`: Id, Sink, Seite, `kind`, `old`, `new`, Begründung, Zeit.
 
-Jeder offene Fakt steht so an genau einer Stelle. Beide Tabellen gehören zu Spines Sicherung; gehen sie verloren, sind
+Jeder Fakt steht so an genau einer Stelle; erledigte bleiben als Grabsteine, bis sie zu alt werden (§2). Beide
+Tabellen gehören zu Spines Sicherung; gehen sie verloren, sind
 die bestätigten Fakten weiter in der Facts-Wiki.
 
 **Veraltet:** Ein Vorschlag wird nicht neu berechnet, wenn sich seine Seite ändert. Geprüft wird erst beim Ja: kommt
 `old` nicht mehr genau einmal vor, hat jemand die Stelle inzwischen geändert; der Vorschlag wird gelöscht, nichts
 geschrieben, seine Einträge bleiben ohne Vorschlag im Korb und werden im nächsten Lauf gegen den neuen Seitentext
 abgeglichen (oft „steht schon so drin“). Die App zeigt einen solchen Vorschlag schon vorher als „Stelle geändert“ an
-(beim Anzeigen gegen den aktuellen Seitentext geprüft, ohne zu schreiben).
+(beim Anzeigen gegen den aktuellen Seitentext geprüft, ohne zu schreiben; ebenso eine Seite, die fehlt oder sich nicht
+lesen lässt, was die App ins Log schreibt). Statt **Ja** bietet sie dann **Neu abgleichen** an: Das ist `confirm`, das
+die Stelle geändert findet und die Einträge so in den Korb zurücklegt; **Nein** erledigt sie (§9).
 
 ### 6. App-Seite „Unbestätigte Fakten“
 
@@ -242,7 +256,9 @@ Die Seite liest nur die SSOT und, für Vorher/Nachher, die betroffenen Seiten de
 
 In dieser Reihenfolge, pro Vorschlag:
 
-1. Pull der Facts-Wiki (wie der Pull eines Wiki-Sinks: fetch, merge; ein Konflikt bricht ab und nennt ihn).
+1. Pull der Facts-Wiki wie vor jedem Lauf des Sinks: fetch und nur vorspulen (fast-forward), nie committen oder
+   mergen. Eine nicht committete Änderung einer Datei, die git verfolgt, oder ein Commit, den `origin` nicht hat,
+   bricht ab und nennt sie; der Mensch committet, pusht oder verwirft sie selbst.
 2. `old` muss genau einmal vorkommen, sonst wird der Vorschlag gelöscht, seine Einträge bleiben im Korb, nichts wird
    geschrieben (die App sagt es).
 3. `old` durch `new` ersetzen. Das Frontmatter bleibt unverändert (auch `updated`).
@@ -252,20 +268,23 @@ In dieser Reihenfolge, pro Vorschlag:
 5. Push auf den Branch. Wird er wegen eines konkurrierenden Commits abgelehnt, einmal neu pullen und ab Schritt 2
    wiederholen. Scheitert er dann noch (etwa fehlende Rechte), wird der lokale Commit verworfen, der Vorschlag bleibt
    offen, und der Fehler nennt den Grund.
-6. Vorschlag und seine Einträge löschen.
+6. Vorschlag löschen; seine Einträge sind erledigt (`confirmed`, Grabsteine bis sie zu alt werden, §2).
 
 Mehrere Ja auf dieselbe Seite in einem Job werden nacheinander angewendet, jedes prüft Schritt 2 neu.
 
 ### 9. Nein
 
-Vorschlag und seine Einträge löschen. In die Facts-Wiki wird nichts geschrieben. Ein falscher Fakt wird bei Bedarf in
+Vorschlag löschen; seine Einträge sind erledigt (`rejected`, Grabsteine bis sie zu alt werden, §2): Derselbe Fakt
+wird nicht wieder vorgeschlagen, erst ein anderer Wert aus einem nicht älteren Chat. In die Facts-Wiki wird nichts
+geschrieben. Ein falscher Fakt wird bei Bedarf in
 der Zusammenfassung korrigiert.
 
 ### 10. Kosten und Protokoll
 
 Pro Lauf höchstens ein Zuordnungsaufruf je `route_batch` Einträge und ein Aufruf je betroffener Seite (plus
-Reparatur). Die Zeile des Sinks im Laufprotokoll: `facts: inbox=… new=… expired=… routed=… unrouted=… pages=…
-proposals=… same=… calls=… input_tokens=… output_tokens=…`.
+Reparatur). Die Zeile des Sinks im Laufprotokoll, wie bei jedem Sink mit `finish` eingeleitet: `finish: inbox=… new=…
+expired=… routed=… unrouted=… pages=… proposals=… same=… calls=… repairs=… input_tokens=… output_tokens=…`, davor je
+gescheiterter Seite `FACTS FAILED <seite>: <grund>`.
 
 ### 11. Tests
 
@@ -273,9 +292,10 @@ proposals=… same=… calls=… input_tokens=… output_tokens=…`.
   Faktliste werden beim Neuschreiben ohne sie geschrieben.
 - Einheiten: Filter, Überschreiben durch einen neueren Chat (und nicht durch einen älteren), Altern, Prüfung der
   LLM-Antwort (eindeutiges `old`, Überschneidung), Anwenden einer Änderung, Verfallen.
-- Mit einem Fake-LLM und lokalen Git-Repos: Lauf → Vorschläge → `confirm` schreibt Seite und Commit-Nachricht und
-  leert Vorschlag und Einträge; `reject` leert sie, ohne die Facts-Wiki anzufassen; „steht schon so drin“ → Einträge
-  weg; von Hand geänderte Stelle → Vorschlag weg, Einträge bleiben.
+- Mit einem Fake-LLM und lokalen Git-Repos: Lauf → Vorschläge → `confirm` schreibt Seite und Commit-Nachricht,
+  löscht den Vorschlag und erledigt seine Einträge; `reject` ebenso, ohne die Facts-Wiki anzufassen; „steht schon so
+  drin“ → Einträge erledigt; derselbe Chat noch einmal → kein neuer Vorschlag, kein Aufruf; von Hand geänderte Stelle
+  → Vorschlag weg, Einträge bleiben.
 - App: Seite rendert offene Vorschläge, Ja/Nein starten die Jobs.
 - **Probelauf mit echten Daten** vor dem Alltag: über die letzten 30 Tage der echten Chats gegen eine Kopie der
   Facts-Wiki; Vorschläge zählen und stichprobenartig lesen (wie viele sind Rauschen?).
