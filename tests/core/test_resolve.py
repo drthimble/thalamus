@@ -52,7 +52,7 @@ def test_derived_wiki(tmp_path):
     spec, = resolved.specs
     assert (spec.name, spec.kind, spec.origin) == ("team", "wiki", tmp_path / "spine.toml")
     assert spec.section == {
-        "trust": "conversational",
+        "trust": "curated",  # an upper bound: Spine's pages downgrade themselves by author
         "purpose": WIKI_PURPOSE.format(name="team", description="Team notes."),
         "repo_url": "https://g.x/a/team.git",
         "branch": "main",

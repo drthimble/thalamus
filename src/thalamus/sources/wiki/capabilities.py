@@ -12,8 +12,9 @@ from urllib.parse import quote
 from pydantic import Field
 
 from thalamus.core.capability import Capability
-from thalamus.core.envelope import Envelope, Item, Notice, Trust
+from thalamus.core.envelope import Envelope, Item, Notice
 from thalamus.core.source import SourceError
+from thalamus.sources.wiki.authors import page_trust
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WRITE_TOOLS, WikiConfig, fix_hint
 from thalamus.sources.wiki.history import Entry, Version, WikiHistory, local_time, parse_when, spend
@@ -37,15 +38,15 @@ CHANGES_HELP = (
 )
 
 
-LIST_FIELDS = ("status", "sources", "description")  # front matter fields <name>_list shows after type and updated
+LIST_FIELDS = ("status", "sources", "description")  # front matter fields <name>_list shows after author and updated
 MAX_DESCRIPTION = 200  # characters of a description in <name>_list
 
 
 def list_meta(page: Page) -> dict[str, str]:
-    """The meta of a page in <name>_list: type, updated, status, sources and description when set to a text or a
+    """The meta of a page in <name>_list: author, updated, status, sources and description when set to a text or a
     number, all as strings (lists, tables and true/false are left out); a long description is cut to MAX_DESCRIPTION
     characters."""
-    values: dict[str, Any] = {"type": page.type, "updated": page.updated}
+    values: dict[str, Any] = {"author": page.author, "updated": page.updated}
     values |= {key: page.frontmatter.get(key) for key in LIST_FIELDS}
     shown = {key: value for key, value in values.items() if isinstance(value, (str, int, float))}
     meta = {key: " ".join(str(value).split()) for key, value in shown.items() if not isinstance(value, bool)}
@@ -57,11 +58,6 @@ def list_meta(page: Page) -> dict[str, str]:
 
 def _scalars(frontmatter: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in frontmatter.items() if isinstance(v, (str, int, float, bool))}
-
-
-def _trust(page: Page) -> dict[str, Any]:
-    """Item trust fields: a draft page is downgraded to unverified, any other keeps the source trust."""
-    return {"trust": Trust.UNVERIFIED, "trust_reason": "draft"} if page.status == "draft" else {}
 
 
 def _history_args(
@@ -122,7 +118,7 @@ class WikiTools:
             content=content,
             url=self._url(page.path) if url else None,
             meta={k: v for k, v in meta.items() if v not in (None, "", {})},
-            **_trust(page),
+            **page_trust(page),
         )
 
     def _file(self, rel: str) -> Path | None:
@@ -147,7 +143,7 @@ class WikiTools:
                 hit.page,
                 hit.section.text.strip() if whole else snippet(hit.section.text, query),
                 {
-                    "type": hit.page.type,
+                    "author": hit.page.author,
                     "status": hit.page.status if hit.page.status != "stable" else None,
                     "updated": hit.page.updated,
                     "section": hit.section.heading,
@@ -290,15 +286,24 @@ class WikiTools:
             meta={k: v for k, v in meta.items() if v},
         )
 
-    async def list_pages(self, prefix: str, type: str = "") -> Envelope:
-        """`type`: only pages of this type (front matter `type`, case-insensitive); empty: all."""
+    async def list_pages(self, prefix: str, author: str = "") -> Envelope:
+        """`author`: only pages of exactly this author (trimmed, case-sensitive), or of every author starting with it
+        when it ends with a colon ("agent:", "spine:"); empty: all."""
         index = await self.refresh()
         start = prefix.strip().lstrip("/")
-        wanted = type.strip().casefold()
+        wanted = author.strip()
+
+        def chosen(page: Page) -> bool:
+            if not wanted:
+                return True
+            if wanted.endswith(":"):
+                return (page.author or "").startswith(wanted)
+            return page.author == wanted
+
         items = [
-            Item(ref=path, title=page.title, content="", meta=list_meta(page), **_trust(page))
+            Item(ref=path, title=page.title, content="", meta=list_meta(page), **page_trust(page))
             for path, page in sorted(index.pages.items())
-            if path.startswith(start) and (not wanted or (page.type or "").casefold() == wanted)
+            if path.startswith(start) and chosen(page)
         ]
         return self._envelope(items, self.check.notices(self.mirror.head))
 
@@ -330,8 +335,8 @@ class WikiTools:
         async def read(path: str, at: str = "") -> Envelope:
             return await self.read(path, at)
 
-        async def list_pages(prefix: str = "", type: str = "") -> Envelope:
-            return await self.list_pages(prefix, type)
+        async def list_pages(prefix: str = "", author: str = "") -> Envelope:
+            return await self.list_pages(prefix, author)
 
         async def check() -> Envelope:
             return await self.report()
@@ -353,7 +358,7 @@ class WikiTools:
                 f"{n}_search",
                 entry
                 + f"Search the wiki pages ({how}). Returns one hit per page: path, title, the best-matching "
-                f"section as snippet, URL, and type/status/updated when known. Read the full page with {n}_read.",
+                f"section as snippet, URL, and author/status/updated when known. Read the full page with {n}_read.",
                 f"{n}:read",
                 search,
                 timeout=FETCH_TIMEOUT + (2 * tei.query_timeout if tei else 0) + 5,
@@ -373,10 +378,11 @@ class WikiTools:
             Capability(
                 f"{n}_list",
                 entry
-                + "Compact list of all pages: path, title and, when the page has them, type, updated, status, "
+                + "Compact list of all pages: path, title and, when the page has them, author, updated, status, "
                 "sources (number of source chats) and description. Optionally only below a path prefix such as "
-                "'garden/' and only of one `type` such as 'topic'. Use it to see which pages exist and how recent "
-                f"they are; to find content use {n}_search.",
+                "'garden/' and only by one `author`: a person's name, 'spine' (topic pages), or a prefix ending in "
+                "':' such as 'spine:' (chat files) or 'agent:' (agent pages). Use it to see which pages exist and how "
+                f"recent they are; to find content use {n}_search.",
                 f"{n}:read",
                 list_pages,
                 timeout=FETCH_TIMEOUT + 5,

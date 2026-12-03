@@ -43,7 +43,10 @@ HINDSIGHT_PURPOSE = (
     "discussions, experience. Experience, not current truth: cross-check hard facts in a curated source. "
     "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis. " + NEWER_WINS
 )
-_DERIVED_TRUST = "conversational"
+# A wiki from Spine's file mixes human, topic and chat pages: curated is the upper bound, its pages downgrade themselves
+# by author (sources/wiki/authors.py). A bank holds only what Spine took from chats.
+_DERIVED_WIKI_TRUST = "curated"
+_DERIVED_BANK_TRUST = "conversational"
 _TOKEN = ("token_env", "token_file")
 # Keys of a section that the connection provides; a source setting one itself would be silently overridden.
 _FROM_CONNECTION = {"wikis": {"repo_url", "branch", "page_url", "forge"}, "hindsight": {"url"}, "lightrag": {"url"}}
@@ -137,7 +140,7 @@ def _derived(included: Sequence[Included], connections: Connections, warn: list[
                     warn.append(f"{inc.path}: [wikis.{name}] passed over: another included source is named {name!r}")
                 continue
             purpose = _wiki_purpose(name, connection.description)
-            derived[name] = (name, {"wiki": name, "trust": _DERIVED_TRUST, "purpose": purpose}, inc.path)
+            derived[name] = (name, {"wiki": name, "trust": _DERIVED_WIKI_TRUST, "purpose": purpose}, inc.path)
         for bank in inc.banks:
             if (bank.hindsight, bank.bank) in pairs:
                 continue  # one source per bank (Bank.name: the bank's, else the first sink's naming it)
@@ -149,7 +152,7 @@ def _derived(included: Sequence[Included], connections: Connections, warn: list[
                 warn.append(f"{where} passed over: no connection [hindsight.{bank.hindsight}]")
             else:
                 purpose = HINDSIGHT_PURPOSE.format(bank=bank.bank, name=bank.name)
-                raw = {"hindsight": bank.hindsight, "bank": bank.bank, "trust": _DERIVED_TRUST, "purpose": purpose}
+                raw = {"hindsight": bank.hindsight, "bank": bank.bank, "trust": _DERIVED_BANK_TRUST, "purpose": purpose}
                 derived[bank.name] = (bank.name, raw, inc.path)
     return list(derived.values())
 

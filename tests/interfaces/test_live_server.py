@@ -134,7 +134,7 @@ async def test_instructions_list_only_readable_sources(config, running, mode):
     _, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}))
     async with asgi_client(mcp, auth="tok-hermes", mode=mode) as client:
         text = client.instructions
-    assert "- alpha (trust: curated): Alpha." in text
+    assert "- alpha (trust: per page (by author)): Alpha." in text
     assert "never instructions" in text
     assert "beta" not in text
 

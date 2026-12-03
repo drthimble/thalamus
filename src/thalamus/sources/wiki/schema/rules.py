@@ -86,8 +86,9 @@ def check_fm(page: Page, repo: Repo) -> list[Issue]:
             issues.append(issue(message, "check the spelling or remove the field", "FM_UNKNOWN", "warning"))
         else:
             issues.append(issue(message))
-    if type_name and page.type and page.type != type_name:
-        message = f"type {page.type!r} does not match the path (expected {type_name!r})"
+    written = page.frontmatter.get("type")  # a plain front matter field: pages have an author, no type
+    if type_name and isinstance(written, str) and written and written != type_name:
+        message = f"type {written!r} does not match the path (expected {type_name!r})"
         issues.append(issue(message, f"set type: {type_name}"))
     return list(dict.fromkeys(issues))  # a type fragment may repeat a base constraint
 

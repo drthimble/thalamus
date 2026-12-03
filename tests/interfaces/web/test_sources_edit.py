@@ -225,13 +225,13 @@ async def test_override_included_source(make_web, login, post):
     state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
     spine = (path.parent / "spine.toml").read_bytes()
     default = state.live.current.sources["team"].purpose
-    assert "as included: conversational" in fold_of((await client.get("/sources")).text, "source-team")
-    data = {"trust": "curated", "purpose": default, "enabled": "true", "token_mode": "none"}
+    assert "as included: curated" in fold_of((await client.get("/sources")).text, "source-team")
+    data = {"trust": "conversational", "purpose": default, "enabled": "true", "token_mode": "none"}
     r = await post(client, "/sources/override/team", data)
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-team#source-team"
-    assert _doc(state)["sources"]["team"] == {"trust": "curated"}  # the default purpose is left out
+    assert _doc(state)["sources"]["team"] == {"trust": "conversational"}  # the default purpose is left out
     assert (path.parent / "spine.toml").read_bytes() == spine
-    assert state.live.current.sources["team"].trust is Trust.CURATED
+    assert state.live.current.sources["team"].trust is Trust.CONVERSATIONAL
 
 
 async def test_disable_and_reenable_included_source(make_web, login, post):
@@ -247,7 +247,7 @@ async def test_disable_and_reenable_included_source(make_web, login, post):
 
 
 async def test_delete_override_returns_to_the_included_source(make_web, login, post):
-    toml = WITH_SPINE + '\n[sources.team]\ntrust = "curated"\nenabled = false\n'
+    toml = WITH_SPINE + '\n[sources.team]\ntrust = "conversational"\nenabled = false\n'
     state, client, path = await _open(make_web, login, toml=toml, files={"spine.toml": SPINE})
     spine = (path.parent / "spine.toml").read_bytes()
     assert "team" not in state.live.current.sources
@@ -256,7 +256,7 @@ async def test_delete_override_returns_to_the_included_source(make_web, login, p
     r = await post(client, "/sources/override/team/delete")
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-team#source-team"
     assert "team" not in _doc(state)["sources"] and (path.parent / "spine.toml").read_bytes() == spine
-    assert state.live.current.sources["team"].trust is Trust.CONVERSATIONAL  # the included trust again
+    assert state.live.current.sources["team"].trust is Trust.CURATED  # the included trust again
     form = fold_of((await client.get("/sources")).text, "source-team")
     assert "/sources/override/team/delete" not in form  # nothing left to delete
 
@@ -371,7 +371,7 @@ async def test_override_shows_inherited_purpose_as_placeholder(make_web, login, 
     form = fold_of((await client.get("/sources")).text, "source-team")
     empty_field = f'placeholder="{escape(inherited)}" aria-describedby="source-team-purpose-help"></textarea>'
     assert empty_field in form
-    assert "as included: conversational" in form
+    assert "as included: curated" in form
     r = await post(client, "/sources/override/team", {"trust": "", "purpose": "", "enabled": "", "token_mode": "none"})
     assert r.status_code == 303 and "team" not in _doc(state)["sources"]
 
@@ -391,13 +391,13 @@ async def test_override_enabled_inherit_option(make_web, login, post):
     form = fold_of((await client.get("/sources")).text, "source-team")
     select = '<select name="enabled" aria-describedby="source-team-enabled-help">'
     assert select + '<option value="" selected>as included: yes</option>' in form
-    data = {"trust": "curated", "purpose": "", "token_mode": "none"}
+    data = {"trust": "conversational", "purpose": "", "token_mode": "none"}
     r = await post(client, "/sources/override/team", {**data, "enabled": ""})
-    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated"}
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "conversational"}
     r = await post(client, "/sources/override/team", {**data, "enabled": "true"})
-    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated"}  # true is the default
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "conversational"}  # true: the default
     r = await post(client, "/sources/override/team", {**data, "enabled": "false"})
-    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated", "enabled": False}
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "conversational", "enabled": False}
     form = fold_of((await client.get("/sources")).text, "source-team")
     assert '<option value="false" selected>' in form
 

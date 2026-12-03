@@ -45,7 +45,7 @@ async def test_search_returns_one_item_per_page(tools):
     assert item.title == "Apfelbaum Goldparmäne"
     assert item.url == WEB + "garden/apfelbaum-goldparm%C3%A4ne.md"
     assert (item.meta["updated"], item.meta["commit"]) == ("2026-06-03", tools.mirror.head[:10])
-    assert "type" not in item.meta and "status" not in item.meta  # v1 page: no front matter
+    assert "author" not in item.meta and "status" not in item.meta  # v1 page: no front matter
     assert (env.source, env.trust, env.stale, env.warnings) == ("facts_wiki", Trust.CURATED, False, [])
     assert env.as_of == tools.mirror.last_sync
 
@@ -85,10 +85,10 @@ async def test_drafts_are_downgraded(tools):
 async def test_read_v2_page(tools):
     env = await tools.read("garden/lavendel.md")
     item = env.items[0]
-    assert item.content.startswith("---\ntype: plant\nupdated: 2026-06-03\ntags: [garten, staude]\n")  # as written
+    assert item.content.startswith("---\nauthor: tc\nupdated: 2026-06-03\ntags: [garten, staude]\n")  # as written
     assert "\n---\n# Lavendel\n" in item.content
     assert item.meta == {
-        "type": "plant",
+        "author": "tc",
         "updated": "2026-06-03",
         "owner": "tc",
         "facts": {"Lage": "sonnig", "Boden": "mager"},
@@ -109,7 +109,7 @@ async def test_read_v1_page_and_absolute_path(tools):
     assert item.ref == "garden/apfelbaum-goldparmäne.md"
     assert item.meta["updated"] == "2026-06-03"
     assert item.meta["facts"] == {"Lage": "sonnig"}
-    assert "type" not in item.meta
+    assert "author" not in item.meta
 
 
 async def test_ignored_pages_can_still_be_read(tools):
@@ -211,25 +211,86 @@ async def test_list_pages(tools):
     garden = (await tools.list_pages("/garden/")).items
     assert [(i.ref, i.title, i.meta, i.content) for i in garden] == [
         ("garden/apfelbaum-goldparmäne.md", "Apfelbaum Goldparmäne", {"updated": "2026-06-03"}, ""),  # v1 date line
-        ("garden/lavendel.md", "Lavendel", {"type": "plant", "updated": "2026-06-03"}, ""),
+        ("garden/lavendel.md", "Lavendel", {"author": "tc", "updated": "2026-06-03"}, ""),
     ]
     drafts = (await tools.list_pages("drafts/")).items
-    assert drafts[0].meta == {"type": "fact", "updated": "2026-10-01", "status": "draft"}
+    assert drafts[0].meta == {"author": "tc", "updated": "2026-10-01", "status": "draft"}
 
 
-async def test_list_pages_type_filter(tools):
-    assert [i.ref for i in (await tools.list_pages("", type="plant")).items] == ["garden/lavendel.md"]
-    assert [i.ref for i in (await tools.list_pages("homelab/", type="plant")).items] == []
-    assert [i.ref for i in (await tools.list_pages("", type=" Plant ")).items] == ["garden/lavendel.md"]
+AUTHORED = {
+    "topics/garten.md": "---\nauthor: spine\nupdated: 2026-11-01\n---\n# Garten\n\n## Beete\nHochbeet Südseite.\n",
+    "chats/2026-11-01-beet.md": (
+        "---\nauthor: spine:tc\nupdated: 2026-11-01\n---\n# Beet\n\n## Chat\nHochbeet geplant.\n"
+    ),
+    "agents/notiz.md": "---\nauthor: agent:claude\nupdated: 2026-11-02\n---\n# Notiz\n\n## Note\nHochbeet gemessen.\n",
+    "people/spine.md": "---\nauthor: Spine\nupdated: 2026-11-03\n---\n# Spine\n\n## Me\nEin Mensch namens Spine.\n",
+}
+
+
+@pytest.fixture
+def authored(remote, tmp_path):
+    """The fixture wiki plus a topic page, a chat file and an agent page, and a person called Spine."""
+    remote.commit("pages by author", AUTHORED)
+    return make_tools(remote, tmp_path)
+
+
+async def test_list_pages_author_filter(authored):
+    async def refs(prefix="", author=""):
+        return [i.ref for i in (await authored.list_pages(prefix, author=author)).items]
+
+    assert await refs(author="spine") == ["topics/garten.md"]
+    assert await refs(author=" spine ") == ["topics/garten.md"]
+    assert await refs(author="spine:") == ["chats/2026-11-01-beet.md"]
+    assert await refs(author="spine:tc") == ["chats/2026-11-01-beet.md"]
+    assert await refs(author="agent:") == ["agents/notiz.md"]
+    assert await refs(author="tc") == ["drafts/idea.md", "garden/lavendel.md"]
+    assert await refs("garden/", author="tc") == ["garden/lavendel.md"]
+    assert await refs(author="Spine") == ["people/spine.md"]  # exact: a person called Spine is no topic page
+    assert await refs(author="spi") == []  # a prefix only with a trailing colon
+    listed = {i.ref: i for i in (await authored.list_pages("", author="")).items}
+    assert listed["topics/garten.md"].meta["author"] == "spine"
+
+
+async def test_trust_by_author(authored):
+    """A curated wiki: human pages keep curated, Spine's and agents' pages are downgraded with a reason."""
+    expected = {
+        "garden/lavendel.md": (None, None),
+        "people/spine.md": (None, None),
+        "topics/garten.md": (Trust.SELECTED, "topic page by spine"),
+        "chats/2026-11-01-beet.md": (Trust.CONVERSATIONAL, "written by spine"),
+        "agents/notiz.md": (Trust.UNVERIFIED, "written by an agent"),
+    }
+    listed = {i.ref: (i.trust, i.trust_reason) for i in (await authored.list_pages("")).items}
+    assert {ref: listed[ref] for ref in expected} == expected
+    for ref, trust in expected.items():
+        assert ((item := (await authored.read(ref)).items[0]).trust, item.trust_reason) == trust
+    env = await authored.search("Hochbeet", 10)
+    hits = {i.ref: i for i in env.items}
+    assert set(hits) == {"topics/garten.md", "chats/2026-11-01-beet.md", "agents/notiz.md"}
+    chat = env.to_dict()["items"][[i.ref for i in env.items].index("chats/2026-11-01-beet.md")]
+    assert chat["trust"] == {"level": "conversational", "rank": 3} and chat["trust_reason"] == "written by spine"
+    assert hits["chats/2026-11-01-beet.md"].meta["author"] == "spine:tc"
+    whole = {i.ref: (i.trust, i.trust_reason) for i in (await authored.search_hits("Hochbeet")).items}
+    assert whole["topics/garten.md"] == (Trust.SELECTED, "topic page by spine")
+
+
+async def test_page_trust_never_upgrades(remote, tmp_path):
+    """In a wiki configured below curated, a human page keeps the wiki's trust and a topic page cannot climb above it."""
+    remote.commit("pages by author", AUTHORED)
+    tools = make_tools(remote, tmp_path, trust="unverified")
+    env = await tools.list_pages("")
+    effective = {i.ref: env.effective(i) for i in env.items}
+    assert effective["garden/lavendel.md"] == (Trust.UNVERIFIED, None)
+    assert effective["topics/garten.md"] == (Trust.UNVERIFIED, None)
 
 
 def test_list_meta_strings_and_truncation():
-    head = f"type: topic\nupdated: 2026-11-19\nstatus: active\nsources: 28\ndescription: {'x ' * 150}\n"
+    head = f"author: spine\nupdated: 2026-11-19\nstatus: active\nsources: 28\ndescription: {'x ' * 150}\n"
     meta = list_meta(parse_page("a.md", f"---\n{head}---\n# A\n"))
-    assert meta["type"] == "topic" and meta["updated"] == "2026-11-19"
+    assert meta["author"] == "spine" and meta["updated"] == "2026-11-19"
     assert meta["status"] == "active" and meta["sources"] == "28"
     assert len(meta["description"]) == 200 and meta["description"].endswith("…")
-    assert list(meta) == ["type", "updated", "status", "sources", "description"]
+    assert list(meta) == ["author", "updated", "status", "sources", "description"]
 
 
 def test_list_meta_shows_only_text_numbers_and_dates():

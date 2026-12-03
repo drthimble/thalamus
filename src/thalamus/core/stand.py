@@ -54,9 +54,14 @@ class Stand:
         watched, so its token file appearing builds it."""
         return tuple(self.stamps)
 
-    def purposes(self, readable: Collection[str]) -> list[tuple[str, Trust, str]]:
-        """(name, trust, purpose) of the sources in `readable`, in source order: the instructions' source list."""
-        return [(name, source.trust, source.purpose) for name, source in self.sources.items() if name in readable]
+    def purposes(self, readable: Collection[str]) -> list[tuple[str, Trust, str, str | None]]:
+        """(name, trust, purpose, kind) of the sources in `readable`, in source order: the instructions' source list.
+        `kind` is the source kind of its spec ("wiki", ...); None if unknown."""
+        return [
+            (name, source.trust, source.purpose, spec.kind if (spec := self.specs.get(name)) is not None else None)
+            for name, source in self.sources.items()
+            if name in readable
+        ]
 
     def routes(self, readable: Collection[str]) -> list[Route]:
         """The sources in `readable` for the instructions' suggested order (core/routing.py), in source order: trust,

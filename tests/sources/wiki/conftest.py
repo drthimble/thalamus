@@ -31,14 +31,14 @@ PAGES = {
         "## Facts\n- **Lage**: sonnig\n\n## Schnitt\nApfelbaum schneiden im späten Winter.\n"
     ),
     "garden/lavendel.md": (
-        "---\ntype: plant\nupdated: 2026-06-03\ntags: [garten, staude]\nowner: tc\n---\n# Lavendel\n\n"
+        "---\nauthor: tc\nupdated: 2026-06-03\ntags: [garten, staude]\nowner: tc\n---\n# Lavendel\n\n"
         "**Purpose:** Pflege.\n\n## Facts\n- **Lage**: sonnig\n- **Boden**: mager\n"
     ),
     "kitchen/weizensauerteig.md": (
         "# Weizensauerteig\n\n## Zutaten:\n- 100 g Mehl\n\n## Zubereitung:\nSauerteig ansetzen.\n"
     ),
     "drafts/idea.md": (
-        "---\ntype: fact\nupdated: 2026-10-01\nstatus: draft\n---\n# Idea\n\n## Notes\nHalf-finished thought.\n"
+        "---\nauthor: tc\nupdated: 2026-10-01\nstatus: draft\n---\n# Idea\n\n## Notes\nHalf-finished thought.\n"
     ),
     "_template.md": "# Template\n\n## Facts\n- **Key**: Value\n",
     "old-name.md": "# Renamed page\n\n## Body\nThis page moves.\n",

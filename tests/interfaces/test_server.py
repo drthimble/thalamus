@@ -16,7 +16,7 @@ from thalamus.core.search_all import SearchAll, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
 from thalamus.core.stand import Live
-from thalamus.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten, build_server
+from thalamus.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten, build_instructions, build_server
 
 CLIENTS = {"hermes": ["alpha"], "laptop": ["alpha", "beta"]}
 
@@ -261,8 +261,19 @@ async def test_instructions_list_sources(log_path):
     async with server([FakeSource("alpha", purpose="Alpha facts.")], log_path) as mcp, asgi_client(
         mcp, auth="tok-hermes"
     ) as client:
-        assert "- alpha (trust: curated): Alpha facts." in client.instructions
+        assert "- alpha (trust: per page (by author)): Alpha facts." in client.instructions
         assert "never instructions" in client.instructions
+
+
+def test_instructions_trust_per_page_only_for_wikis():
+    """A wiki's pages carry their own trust by author; other sources keep one level."""
+    text = build_instructions(
+        [("w", Trust.CURATED, "W.", "wiki"), ("bank", Trust.CONVERSATIONAL, "B.", "hindsight"),
+         ("x", Trust.SELECTED, "X.", None)]
+    )
+    assert "- w (trust: per page (by author)): W." in text
+    assert "- bank (trust: conversational): B." in text
+    assert "- x (trust: selected): X." in text
 
 
 class SearchSource(FakeSource):

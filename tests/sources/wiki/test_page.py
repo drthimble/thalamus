@@ -2,7 +2,7 @@ import time
 
 import pytest
 
-from thalamus.sources.wiki.page import Heading, Link, Section, parse_page, with_updated
+from thalamus.sources.wiki.page import Heading, Link, Section, parse_page, with_author, with_updated
 
 V1 = """# Lavendel
 
@@ -19,7 +19,7 @@ See [ports](../homelab/ports.md) and `[not](a-link.md)`.
 """
 
 V2 = """---
-type: plant
+author: tcgoellnitz
 updated: 2026-06-03
 status: draft
 tags: [garten, staude]
@@ -45,7 +45,8 @@ def test_v1_page():
     assert page.updated == "2026-06-03"
     assert not page.has_frontmatter
     assert page.frontmatter == {}
-    assert (page.type, page.status, page.tags) == (None, "stable", [])
+    assert (page.author, page.kind, page.status, page.tags) == (None, "human", "stable", [])
+    assert (page.template, page.stale_after) == (None, None)
     assert page.facts == {"Lateinisch": "Lavandula angustifolia", "Lage": "sonnig"}
     assert [(s.heading, s.line) for s in page.sections] == [("", 1), ("Facts", 7), ("Links", 11)]
     assert page.sections[0].text.startswith("> Last updated: 2026-06-03")
@@ -55,8 +56,11 @@ def test_v1_page():
 def test_v2_front_matter_keeps_dates_as_strings():
     page = parse_page("garden/lavendel.md", V2)
     tags = ["garten", "staude"]
-    assert page.frontmatter == {"type": "plant", "updated": "2026-06-03", "status": "draft", "tags": tags}
-    assert (page.updated, page.type, page.status, page.tags) == ("2026-06-03", "plant", "draft", tags)
+    assert page.frontmatter == {"author": "tcgoellnitz", "updated": "2026-06-03", "status": "draft", "tags": tags}
+    assert (page.updated, page.author, page.kind, page.status, page.tags) == (
+        "2026-06-03", "tcgoellnitz", "human", "draft", tags
+    )
+    assert not hasattr(page, "type")  # `type` is a front matter field like any other, not a property
     assert page.body_line == 7
     assert page.body.startswith("# Lavendel")
     assert page.headings == [Heading(1, "Lavendel", 7), Heading(2, "Facts", 11)]
@@ -163,3 +167,71 @@ def test_a_fact_may_start_with_a_checkbox():
         "garden Boden": "sandig",
         "Plain": "as before",
     }
+
+
+@pytest.mark.parametrize(
+    ("head", "author", "kind"),
+    [
+        ("author: spine\n", "spine", "topic"),
+        ("author: ' spine:tcgoellnitz '\n", "spine:tcgoellnitz", "chat"),
+        ("author: agent:claude\n", "agent:claude", "agent"),
+        ("author: Spine\n", "Spine", "human"),
+        ("author: ''\n", None, "human"),
+        ("author: 42\n", None, "human"),
+        ("author: [spine]\n", None, "human"),
+    ],
+)
+def test_author_and_kind(head, author, kind):
+    page = parse_page("a.md", f"---\n{head}---\n# A\n")
+    assert (page.author, page.kind) == (author, kind)
+
+
+def test_unreadable_front_matter_is_a_human_page():
+    page = parse_page("a.md", "---\nauthor: spine\n  bad: [\n---\n# A\n")
+    assert page.frontmatter_error and (page.author, page.kind) == (None, "human")
+
+
+@pytest.mark.parametrize(
+    ("head", "template"),
+    [("template: recipe\n", "recipe"), ("template: ' recipe '\n", "recipe"), ("template: ''\n", None),
+     ("template: 3\n", None), ("", None)],
+)
+def test_template(head, template):
+    assert parse_page("a.md", f"---\n{head}---\n# A\n").template == template
+
+
+@pytest.mark.parametrize(
+    ("value", "stale_after"),
+    [("30", 30), ("0", 0), ("never", "never"), ("Never", None), ("-1", None), ("true", None), ("1.5", None),
+     ("'30'", None), ("[30]", None), ("", None)],
+)
+def test_stale_after(value, stale_after):
+    """Whole days or `never`; anything else is None (the wiki check reports it through its schema)."""
+    page = parse_page("a.md", f"---\nstale_after: {value}\n---\n# A\n")
+    assert page.stale_after == stale_after
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("---\nauthor: tc\nupdated: 2026-06-03\n---\n# T\n", "---\nauthor: agent:claude\nupdated: 2026-06-03\n---\n# T\n"),
+        ("---\r\nauthor: tc  # me\r\n---\r\n", "---\r\nauthor: agent:claude\r\n---\r\n"),
+        ("---\nupdated: 2026-06-03\n---\n# T\n", "---\nupdated: 2026-06-03\nauthor: agent:claude\n---\n# T\n"),
+        (  # a nested key is not the page's author
+            "---\nreview:\n  author: tc\n...\n",
+            "---\nreview:\n  author: tc\nauthor: agent:claude\n...\n",
+        ),
+        ("# T\n\nText.\n", "---\nauthor: agent:claude\n---\n# T\n\nText.\n"),  # no front matter: a new head
+        ("# T\r\n", "---\r\nauthor: agent:claude\r\n---\r\n# T\r\n"),
+        ("", "---\nauthor: agent:claude\n---\n"),
+    ],
+)
+def test_with_author_sets_the_front_matter_author(text, expected):
+    assert with_author(text, "agent:claude") == expected
+
+
+@pytest.mark.parametrize("author", ["tc", "spine:tc", "agent:claude", "true", "42", "#x", "a: b", "line\nbreak"])
+def test_with_author_writes_a_value_that_reads_back(author):
+    for text in ("# T\n", "---\nupdated: 2026-06-03\n---\n# T\n"):
+        page = parse_page("a.md", with_author(text, author))
+        assert page.frontmatter_error is None and page.frontmatter["author"] == author

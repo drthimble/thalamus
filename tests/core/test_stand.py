@@ -146,7 +146,7 @@ async def test_start_builds_and_starts(files, fake, started):
     assert [event for event, _ in fake.events] == ["start", "start"]
     assert stand.specs["team"].origin is not None and stand.specs["alpha"].origin is None
     assert not stand.info["alpha"].writable
-    assert stand.purposes({"alpha"}) == [("alpha", Trust.CURATED, "Alpha.")]
+    assert stand.purposes({"alpha"}) == [("alpha", Trust.CURATED, "Alpha.", "wiki")]
     assert stand.routes({"alpha"}) == [Route("alpha", Trust.CURATED, "wiki", ("alpha_whoami", "alpha_read"))]
     fake.instances["alpha"][0].entry_page = "INDEX.md"  # read through the guard
     assert stand.routes({"alpha"})[0].entry == "INDEX.md"

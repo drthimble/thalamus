@@ -19,16 +19,20 @@ GitLab: a merge request).
 
 | Facade tool | Returns |
 |---|---|
-| `<name>_search(query, limit=10)` | one hit per page: path, title, snippet of the best section, URL, `type`/`status`/`updated`/`section`, commit |
+| `<name>_search(query, limit=10)` | one hit per page: path, title, snippet of the best section, URL, `author`/`status`/`updated`/`section`, commit |
 | `<name>_read(path, at="")` | the whole file including its front matter, scalar front matter fields, `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`). `at` (a date `YYYY-MM-DD` or a commit id) reads the page as it was then: no URL, `meta.version_date`, warning `historical` (the current page differs, is the same, or no longer exists at this path) |
-| `<name>_list(prefix="")` | path, title and `type` of every page (sorted) |
+| `<name>_list(prefix="", author="")` | path, title and `author`, `updated`, `status`, `sources`, `description` of every page (sorted); `author` keeps only pages of exactly this author, or of all authors starting with it when it ends with `:` (`spine:`, `agent:`) |
 | `<name>_check()` | the validator findings of the whole wiki at the current commit: errors, warnings, hints, errors first, at most 50 (then "… and N more"; see "Wiki check") |
 | `<name>_history(path="", text="", since="", until="", limit=10)` | the changes of a page (`path`) or the commits that added or removed a text (`text`, optionally only on `path`), newest first: per entry commit, title, date, author, `Client`, pages, merged commits and the changed lines; see "History" |
 | `<name>_propose(title, changes, description="", base="")` | `mode = "pr_only"`, only for those with the source in `write`: pull request URL, branch, commit, changed paths, validator issues |
 | `<name>_write(message, changes, base="")` | `mode = "direct_write"`, only for those with the source in `write`: commit, changed paths, validator issues |
 
-Pages with `status: draft` are downgraded to `unverified` (`trust_reason: "draft"`; never upgraded), in
-`list` too. Pages matching `ignore` are neither indexed nor listed and never written, but can be read by path.
+A page's trust follows its `author` (front matter, one line, trimmed, case-sensitive): a name (a person) keeps the
+wiki's trust; `spine` (a topic page) is `selected` (`trust_reason: "topic page by spine"`), `spine:<name>` (a chat
+file) `conversational` (`"written by spine"`), `agent:<client>` `unverified` (`"written by an agent"`); a page with
+`status: draft` is `unverified` (`"draft"`) whoever wrote it, and a page without `author` keeps the wiki's trust. A
+page is never upgraded above its wiki's trust, in `list` too. A wiki from Spine's file is `curated`: the upper bound
+its pages downgrade from. Pages matching `ignore` are neither indexed nor listed and never written, but can be read by path.
 The default (`["**/_*", "**/_*/**"]`) is a convention: a path segment starting with `_` is infrastructure, not a
 page (`_template.md`, `_meta/review.md` that Spine writes, a forge's `_Sidebar.md`); `SCHEMA.md` stays searchable,
 since agents need the schema to search and to write. A set `ignore` replaces the default: keep `"**/_*", "**/_*/**"`

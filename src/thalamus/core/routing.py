@@ -15,7 +15,7 @@ NEWER_WINS = "At the same trust, the newer statement wins for decisions and pref
 
 # Tool verb -> what it is for, in the order an agent should use them. A tool counts only as exactly <name>_<verb>.
 VERB_HINTS: tuple[tuple[str, str], ...] = (
-    ("list", "list pages (narrow with prefix or type)"),
+    ("list", "list pages (narrow with prefix or author)"),
     ("search", "find passages"),
     ("read", "read a whole page"),
     ("explore", "get an overview"),

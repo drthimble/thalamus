@@ -6,11 +6,14 @@ small parser that skips fenced code is enough and stays readable.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 import yaml
+
+from thalamus.sources.wiki.authors import Kind, kind_of
 
 
 class _Loader(yaml.SafeLoader):
@@ -50,6 +53,7 @@ _LINK = re.compile(r"\[((?:[^\]\\]|\\.){0,300})\]\(\s*<?([^)\s>]{1,500})>?(?:\s+
 _FACT = re.compile(r"\s*[-*]\s+(?:\[[ xX]\]\s+)?\*\*(.+?)\*\*\s*:?\s*(.*)$")
 _LEGACY_UPDATED = re.compile(r">\s*Last updated:\s*(\S+)", re.IGNORECASE)
 _UPDATED = re.compile(r"updated[ \t]*:")  # the top-level front matter key, not a nested one
+_AUTHOR = re.compile(r"author[ \t]*:")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -97,9 +101,27 @@ class Page:
         return value if isinstance(value, str) and DATE.fullmatch(value) else None
 
     @property
-    def type(self) -> str | None:
-        value = self.frontmatter.get("type")
-        return value if isinstance(value, str) else None
+    def author(self) -> str | None:
+        """The `author` line, trimmed; None if missing, empty or not a text."""
+        return _text(self.frontmatter.get("author"))
+
+    @property
+    def kind(self) -> Kind:
+        return kind_of(self.frontmatter.get("author"))
+
+    @property
+    def template(self) -> str | None:
+        """The name of the page's template in `_templates/`, trimmed; None if missing, empty or not a text."""
+        return _text(self.frontmatter.get("template"))
+
+    @property
+    def stale_after(self) -> int | Literal["never"] | None:
+        """Whole days after `updated` until the page is due for review, or "never"; None if missing or invalid (the
+        wiki check reports an invalid value through its schema)."""
+        value = self.frontmatter.get("stale_after")
+        if value == "never" or (isinstance(value, int) and not isinstance(value, bool) and value >= 0):
+            return value
+        return None
 
     @property
     def status(self) -> str:
@@ -110,6 +132,10 @@ class Page:
     def tags(self) -> list[str]:
         value = self.frontmatter.get("tags")
         return [str(t) for t in value if t is not None] if isinstance(value, list) else []
+
+
+def _text(value: Any) -> str | None:
+    return (value.strip() or None) if isinstance(value, str) else None
 
 
 def _split_frontmatter(text: str) -> tuple[str | None, str, int]:
@@ -123,23 +149,53 @@ def _split_frontmatter(text: str) -> tuple[str | None, str, int]:
     return None, text, 1  # no closing marker: treat the file as having no front matter
 
 
+def _close(lines: list[str]) -> int | None:
+    """The index of the closing marker of the front matter in `lines`; None without front matter."""
+    if lines[0].rstrip() != "---":
+        return None
+    return next((i for i in range(1, len(lines)) if lines[i].rstrip() in ("---", "...")), None)
+
+
+def _set_line(lines: list[str], close: int, key: re.Pattern[str], line: str) -> str:
+    """`lines` with the top-level `key` line of the front matter (ending at `close`) replaced by `line`, else `line`
+    added before the closing marker. Line endings are kept."""
+    cr = "\r" if lines[0].endswith("\r") else ""
+    found = next((i for i in range(1, close) if key.match(lines[i])), None)
+    if found is None:
+        lines.insert(close, line + cr)
+    else:
+        lines[found] = line + cr
+    return "\n".join(lines)
+
+
 def with_updated(text: str, day: str) -> str:
     """The page with `updated: <day>` in its front matter: the top-level line replaced, else added before the closing
     marker. A page without front matter stays as it is. Line endings are kept."""
     lines = text.split("\n")  # as _split_frontmatter; a CRLF line keeps its "\r"
-    if lines[0].rstrip() != "---":
-        return text
-    close = next((i for i in range(1, len(lines)) if lines[i].rstrip() in ("---", "...")), None)
-    if close is None:
-        return text  # no closing marker: no front matter
-    cr = "\r" if lines[0].endswith("\r") else ""
-    line = f"updated: {day}{cr}"
-    found = next((i for i in range(1, close) if _UPDATED.match(lines[i])), None)
-    if found is None:
-        lines.insert(close, line)
-    else:
-        lines[found] = line
-    return "\n".join(lines)
+    close = _close(lines)
+    return text if close is None else _set_line(lines, close, _UPDATED, f"updated: {day}")
+
+
+def with_author(text: str, author: str) -> str:
+    """The page with `author: <author>` in its front matter: the top-level line replaced, else added before the closing
+    marker; a page without front matter gets a new one. The value is quoted where YAML would read it otherwise. Line
+    endings are kept."""
+    lines = text.split("\n")
+    line = f"author: {_scalar(author)}"
+    close = _close(lines)
+    if close is not None:
+        return _set_line(lines, close, _AUTHOR, line)
+    newline = "\r\n" if lines[0].endswith("\r") else "\n"
+    return newline.join(["---", line, "---", ""]) + text
+
+
+def _scalar(value: str) -> str:
+    """`value` as a YAML scalar: plain where it reads back as the same text, else double-quoted."""
+    try:
+        plain = yaml.load(value, Loader=_Loader) == value and "\n" not in value
+    except (yaml.YAMLError, ValueError, RecursionError):  # as parse_page reads it
+        plain = False
+    return value if plain else json.dumps(value, ensure_ascii=False)
 
 
 def parse_page(path: str, text: str) -> Page:
