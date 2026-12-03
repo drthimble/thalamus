@@ -431,7 +431,7 @@ def test_upstream_diff_reports_an_unreadable_lock_as_config_error(tmp_path, monk
     assert str(lock) in err
 
 
-WIKI_SCHEMA = 'base = 1\n[frontmatter]\ntype = "object"\nrequired = ["type", "updated"]\n[types.fact]\npaths = ["**"]\n'
+WIKI_SCHEMA = 'base = 1\n[frontmatter]\ntype = "object"\nrequired = ["updated"]\n'
 
 
 def write_wiki(tmp_path, page):
@@ -443,7 +443,7 @@ def write_wiki(tmp_path, page):
 
 def test_validate_needs_no_config_and_exits_1_only_on_errors(tmp_path, monkeypatch, capsys):
     monkeypatch.setenv("THALAMUS_CONFIG", str(tmp_path / "missing.toml"))  # any load_config call would fail
-    repo = write_wiki(tmp_path, "---\ntype: fact\nupdated: 2026-06-03\n---\n# Page\n\nTODO\n")
+    repo = write_wiki(tmp_path, "---\nupdated: 2026-06-03\n---\n# Page\n\nTODO\n")
     assert main(["validate", repo]) == 0  # a warning only
     assert "0 errors, 1 warnings, 0 infos" in capsys.readouterr().out
     (tmp_path / "page.md").write_text("# Page\n\nTODO\n")

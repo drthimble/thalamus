@@ -1,17 +1,18 @@
-"""wiki-schema.toml: base rule set, ignore globs, front matter JSON Schema and page types."""
+"""wiki-schema.toml: base rule set, ignore globs, front matter JSON Schema and rules per kind of page."""
 
 from __future__ import annotations
 
 import tomllib
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any, Literal
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
-from pydantic import Field, ValidationError, field_validator
+from pydantic import Field, ValidationError, field_validator, model_validator
 
 from thalamus.core.config import StrictModel
 from thalamus.forges import ForgeName
+from thalamus.sources.wiki.authors import Kind
 from thalamus.sources.wiki.schema.rules import RULE_CODES
 
 SCHEMA_FILE = "wiki-schema.toml"
@@ -22,13 +23,11 @@ class ValidateError(ValueError):
     """The repository cannot be validated: wiki-schema.toml is missing or invalid, or git failed."""
 
 
-class TypeRule(StrictModel):
-    paths: list[str] = Field(min_length=1)  # globs (PurePosixPath.full_match)
-    sections: list[str] = []  # required H2 sections
-    keys: list[str] = []  # expected "- **Key**: Value" facts
-    max_age_days: int | None = Field(None, ge=1)  # overrides the top-level value
+class KindRule(StrictModel):
+    """What pages of one kind (by their author, authors.Kind) have besides the base rules."""
+
     frontmatter: dict[str, Any] | None = None  # JSON Schema fragment, combined with [frontmatter] via allOf
-    skip_rules: list[str] = []  # issue codes not reported for pages of this type (index pages have no type)
+    skip_rules: list[str] = []  # issue codes not reported for pages of this kind (index pages have no kind)
 
     @field_validator("skip_rules")
     @classmethod
@@ -42,29 +41,26 @@ class TypeRule(StrictModel):
 class WikiSchema(StrictModel):
     base: Literal[1]  # version of the base rules; only 1 exists
     ignore: list[str] = []  # globs: neither validated nor link sources
-    max_age_days: int | None = Field(None, ge=1)
+    max_age_days: int | None = Field(None, ge=1)  # FRESH for a page without stale_after
     frontmatter: dict[str, Any] = {}  # JSON Schema (Draft 2020-12) for every page
-    types: dict[str, TypeRule] = {}
+    kinds: dict[Kind, KindRule] = {}
     anchors: ForgeName = "forgejo"  # how the forge builds heading anchors (LINK)
-    managed_by: Literal["spine"] | None = None  # Spine writes this wiki
 
-    def type_for(self, path: str) -> str | None:
-        """The type with the most specific matching glob: most literal characters, then the longer glob."""
-        pure = PurePosixPath(path)
-        ranked = sorted(
-            (-sum(c not in "*?[]" for c in glob), -len(glob), name)
-            for name, rule in self.types.items()
-            for glob in rule.paths
-            if pure.full_match(glob)
-        )
-        return ranked[0][2] if ranked else None
+    @model_validator(mode="before")
+    @classmethod
+    def _no_types(cls, data: Any) -> Any:
+        if isinstance(data, dict) and "types" in data:
+            raise ValueError(
+                "page types were replaced by [kinds.*] and _templates/; Spine writes the new wiki-schema.toml "
+                "(`spine wiki init` for a new wiki)"
+            )
+        return data
 
-    def max_age(self, type_name: str | None) -> int | None:
-        rule = self.types.get(type_name) if type_name else None
-        return rule.max_age_days if rule and rule.max_age_days else self.max_age_days
+    def kind_rule(self, kind: Kind) -> KindRule | None:
+        return self.kinds.get(kind)
 
-    def frontmatter_schema(self, type_name: str | None) -> dict[str, Any]:
-        rule = self.types.get(type_name) if type_name else None
+    def frontmatter_schema(self, kind: Kind) -> dict[str, Any]:
+        rule = self.kind_rule(kind)
         if rule and rule.frontmatter:
             return {"allOf": [self.frontmatter, rule.frontmatter]}
         return self.frontmatter
@@ -95,7 +91,7 @@ def load_schema(path: Path) -> WikiSchema:
     try:
         schema = WikiSchema.model_validate(raw)
         fragments = {"frontmatter": schema.frontmatter} | {
-            f"types.{name}.frontmatter": rule.frontmatter for name, rule in schema.types.items() if rule.frontmatter
+            f"kinds.{name}.frontmatter": rule.frontmatter for name, rule in schema.kinds.items() if rule.frontmatter
         }
         for where, fragment in fragments.items():
             if found := keywords(fragment) & REFERENCES:

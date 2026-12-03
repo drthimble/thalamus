@@ -370,14 +370,12 @@ class WikiWriter:
         return _Commit(sha, changed, await self._validate(root, origin, set(changed)))
 
     def _schema(self, root: Path) -> WikiSchema:
-        """The write clone's schema, loaded per write: a pull may have made the wiki Spine's since the last one."""
+        """The write clone's schema, loaded per write: a pull may have changed it since the last one."""
         try:
             schema = load_schema(root / SCHEMA_FILE)
         except ValidateError as exc:
             problem = without_root(str(exc), root)
             raise SourceError(f"{self.name}: cannot write without a valid {SCHEMA_FILE}: {problem}") from None
-        if schema.managed_by:
-            raise SourceError(f"{self.name} is managed by {schema.managed_by}; Thalamus does not write to it")
         return schema
 
     async def _check_base(self, base: str, origin: str, paths: Iterable[str]) -> None:

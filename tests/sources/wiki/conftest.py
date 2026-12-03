@@ -150,19 +150,16 @@ ignore = ["skill/**", "**/_*.md", "SCHEMA.md"]
 
 [frontmatter]
 type = "object"
-required = ["type", "updated"]
+required = ["updated"]
 additionalProperties = false
 [frontmatter.properties]
-type = { enum = ["fact"] }
+author = { type = "string" }
 updated = { type = "string", format = "date" }
-
-[types.fact]
-paths = ["**"]
 """
 
 
 def v2_page(title: str, body: str = "") -> str:
-    return f"---\ntype: fact\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
+    return f"---\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
 
 
 V2_PAGES = {
@@ -197,7 +194,7 @@ def v2_remote(tmp_path, _v2_template) -> Remote:
 def guide(line: str, status: str = "stable", extra: str = "") -> str:
     """A page long enough that git still sees a rename when one line changes with it (more than 50% similar)."""
     steps = "".join(f"- step {i}: keep the config in git\n" for i in range(1, 11))
-    return f"---\ntype: fact\nupdated: 2026-11-01\nstatus: {status}\n---\n# Guide\n\n## Setup\n{line}\n{steps}{extra}"
+    return f"---\nupdated: 2026-11-01\nstatus: {status}\n---\n# Guide\n\n## Setup\n{line}\n{steps}{extra}"
 
 
 @pytest.fixture(scope="module")

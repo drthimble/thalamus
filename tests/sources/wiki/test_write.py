@@ -24,7 +24,7 @@ from thalamus.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_chan
 
 
 def page(title: str, body: str = "") -> str:
-    return f"---\ntype: fact\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
+    return f"---\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
 
 
 NOTES = page("Notes", "## Facts\n- **Disk**: 2 TB\n")
@@ -350,35 +350,13 @@ async def test_no_writes_without_a_valid_schema(writer, v2_remote, broken):
     assert new_branches(v2_remote) == []
 
 
-MANAGED = "wiki is managed by spine; Thalamus does not write to it"
-
-
-def mark_managed(remote) -> None:
-    """Spine marks the wiki as its own (a top-level key: before the first table of wiki-schema.toml)."""
-    schema = 'managed_by = "spine"\n' + at(remote, "main", "wiki-schema.toml")
-    remote.commit("spine manages it", {"wiki-schema.toml": schema})
-
-
-async def test_write_refused_on_a_managed_wiki(v2_remote, tmp_path):
-    mark_managed(v2_remote)
-    writer = make_writer(v2_remote, tmp_path / "pr", forge=FakeForge())
-    direct = make_writer(v2_remote, tmp_path / "direct", mode="direct_write")
-    before = refs(v2_remote)
-    with pytest.raises(SourceError, match=MANAGED):
-        await propose(writer, put("homelab/notes.md", NOTES))
-    with pytest.raises(SourceError, match=MANAGED):
-        await write(direct, put("homelab/notes.md", NOTES))
-    assert refs(v2_remote) == before and writer.forge.prs == []
-    for clone in (writer.clone, direct.clone):  # refused before any change: the clone stays as fetched
-        assert v2_remote.git("status", "--porcelain", "--ignored", cwd=clone.directory) == ""
-
-
-async def test_marker_after_pull_refuses_next_write(direct, v2_remote):
+async def test_a_schema_changed_by_a_pull_counts_for_the_next_write(direct, v2_remote):
     await write(direct, put("homelab/notes.md", NOTES))
     v2_remote.git("pull", "--quiet", "--ff-only", "origin", "main")
-    mark_managed(v2_remote)  # a pull makes the wiki Spine's: the writer loads the schema per write
+    schema = at(v2_remote, "main", "wiki-schema.toml") + '[types.fact]\npaths = ["**"]\n'
+    v2_remote.commit("old page types", {"wiki-schema.toml": schema})  # the writer loads the schema per write
     before = refs(v2_remote)
-    with pytest.raises(SourceError, match=MANAGED):
+    with pytest.raises(SourceError, match=r"page types were replaced by \[kinds\.\*\]"):
         await write(direct, edit("homelab/notes.md", "2 TB", "4 TB"))
     assert refs(v2_remote) == before
     assert "2 TB" in at(v2_remote, "main", "homelab/notes.md")

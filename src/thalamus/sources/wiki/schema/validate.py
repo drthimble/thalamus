@@ -22,6 +22,7 @@ from thalamus.sources.wiki.schema.rules import (
     is_index,
     link_target,
 )
+from thalamus.sources.wiki.schema.templates import TEMPLATES, load_template
 
 SEVERITIES = {"error": 0, "warning": 1, "info": 2}
 MAX_REPORT = 50  # issue lines in one answer to an agent
@@ -75,28 +76,37 @@ def _targets(page: Page) -> set[str]:
     return {target[0] for link in page.links if (target := link_target(page.path, link.target))}
 
 
+def _template_path(page: Page) -> str | None:
+    return f"{TEMPLATES}/{page.template}.md" if page.template else None
+
+
 def validate_repo(root: Path, changed_since: str | None = None, today: date | None = None) -> list[Issue]:
     """Issues of the wiki at `root` (needs wiki-schema.toml), sorted by path, severity and line.
 
-    With `changed_since` only pages changed since that commit and pages linking to them are checked;
-    INDEX still sees every index page (README.md, INDEX.md).
+    With `changed_since` only pages changed since that commit, pages linking to them and pages whose template changed
+    are checked; INDEX still sees every index page (README.md, INDEX.md).
     """
     root = Path(root)
     schema = load_schema(root / SCHEMA_FILE)
     every = load_pages(root, [])
     pages = {path: page for path, page in every.items() if not is_ignored(path, schema.ignore)}
     indexed = set().union(*(_targets(page) for path, page in pages.items() if is_index(path)))
-    repo = Repo(schema, every, _files(root), _renames(root), indexed, today or date.today())
     selected = list(pages)
     if changed_since is not None:
         changed = _changed(root, changed_since)
         if SCHEMA_FILE not in changed:  # new rules concern every page
-            selected = [path for path, page in pages.items() if path in changed or _targets(page) & changed]
+            selected = [
+                path for path, page in pages.items()
+                if path in changed or _targets(page) & changed or _template_path(page) in changed
+            ]
+    names = {name for path in selected if not is_index(path) and (name := pages[path].template)}
+    templates = {name: load_template(root, name) for name in sorted(names)}
+    repo = Repo(schema, every, _files(root), _renames(root), indexed, templates, today or date.today())
     issues: list[Issue] = []
     for path in selected:
         index = is_index(path)
-        type_name = None if index else schema.type_for(path)  # an index page has no type
-        skip = schema.types[type_name].skip_rules if type_name else []
+        kind = None if index else schema.kind_rule(pages[path].kind)  # an index page has no kind
+        skip = kind.skip_rules if kind else []
         for rule in INDEX_RULES if index else PAGE_RULES:
             issues += [issue for issue in rule(pages[path], repo) if issue.code not in skip]
     return sorted(issues, key=_order)

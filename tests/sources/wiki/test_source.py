@@ -22,7 +22,7 @@ API = "https://git.example/api/v1/repos/tc/facts"
 FORGE = {"type": "forgejo", "api_url": API}
 PR_ONLY = {"mode": "pr_only", "token_env": "KP_TEST_WIKI_TOKEN"}
 DIRECT = {"mode": "direct_write", "trust": "unverified", "token_env": "KP_TEST_WIKI_TOKEN"}
-BROKEN = "---\ntype: fact\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
+BROKEN = "---\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
 
 
 def section(url, **extra):

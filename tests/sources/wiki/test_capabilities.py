@@ -14,7 +14,7 @@ from thalamus.sources.wiki.repo import Git, WikiMirror
 
 WEB = "https://git.example/tc/facts/src/branch/main/"
 FORGE = {"type": "forgejo", "api_url": "https://git.example/api/v1/repos/tc/facts"}
-BROKEN = "---\ntype: fact\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
+BROKEN = "---\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
 
 
 def make_tools(remote, tmp_path, semantic=None, **overrides):
@@ -326,7 +326,7 @@ async def test_semantic_notice_only_with_tei(remote, tmp_path, make_semantic, fa
 
 async def test_check_lists_every_issue_errors_first(v2_remote, tmp_path):
     schema = "max_age_days = 36500\n" + (v2_remote.work / "wiki-schema.toml").read_text()  # 100 years: date-proof
-    old = "---\ntype: fact\nupdated: 1900-01-01\n---\n# Old\n"  # FRESH hint, INDEX warning
+    old = "---\nupdated: 1900-01-01\n---\n# Old\n"  # FRESH hint, INDEX warning
     v2_remote.commit("findings", {"wiki-schema.toml": schema, "broken.md": BROKEN, "homelab/old.md": old})
     tools = make_tools(v2_remote, tmp_path)
     env = await tools.report()
@@ -335,7 +335,7 @@ async def test_check_lists_every_issue_errors_first(v2_remote, tmp_path):
     headline, *lines = item.content.splitlines()
     assert headline == f"Wiki check at {head}: 1 errors, 2 warnings, 1 hints."
     assert [line.split()[1:4] for line in lines] == [
-        ["error", "LINK", "broken.md:7:"],
+        ["error", "LINK", "broken.md:6:"],
         ["warning", "INDEX", "broken.md:1:"],
         ["warning", "INDEX", "homelab/old.md:1:"],
         ["info", "FRESH", "homelab/old.md:1:"],
