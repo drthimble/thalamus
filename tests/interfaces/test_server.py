@@ -304,7 +304,7 @@ async def test_instructions_suggest_an_order(log_path):
     async with server([SearchSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         text = client.instructions
     assert "How to choose (unless the user names a source):" in text
-    assert "   - alpha (pages by author): alpha_search to find passages" in text
+    assert "   - alpha (per page (by author)): alpha_search to find passages" in text
 
 
 async def test_instructions_without_known_tools_have_no_order(log_path):

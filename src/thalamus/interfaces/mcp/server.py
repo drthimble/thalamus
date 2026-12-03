@@ -201,10 +201,10 @@ def _log_job(log: CallLog, live: Live, job: Job) -> None:
 
 # The page model, once, when the principal may read a wiki (sources/wiki/authors.py).
 WIKI_PAGES = (
-    "Wiki pages carry their own trust, by the `author` line of their front matter: a person's name, or none, gets "
-    "the wiki's trust (curated unless it says 'at most'); `spine` (topic page, Spine's summary of a topic) selected; "
-    "`spine:<name>` (chat file, Spine's summary of one chat) conversational; `agent:<client>` (agent page, written "
-    "by an agent without review) and drafts unverified. A wiki's results show a page's trust where it is lower."
+    "Wiki pages carry their own trust by the `author` line of their front matter, never above the wiki's: a person's "
+    "name, or none, gets the wiki's trust (curated unless it says 'at most'); `spine` (topic page) selected; "
+    "`spine:<name>` (chat file) conversational; `agent:<client>` (agent page, no review) and drafts unverified. "
+    "Results show a page's trust where it is lower than the wiki's."
 )
 
 

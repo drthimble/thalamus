@@ -14,8 +14,8 @@
 # remove the "# " to use it.
 
 # Spine's file: each of its [wikis.*] and each Hindsight bank of its [sinks.*] becomes a source of its own, named
-# like the wiki or the bank, trust conversational, read only. `~` and paths relative to this
-# file work. A missing or broken included file is a warning, never an error.
+# like the wiki or the bank: trust curated for a wiki (a cap: its pages carry their own trust by author), conversational
+# for a bank; a wiki with a token also gets <wiki>_write. `~` and paths relative to this file work. A missing or broken included file is a warning, never an error.
 # include = ["~/Library/Application Support/spine/spine.toml"]
 
 [server]

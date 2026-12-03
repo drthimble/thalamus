@@ -34,15 +34,16 @@ def by_name(resolved):
 
 def test_purpose_templates_verbatim():
     assert WIKI_PURPOSE == (
-        "Wiki {name}, kept with Spine: LLM summaries of the user's AI chats by topic and per chat, plus the pages "
-        "people and agents write there. {description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
+        "Wiki {name}, kept with Spine: summaries of the user's AI chats, plus pages people and agents write there. "
+        "{description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
     )
-    assert "a person's pages are reviewed and win on conflict" in PAGE_AUTHORS
+    assert "a person's are reviewed and win on conflict" in PAGE_AUTHORS
     assert "`stale_after`" in STALE_AFTER and "a year" not in WIKI_PURPOSE
+    assert len(PAGE_AUTHORS + " " + STALE_AFTER) <= 320  # it heads every tool description of every such wiki
     assert HINDSIGHT_PURPOSE == (
         "Hindsight memory bank {bank}, filled by Spine from the user's AI chats: past decisions, "
-        "discussions, experience. Experience, not current truth: cross-check hard facts on curated pages (a person's "
-        "wiki pages). "
+        "discussions, experience. Experience, not current truth: cross-check hard facts on a person's pages in a "
+        "curated wiki. "
         "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis. " + NEWER_WINS
     )
 

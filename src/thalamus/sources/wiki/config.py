@@ -22,8 +22,8 @@ CURATED_PURPOSE = (
 )
 NOTES_PURPOSE = (
     "Notes kept without human review, mostly agent pages (`author: agent:<client>`): observations, working notes, "
-    "intermediate results. Whoever the author, nothing here counts as reviewed: confirm on a curated page (a person's "
-    "page in a curated wiki) or with the user before relying on it."
+    "intermediate results. Whoever the author, nothing here counts as reviewed: confirm on a person's page in a "
+    "curated wiki or with the user before relying on it."
 )
 
 

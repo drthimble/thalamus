@@ -15,7 +15,7 @@ def test_routing_text_exact():
         "2. Among fitting sources, go from most to least trustworthy, overview before detail (a wiki ranks by the most\n"
         "   trusted pages it may hold); among sources of the same trust and kind the order means nothing, their\n"
         "   purposes decide:\n"
-        "   - facts (pages by author): facts_list to list pages (narrow with prefix or author), "
+        "   - facts (per page (by author)): facts_list to list pages (narrow with prefix or author), "
         "facts_search to find passages, facts_read to read a whole page\n"
         "   - mem (conversational): mem_explore to get an overview, mem_recall to find specifics, "
         "mem_reflect to analyze\n"
@@ -27,7 +27,7 @@ def test_routing_text_exact():
 def test_entry_page_comes_first():
     wiki = Route("facts", Trust.CURATED, "wiki", ("facts_search", "facts_read", "facts_list"), "INDEX.md")
     assert routing_text([wiki], None).splitlines()[5] == (
-        "   - facts (pages by author): facts_read 'INDEX.md' to see what the wiki holds and how recent it is, "
+        "   - facts (per page (by author)): facts_read 'INDEX.md' to see what the wiki holds and how recent it is, "
         "facts_list to list pages (narrow with prefix or author), facts_search to find passages, "
         "facts_read to read a whole page"
     )
@@ -36,7 +36,7 @@ def test_entry_page_comes_first():
 def test_readme_entry_promises_only_an_overview():
     wiki = Route("notes", Trust.UNVERIFIED, "wiki", ("notes_read",), "README.md")
     assert routing_text([wiki], None).splitlines()[5] == (
-        "   - notes (pages by author, at most unverified): notes_read 'README.md' for an overview of the wiki, "
+        "   - notes (per page (by author), at most unverified): notes_read 'README.md' for an overview of the wiki, "
         "notes_read to read a whole page"
     )
 
@@ -61,7 +61,7 @@ def test_routes_sorted_by_trust_then_kind():
 
 def test_source_without_known_tools_is_left_out():
     text = routing_text([ODD, WIKI], None)
-    assert "odd" not in text and "- facts (pages by author)" in text
+    assert "odd" not in text and "- facts (per page (by author))" in text
 
 
 def test_no_routes_no_section():

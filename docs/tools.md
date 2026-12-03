@@ -7,7 +7,7 @@ A wiki's trust shows as "per page (by author)", with ", at most <trust>" when it
 below), and when a client may read a wiki the instructions explain that once, next to the trust scale.
 Below the list, the instructions suggest an order ("How to choose (unless the user names a source)"): first the
 sources whose purpose fits, with `memory_search_all` when none clearly fits; among those from most to least trustworthy
-(a wiki at its configured trust, the most its pages can have: "pages by author") and, at equal trust, wiki before
+(a wiki at its configured trust, the most its pages can have: "per page (by author)") and, at equal trust, wiki before
 LightRAG before Hindsight (among sources of the same trust and kind the order means nothing: their purposes decide); each with the read tools it offers (`list`, `search`,
 `read`, `explore`, `ask`, `recall`, `reflect`, in that order). Thalamus builds this section from trust, kind and the
 tools of each client's own sources; there is nothing to configure, and a source's `purpose` does not change it.

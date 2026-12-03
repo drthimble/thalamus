@@ -34,13 +34,13 @@ from thalamus.core.messages import message
 from thalamus.core.routing import NEWER_WINS, PAGE_AUTHORS, STALE_AFTER
 
 WIKI_PURPOSE = (
-    "Wiki {name}, kept with Spine: LLM summaries of the user's AI chats by topic and per chat, plus the pages "
-    "people and agents write there. {description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
+    "Wiki {name}, kept with Spine: summaries of the user's AI chats, plus pages people and agents write there. "
+    "{description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
 )
 HINDSIGHT_PURPOSE = (
     "Hindsight memory bank {bank}, filled by Spine from the user's AI chats: past decisions, "
-    "discussions, experience. Experience, not current truth: cross-check hard facts on curated pages (a person's "
-    "wiki pages). "
+    "discussions, experience. Experience, not current truth: cross-check hard facts on a person's pages in a "
+    "curated wiki. "
     "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis. " + NEWER_WINS
 )
 # A wiki from Spine's file mixes human, topic and chat pages: curated is the upper bound, its pages downgrade themselves
