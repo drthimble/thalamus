@@ -177,7 +177,7 @@ def slugs(page: Page, anchors: str = "forgejo") -> set[str]:
 
 def max_age(page: Page, schema: WikiSchema) -> int | None:
     """Days after `updated` until the page is due for review: its `stale_after`, else the wiki's max_age_days;
-    None: never."""
+    None: never (`stale_after: never`)."""
     if page.stale_after == "never":
         return None
     return page.stale_after or schema.max_age_days

@@ -41,7 +41,7 @@ class KindRule(StrictModel):
 class WikiSchema(StrictModel):
     base: Literal[1]  # version of the base rules; only 1 exists
     ignore: list[str] = []  # globs: neither validated nor link sources
-    max_age_days: int | None = Field(None, ge=1)  # FRESH for a page without stale_after
+    max_age_days: int = Field(365, ge=1)  # FRESH for a page without stale_after
     frontmatter: dict[str, Any] = {}  # JSON Schema (Draft 2020-12) for every page
     kinds: dict[Kind, KindRule] = {}
     anchors: ForgeName = "forgejo"  # how the forge builds heading anchors (LINK)
@@ -51,8 +51,7 @@ class WikiSchema(StrictModel):
     def _no_types(cls, data: Any) -> Any:
         if isinstance(data, dict) and "types" in data:
             raise ValueError(
-                "page types were replaced by [kinds.*] and _templates/; Spine writes the new wiki-schema.toml "
-                "(`spine wiki init` for a new wiki)"
+                "page types were replaced by [kinds.*] and _templates/; rewrite wiki-schema.toml"
             )
         return data
 

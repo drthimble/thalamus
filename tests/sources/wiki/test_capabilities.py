@@ -325,9 +325,8 @@ async def test_semantic_notice_only_with_tei(remote, tmp_path, make_semantic, fa
 
 
 async def test_check_lists_every_issue_errors_first(v2_remote, tmp_path):
-    schema = "max_age_days = 36500\n" + (v2_remote.work / "wiki-schema.toml").read_text()  # 100 years: date-proof
-    old = "---\nupdated: 1900-01-01\n---\n# Old\n"  # FRESH hint, INDEX warning
-    v2_remote.commit("findings", {"wiki-schema.toml": schema, "broken.md": BROKEN, "homelab/old.md": old})
+    old = "---\nupdated: 1900-01-01\n---\n# Old\n"  # FRESH hint (older than the fixture's 100 years), INDEX warning
+    v2_remote.commit("findings", {"broken.md": BROKEN, "homelab/old.md": old})
     tools = make_tools(v2_remote, tmp_path)
     env = await tools.report()
     [item] = env.items

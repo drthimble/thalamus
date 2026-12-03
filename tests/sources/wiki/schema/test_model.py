@@ -7,7 +7,6 @@ from thalamus.sources.wiki.schema.model import ValidateError, load_schema
 SCHEMA = """
 base = 1
 ignore = ["_meta/**", "_templates/**", "_facts/**", "SCHEMA.md"]
-max_age_days = 365
 
 [frontmatter]
 type = "object"
@@ -19,7 +18,7 @@ template = { type = "string" }
 
 [kinds.chat]
 frontmatter = { required = ["author", "chat_id", "source", "chat_date", "updated", "content_fingerprint", "tags", "topics"] }
-skip_rules = ["PLACEHOLDER"]
+skip_rules = ["PLACEHOLDER", "FRESH"]
 
 [kinds.topic]
 frontmatter = { required = ["author", "title"] }
@@ -36,9 +35,9 @@ def test_load_schema_reads_all_parts(tmp_path):
     schema = load_schema(write(tmp_path, SCHEMA))
     assert schema.base == 1
     assert schema.ignore == ["_meta/**", "_templates/**", "_facts/**", "SCHEMA.md"]
-    assert schema.max_age_days == 365
+    assert schema.max_age_days == 365  # the default
     assert set(schema.kinds) == {"chat", "topic"}
-    assert schema.kinds["chat"].skip_rules == ["PLACEHOLDER"]
+    assert schema.kinds["chat"].skip_rules == ["PLACEHOLDER", "FRESH"]
     assert schema.kinds["topic"].skip_rules == []
 
 
@@ -53,16 +52,15 @@ def test_kind_rule_and_frontmatter_per_kind(tmp_path):
 
 def test_no_kinds(tmp_path):
     schema = load_schema(write(tmp_path, "base = 1\n"))
-    assert (schema.kinds, schema.max_age_days, schema.anchors) == ({}, None, "forgejo")
+    assert (schema.kinds, schema.max_age_days, schema.anchors) == ({}, 365, "forgejo")
+    assert load_schema(write(tmp_path, "base = 1\nmax_age_days = 730\n")).max_age_days == 730
     assert schema.frontmatter_schema("chat") == {}
 
 
-def test_page_types_are_an_error_that_points_to_spine(tmp_path):
+def test_page_types_are_an_error_with_a_hint(tmp_path):
     text = 'base = 1\n[types.fact]\npaths = ["**"]\n'
-    with pytest.raises(ValidateError, match=r"page types were replaced by \[kinds\.\*\] and _templates/") as exc:
+    with pytest.raises(ValidateError, match=r"page types were replaced by \[kinds\.\*\] and _templates/; rewrite wiki-schema.toml"):
         load_schema(write(tmp_path, text))
-    assert "spine wiki init" in str(exc.value)
-    assert "migrate" not in str(exc.value)
 
 
 @pytest.mark.parametrize(
@@ -74,6 +72,7 @@ def test_page_types_are_an_error_that_points_to_spine(tmp_path):
         ("base = 1\n[kinds.plant]\nskip_rules = []\n", "kinds.plant"),
         ("base = \n", "line 1"),
         ('base = 1\nanchors = "bitbucket"\n', "anchors"),
+        ("base = 1\nmax_age_days = 0\n", "max_age_days"),
         ('base = 1\nmanaged_by = "spine"\n', "managed_by"),
         (
             'base = 1\n[kinds.chat]\nfrontmatter = { properties = { x = { "$ref" = "https://example.invalid/s.json" } } }\n',

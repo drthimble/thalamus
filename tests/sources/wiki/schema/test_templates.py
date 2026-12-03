@@ -28,6 +28,15 @@ def test_a_missing_template_is_none(tmp_path):
     assert load_template(templates(tmp_path, {"plant.md": "# P\n"}), "recipe") is None
 
 
+def test_names_match_the_spelling_on_disk(tmp_path):
+    # a case-insensitive file system (macOS) finds _templates/plant.md for Plant; a case-sensitive forge does not
+    root = templates(tmp_path, {"plant.md": "## Facts\n"})
+    assert load_template(root, "plant") == TemplateRule(("Facts",), ())
+    assert load_template(root, "Plant") is None
+    (root / "_templates").rename(root / "_Templates")
+    assert load_template(root, "plant") is None
+
+
 @pytest.mark.parametrize("name", ["../secret", "a/b", "a\\b", "", "nul\0"])
 def test_names_with_a_path_are_refused(tmp_path, name):
     (tmp_path / "secret.md").write_text("## Geheim\n", encoding="utf-8")

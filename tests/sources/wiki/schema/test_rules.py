@@ -70,7 +70,7 @@ def repo(tmp_path, files=None, renames=None, indexed=()):
         (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
         (tmp_path / path).write_text(text, encoding="utf-8")
     paths = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")}
-    templates = {name: load_template(tmp_path, name) for name in ("recipe", "plant", "nope")}
+    templates = {name: load_template(tmp_path, name) for name in ("recipe", "plant", "Plant", "nope")}
     return Repo(SCHEMA, load_pages(tmp_path, []), paths, renames or {}, set(indexed), templates, TODAY)
 
 
@@ -157,6 +157,12 @@ def test_template_not_found(tmp_path):
     ]
     assert check_section(p, repo(tmp_path)) == check_keys(p, repo(tmp_path)) == []  # nothing to compare with
     assert check_template(page("kitchen/r.md", RECIPE + "# R\n"), repo(tmp_path)) == []
+
+
+def test_template_names_match_exactly(tmp_path):
+    # macOS finds _templates/plant.md for Plant; a case-sensitive forge does not
+    p = page("garden/l.md", "---\nupdated: 2026-06-03\ntemplate: Plant\n---\n# L\n")
+    assert [i.message for i in check_template(p, repo(tmp_path))] == ["template Plant not found in _templates/"]
 
 
 def test_link_targets_resolve_relative_to_the_page():
@@ -252,12 +258,6 @@ def test_fresh_follows_stale_after_else_max_age_days(tmp_path):
     assert not overdue(page("homelab/h.md", "# H\n> Last updated: YYYY-MM-DD\n"), SCHEMA, TODAY)
     assert overdue(page("homelab/h.md", "# H\n> Last updated: 2024-01-01\n"), SCHEMA, TODAY)
     assert not overdue(page("homelab/h.md", "---\nupdated: 2024-13-01\n---\n# H\n"), SCHEMA, TODAY)
-
-
-def test_without_max_age_days_only_stale_after_ages(tmp_path):
-    schema = SCHEMA.model_copy(update={"max_age_days": None})
-    assert not overdue(page("h.md", "---\nupdated: 1900-01-01\n---\n# H\n"), schema, TODAY)
-    assert overdue(page("h.md", "---\nupdated: 2026-09-24\nstale_after: 10\n---\n# H\n"), schema, TODAY)
 
 
 def test_name(tmp_path):

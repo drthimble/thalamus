@@ -147,6 +147,7 @@ def remote(tmp_path, _remote_template) -> Remote:
 V2_SCHEMA = """
 base = 1
 ignore = ["skill/**", "**/_*.md", "SCHEMA.md"]
+max_age_days = 36500  # 100 years: the checks run against today, the pages stay fresh
 
 [frontmatter]
 type = "object"

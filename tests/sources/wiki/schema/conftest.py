@@ -3,7 +3,6 @@ import pytest
 SCHEMA = """
 base = 1
 ignore = ["skill/**", "_*.md", "_templates/**"]
-max_age_days = 365
 
 [frontmatter]
 type = "object"

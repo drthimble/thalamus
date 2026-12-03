@@ -65,6 +65,22 @@ def test_skipped_rule_is_silent_for_its_kind(wiki):
     assert placeholders(validate_repo(wiki.work, today=TODAY)) == ["chats/z.md", "homelab/host.md", "pages/y.md"]
 
 
+def test_pages_age_by_default_except_chat_files(wiki):
+    # max_age_days defaults to 365; Spine's schema exempts chat files (records that never change), not topic pages
+    links = "".join(f"- [{n}]({n}.md)\n" for n in ("chat", "topic", "human", "fresh"))
+    old = "updated: 2025-10-04\n---\n"
+    wiki.write({
+        "wiki-schema.toml": schema_text(wiki) + '[kinds.chat]\nskip_rules = ["PLACEHOLDER", "FRESH"]\n',
+        "notes/README.md": "# Notes\n\n" + links,
+        "notes/chat.md": "---\nauthor: spine:ada\n" + old + "# Chat\n",
+        "notes/topic.md": "---\nauthor: spine\n" + old + "# Topic\n",
+        "notes/human.md": "---\nauthor: Ada\n" + old + "# Human\n",
+        "notes/fresh.md": "---\nauthor: Ada\nupdated: 2025-10-05\n---\n# Fresh\n",  # exactly 365 days
+    })
+    issues = [(i.path, i.code) for i in validate_repo(wiki.work, today=TODAY) if i.path.startswith("notes/")]
+    assert issues == [("notes/human.md", "FRESH"), ("notes/topic.md", "FRESH")]
+
+
 def test_index_pages_ignore_skip_rules(wiki):
     # an index page gets the index rules only, whoever wrote it
     readme = CHAT + "# Wiki <x>\n\n- [Ports](homelab/ports.md)\n- [Garden](garden/README.md)\n"

@@ -105,10 +105,10 @@ def validate_repo(root: Path, changed_since: str | None = None, today: date | No
     issues: list[Issue] = []
     for path in selected:
         index = is_index(path)
-        kind = None if index else schema.kind_rule(pages[path].kind)  # an index page has no kind
-        skip = kind.skip_rules if kind else []
-        for rule in INDEX_RULES if index else PAGE_RULES:
-            issues += [issue for issue in rule(pages[path], repo) if issue.code not in skip]
+        rule = None if index else schema.kind_rule(pages[path].kind)  # an index page has no kind
+        skip = rule.skip_rules if rule else []
+        for check in INDEX_RULES if index else PAGE_RULES:
+            issues += [issue for issue in check(pages[path], repo) if issue.code not in skip]
     return sorted(issues, key=_order)
 
 
