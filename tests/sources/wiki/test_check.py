@@ -130,3 +130,22 @@ async def test_an_unexpected_failure_is_logged_once_per_head(v2_remote, tmp_path
     assert "unexpected error, see the server log" in notice.message and "boom" not in notice.message
     assert "facts_wiki: wiki check failed: RuntimeError" in caplog.text and "boom" not in caplog.text
     assert check.kick() is None  # no new run until the next HEAD
+
+
+async def test_a_wiki_without_settings_lists_a_settings_error(v2_remote, tmp_path):
+    v2_remote.commit("no settings", delete=["_meta/wiki.toml"])
+    check = make_check(v2_remote, tmp_path)
+    await check.mirror.ensure()
+    result = await check.current()
+    assert [i.code for i in result.issues if i.severity == "error"] == ["SETTINGS"]
+    [notice] = check.notices(check.mirror.head)
+    assert notice.message.startswith("1 errors and")
+
+
+async def test_a_wiki_without_schema_and_settings_still_lists_the_error(v2_remote, tmp_path):
+    v2_remote.commit("bare", delete=["_meta/wiki.toml", "wiki-schema.toml"])
+    check = make_check(v2_remote, tmp_path)
+    await check.mirror.ensure()
+    result = await check.current()
+    assert not result.schema
+    assert [i.code for i in result.issues] == ["SETTINGS"]

@@ -19,6 +19,7 @@ from thalamus.sources.wiki.schema import (
     validate_repo,
     without_root,
 )
+from thalamus.sources.wiki.settings import settings_issue
 
 log = logging.getLogger(__name__)
 
@@ -74,10 +75,12 @@ class WikiCheck:
     def _check(self, root: Path, head: str) -> CheckResult:
         """Runs in a worker thread under the mirror lock."""
         try:
+            issue = settings_issue(root)
+            extra = [issue] if issue else []
             schema = root / SCHEMA_FILE
             if not schema.exists() and not schema.is_symlink():
-                return CheckResult(head, schema=False)
-            return CheckResult(head, validate_repo(root))
+                return CheckResult(head, extra, schema=False)
+            return CheckResult(head, [*validate_repo(root), *extra])
         except ValidateError as exc:
             reason = without_root(str(exc), root)
             return CheckResult(head, problem=f"{reason} (only a human may change {SCHEMA_FILE})")

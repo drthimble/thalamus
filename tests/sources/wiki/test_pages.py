@@ -34,7 +34,7 @@ def test_load_pages_skips_git_symlinks_ignored_and_undecodable(remote):
     (remote.work / "broken.md").write_bytes(b"# Broken \xff\n")
     (remote.work / "notes.txt").write_text("not markdown")
     (remote.work / ".git" / "note.md").write_text("# in git\n")
-    (remote.work / "_meta").mkdir()
+    (remote.work / "_meta").mkdir(exist_ok=True)
     (remote.work / "_meta" / "review.md").write_text("# Review\n")
     elsewhere = remote.work.parent / "elsewhere"
     elsewhere.mkdir()

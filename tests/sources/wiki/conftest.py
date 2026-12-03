@@ -20,6 +20,7 @@ from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
 IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
 
 PAGES = {
+    "_meta/wiki.toml": 'maintainer = "tc"\n',
     "README.md": "# Facts\n\n> Last updated: 2026-01-01\n\n**Purpose:** Index.\n\n- [Ports](homelab/ports.md)\n",
     "homelab/ports.md": (
         "# Ports used on the Mini\n\n> Last updated: 2026-09-01\n\n**Purpose:** Port registry.\n\n"
@@ -164,6 +165,7 @@ def v2_page(title: str, body: str = "") -> str:
 
 
 V2_PAGES = {
+    "_meta/wiki.toml": 'maintainer = "tc"\n',
     "wiki-schema.toml": V2_SCHEMA,
     "SCHEMA.md": "# Schema\n\nHow pages look.\n",
     "README.md": "# Wiki\n\n- [Ports](homelab/ports.md)\n- [Host](homelab/host.md)\n",

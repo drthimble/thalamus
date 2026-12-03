@@ -466,7 +466,7 @@ async def test_history_and_check_through_the_mcp_server(history_remote, tmp_path
     assert [result.is_error for result in refused] == [True, True]
     low, high = (result.content[0].text for result in refused)  # pydantic's error for the schema bound of `limit`
     assert "type=greater_than_equal, input_value=0" in low and "type=less_than_equal, input_value=51" in high
-    content = "This wiki has no wiki-schema.toml: there is nothing to check."
-    assert check.structured_content["items"] == [
-        {"ref": short["H8"], "title": "Wiki check", "content": content, "meta": {"commit": short["H8"]}}
-    ]
+    [item] = check.structured_content["items"]
+    assert (item["ref"], item["title"]) == (short["H8"], "Wiki check")
+    assert "no wiki-schema.toml" in item["content"] and "SETTINGS" in item["content"]  # the history wiki has no settings
+    assert item["meta"] == {"commit": short["H8"], "errors": 1, "warnings": 0, "hints": 0}

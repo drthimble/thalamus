@@ -322,14 +322,16 @@ async def test_a_wiki_that_does_not_allow_agents_refuses_writes(agent_remote, tm
     else:
         agent_remote.commit("agents out", {"_meta/wiki.toml": settings})
     before = refs(agent_remote)
-    with pytest.raises(SourceError, match="^wiki does not allow agents to write"):
+    with pytest.raises(SourceError, match=r"^wiki does not allow agents to write \(_meta/wiki.toml: ") as exc:
         await write(make_writer(agent_remote, tmp_path), put("homelab/notes.md", NOTES))
     assert refs(agent_remote) == before
+    if settings is None:
+        assert "missing; every wiki needs one with a maintainer" in str(exc.value)
 
 
 async def test_a_human_wiki_refuses_writes(v2_remote, tmp_path):
     before = refs(v2_remote)
-    with pytest.raises(SourceError, match="^wiki does not allow agents to write"):
+    with pytest.raises(SourceError, match=r"^wiki does not allow agents to write \(_meta/wiki.toml: agents is not true\)"):
         await write(make_writer(v2_remote, tmp_path), put("homelab/notes.md", NOTES))
     assert refs(v2_remote) == before
 

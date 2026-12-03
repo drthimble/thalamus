@@ -519,6 +519,13 @@ async def test_check_without_a_usable_schema(v2_remote, tmp_path):
     assert "nothing to check" in item.content
 
 
+async def test_check_without_schema_still_reports_missing_settings(v2_remote, tmp_path):
+    v2_remote.commit("bare", delete=["wiki-schema.toml", "_meta/wiki.toml"])
+    item = (await make_tools(v2_remote, tmp_path).report()).items[0]
+    assert "1 errors" in item.content and "SETTINGS" in item.content and "_meta/wiki.toml" in item.content
+    assert item.meta["errors"] == 1
+
+
 def test_page_path_normalizes():
     assert page_path("/garden//lavendel.md") == "garden/lavendel.md"
     assert page_path("./README.md") == "README.md"

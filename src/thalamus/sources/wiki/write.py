@@ -35,7 +35,7 @@ from thalamus.sources.wiki.schema import (
     validate_repo,
     without_root,
 )
-from thalamus.sources.wiki.settings import agents_allowed
+from thalamus.sources.wiki.settings import why_not
 
 log = logging.getLogger(__name__)
 
@@ -320,8 +320,9 @@ class WikiWriter:
             await self.mirror.invalidate()
         try:
             await git.run("clean", "--quiet", "-f", "-d", "-x", cwd=root)  # leftovers of an aborted write
-            if not agents_allowed(root):  # as of the branch this write starts from
-                raise SourceError(f"{self.name} does not allow agents to write (_meta/wiki.toml); nothing was written")
+            reason = why_not(root)  # as of the branch this write starts from
+            if reason:
+                raise SourceError(f"{self.name} does not allow agents to write ({reason}); nothing was written")
             ignore = self.config.ignore + self._schema(root).ignore
             if base:  # early, with the agent's spelling: a stale `edit` is told so rather than "'old' not found"
                 await self._check_base(base, origin, {p for change in changes for p in (change.path, change.to) if p})

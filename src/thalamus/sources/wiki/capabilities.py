@@ -378,11 +378,13 @@ class WikiTools:
         head = result.head[:10]
         if result.problem:
             raise SourceError(f"the wiki check could not run: {result.problem}")
-        if not result.schema:
+        if not result.schema and not result.issues:
             content = f"This wiki has no {SCHEMA_FILE}: there is nothing to check."
             return self._envelope([Item(ref=head, title="Wiki check", content=content, meta={"commit": head})])
         counts = {"errors": result.count("error"), "warnings": result.count("warning"), "hints": result.count("info")}
         headline = f"Wiki check at {head}: " + ", ".join(f"{count} {name}" for name, count in counts.items()) + "."
+        if not result.schema:  # only the settings are checked
+            headline += f" This wiki has no {SCHEMA_FILE}, so its pages are not checked."
         ordered = sorted(result.issues, key=lambda issue: SEVERITIES[issue.severity])  # stable: path order kept
         content = "\n".join([headline, *issue_lines(ordered, bullet="- ")])
         return self._envelope([Item(ref=head, title="Wiki check", content=content, meta={"commit": head, **counts})])
