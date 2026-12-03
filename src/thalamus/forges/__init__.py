@@ -1,6 +1,6 @@
 """The forges that host a wiki: one file per forge (forgejo.py, gitlab.py, github.py), what they share in base.py,
 and here the one registry FORGES. Everything that differs between forges hangs on the forge's class: its name on
-the pages, its addresses (API, page links), its rule of heading anchors, pull requests and the rights check.
+the pages, its addresses (API, page links), its rule of heading anchors and the rights check.
 Adding a forge: one file here, one entry in base.ForgeName and FORGES. Spine has the same split
 (spine/wiki/forges/), and both read one `[wikis.<name>]` block by the same rules."""
 

@@ -1,14 +1,10 @@
-import json
-
 import httpx2
 import pytest
 
-from thalamus.core.source import SourceError
 from thalamus.forges import FORGES, forge_urls
 from thalamus.forges.github import GitHubForge
 
 API = "https://api.github.com/repos/example-user/wiki"
-PR_URL = "https://github.com/example-user/wiki/pull/4"
 TOKEN = "github_pat_fake_token_11"
 
 NO_PUSH = ["the token's user cannot push to the repository"]
@@ -89,35 +85,14 @@ def test_github_slug(heading, anchor):
     assert GitHubForge.slug(heading) == anchor
 
 
-async def test_github_open_pr():
-    f, requests = forge(httpx2.Response(201, json={"number": 4, "html_url": PR_URL}))
-    assert await f.open_pr("thalamus/laptop/x", "main", "Add x", "Body") == PR_URL
+async def test_github_check_sends_its_headers_and_never_follows_a_redirect(caplog):
+    f, requests = forge(httpx2.Response(302, headers={"location": "https://evil.example/steal"}))
+    assert await f.check() == (unusable("HTTPStatusError"), [])
+    assert len(requests) == 1  # a redirect is not followed: the token never reaches another host
     request = requests[0]
-    assert (request.method, str(request.url)) == ("POST", API + "/pulls")
-    assert json.loads(request.content) == {
-        "head": "thalamus/laptop/x",
-        "base": "main",
-        "title": "Add x",
-        "body": "Body",
-    }
     assert request.headers["authorization"] == f"Bearer {TOKEN}"
     assert request.headers["accept"] == "application/vnd.github+json"
     assert request.headers["x-github-api-version"] == "2022-11-28"
-
-
-@pytest.mark.parametrize(
-    "response",
-    [
-        httpx2.Response(422, json={"message": "A pull request already exists for secret"}),
-        httpx2.Response(302, headers={"location": "https://evil.example/steal"}),
-        httpx2.Response(201, json={"number": 4}),
-    ],
-)
-async def test_github_open_pr_failure_is_source_error(response, caplog):
-    f, requests = forge(response)
-    with pytest.raises(SourceError, match="^opening the pull request failed$"):
-        await f.open_pr("thalamus/laptop/x", "main", "t", "b")
-    assert len(requests) == 1
     assert TOKEN not in caplog.text
 
 

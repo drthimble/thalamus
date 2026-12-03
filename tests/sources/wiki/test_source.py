@@ -412,8 +412,9 @@ async def test_smoke_checks_the_forge(remote, tmp_path):
     result = await admin.smoke()
     assert result.ok and result.warnings == ["forge: admin rights"]
     no_push = WikiSource(built.name, built.config, built.mirror, forge=FakeForge(errors=("cannot push",)))
-    result = await no_push.smoke()
-    assert not result.ok and result.detail == "forge: cannot push"
+    result = await no_push.smoke()  # a read-only token still serves every read
+    assert result.ok and result.detail.startswith("search ok")
+    assert result.warnings == ["forge: cannot push; facts_wiki_write will fail"]
 
 
 async def test_end_to_end_through_the_mcp_server(remote, tmp_path):

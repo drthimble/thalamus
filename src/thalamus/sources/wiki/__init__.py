@@ -150,10 +150,9 @@ class WikiSource:
             warnings.append(f"sync failed ({self.mirror.error}); serving the last good state")
         if notices:
             warnings.append("semantic unavailable: TEI or reranker unreachable or failing, search is lexical only")
-        if self.forge is not None:
+        if self.forge is not None:  # the token's rights concern writing only: the reads above decide `ok`
             errors, forge_warnings = await self.forge.check()
-            if errors:
-                return SmokeResult(self.name, False, "forge: " + "; ".join(errors), elapsed_ms(started), warnings)
+            warnings += [f"forge: {error}; {self.name}_write will fail" for error in errors]
             warnings += [f"forge: {warning}" for warning in forge_warnings]
         check = await self.check.current()
         if check is not None and check.problem:

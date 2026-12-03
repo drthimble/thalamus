@@ -16,7 +16,7 @@ from thalamus.core.connections import CONNECTION_KINDS
 from thalamus.core.envelope import Envelope, Item, Trust
 from thalamus.core.observability import CallLog
 from thalamus.core.search_all import SearchAll
-from thalamus.core.source import SmokeResult, Source, SourceError
+from thalamus.core.source import SmokeResult, Source
 from thalamus.core.stand import Live
 from thalamus.interfaces.mcp.server import build_server
 
@@ -141,18 +141,10 @@ class WhoAmISource(FakeSource):
 
 
 class FakeForge:
-    """In-memory forge (thalamus.forges.Forge): records pull requests, may fail; `check` answers as configured."""
+    """In-memory forge (thalamus.forges.Forge): `check` answers as configured."""
 
-    def __init__(self, fail: bool = False, errors: tuple[str, ...] = (), warnings: tuple[str, ...] = ()):
-        self.fail = fail
+    def __init__(self, errors: tuple[str, ...] = (), warnings: tuple[str, ...] = ()):
         self.errors, self.warnings = list(errors), list(warnings)
-        self.prs: list[dict[str, str]] = []
-
-    async def open_pr(self, branch: str, base: str, title: str, body: str) -> str:
-        if self.fail:
-            raise SourceError("opening the pull request failed")
-        self.prs.append({"branch": branch, "base": base, "title": title, "body": body})
-        return f"https://git.example/tc/wiki/pulls/{len(self.prs)}"
 
     async def check(self) -> tuple[list[str], list[str]]:
         return self.errors, self.warnings

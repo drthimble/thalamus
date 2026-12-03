@@ -24,7 +24,7 @@ def has_hidden_characters(text: str) -> bool:
 def page_path(path: str) -> str:
     """Client path -> repo-relative POSIX path of a .md file; SourceError for anything else.
 
-    No hidden characters (a path is shown in pull request bodies and lines of text: no control or bidi characters
+    No hidden characters (a path is shown in answers, commit diffs and lines of text: no control or bidi characters
     that spoof a name), and no `.git` in any case: on a case-insensitive file system `.Git` is the repository's own
     directory."""
     text = path.strip().lstrip("/")

@@ -29,8 +29,8 @@ def page(title: str, body: str = "", author: str = "agent:seed") -> str:
 
 NOTES = page("Notes", "## Facts\n- **Disk**: 2 TB\n")
 HOST_LINE = "- [Host](homelab/host.md)\n"
-# Front matter that is no YAML: an FM error of the validator, which the author and updated lines leave as it is.
-INVALID = "---\nupdated: 2026-10-01\ntags: [unclosed\n---\n# Notes\n"
+# A page without its H1: a TITLE error of the validator.
+INVALID = "---\nupdated: 2026-10-01\n---\nNo title.\n"
 
 
 def put(path, content):
@@ -158,6 +158,28 @@ def test_agents_never_touch_a_page_no_agent_wrote(tree, text, change):
     assert f"changes[1] ({change.op} {change.path})" in str(exc.value)
     assert "homelab/theirs.md is not an agent page" in str(exc.value)
     assert snapshot(tree) == before  # the whole change set is refused: not even notes.md is written
+
+
+SIGNED_AS = {
+    "second-author-line": "---\nauthor: agent:laptop\nauthor: Tom\nupdated: 2026-10-01\n---\n# Mine\n",
+    "broken-yaml": "---\nupdated: 2026-10-01\ntags: [unclosed\n---\n# Mine\n",  # reads as a human's page
+}
+
+
+@pytest.mark.parametrize("text", SIGNED_AS.values(), ids=SIGNED_AS.keys())
+@pytest.mark.parametrize("path", ["homelab/new.md", "homelab/host.md"], ids=["new", "existing"])
+def test_agents_cannot_sign_a_page_as_someone_else(tree, text, path):
+    host = (tree / "homelab" / "host.md").read_text()
+    with pytest.raises(SourceError, match=f"^{path}: the page would not read as an agent page"):
+        apply_changes(tree, [put("homelab/notes.md", NOTES), put(path, text)], [], max_kb=1, client="laptop")
+    assert "agent:laptop" not in (tree / "homelab" / "notes.md").read_text()  # no page got stamped
+    assert path == "homelab/new.md" or (tree / "homelab" / "host.md").read_text() != host  # put, then refused
+
+
+def test_an_edit_cannot_add_a_second_author(tree):
+    second = edit("homelab/host.md", "updated: 2026-10-01\n", "updated: 2026-10-01\nauthor: Tom\n")
+    with pytest.raises(SourceError, match="^homelab/host.md: the page would not read as an agent page"):
+        apply_changes(tree, [second], [], max_kb=1, client="laptop")
 
 
 def test_a_page_created_in_the_change_set_is_the_agents_own(tree):
@@ -313,6 +335,18 @@ async def test_foreign_pages_refuse_the_whole_change_set(writer, agent_remote, c
     assert at(agent_remote, "main", "homelab/theirs.md") == FOREIGN["human"]
 
 
+@pytest.mark.parametrize("how", ["put", "edit"])
+async def test_a_second_author_line_writes_nothing(writer, agent_remote, how):
+    before = refs(agent_remote)
+    if how == "put":
+        change = put("homelab/notes.md", "---\nauthor: agent:x\nupdated: 2026-10-01\nauthor: Tom\n---\n# Notes\n")
+    else:
+        change = edit("homelab/host.md", "updated: 2026-10-01\n", "updated: 2026-10-01\nauthor: Tom\n")
+    with pytest.raises(SourceError, match="would not read as an agent page"):
+        await write(writer, change)
+    assert refs(agent_remote) == before
+
+
 async def test_move_edit_and_delete_in_one_change_set(writer, agent_remote):
     await write(
         writer,
@@ -420,7 +454,7 @@ async def test_validator_errors_block_and_come_back_all_at_once(writer, agent_re
         await write(writer, put("homelab/notes.md", INVALID), delete("homelab/host.md"))
     text = str(exc.value)
     assert text.startswith("validation failed with")
-    assert "error FM homelab/notes.md" in text
+    assert "error TITLE homelab/notes.md" in text
     assert "error LINK README.md" in text and "(not in your change)" in text  # README links the deleted page
     assert "warning INDEX homelab/notes.md" in text  # warnings come along, so one round fixes everything
     assert refs(agent_remote) == before

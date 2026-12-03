@@ -12,7 +12,7 @@ def test_forge_names_match_registry():
 @pytest.mark.parametrize("cls", FORGES.values())
 def test_every_forge_has_its_parts(cls):
     assert isinstance(cls.NAME, str) and cls.NAME
-    for part in ("api_of", "page_prefix", "slug", "open_pr", "check"):
+    for part in ("api_of", "page_prefix", "slug", "check"):
         assert callable(getattr(cls, part))
 
 

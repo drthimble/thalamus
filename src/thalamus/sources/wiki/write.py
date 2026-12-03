@@ -168,7 +168,8 @@ def apply_changes(
     """Apply a change set to the files below root, in order; SourceError names the failing change. First, before
     anything is written, every page a change finds (put onto it, edit, delete, either end of a move) must be an agent
     page. Then every page whose text a put or edit changed gets `author: agent:<client>` and `updated: <today>`: last,
-    so an edit may still quote the old lines."""
+    so an edit may still quote the old lines; each must then read as an agent page, else SourceError before any of
+    them is stamped."""
     for i, change in enumerate(changes):
         where = f"changes[{i}] ({change.op} {change.path[:200]})"
         for rel in filter(None, (change.path, change.to)):
@@ -209,12 +210,20 @@ def apply_changes(
         except OSError as exc:  # a file system refusal, e.g. a name over 255 bytes or missing permission
             raise SourceError(f"{where}: cannot apply ({exc.strerror})") from None
     day = (today or date.today()).isoformat()  # the validator's today (FRESH)
+    stamped = {}
     for rel, old in before.items():
-        file = root / rel
-        data = file.read_bytes()  # written by this call: UTF-8
+        data = (root / rel).read_bytes()  # written by this call: UTF-8
         if data != old:
             text = with_updated(with_author(data.decode("utf-8"), f"agent:{client}"), day)
-            _write(file, text, f"{rel[:200]} (author and updated)", max_kb)
+            # a second `author` line wins over the stamped one, and broken YAML reads as a human's page
+            if kind_of(parse_page(rel, text).author) != "agent":
+                raise SourceError(
+                    f"{rel[:200]}: the page would not read as an agent page: keep exactly one `author` line and valid "
+                    "YAML in its front matter; nothing was written"
+                )
+            stamped[rel] = text
+    for rel, text in stamped.items():
+        _write(root / rel, text, f"{rel[:200]} (author and updated)", max_kb)
 
 
 def _report(headline: str, issues: list[Issue], changed: set[str]) -> str:
