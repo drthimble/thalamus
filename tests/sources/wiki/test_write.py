@@ -329,6 +329,16 @@ async def test_a_wiki_that_does_not_allow_agents_refuses_writes(agent_remote, tm
         assert "missing; every wiki needs one with a maintainer" in str(exc.value)
 
 
+async def test_a_refusal_for_odd_settings_is_complete(agent_remote, tmp_path):
+    agent_remote.commit("odd", {"_meta/wiki.toml": 'maintainer = "tc"\nagents = true\naccepts = [[1]]\n'})
+    with pytest.raises(SourceError) as exc:
+        await write(make_writer(agent_remote, tmp_path), put("homelab/notes.md", NOTES))
+    assert str(exc.value) == (
+        "wiki does not allow agents to write (_meta/wiki.toml: accepts must be a list of 'chats' and 'facts'); "
+        "nothing was written"
+    )
+
+
 async def test_a_human_wiki_refuses_writes(v2_remote, tmp_path):
     before = refs(v2_remote)
     with pytest.raises(SourceError, match=r"^wiki does not allow agents to write \(_meta/wiki.toml: agents is not true\)"):

@@ -1,6 +1,6 @@
 """The write tool of a wiki (spec §9.6): change sets through a write clone of its own, validated before every push.
 
-Agents write agent pages only, and only in a wiki whose _meta/wiki.toml allows it (settings.agents_allowed). A write
+Agents write agent pages only, and only in a wiki whose _meta/wiki.toml allows it (settings.why_not). A write
 pushes to the configured branch. Never a force push, never a ref deletion; every refspec is built here.
 """
 

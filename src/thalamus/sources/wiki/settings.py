@@ -69,7 +69,7 @@ def read_settings(root: Path) -> WikiSettings:
     if problem:
         raise SettingsError(problem)
     accepts = data.get("accepts", ["chats"])
-    if not isinstance(accepts, list) or not all(a in ACCEPTS for a in accepts):
+    if not isinstance(accepts, list) or not all(isinstance(a, str) and a in ACCEPTS for a in accepts):
         raise SettingsError("accepts must be a list of 'chats' and 'facts'")
     for key, default in (("pages", True), ("agents", False)):
         if not isinstance(data.get(key, default), bool):

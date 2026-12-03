@@ -58,7 +58,7 @@ class WikiConfig(StrictModel):
     page_url: str = Field(pattern=r"^https?://\S+$")  # page URL = page_url + quoted path
     branch: str = "main"  # from the connection, by its rule
     # Optional: a public repo needs no token. With one the source has a writer and <name>_write; whether agents may
-    # write, the wiki's _meta/wiki.toml says (settings.agents_allowed).
+    # write, the wiki's _meta/wiki.toml says (settings.why_not: valid settings with agents = true).
     token_env: str | None = Field(None, min_length=1)
     token_file: str | None = Field(None, min_length=1)
     trust: Trust = Trust.CURATED
