@@ -345,6 +345,42 @@ async def test_max_trust_filters_the_history(authored, remote):
         assert str(exc.value) == "topics/garten.md is not readable at your max_trust"
 
 
+def by(author, text):
+    return f"---\nauthor: {author}\nupdated: 2026-11-05\n---\n# P\n\n## Text\n{text}\n"
+
+
+async def test_history_judges_each_version_by_its_own_author(authored, remote):
+    """A human adopts a Spine page: the entries that show Spine's text (also as removed lines) stay hidden, like
+    `read` of those versions; the human's own later edit is shown."""
+    remote.commit("spine writes", {"notes/p.md": by("spine", "Geheimtext eins")})
+    spine = remote.commit("spine edits", {"notes/p.md": by("spine", "Geheimtext zwei")})
+    remote.commit("adopted", {"notes/p.md": by("tc", "Menschentext eins")})
+    remote.commit("human edits", {"notes/p.md": by("tc", "Menschentext zwei")})
+    titles = ["human edits", "adopted", "spine edits", "spine writes"]
+    assert [i.title for i in (await authored.history("notes/p.md", "", "", "", 10)).items] == titles
+    with max_trust(Trust.CURATED):
+        assert [i.title for i in (await authored.history("notes/p.md", "", "", "", 10)).items] == ["human edits"]
+        assert (await authored.history("", "Geheimtext", "", "", 10)).items == []
+        with pytest.raises(SourceError):
+            await authored.read("notes/p.md", at=spine[:10])
+
+
+async def test_history_of_an_earlier_page_with_the_same_path(authored, remote):
+    """A hidden page deleted, then a human page under its path: following `earlier_page` shows nothing of the old
+    page to a limited client."""
+    remote.commit("spine writes", {"notes/q.md": by("spine", "Altgeheimnis")})
+    remote.commit("spine page gone", delete=["notes/q.md"])
+    again = remote.commit("human page", {"notes/q.md": by("tc", "Neuer Text")})
+    earlier = await authored.history("notes/q.md", "", "", again[:10], 10)
+    assert [i.title for i in earlier.items] == ["spine page gone", "spine writes"]
+    with max_trust(Trust.CURATED):
+        env = await authored.history("notes/q.md", "", "", "", 10)
+        assert [i.title for i in env.items] == ["human page"]
+        assert [w.code for w in env.warnings] == ["earlier_page"]
+        assert (await authored.history("notes/q.md", "", "", again[:10], 10)).items == []
+        assert (await authored.history("", "Altgeheimnis", "", "", 10)).items == []
+
+
 def test_list_meta_strings_and_truncation():
     head = f"author: spine\nupdated: 2026-11-19\nstatus: active\nsources: 28\ndescription: {'x ' * 150}\n"
     meta = list_meta(parse_page("a.md", f"---\n{head}---\n# A\n"))

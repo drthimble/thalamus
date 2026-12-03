@@ -242,7 +242,9 @@ class WikiTools:
 
     async def history(self, path: str, text: str, since: str, until: str, limit: int) -> Envelope:
         """The changes of a page, or the commits that added or removed a text, newest first (spec §5, §6). Entries that
-        show a page the caller may not see are left out (`_entry_readable`); the history of such a page is refused."""
+        show a page the caller may not see are left out (`_entry_readable`); the history of such a page is refused.
+        They are left out after git's `limit`: a limited client may get fewer entries than `limit` (or none) while the
+        warning 'more' still pages on."""
         rel, needle, first, last = _history_args(path, text, since, until)
         asked = rel
         index = await self.refresh()
@@ -287,28 +289,39 @@ class WikiTools:
         return self._envelope(items, notices)
 
     async def _entry_readable(self, index: SectionIndex, entry: Entry) -> bool:
-        """Whether the caller may see every page whose diff `entry` shows: a page that exists now is judged as it is
-        now, any other as the entry's commit has it (or its first parent: a deleted page, a rename's old name)."""
+        """Whether the caller may see every page whose diff `entry` shows: each path is judged as it is now (if it
+        exists) and as the entry's versions have it (`_readable_then`); either one hides the entry."""
         if within_grant(self.name, Trust.EXTERNAL):  # sees every page: no git call needed
             return True
         for path in entry.shown:
-            page = index.pages.get(path)
-            if page is None:
-                page = await self._page_then(entry.commit, path)
-            if page is None or not self._readable(page):
+            now = index.pages.get(path)
+            if now is not None and not self._readable(now):
+                return False
+            if not await self._readable_then(entry.commit, path):
                 return False
         return True
 
-    async def _page_then(self, commit: str, path: str) -> Page | None:
-        """The page `path` in `commit`, else in its first parent; None if neither has it (or it is no UTF-8 text)."""
+    async def _readable_then(self, commit: str, path: str) -> bool:
+        """Whether the caller may see the page `path` both in `commit` and in its first parent, where it exists: a diff
+        shows both sides (a page a human adopted from Spine shows Spine's text as removed lines; a page deleted and
+        later created again under its path is judged by its own versions). False if neither has it, or if one is no
+        UTF-8 text (its author is unknown)."""
+        found = False
         for version in (commit, f"{commit}^"):
             try:
+                blob = await self.history_reader.blob_id(version, path)
+            except SourceError:  # a root commit has no parent
+                continue
+            if blob is None:
+                continue
+            try:
                 text = await self.history_reader.page_at(version, path)
-            except SourceError:  # not UTF-8, or no parent
-                return None
-            if text is not None:
-                return parse_page(path, text)
-        return None
+            except SourceError:
+                return False
+            if text is None or not self._readable(parse_page(path, text)):
+                return False
+            found = True
+        return found
 
     def _history_item(self, entry: Entry, newer: Entry | None) -> Item:
         """`newer`: the entry before this one in the log; until its commit, limit=1 returns exactly this entry."""
