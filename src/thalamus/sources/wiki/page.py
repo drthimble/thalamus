@@ -107,6 +107,7 @@ class Page:
 
     @property
     def kind(self) -> Kind:
+        """Who wrote the page, by its `author` (authors.kind_of); without one a human."""
         return kind_of(self.frontmatter.get("author"))
 
     @property
@@ -119,7 +120,7 @@ class Page:
         """Whole days after `updated` until the page is due for review, or "never"; None if missing or invalid (the
         wiki check reports an invalid value through its schema)."""
         value = self.frontmatter.get("stale_after")
-        if value == "never" or (isinstance(value, int) and not isinstance(value, bool) and value >= 0):
+        if value == "never" or (isinstance(value, int) and not isinstance(value, bool) and value >= 1):
             return value
         return None
 

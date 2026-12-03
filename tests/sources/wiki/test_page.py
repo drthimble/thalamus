@@ -202,7 +202,7 @@ def test_template(head, template):
 
 @pytest.mark.parametrize(
     ("value", "stale_after"),
-    [("30", 30), ("0", 0), ("never", "never"), ("Never", None), ("-1", None), ("true", None), ("1.5", None),
+    [("30", 30), ("1", 1), ("0", None), ("never", "never"), ("Never", None), ("-1", None), ("true", None), ("1.5", None),
      ("'30'", None), ("[30]", None), ("", None)],
 )
 def test_stale_after(value, stale_after):
