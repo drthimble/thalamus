@@ -5,7 +5,7 @@ import pytest
 from thalamus.core.config import ConfigError, load_config
 from thalamus.core.include import Bank, Included
 from thalamus.core.resolve import HINDSIGHT_PURPOSE, WIKI_PURPOSE, read_includes, resolve
-from thalamus.core.routing import NEWER_WINS
+from thalamus.core.routing import NEWER_WINS, PAGE_AUTHORS, STALE_AFTER
 
 WIKI = 'web_url="https://g.x/a/{n}"\nforge="forgejo"\n'
 
@@ -34,13 +34,15 @@ def by_name(resolved):
 
 def test_purpose_templates_verbatim():
     assert WIKI_PURPOSE == (
-        "Wiki {name}, maintained by Spine: LLM summaries of the user's AI chats, organized by "
-        "topic, plus the chat files. {description} Conversational: a summary can be wrong or dated, and `updated` "
-        "is the date of the newest source chat, not of a review. On conflict, curated sources win. " + NEWER_WINS
+        "Wiki {name}, kept with Spine: LLM summaries of the user's AI chats by topic and per chat, plus the pages "
+        "people and agents write there. {description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
     )
+    assert "a person's pages are reviewed and win on conflict" in PAGE_AUTHORS
+    assert "`stale_after`" in STALE_AFTER and "a year" not in WIKI_PURPOSE
     assert HINDSIGHT_PURPOSE == (
         "Hindsight memory bank {bank}, filled by Spine from the user's AI chats: past decisions, "
-        "discussions, experience. Experience, not current truth: cross-check hard facts in a curated source. "
+        "discussions, experience. Experience, not current truth: cross-check hard facts on curated pages (a person's "
+        "wiki pages). "
         "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis. " + NEWER_WINS
     )
 
@@ -65,7 +67,7 @@ def test_derived_wiki(tmp_path):
 
 def test_purpose_without_description(tmp_path):
     spec, = resolve(load(tmp_path, ""), [spine(tmp_path, wikis={"team": wiki("team")})]).specs
-    assert "plus the chat files. Conversational: a summary" in spec.section["purpose"]
+    assert "write there. Pages differ by `author`" in spec.section["purpose"]
     assert "{" not in spec.section["purpose"] and "Wiki team," in spec.section["purpose"]
 
 

@@ -53,17 +53,20 @@ both programs.
 A source `[sources.<name>]` names exactly one connection: `wiki = "<name>"`, `hindsight = "<name>"` with `bank`, or
 `lightrag = "<name>"` with an optional `workspace`. `purpose` is the hand-curated routing text agents read; unset,
 the kind's default applies (a wiki's depends on its trust: curated facts, or else unreviewed notes). `trust`
-defaults to `curated` for a wiki, `conversational` for Hindsight, `selected` for LightRAG. A source's own token
-replaces its connection's; `enabled = false` switches it off. The other keys depend on the kind (`pull_ttl`,
-`ignore`, `mode`, `explore`, `timeout`, …): see the example and the README of each kind under
+defaults to `curated` for a wiki, `conversational` for Hindsight, `selected` for LightRAG. A wiki's pages carry their
+own trust by `author` (a person's page, or one without `author`, gets the wiki's `trust`; Spine's pages, agent pages
+and drafts get less, never more): the wiki's `trust` only caps them. A source's own token replaces its connection's;
+`enabled = false` switches it off. The other keys depend on the kind (`pull_ttl`, `ignore`, `explore`, `timeout`,
+…): see the example and the README of each kind under
 `src/thalamus/sources/`. A source whose connection is missing is skipped with a warning.
 
 - Names of connections, sources and clients: `[a-z][a-z0-9_]{0,39}`. A source's name prefixes its tools.
 - Secrets never go into the file: a token is `token_file` or `token_env` (`embed_token_*` and `rerank_token_*` in
   `[semantic]`), and a URL with credentials is refused. A relative `token_file` counts from the directory of the
   file it stands in.
-- A write `mode` (`pr_only`, `direct_write`) exists only for own wiki sources, see "Wiki write tools" in
-  [tools.md](tools.md). A wiki whose `wiki-schema.toml` says `managed_by = "spine"` (a Spine wiki) is never written.
+- A wiki source with a token gets `<wiki>_write`; agents write with it only agent pages, and only in a wiki whose
+  `_meta/wiki.toml` sets `agents = true` (the wiki decides, not the config): see "Wiki write tools" in
+  [tools.md](tools.md).
 
 ## Included files
 
@@ -72,8 +75,9 @@ file Thalamus reads only `[wikis.*]`, `[hindsight.*]` and the `hindsight` + `ban
 else, unknown keys inside these blocks too, is passed over, and its own `include` as well.
 
 - Each included wiki and each Hindsight bank becomes a source: named like the wiki or the bank (a bank whose name
-  breaks the name rule: like the first sink naming it); trust `conversational`, read only, the connection's token, a
-  purpose from a template.
+  breaks the name rule: like the first sink naming it); trust `curated` for a wiki (the cap of its pages, which
+  carry their own trust by author) and `conversational` for a bank, the connection's token (a wiki with one gets
+  `<wiki>_write`), a purpose from a template.
 - A block with an invalid value drops alone, with a warning. Keys Thalamus does not read are passed over.
 - An own connection or source of the same name wins, with a warning. An own source may use an included connection
   (a second bank on Spine's Hindsight server).

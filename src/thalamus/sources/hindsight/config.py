@@ -15,7 +15,7 @@ from thalamus.core.routing import NEWER_WINS
 DEFAULT_PURPOSE = (
     "Long-term memory distilled from AI chats (user and agents): past decisions, design discussions, experience, "
     "preferences. Experience, not current truth: older discussions may be outdated, so cross-check hard current facts "
-    "in a curated source; for past context and decisions this memory wins. Start with its explore tool; use recall "
+    "on curated pages (a person's wiki pages); for past context and decisions this memory wins. Start with its explore tool; use recall "
     "for specifics and reflect for analysis. " + NEWER_WINS
 )
 

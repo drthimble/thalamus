@@ -16,7 +16,13 @@ from thalamus.core.search_all import SearchAll, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
 from thalamus.core.stand import Live
-from thalamus.interfaces.mcp.server import MAX_LOGGED_CHARS, _shorten, build_instructions, build_server
+from thalamus.interfaces.mcp.server import (
+    MAX_LOGGED_CHARS,
+    WIKI_PAGES,
+    _shorten,
+    build_instructions,
+    build_server,
+)
 
 CLIENTS = {"hermes": ["alpha"], "laptop": ["alpha", "beta"]}
 
@@ -274,6 +280,16 @@ def test_instructions_trust_per_page_only_for_wikis():
     assert "- w (trust: per page (by author)): W." in text
     assert "- bank (trust: conversational): B." in text
     assert "- x (trust: selected): X." in text
+    assert text.splitlines()[2] == WIKI_PAGES  # the page model once, beside the ladder
+
+
+def test_instructions_show_the_cap_of_a_wiki_below_curated():
+    text = build_instructions([("agents", Trust.UNVERIFIED, "A.", "wiki")])
+    assert "- agents (trust: per page (by author), at most unverified): A." in text
+
+
+def test_instructions_without_a_wiki_leave_out_the_page_model():
+    assert WIKI_PAGES not in build_instructions([("bank", Trust.CONVERSATIONAL, "B.", "hindsight")])
 
 
 class SearchSource(FakeSource):
@@ -288,7 +304,7 @@ async def test_instructions_suggest_an_order(log_path):
     async with server([SearchSource("alpha")], log_path) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         text = client.instructions
     assert "How to choose (unless the user names a source):" in text
-    assert "   - alpha (curated): alpha_search to find passages" in text
+    assert "   - alpha (pages by author): alpha_search to find passages" in text
 
 
 async def test_instructions_without_known_tools_have_no_order(log_path):

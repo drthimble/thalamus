@@ -2,14 +2,15 @@
 
 One MCP endpoint for the memory of your agents. Thalamus serves `/mcp` in front of Hindsight memory banks, git wikis
 (Forgejo, GitLab or GitHub) and LightRAG collections. Only Thalamus holds the upstream tokens: each client gets a token of its
-own and sees only the sources it may use. Every result is labeled with its source and a trust level, and agents get
-tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search across all of them.
+own and sees only the sources it may use. Every result is labeled with its source and a trust level (a wiki page
+by its author: a person, Spine or an agent), and agents get tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search across all of them.
 
 Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
 headless as a server, also in a container (`thalamus serve`).
 
 **With Spine and Dr.Thimble.** [Spine](https://git.example.com/tcgoellnitz/spine) collects your chats
-with AI tools and writes them into Hindsight banks and git wikis; Thalamus lets agents read them. Both read the same
+with AI tools and writes them into Hindsight banks and git wikis; Thalamus lets agents read them, and write agent
+pages in a wiki that allows it. Both read the same
 connection blocks (`[wikis.*]`, `[hindsight.*]`): `include` Spine's `spine.toml`, and each of its wikis and banks
 becomes a source. Spine can start and stop Thalamus. [Dr.Thimble](https://git.example.com/tcgoellnitz/drthimble)
 installs both together.

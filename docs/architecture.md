@@ -37,15 +37,17 @@ Thalamus offers from it: `[sources.<name>]` names exactly one connection, and it
 folder under `src/thalamus/sources/` (see [extending.md](extending.md)).
 
 An **included file** (`include = [...]`, usually Spine's `spine.toml`) brings connections and sources of its own:
-each wiki and each Hindsight bank Spine writes becomes a read-only source. Spine writes these wikis and banks (there:
-sinks); Thalamus lets agents read them. Thalamus never writes an included file. Details:
+each wiki and each Hindsight bank Spine writes becomes a source. Spine writes these wikis and banks (there: sinks);
+Thalamus lets agents read them, and write agent pages in a wiki that allows it. Thalamus never writes an included file. Details:
 [configuration.md](configuration.md).
 
 ## Trust
 
 Every source has a trust level, and every result carries it: `curated` (1, checked by a person) > `selected` (2) >
 `conversational` (3) > `unverified` (4) > `external` (5, from the web). A single result can only be downgraded: a
-wiki page marked `status: draft` comes back `unverified`. A source's `purpose` is the hand-curated routing text
+wiki page carries its own trust by its `author` (a person's page the wiki's trust, a topic page by Spine `selected`, a
+chat file `conversational`, an agent page `unverified`), and a page marked `status: draft` comes back `unverified`.
+For a wiki the configured trust is therefore a cap (see "Wiki pages and trust" in [tools.md](tools.md)). A source's `purpose` is the hand-curated routing text
 agents read: it heads every tool description of the source and is its line in the server instructions.
 
 ## The live state
@@ -80,10 +82,11 @@ at once. This holds in both modes, under `serve` for `[clients.*]` too.
 One form for a group, a user and a client (`[clients.<name>]` under `serve`):
 
 - `read`: source names, or `@all` (every source, also those to come).
-- `max_trust` (optional): hides the sources of this `read` below that trust; `"conversational"` is trust 1 to 3.
+- `max_trust` (optional): hides the sources of this `read` below that trust, and in a wiki the pages below it;
+  `"conversational"` is trust 1 to 3.
   It limits only the `read` beside it.
 - `write`: source names only (no `@all`). Writing includes reading, and `max_trust` does not limit it. It works
-  only on own wikis with a write `mode`.
+  only on wikis with a token (`<wiki>_write`), and only where the wiki's `_meta/wiki.toml` sets `agents = true`.
 
 A user has the union of its groups' rights and its own; each of its tokens has exactly these. A client under
 `serve` is a user with one token and no groups. A name that matches no source (a typo, a source gone), or no

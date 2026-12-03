@@ -10,17 +10,20 @@ from pydantic import Field, field_validator, model_validator
 from thalamus.core.config import Duration, StrictModel, no_credentials
 from thalamus.core.connections import branch_name
 from thalamus.core.envelope import Trust
+from thalamus.core.routing import PAGE_AUTHORS, STALE_AFTER
 from thalamus.forges import ForgeName
 
 # The purpose of a wiki that sets none, by its trust (default_purpose); hand-curated, a wiki's own purpose replaces it.
 CURATED_PURPOSE = (
-    "Authoritative, human-curated current facts. Check here first before stating any hard current fact; on conflict "
-    "with conversational memory this wiki wins. Pages marked draft are incomplete: say so and never fill gaps by "
-    "inventing. `updated` is the date of a page's last review: facts older than a year may be outdated, say so."
+    "Authoritative, human-curated current facts. Check here first before stating any hard current fact. "
+    + PAGE_AUTHORS
+    + " "
+    + STALE_AFTER
 )
 NOTES_PURPOSE = (
-    "Notes written without human review: observations, working notes, intermediate results. Unverified: confirm in "
-    "a curated source or with the user before relying on it."
+    "Notes kept without human review, mostly agent pages (`author: agent:<client>`): observations, working notes, "
+    "intermediate results. Whoever the author, nothing here counts as reviewed: confirm on a curated page (a person's "
+    "page in a curated wiki) or with the user before relying on it."
 )
 
 

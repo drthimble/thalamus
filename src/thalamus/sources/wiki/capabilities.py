@@ -483,19 +483,18 @@ class WikiTools:
     def _write_capability(self) -> Capability:
         n, writer = self.name, self.writer
         text = (
-            "Write a change directly to the wiki: one commit, no review. Agents write agent pages only: a new page, or "
-            "one whose `author` starts with 'agent:'; a change to any other page (a person's, or Spine's) refuses the "
-            "whole call, and a wiki whose _meta/wiki.toml does not set agents = true refuses every write: tell the "
-            "user then. Every page the call writes gets `author: agent:<you>`. `message` is the commit message. "
+            "Write directly to the wiki: one commit per call, no review. Agents write agent pages only: create new "
+            "pages, or change, move and delete pages whose `author` starts with 'agent:'; touching any other page (a "
+            "person's, or Spine's) refuses the whole call, and so does every call while the wiki's _meta/wiki.toml "
+            "does not set agents = true: tell the user then. On every page whose text a put or edit changes, `author` "
+            "becomes agent:<you> and `updated` today: leave both as they are. "
             + CHANGES_HELP
-            + f"Read the pages first ({n}_read) and pass meta.commit of that read as `base`: the call fails if a "
-            "touched page changed since. Pages need front matter like the existing pages of the same folder (see "
-            "SCHEMA.md if present). `updated` is set to today's date and `author` to you on every page whose text the "
-            "call changes: leave them as they are. The wiki validator runs before anything is pushed and reports all "
-            f"findings in one answer. At most {self.config.max_changes} changes per call and "
-            f"{self.config.max_page_kb} KB per written page; the commit message is one line of at most {MAX_LINE} "
-            "characters. A timeout does not stop a write: it finishes in the background, so read the pages before "
-            "calling again. Returns the commit."
+            + f"Read the pages first ({n}_read) and pass that read's meta.commit as `base`: the call fails if a touched "
+            "page changed since. Front matter like the wiki's other agent pages (see SCHEMA.md if present). The wiki "
+            "validator runs before the push and reports all findings at once. `message`: the commit message, one line "
+            f"of at most {MAX_LINE} characters. At most {self.config.max_changes} changes per call, "
+            f"{self.config.max_page_kb} KB per written page. A timeout does not stop a write: it finishes in the "
+            "background, so read the pages before calling again. Returns the commit."
         )
 
         async def write(

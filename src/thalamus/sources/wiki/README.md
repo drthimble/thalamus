@@ -3,7 +3,8 @@
 Adapter for a Markdown wiki in a git repository on a forge (Forgejo, GitLab or GitHub). A source
 `[sources.<name>]` names its connection with `wiki = "<connection>"`; the `[wikis.<connection>]` block holds `web_url`, `forge`, `branch` and
 the token (see [docs/configuration.md](../../../../docs/configuration.md)). Each wiki of an included file becomes a
-read-only source of its own. Read tools always; write tools only with `mode` in an own source (see "Write tools").
+source of its own. Read tools always; `<name>_write` whenever the source has a token, for those with the source in
+`write`, and it writes only agent pages of a wiki whose `_meta/wiki.toml` sets `agents = true` (see "Write tools").
 
 The connection's `web_url` and `forge` give the forge API address and the page links (`thalamus.forges.forge_urls`):
 Forgejo `http(s)://<host>/<owner>/<repo>` → API `http(s)://<host>/api/v1/repos/<owner>/<repo>`, page links
@@ -13,9 +14,8 @@ repository on GitLab (a normal project, not GitLab's built-in wiki) is read the 
 with `read_repository`; it is cloned from `<web_url>.git` like every wiki (tried against gitlab.com, 2026-11-24).
 GitHub `http(s)://<host>/<owner>/<repo>` → API `https://api.github.com/repos/<owner>/<repo>` on github.com,
 `http(s)://<host>/api/v3/repos/<owner>/<repo>` on GitHub Enterprise Server, page links
-`<web_url>/blob/<branch>/<path>`; a fine-grained token limited to the repository, with Contents: Read (and write, with
-a write `mode`) and Pull requests: Read and write for `pr_only` (tried against github.com, 2026-11-29: check, push, pull request). All three forges open pull requests (`pr_only`;
-GitLab: a merge request).
+`<web_url>/blob/<branch>/<path>`; a fine-grained token limited to the repository, with Contents: Read (and write, for
+agents to write; tried against github.com, 2026-11-29: check, push).
 
 | Facade tool | Returns |
 |---|---|
@@ -24,8 +24,7 @@ GitLab: a merge request).
 | `<name>_list(prefix="", author="")` | path, title and `author`, `updated`, `status`, `sources`, `description` of every page (sorted); `author` keeps only pages of exactly this author, or of all authors starting with it when it ends with `:` (`spine:`, `agent:`) |
 | `<name>_check()` | the validator findings of the whole wiki at the current commit: errors, warnings, hints, errors first, at most 50 (then "… and N more"; see "Wiki check") |
 | `<name>_history(path="", text="", since="", until="", limit=10)` | the changes of a page (`path`) or the commits that added or removed a text (`text`, optionally only on `path`), newest first: per entry commit, title, date, author, `Client`, pages, merged commits and the changed lines; see "History" |
-| `<name>_propose(title, changes, description="", base="")` | `mode = "pr_only"`, only for those with the source in `write`: pull request URL, branch, commit, changed paths, validator issues |
-| `<name>_write(message, changes, base="")` | `mode = "direct_write"`, only for those with the source in `write`: commit, changed paths, validator issues |
+| `<name>_write(message, changes, base="")` | with a token, only for those with the source in `write`; agent pages only, and only while `_meta/wiki.toml` sets `agents = true`: commit, changed paths, validator issues |
 
 A page's trust follows its `author` (front matter, one line, trimmed, case-sensitive): a name (a person) keeps the
 wiki's trust; `spine` (a topic page) is `selected` (`trust_reason: "topic page by spine"`), `spine:<name>` (a chat
@@ -61,7 +60,7 @@ leading `/` are normalized away.
   "<name> is unavailable".
 - Git runs isolated: no system/global config, no prompts, `-c credential.helper=`, no redirects
   (`http.followRedirects=false`), `GIT_CEILING_DIRECTORIES` (git never searches above the mirror).
-  The token (`token_env`/`token_file` of the source or else of its connection, optional without a write `mode`)
+  The token (`token_env`/`token_file` of the source or else of its connection; optional, without one no `<name>_write`)
   travels only as `http.extraHeader` (`Authorization: Basic base64("thalamus:" + token)`, see `repo.auth_header`;
   the forges take the user from the token, not from the name), never in a URL, `.git/config` or the process
   list.
@@ -159,25 +158,30 @@ with `at` a date of the newer page reads that page and says it no longer exists.
 
 ## Format v2
 
-Search, read and list use front matter (`type`, `updated`, `status` as meta fields; `status: draft` →
-`unverified`) but not `wiki-schema.toml` (the wiki check reads it, see below), and they do not judge
-age: the source's `purpose` tells agents how to read `updated`. With a write `mode` the write tools load
+Search, read and list use front matter (`author`, `updated`, `status` as meta fields; the trust by `author` and
+`status: draft`, see the top) but not `wiki-schema.toml` (the wiki check reads it, see below), and they do not judge
+age: the source's `purpose` tells agents how to read `updated` and `stale_after`. The write tool loads
 `wiki-schema.toml` from the write clone (see "Write tools"). `thalamus validate <repo>` checks the format; its rules
 (`base = 1`, one function per code) are in `schema/rules.py`. The validator refuses a symlinked
 `wiki-schema.toml` and `$ref`, `$dynamicRef` or `$recursiveRef` in its front matter schemas, so it never reads
 outside the clone or the network. Heading anchors are checked the way the forge builds them: `anchors =
-"forgejo"` (default), `"gitlab"` or `"github"` (each forge's rule: its class's `slug`). `skip_rules` in `[types.<t>]` lists issue codes not reported for pages of
-that type (an unknown code is a schema error; index pages have no type). `managed_by = "spine"` marks a wiki
-that Spine writes. `ignore` in
-`wiki-schema.toml` affects the validator and, with a write `mode`, the write tools (those paths are never written);
-for search, read and list only the source's own `ignore` (config) counts.
+"forgejo"` (default), `"gitlab"` or `"github"` (each forge's rule: its class's `slug`). A page's kind follows its
+`author` (`human`, `chat`, `topic`, `agent`, see the top); `[kinds.<kind>]` adds a front matter schema (`frontmatter`,
+combined with `[frontmatter]`) and `skip_rules`, issue codes not reported for pages of that kind (an unknown code is a
+schema error; index pages have no kind; Spine's schema skips `FRESH` for chat files). A `types` table (the old page
+types) is refused: kinds and templates replaced them. A human page with `template: <name>` is checked against
+`_templates/<name>.md`: its `##` headings are required sections (`SECTION`), its `- **Key**:` lines expected keys
+(`KEYS`); a template that does not exist (exact spelling) is the error `TEMPLATE`. `FRESH` (a hint) marks a page
+whose `updated` is more than its `stale_after` days old (whole days of at least 1, or `never`); without it
+`max_age_days` of `wiki-schema.toml` counts (default 365). `ignore` in `wiki-schema.toml` affects the validator and
+the write tool (those paths are never written); for search, read and list only the source's own `ignore` (config)
+counts.
 
 Facts are list items with a bold key: `- **Key**: Value` (or `* `), optionally as a task item with `[ ]`, `[x]` or
 `[X]` before the key. Spine's chat files carry no hard facts. The key is the bold text without a trailing colon, the
 value the rest of the line as written (backticks and the
 group in parentheses included); the first item with a key wins, items in fenced code do not count. `read` returns
-them as `meta.facts`; the `keys` of a `[types.<t>]` in `wiki-schema.toml` warn (`KEYS`, case ignored) when an
-expected key is missing.
+them as `meta.facts`; the keys of a page's template warn (`KEYS`, case ignored) when one is missing.
 
 ## Wiki check
 
@@ -192,67 +196,62 @@ last run.
 
 - Notice `wiki_issues` on search, read and list answers whose HEAD has validator errors: "<E> errors and <W>
   warnings in this wiki (background check, not caused by this call): list them with <name>_check; fix them with
-  <name>_propose if you have it, otherwise tell the user" (`<name>_write` with `direct_write`, just "tell the
-  user" without a write mode). Warnings and hints alone give none.
+  <name>_write if you have it (agent pages only), otherwise tell the user". Warnings and hints alone give none.
 - An invalid `wiki-schema.toml` gives the notice "the wiki check could not run: … (only a human may change
   wiki-schema.toml); not caused by this call", without server paths. Any other exception is logged with its
   traceback and reported as "unexpected error, see the server log", with no new run until the next HEAD. Without
   `wiki-schema.toml` the wiki is not checked and gets no notice.
-- `managed_by` set and a write `mode` → warning `MANAGED` on `wiki-schema.toml`: "managed by spine: Thalamus does
-  not write here; set mode = "read"". The server still starts; the write tools refuse every call.
-- The write clone never feeds the check: after a `direct_write` the read mirror is due at once, and the next read
-  starts the run for the new commit.
+- The write clone never feeds the check: after a write the read mirror is due at once, and the next read starts the
+  run for the new commit.
 - `thalamus smoke` waits for the run: errors → warning "check: <E> errors, <W> warnings; list them with <name>_check",
   an invalid schema or an unexpected error → "check could not run: …" (exit 2). A scheduled smoke run needs its
   own `THALAMUS_DATA_DIR` (see "Sync").
 
 ## Write tools
 
-`write.py` (V1 spec §9.6). `WikiWriter` works in its own clone `$THALAMUS_DATA_DIR/wikis/<name>.write` (a second
-`WikiMirror` with TTL 0 and a `Git` runner whose commits are by `Thalamus`), one write at a time
-per wiki (`asyncio.Lock`), shielded like the sync. Per call:
+`write.py` (V1 spec §9.6). A source with a token (its own or its connection's) has a `WikiWriter` and the tool
+`<name>_write`, offered to those with the source in `write`; whether agents may write at all, the wiki says
+(`settings.agents_allowed`: `agents = true` in `_meta/wiki.toml`, a symlink or anything unreadable counts as no).
+Agents write agent pages only: they create pages and change, move or delete pages whose `author` starts with
+`agent:` (`authors.kind_of`). The writer works in its own clone `$THALAMUS_DATA_DIR/wikis/<name>.write` (a second
+`WikiMirror` with TTL 0 and a `Git` runner whose commits are by `Thalamus`), one write at a time per wiki
+(`asyncio.Lock`), shielded like the sync. Per call:
 
 1. Check the input without git: the caller's user (`core.access.CLIENT`, which the MCP interface sets to the
-   token's user; under `serve` the client's name); `title`/`message` one line of at most 200 characters
-   without control or format characters (Unicode Cc, Cf, Cs, Zl, Zp, e.g. NUL, soft hyphen, zero-width
-   joiner, bidi marks; a no-break space is fine); `description` at most 10,000 characters
-   without NUL; `max_changes`; page paths as for `read` (`page_path`, normalized; an error names
+   token's user; under `serve` the client's name); `message` one line of at most 200 characters without control
+   or format characters (Unicode Cc, Cf, Cs, Zl, Zp, e.g. NUL, soft hyphen, zero-width joiner, bidi marks; a
+   no-break space is fine); `max_changes`; page paths as for `read` (`page_path`, normalized; an error names
    `changes[i]`); no NUL in the text of `content`/`new`; `base` as 7–40 hex characters.
 2. `ensure()` (fetch, `reset --hard origin/<branch>`). If the read mirror stands on another commit than
-   `origin/<branch>`, it is due at once: an agent told to read the pages again sees what this write saw. Then `clean -fdx`
-   and load `wiki-schema.toml`: missing or invalid → refused; `managed_by = "spine"` → "<name> is managed by spine;
-   Thalamus does not write to it" (per write, as a pull may bring the marker; the write tools stay registered).
+   `origin/<branch>`, it is due at once: an agent told to read the pages again sees what this write saw. Then `clean -fdx`;
+   `_meta/wiki.toml` of that commit must set `agents = true` ("<name> does not allow agents to write
+   (_meta/wiki.toml); nothing was written", per write, as a pull may change it; the tool stays registered); then load
+   `wiki-schema.toml`: missing or invalid → refused.
 3. With `base`: refuse if a touched path (`path`, `to`) differs between `base` and `origin/<branch>`.
-4. `apply_changes`: in order, refuses paths not in normalized form, ignored paths (source `ignore` plus
-   `wiki-schema.toml` `ignore`), symlinks on the way and
-   pages written by `put`/`edit` above `max_page_kb` (a `move` or `delete` of a larger page is fine).
-   `edit` needs `old` exactly once; overlapping matches count (`aa` in `aaa` is ambiguous). Reads and
-   writes bytes (line endings stay). A file system refusal (a name over 255 bytes, missing permission)
-   comes back as "cannot apply (…)"; every error names `changes[i] (<op> <path>)`. After the last change
-   every page whose bytes a `put` or `edit` changed (followed through later moves) gets `updated: <today>`
-   (`page.with_updated`, the validator's `date.today()`): the top-level line replaced, else added before
-   the closing marker; a page without front matter stays as it is. Last, so an `edit` may still quote the
-   old line; a `move` alone sets no date.
+4. `apply_changes`: first, before anything is written, every existing page a change finds (a `put` onto it, `edit`,
+   `delete`, either end of a `move`) must be an agent page; a page that cannot be read counts as a human's. One
+   that is not refuses the whole call ("… is not an agent page (a <kind> page) …; nothing was written"). Then, in
+   order, it refuses paths not in normalized form, ignored paths (source `ignore` plus `wiki-schema.toml`
+   `ignore`), symlinks on the way and pages written by `put`/`edit` above `max_page_kb` (a `move` or `delete` of a
+   larger page is fine). `edit` needs `old` exactly once; overlapping matches count (`aa` in `aaa` is ambiguous).
+   Reads and writes bytes (line endings stay). A file system refusal (a name over 255 bytes, missing permission)
+   comes back as "cannot apply (…)"; every error names `changes[i] (<op> <path>)`. After the last change every
+   page whose bytes a `put` or `edit` changed (followed through later moves) gets `author: agent:<user>` and
+   `updated: <today>` (`page.with_author`, `page.with_updated`, the validator's `date.today()`): the top-level line
+   replaced, else added before the closing marker, or a front matter block added. Each must then read as an agent
+   page (a second `author` line or broken YAML would make it a human's) or the call is refused before any of them is
+   stamped. Last, so an `edit` may still quote the old lines; a `move` alone changes neither.
 5. `git add --all`; a file the repository's `.gitignore` leaves out → refused (it would be validated but
    not committed); nothing staged → "nothing to change". Commit with the trailer `Client: <user>`.
 6. The changed paths in git's spelling: with `base` the check of step 3 again (on a case-insensitive file
    system `HOST.md` is `host.md`), then no match with an ignore glob (`schema.md` is `SCHEMA.md`). Then
    `validate_repo(clone, changed_since=<origin/<branch>>)`; errors → `SourceError` with up to 50 issue
    lines, then "… and N more" (pages outside the change marked "(not in your change)").
-7. `pr_only`: `ls-remote` must not know the new branch `thalamus/<user>/<date>-<slug>-<hex>` (UTC date);
-   push `HEAD:refs/heads/<that branch>`. If git reports a failure, `ls-remote` looks again: a branch at
-   exactly the new commit counts as pushed (its pull request still gets opened); otherwise "nothing was
-   written" (with "(write permission or branch protection?)" when there is no branch); no answer → "branch
-   … may exist, look before calling again". Then `forge.open_pr` (body: "Proposed by user `<user>` through
-   Thalamus.", changed pages in a code block, validator warnings in a code block with up to 50 lines and
-   "… and N more", then the agent's description). If that fails, the error names the
-   pushed branch and asks the agent to tell the user to open the pull request by hand.
-   `direct_write`: push `HEAD:refs/heads/<branch>`; afterwards the read mirror is due at once
-   (`invalidate` waits for a sync in flight). On a failed push one fetch decides: the commit is an
-   ancestor of `origin/<branch>` → landed (e.g. a timeout after the remote took it, or someone pushed on
-   top since); `<branch>` moved otherwise → "moved while writing; nothing was written, call again"; else
-   "rejected (write permission or branch protection?)"; the fetch fails → "could not check whether the
-   push … landed; read … before calling again".
+7. Push `HEAD:refs/heads/<branch>`; afterwards the read mirror is due at once (`invalidate` waits for a sync in
+   flight). On a failed push one fetch decides: the commit is an ancestor of `origin/<branch>` → landed (e.g. a
+   timeout after the remote took it, or someone pushed on top since); `<branch>` moved otherwise → "moved while
+   writing; nothing was written, call again"; else "rejected (write permission or branch protection?)"; the fetch
+   fails → "could not check whether the push … landed; read … before calling again".
    Every confirmed push is logged with branch and commit, an unconfirmed one as a warning.
 
 Error texts carry no absolute server paths: `schema.without_root` cuts the write clone's path from schema and
@@ -261,15 +260,16 @@ to 200 characters. No force push, no ref deletion; every refspec is built in `wr
 
 The forges live in `src/thalamus/forges/`, one file per forge (`forgejo.py`, `gitlab.py`, `github.py`), their
 protocol and shared parts in `base.py`, the registry `FORGES` in `__init__.py`. Each class has its name on the pages
-(`NAME`), its address rules (`api_of`, `page_prefix`), its anchor rule (`slug`), `open_pr` and `check`. `open_pr`:
-Forgejo and GitHub `POST {api_url}/pulls`, GitLab `POST {api_url}/merge_requests`. `check` reads the rights of the
-token's user, not the token's scope: Forgejo and GitHub `GET {api_url}` → `permissions`; GitLab the user's role
-(`GET /user`, `GET {api_url}/members/all/<id>`: Developer may push, Maintainer counts as admin). No push right is an
-error, admin a warning in `thalamus smoke` (on GitHub the owner of a personal repository is always admin: give the
-agent an account of its own). The token goes in `Authorization: token …` (Forgejo), `PRIVATE-TOKEN` (GitLab) or
-`Authorization: Bearer …` (GitHub), with no redirects and 15 s for the whole request (`asyncio.timeout`). Adding a
-forge: one file there, one entry in `ForgeName` and `FORGES`. `api_url` is no config key: it is the API address
-derived from the connection's `web_url` (see the top), handed to the source in the internal `forge` field of its
-resolved section (`ForgeConfig`), which also requires a host and no query or fragment (it is logged on every
-failure). Every failure becomes a generic error ("opening the pull request failed", or a `thalamus smoke` error
-naming the exception type); the details, with up to 300 characters of the forge's answer, go to the log.
+(`NAME`), its address rules (`api_of`, `page_prefix`), its anchor rule (`slug`) and `check`; only `thalamus smoke`
+calls the forge's API. `check` reads the rights of the token's user, not the token's scope: Forgejo and GitHub
+`GET {api_url}` → `permissions`; GitLab the user's role (`GET /user`, `GET {api_url}/members/all/<id>`: Developer may
+push, Maintainer counts as admin). Both are warnings in `thalamus smoke`, never errors (the reads decide whether the
+source works): no push right → "forge: … cannot push …; <name>_write will fail", admin rights → "forge: … use a bot
+user without admin" (on GitHub the owner of a personal repository is always admin: give the agent an account of its
+own). The token goes in `Authorization: token …` (Forgejo), `PRIVATE-TOKEN` (GitLab) or `Authorization: Bearer …`
+(GitHub), with no redirects and 15 s for the whole request (`asyncio.timeout`). Adding a forge: one file there, one
+entry in `ForgeName` and `FORGES`. `api_url` is no config key: it is the API address derived from the connection's
+`web_url` (see the top), handed to the source in the internal `forge` field of its resolved section (`ForgeConfig`),
+which also requires a host and no query or fragment (it is logged on every failure). A failing API call becomes the
+smoke warning "forge: forge API not usable (<exception type>); …"; the details, with up to 300 characters of the
+forge's answer, go to the log.

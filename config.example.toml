@@ -65,23 +65,28 @@ token_file = "/run/secrets/lightrag_token"     # LIGHTRAG_API_KEY, sent as X-API
 # in the server instructions. Unset, the kind's default applies (a wiki's by its trust: curated facts, or else
 # unreviewed notes); write your own to name your topics and how your sources relate.
 # `trust` labels every result: curated (1, most trustworthy) > selected > conversational > unverified > external (5).
-# Defaults: hindsight conversational, wiki curated, lightrag selected. A single result can only be downgraded (a draft
-# wiki page comes back unverified). memory_search_all leaves out external sources unless called with max_trust = 5.
+# Defaults: hindsight conversational, wiki curated, lightrag selected. A single result can only be downgraded: a wiki
+# page carries its own trust by its `author` (a person's page the wiki's trust, a topic page by spine selected, a chat
+# file conversational, an agent page or a draft unverified), so a wiki's trust is a cap. memory_search_all leaves out
+# external sources unless called with max_trust = 5.
 # A source's own token_file / token_env replaces the connection's. `enabled = false` switches a source off.
 [sources.facts_wiki]
 wiki = "facts"
 purpose = """Authoritative, human-curated current facts: ports, configs, paths, host setups, \
-recipes, plant care. Check here first before stating any hard current fact; on conflict with \
-Hindsight the wiki wins for current facts. Pages marked draft are incomplete: say so and never fill \
-gaps by inventing. `updated` is the date of a page's last review: facts older than a year (plants: \
-two years; recipes do not age) may be outdated, say so."""
+recipes, plant care. Check here first before stating any hard current fact. A person's pages \
+(`author`: a name) are reviewed and win on conflict with Hindsight and any other page for current facts; \
+topic pages (`author: spine`) and agent pages (`author: agent:…`) are not reviewed. Pages marked draft \
+are incomplete: say so and never fill gaps by inventing. `updated` is the date of a page's last \
+review: once that is more than its `stale_after` days ago (without one, a year; `never` does not age), \
+the page may be outdated, say so."""
 trust = "curated"
 pull_ttl = "5m"
 smoke_query = "ports"
 ignore = ["skill/**", "**/_*", "**/_*/**"]    # not indexed, not listed, never written (still readable by path);
                                               # the default is the last two: a path segment starting with "_"
-# Write tool (docs/tools.md: Wiki write tools), only for wikis of this file: with a token the source offers
-# facts_wiki_write to clients with the source in `write`; the token then needs the right to push. Agents write agent
+# Write tool (docs/tools.md: Wiki write tools): with a token the source offers facts_wiki_write to clients with the
+# source in `write` (a wiki from an included file too, with its connection's token); the token then needs the right
+# to push. Agents write agent
 # pages only (author agent:<client>), and only if the wiki's _meta/wiki.toml sets agents = true. The repository
 # needs a valid wiki-schema.toml; without one every write is refused.
 # max_changes = 20                             # changes per call
@@ -118,11 +123,12 @@ followup_budget = "mid"
 prefer_observations = true
 timeout = "90s"
 
-# An agent wiki: agents write directly (one commit per call, no review), so its trust is unverified. Its
-# _meta/wiki.toml sets agents = true, its repository has a wiki-schema.toml. Needs [wikis.agent] above, with a token.
+# An agent wiki: agents write agent pages directly (one commit per call, no review), so its trust is unverified (a
+# cap: no page in it counts as more). Its _meta/wiki.toml sets agents = true, its repository has a wiki-schema.toml.
+# Needs [wikis.agent] above, with a token.
 # [sources.agent_wiki]
 # wiki = "agent"
-# purpose = "Notes agents wrote without human review. Unverified: confirm in facts_wiki or with the user first."
+# purpose = "Agent pages (author agent:<client>) written without human review. Unverified: confirm in facts_wiki or with the user first."
 # trust = "unverified"
 
 [sources.stories]

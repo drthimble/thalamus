@@ -12,6 +12,22 @@ from thalamus.core.envelope import Trust
 # Appended to the default purposes of conversational sources, so that clients which see only the tool descriptions get
 # the same rule as step 3 below.
 NEWER_WINS = "At the same trust, the newer statement wins for decisions and preferences, so compare dates."
+# How the pages of a wiki differ by their `author` (sources/wiki/authors.py), for the default purposes of wikis.
+PAGE_AUTHORS = (
+    "Pages differ by `author`: a person's pages are reviewed and win on conflict; topic pages (`spine`) summarize "
+    "everything on a topic, chat files (`spine:<name>`) one chat each, both written by Spine and dated by their newest "
+    "source, not by a review; agent pages (`agent:<client>`) are unreviewed notes. Pages marked draft are incomplete: "
+    "say so and never fill gaps by inventing."
+)
+# When a page may be outdated (the wiki check's FRESH): `stale_after` in its front matter, else max_age_days; Spine's
+# schema exempts chat files.
+STALE_AFTER = (
+    "On a person's page `updated` is its last review. A page whose `updated` is more than its `stale_after` days ago "
+    "(without one, the wiki's default, normally 365; `never` does not age) may be outdated, say so; chat files do not "
+    "age."
+)
+# The trust of a wiki in the instructions: its pages carry their own, by author; the wiki's trust only caps them.
+PER_PAGE = "per page (by author)"
 
 # Tool verb -> what it is for, in the order an agent should use them. A tool counts only as exactly <name>_<verb>.
 VERB_HINTS: tuple[tuple[str, str], ...] = (
@@ -49,6 +65,13 @@ def ordered(routes: Sequence[Route]) -> list[Route]:
     return [route for _, route in sorted(enumerate(routes), key=key)]
 
 
+def trust_label(trust: Trust, kind: str | None, per_page: str = PER_PAGE) -> str:
+    """How the instructions name a source's trust: a wiki's is per page, with its cap unless that is curated."""
+    if kind != "wiki":
+        return trust.value
+    return per_page if trust is Trust.CURATED else f"{per_page}, at most {trust.value}"
+
+
 def _hints(route: Route) -> str:
     offered = set(route.tools)
     parts = [f"{route.name}_{verb} to {hint}" for verb, hint in VERB_HINTS if f"{route.name}_{verb}" in offered]
@@ -61,7 +84,9 @@ def _hints(route: Route) -> str:
 def routing_text(routes: Sequence[Route], search_all_tool: str | None) -> str:
     """The "How to choose" section; "" if no route offers a known tool."""
     lines = [
-        f"   - {route.name} ({route.trust.value}): {hints}" for route in ordered(routes) if (hints := _hints(route))
+        f"   - {route.name} ({trust_label(route.trust, route.kind, 'pages by author')}): {hints}"
+        for route in ordered(routes)
+        if (hints := _hints(route))
     ]
     if not lines:
         return ""
@@ -69,12 +94,13 @@ def routing_text(routes: Sequence[Route], search_all_tool: str | None) -> str:
     if search_all_tool:
         head.append(f"   None clearly fits: {search_all_tool}, then follow up in the sources it hits.")
     head.append(
-        "2. Among fitting sources, go from most to least trustworthy, overview before detail; among sources of the\n"
-        "   same trust and kind the order means nothing, their purposes decide:"
+        "2. Among fitting sources, go from most to least trustworthy, overview before detail (a wiki ranks by the most\n"
+        "   trusted pages it may hold); among sources of the same trust and kind the order means nothing, their\n"
+        "   purposes decide:"
     )
     tail = [
         (
-            "3. Sources disagree: say so; for current facts the more trustworthy source wins; "
+            "3. Sources or pages disagree: say so; for current facts the more trustworthy one wins; "
             "at the same trust, for decisions and preferences the newer one wins (compare dates)."
         )
     ]
