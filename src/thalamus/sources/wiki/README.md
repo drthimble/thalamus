@@ -26,6 +26,14 @@ agents to write; tried against github.com, 2026-11-29: check, push).
 | `<name>_history(path="", text="", since="", until="", limit=10)` | the changes of a page (`path`) or the commits that added or removed a text (`text`, optionally only on `path`), newest first: per entry commit, title, date, author, `Client`, pages, merged commits and the changed lines; see "History" |
 | `<name>_write(message, changes, base="")` | with a token, only for those with the source in `write`; agent pages only, and only while `_meta/wiki.toml` sets `agents = true`: commit, changed paths, validator issues |
 
+Every wiki needs `_meta/wiki.toml` (`settings.py`, owned by Spine) with a valid `maintainer` (not empty, no
+surrounding whitespace, no `:`, not `spine`, no control characters); `accepts`, `pages` (default true) and `agents`
+(default false) are optional, unknown keys are errors. Without a valid file `<name>_check` reports the error
+`SETTINGS` and no agent writes. With `pages = true` Spine's fixed files count as `spine`'s without an `author`: the
+root `README.md`, `INDEX.md` and `SCHEMA.md`, and `chats/<year>/README.md`. Spine's topic pages (`author: spine`)
+sit in free folders, found by their front matter, not by path; on conflict their "Contradictions" section lists what
+the sources say, ranked person > chat > agent, and ✓ marks a quote that stands verbatim on a person's page.
+
 A page's trust follows its `author` (front matter, one line, trimmed, case-sensitive): a name (a person) keeps the
 wiki's trust; `spine` (a topic page) is `selected` (`trust_reason: "topic page by spine"`), `spine:<name>` (a chat
 file) `conversational` (`"written by spine"`), `agent:<client>` `unverified` (`"written by an agent"`); a page with
@@ -211,7 +219,7 @@ last run.
 
 `write.py` (V1 spec §9.6). A source with a token (its own or its connection's) has a `WikiWriter` and the tool
 `<name>_write`, offered to those with the source in `write`; whether agents may write at all, the wiki says
-(`settings.agents_allowed`: `agents = true` in `_meta/wiki.toml`, a symlink or anything unreadable counts as no).
+(`settings.agents_allowed`: valid `_meta/wiki.toml` with a maintainer and `agents = true`; a missing, invalid or symlinked file, or none of `agents`, counts as no, `settings.why_not` says why).
 Agents write agent pages only: they create pages and change, move or delete pages whose `author` starts with
 `agent:` (`authors.kind_of`). The writer works in its own clone `$THALAMUS_DATA_DIR/wikis/<name>.write` (a second
 `WikiMirror` with TTL 0 and a `Git` runner whose commits are by `Thalamus`), one write at a time per wiki
@@ -224,7 +232,7 @@ Agents write agent pages only: they create pages and change, move or delete page
    `changes[i]`); no NUL in the text of `content`/`new`; `base` as 7–40 hex characters.
 2. `ensure()` (fetch, `reset --hard origin/<branch>`). If the read mirror stands on another commit than
    `origin/<branch>`, it is due at once: an agent told to read the pages again sees what this write saw. Then `clean -fdx`;
-   `_meta/wiki.toml` of that commit must set `agents = true` ("<name> does not allow agents to write
+   `_meta/wiki.toml` of that commit must be valid and set `agents = true` ("<name> does not allow agents to write
    (_meta/wiki.toml); nothing was written", per write, as a pull may change it; the tool stays registered); then load
    `wiki-schema.toml`: missing or invalid → refused.
 3. With `base`: refuse if a touched path (`path`, `to`) differs between `base` and `origin/<branch>`.

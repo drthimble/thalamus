@@ -65,7 +65,7 @@ and drafts get less, never more): the wiki's `trust` only caps them. A source's 
   `[semantic]`), and a URL with credentials is refused. A relative `token_file` counts from the directory of the
   file it stands in.
 - A wiki source with a token gets `<wiki>_write`; agents write with it only agent pages, and only in a wiki whose
-  `_meta/wiki.toml` sets `agents = true` (the wiki decides, not the config): see "Wiki write tools" in
+  `_meta/wiki.toml` has a valid maintainer and sets `agents = true` (the wiki decides, not the config): see "Wiki write tools" in
   [tools.md](tools.md).
 
 ## Included files

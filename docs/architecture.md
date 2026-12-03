@@ -86,7 +86,7 @@ One form for a group, a user and a client (`[clients.<name>]` under `serve`):
   `"conversational"` is trust 1 to 3.
   It limits only the `read` beside it.
 - `write`: source names only (no `@all`). Writing includes reading, and `max_trust` does not limit it. It works
-  only on wikis with a token (`<wiki>_write`), and only where the wiki's `_meta/wiki.toml` sets `agents = true`.
+  only on wikis with a token (`<wiki>_write`), and only where the wiki's `_meta/wiki.toml` has a valid maintainer and sets `agents = true`.
 
 A user has the union of its groups' rights and its own; each of its tokens has exactly these. A client under
 `serve` is a user with one token and no groups. A name that matches no source (a typo, a source gone), or no

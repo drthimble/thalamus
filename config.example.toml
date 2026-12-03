@@ -88,7 +88,7 @@ ignore = ["skill/**", "**/_*", "**/_*/**"]    # not indexed, not listed, never w
 # Write tool (docs/tools.md: Wiki write tools): with a token the source offers facts_wiki_write to clients with the
 # source in `write` (a wiki from an included file too, with its connection's token); the token then needs the right
 # to push. Agents write agent
-# pages only (author agent:<client>), and only if the wiki's _meta/wiki.toml sets agents = true. The repository
+# pages only (author agent:<client>), and only if the wiki's _meta/wiki.toml has a valid maintainer and sets agents = true. The repository
 # needs a valid wiki-schema.toml; without one every write is refused.
 # max_changes = 20                             # changes per call
 # max_page_kb = 100                            # size of every page that put or edit writes
@@ -125,7 +125,7 @@ prefer_observations = true
 timeout = "90s"
 
 # An agent wiki: agents write agent pages directly (one commit per call, no review), so its trust is unverified (a
-# cap: no page in it counts as more). Its _meta/wiki.toml sets agents = true, its repository has a wiki-schema.toml.
+# cap: no page in it counts as more). Its _meta/wiki.toml has a maintainer and sets agents = true, its repository has a wiki-schema.toml.
 # Needs [wikis.agent] above, with a token.
 # [sources.agent_wiki]
 # wiki = "agent"

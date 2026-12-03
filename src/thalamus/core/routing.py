@@ -14,9 +14,9 @@ from thalamus.core.envelope import Trust
 NEWER_WINS = "At the same trust, the newer statement wins for decisions and preferences, so compare dates."
 # How the pages of a wiki differ by their `author` (sources/wiki/authors.py), for the default purposes of wikis.
 PAGE_AUTHORS = (
-    "Pages differ by `author`: a person's are reviewed and win on conflict; `spine`/`spine:<name>` are Spine's chat "
-    "summaries, dated by their newest source; `agent:<client>` pages and drafts are unreviewed (drafts: never fill "
-    "gaps)."
+    "Pages differ by `author`: a person's are reviewed and win on conflict (person > chat > agent); `spine` topic pages "
+    "list conflicts under Contradictions (✓ = verbatim quote); `agent:<client>` pages and drafts are unreviewed "
+    "(never fill gaps)."
 )
 # When a page may be outdated (the wiki check's FRESH): `stale_after` in its front matter, else max_age_days.
 STALE_AFTER = "Past its `stale_after` days (default 365) a page may be outdated: say so."

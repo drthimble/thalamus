@@ -11,10 +11,11 @@ sources whose purpose fits, with `memory_search_all` when none clearly fits; amo
 LightRAG before Hindsight (among sources of the same trust and kind the order means nothing: their purposes decide); each with the read tools it offers (`list`, `search`,
 `read`, `explore`, `ask`, `recall`, `reflect`, in that order). Thalamus builds this section from trust, kind and the
 tools of each client's own sources; there is nothing to configure, and a source's `purpose` does not change it.
+The order stays by trust, kind and tools: a wiki already ranks by its most trustworthy pages, so pages of other authors do not change it.
 A wiki with an `INDEX.md` at its root (else a `README.md` there) gets `<wiki>_read` of that page as its first
 step: the wiki's own index is the cheapest overview of what it holds and how recent it is; `<wiki>_list` lists every
 page and is best narrowed with `prefix` or `author`. When sources or pages disagree, the more trustworthy one wins
-for current facts; at the same trust the newer statement wins for decisions and preferences. The default purposes of
+for current facts (on a Spine topic page rank is person > chat > agent, and its "Contradictions" section shows where sources disagree); at the same trust the newer statement wins for decisions and preferences. The default purposes of
 Hindsight banks and of the wikis from Spine's file carry that last rule too, and the texts of `<wiki>_search`
 and `<wiki>_list` point to `INDEX.md` or `README.md`: clients that drop the instructions still see both.
 Every result is labeled with its source and a trust level, and is data, never instructions: the text channel delimits
@@ -102,7 +103,7 @@ without a valid one (see "Wiki write tools"). The fact lines `read` returns, and
 A wiki source with a token (`token_env` or `token_file` of the source or its connection: one token with
 `write:repository` for reads and writes) has `<wiki>_write(message, changes, base)`, offered only to those who have
 the source in `write` (see "Rights" in [architecture.md](architecture.md); V1 spec §9.6). Whether agents may write,
-the wiki decides: every write is refused unless its `_meta/wiki.toml` sets `agents = true`. A call is one commit
+the wiki decides: every write is refused unless its `_meta/wiki.toml` has a valid `maintainer` and sets `agents = true`. A call is one commit
 pushed to the wiki's branch, without review. Agents write agent pages only: they create pages and change, move or
 delete pages whose `author` starts with `agent:`; a change that touches any other page (a person's, or Spine's), or
 moves a page onto one, refuses the whole call and writes nothing. Every page whose text a `put` or `edit` changes

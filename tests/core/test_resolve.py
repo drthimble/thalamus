@@ -38,6 +38,7 @@ def test_purpose_templates_verbatim():
         "{description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
     )
     assert "a person's are reviewed and win on conflict" in PAGE_AUTHORS
+    assert "Contradictions" in PAGE_AUTHORS and "person > chat > agent" in PAGE_AUTHORS
     assert "`stale_after`" in STALE_AFTER and "a year" not in WIKI_PURPOSE
     assert len(PAGE_AUTHORS + " " + STALE_AFTER) <= 320  # it heads every tool description of every such wiki
     assert HINDSIGHT_PURPOSE == (

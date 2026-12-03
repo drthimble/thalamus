@@ -10,7 +10,7 @@ headless as a server, also in a container (`thalamus serve`).
 
 **With Spine and Dr.Thimble.** [Spine](https://git.example.com/tcgoellnitz/spine) collects your chats
 with AI tools and writes them into Hindsight banks and git wikis; Thalamus lets agents read them, and write agent
-pages in a wiki that allows it. Both read the same
+pages in a wiki that allows it (every wiki needs `_meta/wiki.toml` with a maintainer; the check reports `SETTINGS` without). Spine's topic pages live in free folders, list conflicts under "Contradictions" and rank person > chat > agent; Thalamus keeps the order of sources by trust (a wiki already ranks by its best pages). Both read the same
 connection blocks (`[wikis.*]`, `[hindsight.*]`): `include` Spine's `spine.toml`, and each of its wikis and banks
 becomes a source. Spine can start and stop Thalamus. [Dr.Thimble](https://git.example.com/tcgoellnitz/drthimble)
 installs both together.

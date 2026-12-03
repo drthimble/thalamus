@@ -65,6 +65,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       category (`read:repository`, `write:repository`), not by repository: the bot's collaborator
       rights draw the line. One token per wiki connection (a source may set its own); one bot per wiki if wikis
       must stay apart. A token of your own account reads all your private repos: replace it.
+- [ ] Every wiki has `_meta/wiki.toml` with a valid `maintainer` (`<wiki>_check` reports `SETTINGS` otherwise).
 - [ ] Every wiki with `agents = true` has a valid `wiki-schema.toml` and `thalamus validate` reports no errors
       on it (see "Wiki write tools" in [tools.md](tools.md)).
 - [ ] A wiki agents must not write: no token with write rights for Thalamus (read only), or `agents` not set in its
