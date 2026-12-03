@@ -31,6 +31,17 @@ async def test_limit_counts_pages(index):
     assert paths(hits) == ["garden/apfelbaum-goldparmäne.md", "garden/lavendel.md"]
 
 
+async def test_keep_leaves_out_pages_before_the_limit(make_semantic, index, fake_tei):
+    def keep(page):
+        return page.path != "garden/apfelbaum-goldparmäne.md"
+
+    hits, _ = await hybrid_search("Apfelbaum sonnig", 1, index, None, keep)
+    assert paths(hits) == ["garden/lavendel.md"]
+    semantic = await filled(make_semantic, index, rerank_candidates=40)
+    hits, _ = await hybrid_search("apple tree pruning", 10, index, semantic, keep)
+    assert hits and "garden/apfelbaum-goldparmäne.md" not in paths(hits)
+
+
 async def test_cross_language_hit(make_semantic, index, fake_tei):
     semantic = await filled(make_semantic, index)
     hits, notices = await hybrid_search("apple tree pruning", 10, index, semantic)

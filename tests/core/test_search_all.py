@@ -54,9 +54,11 @@ async def make(reranker):
         await tei.close()
 
 
-async def run(search_all, query="apple tree", client="laptop", **kwargs):
-    """Searches with the rights of `client` in READS (none for an unknown one); `client=None`: no rights at all."""
-    grant = None if client is None else Grant(frozenset(READS.get(client, ())), frozenset(), frozenset())
+async def run(search_all, query="apple tree", client="laptop", limits=None, **kwargs):
+    """Searches with the rights of `client` in READS (none for an unknown one); `client=None`: no rights at all.
+    `limits`: the grant's highest trust rank per source (none: every level)."""
+    reads = frozenset(READS.get(client, ()))
+    grant = None if client is None else Grant(reads, frozenset(), frozenset(), limits or {})
     token = GRANT.set(grant)
     try:
         return await search_all.search(query, **kwargs)
@@ -122,6 +124,26 @@ async def test_max_trust_leaves_out_less_trustworthy_sources(make):
     result = await run(make(alpha, beta), max_trust=2)
     assert beta.queries == []
     assert texts(result) == [("alpha", "match")]
+
+
+async def test_hits_beyond_max_trust_or_the_source_limit_are_left_out(make):
+    """A curated wiki holds pages of lower trust (a topic page, an agent page): its hits are judged one by one."""
+    alpha = HitSource(
+        "alpha",
+        items=[
+            Item(ref="human", content="match"),
+            Item(ref="topic", content="match", trust=Trust.SELECTED, trust_reason="topic page by spine"),
+            Item(ref="agent", content="match", trust=Trust.UNVERIFIED, trust_reason="written by an agent"),
+        ],
+    )
+    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b", content="match")])
+
+    async def refs(**kwargs):
+        return sorted(i.ref for i in (await run(make(alpha, beta), **kwargs)).items)
+
+    assert await refs() == ["agent", "b", "human", "topic"]
+    assert await refs(max_trust=3) == ["b", "human", "topic"]
+    assert await refs(limits={"alpha": Trust.CURATED.rank, "beta": 5}) == ["b", "human"]
 
 
 @pytest.mark.parametrize(

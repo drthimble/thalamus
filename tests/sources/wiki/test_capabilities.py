@@ -1,7 +1,9 @@
 import sys
+from contextlib import contextmanager
 
 import pytest
 
+from thalamus.core.access import GRANT, Grant
 from thalamus.core.envelope import Trust
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.capabilities import WikiTools, list_meta, page_path
@@ -282,6 +284,65 @@ async def test_page_trust_never_upgrades(remote, tmp_path):
     effective = {i.ref: env.effective(i) for i in env.items}
     assert effective["garden/lavendel.md"] == (Trust.UNVERIFIED, None)
     assert effective["topics/garten.md"] == (Trust.UNVERIFIED, None)
+
+
+@contextmanager
+def max_trust(trust):
+    """Calls as a client that may read facts_wiki up to `trust`."""
+    token = GRANT.set(Grant(frozenset({"facts_wiki"}), frozenset(), frozenset(), {"facts_wiki": trust.rank}))
+    try:
+        yield
+    finally:
+        GRANT.reset(token)
+
+
+HUMAN_BED = "---\nauthor: tc\nupdated: 2026-11-04\n---\n# Hochbeet\n\n## Maße\nDas Hochbeet ist 2 m lang.\n"
+
+
+async def test_max_trust_filters_pages(authored, remote):
+    """A client limited to curated sees a curated wiki's human pages only: not Spine's, agents' or draft pages, in no
+    tool; a direct read says why. Internal calls (no GRANT) see every page."""
+    first = remote.commit("pages by author, again", {"topics/garten.md": AUTHORED["topics/garten.md"] + "Mehr.\n"})
+    remote.commit("a human page", {"garden/hochbeet.md": HUMAN_BED})
+    hidden = ["agents/notiz.md", "chats/2026-11-01-beet.md", "drafts/idea.md", "topics/garten.md"]
+    everything = {i.ref for i in (await authored.list_pages("")).items}
+    with max_trust(Trust.CURATED):
+        listed = {i.ref for i in (await authored.list_pages("")).items}
+        assert listed == everything - set(hidden) and "garden/hochbeet.md" in listed
+        assert [i.ref for i in (await authored.search("Hochbeet", 1)).items] == ["garden/hochbeet.md"]
+        assert [i.ref for i in (await authored.search_hits("Hochbeet")).items] == ["garden/hochbeet.md"]
+        assert (await authored.read("garden/hochbeet.md")).items[0].ref == "garden/hochbeet.md"
+        for path in hidden:
+            with pytest.raises(SourceError) as exc:
+                await authored.read(path)
+            assert str(exc.value) == f"{path} is not readable at your max_trust"
+        with pytest.raises(SourceError) as exc:
+            await authored.read("topics/garten.md", at=first[:10])  # an older version: judged as it was then
+        assert str(exc.value) == "topics/garten.md is not readable at your max_trust"
+    with max_trust(Trust.SELECTED):
+        assert (await authored.read("topics/garten.md")).items[0].trust == Trust.SELECTED
+        assert {i.ref for i in (await authored.list_pages("")).items} == everything - set(hidden[:3])
+    assert {i.ref for i in (await authored.search("Hochbeet", 10)).items} >= {"topics/garten.md", "garden/hochbeet.md"}
+    assert (await authored.read("chats/2026-11-01-beet.md")).items[0].trust == Trust.CONVERSATIONAL
+
+
+async def test_max_trust_filters_the_history(authored, remote):
+    """History entries that show a hidden page are left out: a page that exists is judged as it is now, a deleted
+    one as it was in the entry; the history of a hidden page is refused like a read."""
+    human = remote.commit("a human page", {"garden/hochbeet.md": HUMAN_BED})
+    remote.commit("drop the chat file", delete=["chats/2026-11-01-beet.md"])
+    everything = [i.title for i in (await authored.history("", "Hochbeet", "", "", 10)).items]
+    assert everything == ["drop the chat file", "a human page", "pages by author"]
+    with max_trust(Trust.CURATED):
+        env = await authored.history("", "Hochbeet", "", "", 10)
+        assert [(i.ref, i.title) for i in env.items] == [(human[:10], "a human page")]
+        assert (await authored.history("chats/2026-11-01-beet.md", "", "", "", 10)).items == []
+        assert [i.title for i in (await authored.history("garden/hochbeet.md", "", "", "", 10)).items] == [
+            "a human page"
+        ]
+        with pytest.raises(SourceError) as exc:
+            await authored.history("topics/garten.md", "", "", "", 10)
+        assert str(exc.value) == "topics/garten.md is not readable at your max_trust"
 
 
 def test_list_meta_strings_and_truncation():

@@ -9,7 +9,7 @@ import hmac
 import secrets
 from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Protocol
 
 from thalamus.core.config import ALL, ClientConfig, coded_error
@@ -49,11 +49,13 @@ class SourceInfo:
 class Grant:
     """Rights resolved against the current sources: the source names a request may read and write, and the names
     in the rights that match no (writable) source: a warning, never an error; they work again once the source is
-    back."""
+    back. `limits`: per readable source the highest trust rank its items may have (the most generous bundle that
+    makes it readable; a source without one is not limited)."""
 
     read: frozenset[str]
     write: frozenset[str]
     unknown: frozenset[str]
+    limits: Mapping[str, int] = field(default_factory=dict)
 
 
 # Name of the user whose tool call is running. The interface sets it; sources may read it (write tools name
@@ -68,23 +70,33 @@ def _names(entry: str, sources: Mapping[str, SourceInfo]) -> set[str]:
 
 
 def resolve_rights(bundles: Iterable[Rights], sources: Mapping[str, SourceInfo]) -> Grant:
-    """The union of the bundles, each resolved on its own (its `max_trust` filters only its own `read`). Writing
-    works only on a writable source and includes reading it, also beyond the bundle's `max_trust`."""
-    read: set[str] = set()
+    """The union of the bundles, each resolved on its own (its `max_trust` filters only its own `read` and limits
+    the items read through it). Writing works only on a writable source and includes reading it, also beyond the
+    bundle's `max_trust`."""
+    limits: dict[str, int] = {}
     write: set[str] = set()
     unknown: set[str] = set()
     for bundle in bundles:
         named = set().union(*(_names(entry, sources) for entry in bundle.read))
         unknown |= named - sources.keys()
         limit = bundle.max_trust.rank if bundle.max_trust is not None else len(Trust)
-        read |= {name for name in named & sources.keys() if sources[name].trust.rank <= limit}
+        for name in named & sources.keys():
+            if sources[name].trust.rank <= limit:
+                limits[name] = max(limits.get(name, 0), limit)
         for name in bundle.write:
             if name in sources and sources[name].writable:
                 write.add(name)
-                read.add(name)
+                limits[name] = len(Trust)
             else:
                 unknown.add(name)
-    return Grant(frozenset(read), frozenset(write), frozenset(unknown))
+    return Grant(frozenset(limits), frozenset(write), frozenset(unknown), limits)
+
+
+def within_grant(source: str, trust: Trust) -> bool:
+    """Whether the running call may see an item of `source` with this (effective) trust: always for an internal
+    call (no GRANT set)."""
+    grant = GRANT.get()
+    return grant is None or trust.rank <= grant.limits.get(source, len(Trust))
 
 
 @dataclass(frozen=True)

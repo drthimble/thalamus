@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 from thalamus.core.envelope import Notice
@@ -21,16 +22,21 @@ class PageHit:
 
 
 async def hybrid_search(
-    query: str, limit: int, index: SectionIndex, semantic: Semantic | None
+    query: str,
+    limit: int,
+    index: SectionIndex,
+    semantic: Semantic | None,
+    keep: Callable[[Page], bool] | None = None,
 ) -> tuple[list[PageHit], list[Notice]]:
     """Without TEI: FTS order. With TEI: FTS top N/2 (best section per page) plus vector top N/2, reranked.
 
     If TEI fails, the order is FTS (plus vector-only hits if the query vector exists) and the
-    notice `semantic_unavailable` is added.
+    notice `semantic_unavailable` is added. `keep`: only the pages it accepts are candidates (left out before the
+    limit, so hidden pages take no place).
     """
     if not query.strip():
         return [], []
-    lexical = index.search(query, len(index.sections))
+    lexical = _kept(index, index.search(query, len(index.sections)), keep)
     if semantic is None:
         return _by_page(index, lexical, limit), []
     cfg = semantic.config
@@ -40,7 +46,8 @@ async def hybrid_search(
         vector = (await semantic.tei.embed([tei_query], cfg.query_timeout))[0]
     except SemanticError:
         return _by_page(index, lexical, limit), [Notice("semantic_unavailable", UNAVAILABLE)]
-    candidates = list(dict.fromkeys(_first_per_page(index, lexical)[:half] + semantic.nearest(index, vector, half)))
+    nearest = _kept(index, semantic.nearest(index, vector, half), keep)
+    candidates = list(dict.fromkeys(_first_per_page(index, lexical)[:half] + nearest))
     texts = [embed_text(*index.sections[i])[: cfg.rerank_max_chars] for i in candidates]
     try:
         scores = await semantic.tei.rerank(tei_query, texts, cfg.query_timeout)
@@ -49,6 +56,10 @@ async def hybrid_search(
         return _by_page(index, fallback, limit), [Notice("semantic_unavailable", UNAVAILABLE)]
     ranked = [i for _, i in sorted(zip(scores, candidates), key=lambda pair: -pair[0])]
     return _by_page(index, ranked, limit), []
+
+
+def _kept(index: SectionIndex, ids: list[int], keep: Callable[[Page], bool] | None) -> list[int]:
+    return ids if keep is None else [i for i in ids if keep(index.sections[i][0])]
 
 
 def _first_per_page(index: SectionIndex, ids: list[int]) -> list[int]:

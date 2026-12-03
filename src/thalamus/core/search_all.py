@@ -15,7 +15,7 @@ from typing import Annotated, Protocol, runtime_checkable
 
 from pydantic import Field
 
-from thalamus.core.access import GRANT
+from thalamus.core.access import GRANT, within_grant
 from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, PositiveDuration, StrictModel, coded_error, parse_section
 from thalamus.core.envelope import Envelope, Item, Notice, Trust
@@ -125,6 +125,13 @@ def _blank(item: Item) -> bool:
     return not ((item.title or "").strip() or item.content.strip())
 
 
+def _admitted(hit: _Hit, max_trust: int) -> bool:
+    """Whether the call sees the hit: its effective trust within the call's `max_trust` and its source's limit in the
+    caller's rights (a curated wiki also holds pages of lower trust)."""
+    trust = hit.item.trust
+    return trust is not None and trust.rank <= max_trust and within_grant(hit.source, trust)
+
+
 def _shown(hit: _Hit, window: int, score: float | None) -> Item:
     last = len(hit.pieces) - 1
     content = ("…" if window else "") + hit.pieces[window] + ("…" if window < last else "")
@@ -175,10 +182,11 @@ class SearchAll:
         return _Hit(shown, name, prefix, windows(item.content, size - len(prefix)) or [""])
 
     async def _ask(
-        self, sources: list[Searchable], query: str
+        self, sources: list[Searchable], query: str, max_trust: int
     ) -> tuple[list[list[_Hit]], list[Notice], bool, list[str]]:
         """Fan-out: every source in parallel, at most `timeout`; the rest is cancelled without waiting for it.
-        Returns the hits per answering source, the warnings, `stale` and the log report."""
+        Returns the hits per answering source that the call may see (`_admitted`), the warnings, `stale` and the log
+        report."""
         times: dict[str, int] = {}
 
         async def timed(source: Searchable) -> tuple[Envelope, list[_Hit]]:
@@ -187,7 +195,8 @@ class SearchAll:
             try:
                 envelope = await source.search_hits(query)
                 items = [item for item in envelope.items if not _blank(item)]
-                return envelope, [self._hit(source.name, envelope, item) for item in items]
+                hits = [self._hit(source.name, envelope, item) for item in items]
+                return envelope, [hit for hit in hits if _admitted(hit, max_trust)]
             finally:
                 times[source.name] = elapsed_ms(started)
 
@@ -252,7 +261,7 @@ class SearchAll:
     async def _search(self, query: str, limit: int, max_trust: int) -> Envelope:
         if len(query.strip()) < MIN_QUERY:
             raise SourceError(f"query too short: at least {MIN_QUERY} characters")
-        groups, warnings, stale, report = await self._ask(self._chosen(max_trust), query)
+        groups, warnings, stale, report = await self._ask(self._chosen(max_trust), query, max_trust)
         hits = interleave(groups)[: self.config.rerank_texts]  # the fallback order
         kept = fit([len(hit.pieces) for hit in hits], self.config.rerank_texts)
         words = query_words(query)

@@ -11,8 +11,9 @@ from urllib.parse import quote
 
 from pydantic import Field
 
+from thalamus.core.access import within_grant
 from thalamus.core.capability import Capability
-from thalamus.core.envelope import Envelope, Item, Notice
+from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.authors import page_trust
 from thalamus.sources.wiki.check import WikiCheck
@@ -28,6 +29,7 @@ from thalamus.sources.wiki.semantic import Semantic
 from thalamus.sources.wiki.write import MAX_LINE, Change, WikiWriter
 
 SYNC_FAILED = "wiki sync failed; serving the last good state"
+HIDDEN = "{path} is not readable at your max_trust"  # a page whose trust is beyond the caller's limit
 SEARCH_ALL_LIMIT = 10  # memory_search_all (spec §11a): hits like the default of <wiki>_search
 # A first write clones; then fetch, ls-remote, push, the pull request and a fetch after a rejected push.
 WRITE_TIMEOUT = CLONE_TIMEOUT + 6 * FETCH_TIMEOUT
@@ -121,6 +123,12 @@ class WikiTools:
             **page_trust(page),
         )
 
+    def _readable(self, page: Page) -> bool:
+        """Whether the running call may see `page`: its effective trust (the wiki's, downgraded by the page) is within
+        the caller's limit for this wiki. Internal calls see every page."""
+        trust, _ = Envelope(self.name, self.config.trust).effective(Item(page.path, "", **page_trust(page)))
+        return within_grant(self.name, trust)
+
     def _file(self, rel: str) -> Path | None:
         """The page file inside the clone; None if missing, unresolvable, or if a symlink leads outside or into .git."""
         try:
@@ -137,7 +145,8 @@ class WikiTools:
         """`whole`: each hit with its whole best section instead of a snippet (memory_search_all, spec §11a)."""
         index = await self.refresh()
         head = self.mirror.head  # the HEAD of `index`: refresh() returns it without another await in between
-        hits, notices = await hybrid_search(query, limit, index, self.semantic)  # TEI awaits: a refresh may run
+        # TEI awaits: a refresh may run; pages the caller may not see take no place among the `limit` hits
+        hits, notices = await hybrid_search(query, limit, index, self.semantic, self._readable)
         items = [
             self._item(
                 hit.page,
@@ -170,7 +179,7 @@ class WikiTools:
         return await self._read_at(rel, head, version)
 
     async def _read_current(self, rel: str) -> Envelope:
-        notices = []
+        asked, notices = rel, []
         file = self._file(rel)
         if file is None:
             target, _ = await self._moved(rel)
@@ -182,6 +191,8 @@ class WikiTools:
             page = parse_page(rel, file.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             raise SourceError(f"page not readable: {rel}") from None
+        if not self._readable(page):
+            raise SourceError(HIDDEN.format(path=asked))
         meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts}
         notices += self.check.notices(self.mirror.head)
         return self._envelope([self._item(page, page.text, meta)], notices)  # with front matter: as an edit sees it
@@ -208,6 +219,8 @@ class WikiTools:
         if text is None:  # name_at saw a page there
             raise SourceError(f"page not readable: {name}")
         page = parse_page(name, text)
+        if not self._readable(page):  # judged as it was then, like the item's trust
+            raise SourceError(HIDDEN.format(path=rel))
         notices = [Notice("moved", f"{rel} → {name} (at {commit[:10]})")] if name != rel else []
         if gone and target is None:
             state = f"the page no longer exists (last at {last})" if last else "the page no longer exists at this path"
@@ -228,9 +241,11 @@ class WikiTools:
         return target, None if target else last_name(rel, renames)
 
     async def history(self, path: str, text: str, since: str, until: str, limit: int) -> Envelope:
-        """The changes of a page, or the commits that added or removed a text, newest first (spec §5, §6)."""
+        """The changes of a page, or the commits that added or removed a text, newest first (spec §5, §6). Entries that
+        show a page the caller may not see are left out (`_entry_readable`); the history of such a page is refused."""
         rel, needle, first, last = _history_args(path, text, since, until)
-        await self.refresh()
+        asked = rel
+        index = await self.refresh()
         head = self.mirror.head or ""
         if isinstance(last, str):  # the log takes the full id of a commit on the main line
             last = (await self.history_reader.resolve(head, last)).commit
@@ -242,12 +257,20 @@ class WikiTools:
             if target is not None:
                 notices.append(Notice("moved", f"{rel} → {target}"))
                 rel = target
+        if rel is not None and (page := index.pages.get(rel)) is not None and not self._readable(page):
+            raise SourceError(HIDDEN.format(path=asked))
         if needle:
             log = await self.history_reader.text_log(head, needle, rel, first, last, limit)
         else:
             log = await self.history_reader.page_log(head, rel or "", first, last, limit)
-        spent = spend(log.entries)
-        items = [self._history_item(entry, newer) for entry, newer in zip(spent, [None, *spent], strict=False)]
+        # `newer` stays the entry before in the whole log: until its commit, limit=1 returns exactly this entry
+        kept = [
+            (entry, newer)
+            for entry, newer in zip(log.entries, [None, *log.entries], strict=False)
+            if await self._entry_readable(index, entry)
+        ]
+        spent = spend([entry for entry, _ in kept])
+        items = [self._history_item(entry, newer) for entry, (_, newer) in zip(spent, kept, strict=True)]
         if log.more:
             notices.append(Notice("more", f"more entries: call again with until={log.entries[-1].commit[:10]}"))
         if log.created_again is not None:
@@ -263,8 +286,32 @@ class WikiTools:
             notices.append(Notice("nothing_found", what))
         return self._envelope(items, notices)
 
+    async def _entry_readable(self, index: SectionIndex, entry: Entry) -> bool:
+        """Whether the caller may see every page whose diff `entry` shows: a page that exists now is judged as it is
+        now, any other as the entry's commit has it (or its first parent: a deleted page, a rename's old name)."""
+        if within_grant(self.name, Trust.EXTERNAL):  # sees every page: no git call needed
+            return True
+        for path in entry.shown:
+            page = index.pages.get(path)
+            if page is None:
+                page = await self._page_then(entry.commit, path)
+            if page is None or not self._readable(page):
+                return False
+        return True
+
+    async def _page_then(self, commit: str, path: str) -> Page | None:
+        """The page `path` in `commit`, else in its first parent; None if neither has it (or it is no UTF-8 text)."""
+        for version in (commit, f"{commit}^"):
+            try:
+                text = await self.history_reader.page_at(version, path)
+            except SourceError:  # not UTF-8, or no parent
+                return None
+            if text is not None:
+                return parse_page(path, text)
+        return None
+
     def _history_item(self, entry: Entry, newer: Entry | None) -> Item:
-        """`newer`: the entry before this one in the answer; until its commit, limit=1 returns exactly this entry."""
+        """`newer`: the entry before this one in the log; until its commit, limit=1 returns exactly this entry."""
         n, short = self.name, entry.commit[:10]
         if entry.omitted:
             bounds = f"until={newer.commit[:10]} and limit=1" if newer else "limit=1"
@@ -294,6 +341,8 @@ class WikiTools:
         wanted = author.strip()
 
         def chosen(page: Page) -> bool:
+            if not self._readable(page):
+                return False
             if not wanted:
                 return True
             if wanted.endswith(":"):
