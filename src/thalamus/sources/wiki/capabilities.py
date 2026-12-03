@@ -21,7 +21,7 @@ from thalamus.sources.wiki.config import WikiConfig, fix_hint
 from thalamus.sources.wiki.history import Entry, Version, WikiHistory, local_time, parse_when, spend
 from thalamus.sources.wiki.index import SectionIndex
 from thalamus.sources.wiki.page import Page, parse_page
-from thalamus.sources.wiki.pages import has_hidden_characters, page_path
+from thalamus.sources.wiki.pages import assume_author, has_hidden_characters, page_path, spine_files
 from thalamus.sources.wiki.repo import CLONE_TIMEOUT, FETCH_TIMEOUT, WikiMirror, follow_rename, last_name
 from thalamus.sources.wiki.schema import MAX_REPORT, SCHEMA_FILE, SEVERITIES, issue_lines
 from thalamus.sources.wiki.search import hybrid_search, snippet
@@ -123,6 +123,11 @@ class WikiTools:
             **page_trust(page),
         )
 
+    def _parse(self, path: str, text: str) -> Page:
+        """A page read outside the index, its author assumed as the index does (by the wiki's current settings, also
+        for an older version)."""
+        return assume_author(parse_page(path, text), spine_files(self.mirror.directory))
+
     def _readable(self, page: Page) -> bool:
         """Whether the running call may see `page`: its effective trust (the wiki's, downgraded by the page) is within
         the caller's limit for this wiki. Internal calls see every page."""
@@ -188,7 +193,7 @@ class WikiTools:
             notices.append(Notice("moved", f"{rel} → {target}"))
             rel, file = target, self._file(target)
         try:
-            page = parse_page(rel, file.read_text(encoding="utf-8"))
+            page = self._parse(rel, file.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
             raise SourceError(f"page not readable: {rel}") from None
         if not self._readable(page):
@@ -218,7 +223,7 @@ class WikiTools:
         text = await history.page_at(commit, name)
         if text is None:  # name_at saw a page there
             raise SourceError(f"page not readable: {name}")
-        page = parse_page(name, text)
+        page = self._parse(name, text)
         if not self._readable(page):  # judged as it was then, like the item's trust
             raise SourceError(HIDDEN.format(path=rel))
         notices = [Notice("moved", f"{rel} → {name} (at {commit[:10]})")] if name != rel else []
@@ -318,7 +323,7 @@ class WikiTools:
                 text = await self.history_reader.blob_text(blob, path)
             except SourceError:
                 return False
-            if not self._readable(parse_page(path, text)):
+            if not self._readable(self._parse(path, text)):
                 return False
             found = True
         return found

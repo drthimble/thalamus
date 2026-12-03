@@ -94,6 +94,7 @@ class Page:
     facts: dict[str, str] = field(default_factory=dict)  # "- **Key**: Value" (or "- [ ] **Key**: …"), first wins
     links: list[Link] = field(default_factory=list)
     legacy_updated: str | None = None  # value of a v1 "> Last updated: ..." line, as written
+    assumed_author: str | None = None  # the author by the page's path where its head names none (pages.assume_author)
 
     @property
     def updated(self) -> str | None:
@@ -103,13 +104,13 @@ class Page:
 
     @property
     def author(self) -> str | None:
-        """The `author` line, trimmed; None if missing, empty or not a text."""
-        return _text(self.frontmatter.get("author"))
+        """The `author` line, trimmed; else the assumed author; None if neither is a non-empty text."""
+        return _text(self.frontmatter.get("author")) or self.assumed_author
 
     @property
     def kind(self) -> Kind:
-        """Who wrote the page, by its `author` (authors.kind_of); without one a human."""
-        return kind_of(self.frontmatter.get("author"))
+        """Who wrote the page, by its `author` (authors.kind_of), the assumed one included; without one a human."""
+        return kind_of(self.author)
 
     @property
     def template(self) -> str | None:

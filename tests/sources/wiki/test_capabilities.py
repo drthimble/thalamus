@@ -243,8 +243,9 @@ async def test_list_pages_author_filter(authored):
     async def refs(prefix="", author=""):
         return [i.ref for i in (await authored.list_pages(prefix, author=author)).items]
 
-    assert await refs(author="spine") == ["topics/garten.md"]
-    assert await refs(author=" spine ") == ["topics/garten.md"]
+    # the fixture's README.md has no author: one of Spine's fixed files in a wiki with topic pages
+    assert await refs(author="spine") == ["README.md", "topics/garten.md"]
+    assert await refs(author=" spine ") == ["README.md", "topics/garten.md"]
     assert await refs(author="spine:") == ["chats/2026-11-01-beet.md"]
     assert await refs(author="spine:tc") == ["chats/2026-11-01-beet.md"]
     assert await refs(author="agent:") == ["agents/notiz.md"]
@@ -289,6 +290,33 @@ async def test_page_trust_never_upgrades(remote, tmp_path):
     assert effective["topics/garten.md"] == (Trust.UNVERIFIED, None)
 
 
+SPINE_FILES = {
+    "INDEX.md": "# Index\n\n- [Ports](homelab/ports.md)\n",
+    "README.md": "---\nauthor: tcgoellnitz\nupdated: 2026-12-01\n---\n# Facts\n\n- [Ports](homelab/ports.md)\n",
+    "kitchen/README.md": "# Kitchen\n\n- [Sauerteig](weizensauerteig.md)\n",
+}
+
+
+@pytest.mark.parametrize("pages", [True, False])
+async def test_spine_files_are_spines_in_a_wiki_with_topic_pages(remote, tmp_path, pages):
+    """`INDEX.md` without a head is Spine's topic page where `_meta/wiki.toml` says `pages = true`: selected in every
+    tool, and listed by author spine; with `pages = false` it keeps the wiki's trust. A root `README.md` with an author
+    is that person's; `kitchen/README.md` is never Spine's."""
+    settings = f'maintainer = "tc"\npages = {str(pages).lower()}\n'
+    remote.commit("spine files", {**SPINE_FILES, "_meta/wiki.toml": settings})
+    tools = make_tools(remote, tmp_path)
+    spines = (Trust.SELECTED, "topic page by spine") if pages else (None, None)
+    expected = {"INDEX.md": spines, "README.md": (None, None), "kitchen/README.md": (None, None)}
+    listed = {i.ref: (i.trust, i.trust_reason) for i in (await tools.list_pages("")).items}
+    assert {ref: listed[ref] for ref in expected} == expected
+    for ref, trust in expected.items():
+        assert ((item := (await tools.read(ref)).items[0]).trust, item.trust_reason) == trust
+    assert [i.ref for i in (await tools.list_pages("", author="spine")).items] == (["INDEX.md"] if pages else [])
+    assert [i.ref for i in (await tools.list_pages("", author="tcgoellnitz")).items] == ["README.md"]
+    with max_trust(Trust.CURATED):
+        assert ("INDEX.md" in {i.ref for i in (await tools.list_pages("")).items}) is not pages
+
+
 @contextmanager
 def max_trust(trust):
     """Calls as a client that may read facts_wiki up to `trust`."""
@@ -307,7 +335,7 @@ async def test_max_trust_filters_pages(authored, remote):
     tool; a direct read says why. Internal calls (no GRANT) see every page."""
     first = remote.commit("pages by author, again", {"topics/garten.md": AUTHORED["topics/garten.md"] + "Mehr.\n"})
     remote.commit("a human page", {"garden/hochbeet.md": HUMAN_BED})
-    hidden = ["agents/notiz.md", "chats/2026-11-01-beet.md", "drafts/idea.md", "topics/garten.md"]
+    hidden = ["agents/notiz.md", "chats/2026-11-01-beet.md", "drafts/idea.md", "topics/garten.md", "README.md"]
     everything = {i.ref for i in (await authored.list_pages("")).items}
     with max_trust(Trust.CURATED):
         listed = {i.ref for i in (await authored.list_pages("")).items}
