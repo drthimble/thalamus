@@ -63,6 +63,14 @@ def test_page_types_are_an_error_with_a_hint(tmp_path):
         load_schema(write(tmp_path, text))
 
 
+def test_managed_by_is_an_error_with_a_hint(tmp_path):
+    with pytest.raises(ValidateError) as exc:
+        load_schema(write(tmp_path, 'base = 1\nmanaged_by = "spine"\n'))
+    hint = "managed_by was removed (who maintains the wiki is `maintainer` in _meta/wiki.toml); rewrite wiki-schema"
+    assert hint in str(exc.value)
+    assert "Extra inputs are not permitted" not in str(exc.value)
+
+
 @pytest.mark.parametrize(
     ("text", "message"),
     [
@@ -73,7 +81,6 @@ def test_page_types_are_an_error_with_a_hint(tmp_path):
         ("base = \n", "line 1"),
         ('base = 1\nanchors = "bitbucket"\n', "anchors"),
         ("base = 1\nmax_age_days = 0\n", "max_age_days"),
-        ('base = 1\nmanaged_by = "spine"\n', "managed_by"),
         (
             'base = 1\n[kinds.chat]\nfrontmatter = { properties = { x = { "$ref" = "https://example.invalid/s.json" } } }\n',
             r"kinds.chat.frontmatter\] uses unsupported keywords: \$ref",

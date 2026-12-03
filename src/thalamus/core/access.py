@@ -63,6 +63,9 @@ class Grant:
 CLIENT: ContextVar[str | None] = ContextVar("thalamus_client", default=None)
 # The resolved rights of the running call, set by the interface like CLIENT; memory_search_all reads it.
 GRANT: ContextVar[Grant | None] = ContextVar("thalamus_grant", default=None)
+# The running call's own trust limit (rank) on top of GRANT, e.g. memory_search_all's `max_trust`: sources honor it
+# through within_grant before they cut their hits to a limit. None: no limit of its own.
+CALL_MAX_TRUST: ContextVar[int | None] = ContextVar("thalamus_call_max_trust", default=None)
 
 
 def _names(entry: str, sources: Mapping[str, SourceInfo]) -> set[str]:
@@ -93,8 +96,11 @@ def resolve_rights(bundles: Iterable[Rights], sources: Mapping[str, SourceInfo])
 
 
 def within_grant(source: str, trust: Trust) -> bool:
-    """Whether the running call may see an item of `source` with this (effective) trust: always for an internal
-    call (no GRANT set)."""
+    """Whether the running call may see an item of `source` with this (effective) trust: within the call's own
+    CALL_MAX_TRUST, if set, and the caller's limit for `source`; the latter always for an internal call (no GRANT)."""
+    call = CALL_MAX_TRUST.get()
+    if call is not None and trust.rank > call:
+        return False
     grant = GRANT.get()
     return grant is None or trust.rank <= grant.limits.get(source, len(Trust))
 

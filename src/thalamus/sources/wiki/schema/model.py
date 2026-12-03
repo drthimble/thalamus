@@ -48,10 +48,13 @@ class WikiSchema(StrictModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _no_types(cls, data: Any) -> Any:
+    def _no_removed_keys(cls, data: Any) -> Any:
         if isinstance(data, dict) and "types" in data:
+            raise ValueError("page types were replaced by [kinds.*] and _templates/; rewrite wiki-schema.toml")
+        if isinstance(data, dict) and "managed_by" in data:
             raise ValueError(
-                "page types were replaced by [kinds.*] and _templates/; rewrite wiki-schema.toml"
+                "managed_by was removed (who maintains the wiki is `maintainer` in _meta/wiki.toml); rewrite "
+                "wiki-schema.toml"
             )
         return data
 

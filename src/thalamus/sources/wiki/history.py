@@ -212,8 +212,10 @@ class WikiHistory:
     async def page_at(self, commit: str, path: str) -> str | None:
         """Text of the page `path` in `commit`; None if the path is missing there or no regular file (a symlink)."""
         blob = await self.blob_id(commit, path)
-        if blob is None:
-            return None
+        return None if blob is None else await self.blob_text(blob, path)
+
+    async def blob_text(self, blob: str, path: str) -> str:
+        """Text of the blob `blob` (from blob_id) of the page `path`; SourceError if it is no UTF-8 text."""
         try:
             return (await self._git("cat-file", "blob", blob)).decode("utf-8")
         except UnicodeDecodeError:

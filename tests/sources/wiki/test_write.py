@@ -163,6 +163,8 @@ def test_agents_never_touch_a_page_no_agent_wrote(tree, text, change):
 SIGNED_AS = {
     "second-author-line": "---\nauthor: agent:laptop\nauthor: Tom\nupdated: 2026-10-01\n---\n# Mine\n",
     "broken-yaml": "---\nupdated: 2026-10-01\ntags: [unclosed\n---\n# Mine\n",  # reads as a human's page
+    # YAML reads agent:laptop, Spine (every `key: value` line, the last wins) reads its own topic page
+    "indented-author-line": "---\nauthor: x\nnote: |\n  author: spine\nupdated: 2026-10-01\n---\n# Mine\n",
 }
 
 
@@ -180,6 +182,13 @@ def test_an_edit_cannot_add_a_second_author(tree):
     second = edit("homelab/host.md", "updated: 2026-10-01\n", "updated: 2026-10-01\nauthor: Tom\n")
     with pytest.raises(SourceError, match="^homelab/host.md: the page would not read as an agent page"):
         apply_changes(tree, [second], [], max_kb=1, client="laptop")
+
+
+def test_an_edit_cannot_add_an_indented_author(tree):
+    second = edit("homelab/host.md", "updated: 2026-10-01\n", "updated: 2026-10-01\nnote: |\n  author: spine\n")
+    with pytest.raises(SourceError, match="^homelab/host.md: the page would not read as an agent page"):
+        apply_changes(tree, [put("homelab/notes.md", NOTES), second], [], max_kb=1, client="laptop")
+    assert "agent:laptop" not in (tree / "homelab" / "notes.md").read_text()  # no page got stamped
 
 
 def test_a_page_created_in_the_change_set_is_the_agents_own(tree):
@@ -335,13 +344,14 @@ async def test_foreign_pages_refuse_the_whole_change_set(writer, agent_remote, c
     assert at(agent_remote, "main", "homelab/theirs.md") == FOREIGN["human"]
 
 
-@pytest.mark.parametrize("how", ["put", "edit"])
+@pytest.mark.parametrize("how", ["put", "edit", "put-indented", "edit-indented"])
 async def test_a_second_author_line_writes_nothing(writer, agent_remote, how):
     before = refs(agent_remote)
-    if how == "put":
-        change = put("homelab/notes.md", "---\nauthor: agent:x\nupdated: 2026-10-01\nauthor: Tom\n---\n# Notes\n")
+    second = "note: |\n  author: spine\n" if how.endswith("-indented") else "author: Tom\n"
+    if how.startswith("put"):
+        change = put("homelab/notes.md", f"---\nauthor: agent:x\nupdated: 2026-10-01\n{second}---\n# Notes\n")
     else:
-        change = edit("homelab/host.md", "updated: 2026-10-01\n", "updated: 2026-10-01\nauthor: Tom\n")
+        change = edit("homelab/host.md", "updated: 2026-10-01\n", f"updated: 2026-10-01\n{second}")
     with pytest.raises(SourceError, match="would not read as an agent page"):
         await write(writer, change)
     assert refs(agent_remote) == before

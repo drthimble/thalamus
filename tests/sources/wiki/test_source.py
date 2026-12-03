@@ -406,8 +406,8 @@ async def test_smoke_warns_about_validator_errors(v2_remote, tmp_path):
     assert warning.startswith("check could not run: wiki-schema.toml: ")
 
 
-async def test_smoke_checks_the_forge(remote, tmp_path):
-    built = make_source(remote, tmp_path)
+async def test_smoke_checks_the_forge(agent_remote, tmp_path):
+    built = make_source(agent_remote, tmp_path, pull_ttl="0s")
     admin = WikiSource(built.name, built.config, built.mirror, forge=FakeForge(warnings=("admin rights",)))
     result = await admin.smoke()
     assert result.ok and result.warnings == ["forge: admin rights"]
@@ -415,6 +415,12 @@ async def test_smoke_checks_the_forge(remote, tmp_path):
     result = await no_push.smoke()  # a read-only token still serves every read
     assert result.ok and result.detail.startswith("search ok")
     assert result.warnings == ["forge: cannot push; facts_wiki_write will fail"]
+    agent_remote.commit("no agents", {"_meta/wiki.toml": 'maintainer = "tc"\nagents = false\n'})
+    result = await no_push.smoke()  # no agent writes: a read-only token is all it needs
+    assert result.ok and result.warnings == []
+    no_push_admin = FakeForge(errors=("cannot push",), warnings=("admin rights",))
+    result = await WikiSource(built.name, built.config, built.mirror, forge=no_push_admin).smoke()
+    assert result.warnings == ["forge: admin rights"]  # an admin token is too much in any wiki
 
 
 async def test_end_to_end_through_the_mcp_server(remote, tmp_path):

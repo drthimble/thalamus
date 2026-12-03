@@ -46,7 +46,7 @@ async def hybrid_search(
         vector = (await semantic.tei.embed([tei_query], cfg.query_timeout))[0]
     except SemanticError:
         return _by_page(index, lexical, limit), [Notice("semantic_unavailable", UNAVAILABLE)]
-    nearest = _kept(index, semantic.nearest(index, vector, half), keep)
+    nearest = semantic.nearest(index, vector, half, keep)
     candidates = list(dict.fromkeys(_first_per_page(index, lexical)[:half] + nearest))
     texts = [embed_text(*index.sections[i])[: cfg.rerank_max_chars] for i in candidates]
     try:

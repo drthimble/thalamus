@@ -239,8 +239,9 @@ Agents write agent pages only: they create pages and change, move or delete page
    page whose bytes a `put` or `edit` changed (followed through later moves) gets `author: agent:<user>` and
    `updated: <today>` (`page.with_author`, `page.with_updated`, the validator's `date.today()`): the top-level line
    replaced, else added before the closing marker, or a front matter block added. Each must then read as an agent
-   page (a second `author` line or broken YAML would make it a human's) or the call is refused before any of them is
-   stamped. Last, so an `edit` may still quote the old lines; a `move` alone changes neither.
+   page with exactly one `author` line in its front matter (a second one would make it a human's, an indented one
+   in a block scalar Spine's own, which reads every `key: value` line; broken YAML a human's) or the call is refused
+   before any of them is stamped. Last, so an `edit` may still quote the old lines; a `move` alone changes neither.
 5. `git add --all`; a file the repository's `.gitignore` leaves out → refused (it would be validated but
    not committed); nothing staged → "nothing to change". Commit with the trailer `Client: <user>`.
 6. The changed paths in git's spelling: with `base` the check of step 3 again (on a case-insensitive file
@@ -264,11 +265,12 @@ protocol and shared parts in `base.py`, the registry `FORGES` in `__init__.py`. 
 calls the forge's API. `check` reads the rights of the token's user, not the token's scope: Forgejo and GitHub
 `GET {api_url}` → `permissions`; GitLab the user's role (`GET /user`, `GET {api_url}/members/all/<id>`: Developer may
 push, Maintainer counts as admin). Both are warnings in `thalamus smoke`, never errors (the reads decide whether the
-source works): no push right → "forge: … cannot push …; <name>_write will fail", admin rights → "forge: … use a bot
-user without admin" (on GitHub the owner of a personal repository is always admin: give the agent an account of its
-own). The token goes in `Authorization: token …` (Forgejo), `PRIVATE-TOKEN` (GitLab) or `Authorization: Bearer …`
-(GitHub), with no redirects and 15 s for the whole request (`asyncio.timeout`). Adding a forge: one file there, one
-entry in `ForgeName` and `FORGES`. `api_url` is no config key: it is the API address derived from the connection's
+source works): no push right → "forge: … cannot push …; <name>_write will fail", only if the wiki allows agents
+(`_meta/wiki.toml`; else a read-only token is enough), admin rights → "forge: … use a bot user without admin" (on
+GitHub the owner of a personal repository is always admin: give the agent an account of its own). The token goes
+in `Authorization: token …` (Forgejo), `PRIVATE-TOKEN` (GitLab) or `Authorization: Bearer …` (GitHub), with no
+redirects and 15 s for the whole request (`asyncio.timeout`). Adding a forge: one file there, one entry in
+`ForgeName` and `FORGES`. `api_url` is no config key: it is the API address derived from the connection's
 `web_url` (see the top), handed to the source in the internal `forge` field of its resolved section (`ForgeConfig`),
 which also requires a host and no query or fragment (it is logged on every failure). A failing API call becomes the
 smoke warning "forge: forge API not usable (<exception type>); …"; the details, with up to 300 characters of the

@@ -54,6 +54,7 @@ _FACT = re.compile(r"\s*[-*]\s+(?:\[[ xX]\]\s+)?\*\*(.+?)\*\*\s*:?\s*(.*)$")
 _LEGACY_UPDATED = re.compile(r">\s*Last updated:\s*(\S+)", re.IGNORECASE)
 _UPDATED = re.compile(r"updated[ \t]*:")  # the top-level front matter key, not a nested one
 _AUTHOR = re.compile(r"author[ \t]*:")
+_ANY_AUTHOR = re.compile(r"\s*author\s*:")  # also indented: Spine reads every `key: value` line, the last wins
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -167,6 +168,13 @@ def _set_line(lines: list[str], close: int, key: re.Pattern[str], line: str) -> 
     else:
         lines[found] = line + cr
     return "\n".join(lines)
+
+
+def author_lines(text: str) -> int:
+    """How many front matter lines of the page look like an `author` line, indented ones included (Spine's reading)."""
+    lines = text.split("\n")
+    close = _close(lines)
+    return 0 if close is None else sum(1 for line in lines[1:close] if _ANY_AUTHOR.match(line))
 
 
 def with_updated(text: str, day: str) -> str:

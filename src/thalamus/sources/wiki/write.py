@@ -22,7 +22,7 @@ from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.authors import kind_of
 from thalamus.sources.wiki.config import WikiConfig
-from thalamus.sources.wiki.page import parse_page, with_author, with_updated
+from thalamus.sources.wiki.page import author_lines, parse_page, with_author, with_updated
 from thalamus.sources.wiki.pages import has_hidden_characters, is_ignored, page_path
 from thalamus.sources.wiki.repo import COMMIT_ID, GitError, WikiMirror, literal
 from thalamus.sources.wiki.schema import (
@@ -215,8 +215,9 @@ def apply_changes(
         data = (root / rel).read_bytes()  # written by this call: UTF-8
         if data != old:
             text = with_updated(with_author(data.decode("utf-8"), f"agent:{client}"), day)
-            # a second `author` line wins over the stamped one, and broken YAML reads as a human's page
-            if kind_of(parse_page(rel, text).author) != "agent":
+            # a second `author` line wins over the stamped one, and broken YAML reads as a human's page; an indented
+            # one (in a block scalar, say) is no key to YAML but is to Spine, which reads every `key: value` line
+            if author_lines(text) != 1 or kind_of(parse_page(rel, text).author) != "agent":
                 raise SourceError(
                     f"{rel[:200]}: the page would not read as an agent page: keep exactly one `author` line and valid "
                     "YAML in its front matter; nothing was written"

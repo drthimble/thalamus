@@ -82,7 +82,8 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       push to that wiki's branch, or the first write fails.
 
 - [ ] `thalamus smoke` on a wiki with a token: a bot user without write permission on the repository (the API's
-      `permissions.push`, not branch protection) → warning "…; <wiki>_write will fail", with admin rights → warning. It
+      `permissions.push`, not branch protection) → warning "…; <wiki>_write will fail" if the wiki allows agents
+      (`agents = true`; else a read-only token is fine), with admin rights → warning. It
       sees the user's rights, not the token's scope: a token without `write:repository` shows only on the first
       push ("… (write permission or branch protection?)").
 

@@ -22,6 +22,7 @@ from thalamus.sources.wiki.pages import is_ignored, load_pages
 from thalamus.sources.wiki.repo import Git, WikiMirror
 from thalamus.sources.wiki.search import hybrid_search
 from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
+from thalamus.sources.wiki.settings import agents_allowed
 from thalamus.sources.wiki.write import IDENTITY, WikiWriter
 
 log = logging.getLogger(__name__)
@@ -152,7 +153,8 @@ class WikiSource:
             warnings.append("semantic unavailable: TEI or reranker unreachable or failing, search is lexical only")
         if self.forge is not None:  # the token's rights concern writing only: the reads above decide `ok`
             errors, forge_warnings = await self.forge.check()
-            warnings += [f"forge: {error}; {self.name}_write will fail" for error in errors]
+            if agents_allowed(self.mirror.directory):  # else no agent writes anyway: a read-only token is fine
+                warnings += [f"forge: {error}; {self.name}_write will fail" for error in errors]
             warnings += [f"forge: {warning}" for warning in forge_warnings]
         check = await self.check.current()
         if check is not None and check.problem:

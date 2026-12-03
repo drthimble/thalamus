@@ -1,10 +1,13 @@
 import sys
 from contextlib import contextmanager
 
+import httpx2
 import pytest
 
 from thalamus.core.access import GRANT, Grant
 from thalamus.core.envelope import Trust
+from thalamus.core.search_all import SearchAll, SearchAllConfig
+from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.capabilities import WikiTools, list_meta, page_path
 from thalamus.sources.wiki.check import WikiCheck
@@ -343,6 +346,70 @@ async def test_max_trust_filters_the_history(authored, remote):
         with pytest.raises(SourceError) as exc:
             await authored.history("topics/garten.md", "", "", "", 10)
         assert str(exc.value) == "topics/garten.md is not readable at your max_trust"
+
+
+class Searchable:
+    """WikiTools as a source of memory_search_all."""
+
+    def __init__(self, tools):
+        self.name, self.trust, self.tools = tools.name, tools.config.trust, tools
+
+    async def search_hits(self, query):
+        return await self.tools.search_hits(query)
+
+
+CHATS = 12  # more than a wiki's hits in memory_search_all (SEARCH_ALL_LIMIT)
+
+
+@pytest.mark.parametrize(
+    ("query", "chat", "human"),
+    [
+        # lexical: the chat files repeat the word, the human page has it once in a long section
+        ("Hochbeet", "Hochbeet Hochbeet Hochbeet.", "Hochbeet. " + "Erde und Kompost, Mulch darauf. " * 20),
+        # semantic: no lexical match; every chat file is nearer to the query vector than the human page
+        ("bread", "Teig kneten.", "Teig kneten hinter dem nginx."),
+    ],
+    ids=["lexical", "semantic"],
+)
+async def test_search_all_max_trust_reaches_the_wiki_before_its_cut(
+    remote, tmp_path, make_semantic, fake_tei, query, chat, human
+):
+    """memory_search_all(max_trust=curated): the call's limit leaves out Spine's pages before the wiki cuts to its
+    hits, so a human page behind more than SEARCH_ALL_LIMIT chat hits is still found."""
+    chats = {f"chats/2026-11-{k + 1:02d}-c.md": by("spine:tc", chat) for k in range(CHATS)}
+    remote.commit("chats and a human page", {**chats, "garden/hochbeet.md": by("tc", human)})
+    tools = make_tools(remote, tmp_path, semantic=make_semantic())
+    unlimited = [i.ref for i in (await tools.search_hits(query)).items]
+    assert "garden/hochbeet.md" not in unlimited  # crowded out without the limit
+    urls = {"embed_url": "http://tei/v1/embeddings", "rerank_url": "http://rerank/v1/rerank"}
+    tei = TeiClient(SemanticConfig(**urls), transport=httpx2.MockTransport(fake_tei.handler))
+    search_all = SearchAll(SearchAllConfig(purpose="All."), [Searchable(tools)], tei)
+    token = GRANT.set(Grant(frozenset({"facts_wiki"}), frozenset(), frozenset(), {}))
+    try:
+        result = await search_all.search(query, max_trust=Trust.CURATED.rank)
+    finally:
+        GRANT.reset(token)
+        await tei.close()
+    refs = [i.ref for i in result.items]
+    assert "garden/hochbeet.md" in refs and not any(ref.startswith("chats/") for ref in refs)
+
+
+async def test_history_of_a_limited_client_looks_up_each_blob_once(authored, remote, monkeypatch):
+    """`_readable_then` reads the text of the blob it found, without a second `git ls-tree` per version."""
+    human = remote.commit("a human page", {"garden/hochbeet.md": HUMAN_BED})
+    await authored.refresh()
+    reader = authored.history_reader
+    looked_up = []
+    blob_id = reader.blob_id
+
+    async def counted(commit, path):
+        looked_up.append(commit)
+        return await blob_id(commit, path)
+
+    monkeypatch.setattr(reader, "blob_id", counted)
+    with max_trust(Trust.CURATED):
+        assert await authored._readable_then(human, "garden/hochbeet.md")
+    assert looked_up == [human, f"{human}^"]  # the page in the commit, none in its parent
 
 
 def by(author, text):

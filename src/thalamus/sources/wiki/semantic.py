@@ -14,6 +14,7 @@ import math
 import sqlite3
 import time
 from array import array
+from collections.abc import Callable
 from pathlib import Path
 
 from thalamus.core.privacy import detail, exc_info
@@ -148,14 +149,21 @@ class Semantic:
             self.vectors = {i: known[key] for i, key in enumerate(keys)}
             log.info("embedded %d sections (%d new)", len(keys), len(missing))
 
-    def nearest(self, index: SectionIndex, vector: Vector, k: int) -> list[int]:
+    def nearest(
+        self, index: SectionIndex, vector: Vector, k: int, keep: Callable[[Page], bool] | None = None
+    ) -> list[int]:
         """Section ids of `index` with the highest cosine similarity (the client normalizes the vectors: dot product).
+        `keep`: only sections of the pages it accepts, left out before the `k` best are taken.
 
         Empty if `index` was replaced meanwhile: the ids of the new index would point at other sections.
         """
         if index is not self._index:
             return []
-        scored = ((math.sumprod(vector, v), i) for i, v in self.vectors.items() if len(v) == len(vector))
+        scored = (
+            (math.sumprod(vector, v), i)
+            for i, v in self.vectors.items()
+            if len(v) == len(vector) and (keep is None or keep(index.sections[i][0]))
+        )
         return [i for _, i in heapq.nlargest(k, scored)]
 
     async def stop(self) -> None:

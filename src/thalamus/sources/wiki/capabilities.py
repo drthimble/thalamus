@@ -315,10 +315,10 @@ class WikiTools:
             if blob is None:
                 continue
             try:
-                text = await self.history_reader.page_at(version, path)
+                text = await self.history_reader.blob_text(blob, path)
             except SourceError:
                 return False
-            if text is None or not self._readable(parse_page(path, text)):
+            if not self._readable(parse_page(path, text)):
                 return False
             found = True
         return found
