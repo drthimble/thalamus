@@ -187,11 +187,11 @@ def test_own_source_on_included_connection(tmp_path):
 def test_own_wiki_and_lightrag_sections(tmp_path):
     cfg = load(tmp_path, "[wikis.facts]\n" + WIKI.format(n="facts") + 'branch="dev"\ntoken_env="FACTS"\n'
                          "[lightrag.books]\nurl=\"http://l:1\"\ntoken_env=\"LR\"\n"
-                         '[sources.facts_wiki]\nwiki="facts"\ntrust="curated"\npurpose="F."\nmode="pr_only"\n'
+                         '[sources.facts_wiki]\nwiki="facts"\ntrust="curated"\npurpose="F."\n'
                          '[sources.stories]\nlightrag="books"\nworkspace="stories"\npurpose="S."\n')
     specs = by_name(resolve(cfg, []))
     assert specs["facts_wiki"].section == {
-        "trust": "curated", "purpose": "F.", "mode": "pr_only", "repo_url": "https://g.x/a/facts.git",
+        "trust": "curated", "purpose": "F.", "repo_url": "https://g.x/a/facts.git",
         "branch": "dev", "page_url": "https://g.x/a/facts/src/branch/dev/",
         "forge": {"type": "forgejo", "api_url": "https://g.x/api/v1/repos/a/facts"}, "token_env": "FACTS",
     }

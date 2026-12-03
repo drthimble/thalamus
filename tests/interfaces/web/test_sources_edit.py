@@ -87,7 +87,7 @@ async def test_create_connection_and_source(make_web, login, post):
     form = fold_of((await client.get("/sources")).text, "new-source-wiki")
     assert '<option value="team2"' in form and 'name="adv.pull_ttl"' in form
     source = {"new": "1", "kind": "wiki", "name": "team2_wiki", "connection": "team2", "purpose": "Team wiki."}
-    r = await post(client, "/sources/source/new", {**source, "trust": "", "enabled": "true", "mode": "read"})
+    r = await post(client, "/sources/source/new", {**source, "trust": "", "enabled": "true"})
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-team2_wiki#source-team2_wiki"
     doc = _doc(state)
     team2 = {"web_url": "https://g.x/a/team2", "forge": "forgejo"}
@@ -113,8 +113,9 @@ async def test_source_purpose_default(make_web, login, post):
     state, client, _ = await _open(make_web, login, toml=TOML + '\n[lightrag.books]\nurl = "http://rag:9621"\n')
     page = (await client.get("/sources")).text
     assert f'placeholder="{escape(CURATED_PURPOSE)}"' in fold_of(page, "new-source-wiki")  # the default trust's
+    assert 'name="mode"' not in fold_of(page, "new-source-wiki")  # no write modes: the wiki says who writes
     assert f'placeholder="{escape(LIGHTRAG_PURPOSE)}"' in fold_of(page, "new-source-lightrag")
-    base = {"connection": "w", "trust": "unverified", "enabled": "true", "mode": "read"}
+    base = {"connection": "w", "trust": "unverified", "enabled": "true"}
     r = await post(client, "/sources/source/facts_wiki", {**base, "purpose": ""})  # empty: the default
     assert r.status_code == 303 and "purpose" not in _doc(state)["sources"]["facts_wiki"]
     form = fold_of((await client.get("/sources")).text, "source-facts_wiki")
@@ -332,9 +333,9 @@ async def test_save_that_fails_reload_shows_last_error(make_web, login, post, mo
 
     builders = {"wiki": build, "hindsight": build, "lightrag": build}
     state, client, path = await _open(make_web, login, builders=builders)
-    data = {"connection": "w", "purpose": "Facts.", "trust": "", "enabled": "true", "mode": "pr_only"}
+    data = {"connection": "w", "purpose": "Facts.", "trust": "", "enabled": "true"}
     r = await post(client, "/sources/source/facts_wiki", {**data, "token_mode": "env", "token_env": "UNSET_VAR"})
-    assert r.status_code == 303 and _doc(state)["sources"]["facts_wiki"]["mode"] == "pr_only"
+    assert r.status_code == 303 and _doc(state)["sources"]["facts_wiki"]["token_env"] == "UNSET_VAR"
     assert state.live.last_error and "UNSET_VAR" in state.live.last_error
     page = (await client.get(r.headers["location"])).text
     assert "Saved, but not applied" in page and "UNSET_VAR" in page
@@ -433,7 +434,7 @@ FORM_HELP = {  # a form's tab and anchor -> the core fields that have a help lin
     ("/sources/connections", "new-connection-wikis"): ["web_url", "forge", "branch", "description"],
     ("/sources/connections", "new-connection-hindsight"): ["url"],
     ("/sources/connections", "new-connection-lightrag"): ["url"],
-    ("/sources", "new-source-wiki"): ["connection", "trust", "enabled", "mode", "purpose"],
+    ("/sources", "new-source-wiki"): ["connection", "trust", "enabled", "purpose"],
     ("/sources", "new-source-hindsight"): ["connection", "bank", "trust", "enabled", "purpose"],
     ("/sources", "new-source-lightrag"): ["connection", "workspace", "trust", "enabled", "purpose"],
     ("/sources", "source-team"): ["trust", "enabled", "purpose"],

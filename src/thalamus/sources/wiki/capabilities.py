@@ -1,5 +1,5 @@
-"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list, <name>_check, <name>_history and, with a write
-mode, <name>_propose or <name>_write. Tool texts live here."""
+"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list, <name>_check, <name>_history and, with a token,
+<name>_write. Tool texts live here."""
 
 from __future__ import annotations
 
@@ -17,7 +17,7 @@ from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.authors import page_trust
 from thalamus.sources.wiki.check import WikiCheck
-from thalamus.sources.wiki.config import WRITE_TOOLS, WikiConfig, fix_hint
+from thalamus.sources.wiki.config import WikiConfig, fix_hint
 from thalamus.sources.wiki.history import Entry, Version, WikiHistory, local_time, parse_when, spend
 from thalamus.sources.wiki.index import SectionIndex
 from thalamus.sources.wiki.page import Page, parse_page
@@ -31,7 +31,7 @@ from thalamus.sources.wiki.write import MAX_LINE, Change, WikiWriter
 SYNC_FAILED = "wiki sync failed; serving the last good state"
 HIDDEN = "{path} is not readable at your max_trust"  # a page whose trust is beyond the caller's limit
 SEARCH_ALL_LIMIT = 10  # memory_search_all (spec §11a): hits like the default of <wiki>_search
-# A first write clones; then fetch, ls-remote, push, the pull request and a fetch after a rejected push.
+# A first write clones; then fetch, push and a fetch after a rejected push, with room to spare.
 WRITE_TIMEOUT = CLONE_TIMEOUT + 6 * FETCH_TIMEOUT
 CHANGES_HELP = (
     "`changes` is applied in order; each item is one of: {op: 'put', path, content} creates or replaces a whole "
@@ -97,7 +97,7 @@ class WikiTools:
         self.check = check  # its notice joins search, read and list answers of a HEAD with errors
         self.semantic = semantic
         self.history_reader = WikiHistory(mirror, config.ignore)
-        self.writer = writer  # set exactly when the config has a write mode
+        self.writer = writer  # set exactly when the config has a token
 
     def _url(self, path: str) -> str:
         return f"{self.config.page_url.rstrip('/')}/{quote(path)}"
@@ -401,7 +401,7 @@ class WikiTools:
 
         how = "lexical (trigram, finds parts of words)" + (" and semantic, reranked" if tei else "")
         entry = f"Overview first: read the wiki's INDEX.md or README.md with {n}_read, if it has one. "
-        fix = f"Findings: {fix_hint(n, self.config.mode)}."
+        fix = f"Findings: {fix_hint(n)}."
         tools = [
             Capability(
                 f"{n}_search",
@@ -469,30 +469,21 @@ class WikiTools:
 
     def _write_capability(self) -> Capability:
         n, writer = self.name, self.writer
-        tool = f"{n}_{WRITE_TOOLS[self.config.mode]}"
-        rules = (
-            f"Read the pages first ({n}_read) and pass meta.commit of that read as `base`: the call fails if a touched "
-            "page changed since. Pages need front matter like the existing pages of the same folder (see SCHEMA.md if "
-            "present). `updated` is set to today's date on every page whose text the call changes: leave it as it is. "
-            "The wiki validator runs before anything is pushed and reports all findings in one answer. "
-            f"At most {self.config.max_changes} changes per call and {self.config.max_page_kb} KB per written page; "
-            f"the title or commit message is one line of at most {MAX_LINE} characters. "
-            "A timeout does not stop a write: it finishes in the background, so read the pages before calling again "
-            "(for a proposal, calling again opens another pull request; ask the user)."
+        text = (
+            "Write a change directly to the wiki: one commit, no review. Agents write agent pages only: a new page, or "
+            "one whose `author` starts with 'agent:'; a change to any other page (a person's, or Spine's) refuses the "
+            "whole call, and a wiki whose _meta/wiki.toml does not set agents = true refuses every write: tell the "
+            "user then. Every page the call writes gets `author: agent:<you>`. `message` is the commit message. "
+            + CHANGES_HELP
+            + f"Read the pages first ({n}_read) and pass meta.commit of that read as `base`: the call fails if a "
+            "touched page changed since. Pages need front matter like the existing pages of the same folder (see "
+            "SCHEMA.md if present). `updated` is set to today's date and `author` to you on every page whose text the "
+            "call changes: leave them as they are. The wiki validator runs before anything is pushed and reports all "
+            f"findings in one answer. At most {self.config.max_changes} changes per call and "
+            f"{self.config.max_page_kb} KB per written page; the commit message is one line of at most {MAX_LINE} "
+            "characters. A timeout does not stop a write: it finishes in the background, so read the pages before "
+            "calling again. Returns the commit."
         )
-        if self.config.mode == "pr_only":
-
-            async def propose(
-                title: str,
-                changes: Annotated[list[Change], Field(min_length=1)],
-                description: str = "",
-                base: str = "",
-            ) -> Envelope:
-                return await writer.propose(title, changes, description, base)
-
-            text = "Propose a change as a pull request for human review; nothing changes until a human merges it. "
-            text += CHANGES_HELP + rules + " Returns the pull request URL."
-            return Capability(tool, text, f"{n}:write", propose, timeout=WRITE_TIMEOUT)
 
         async def write(
             message: str,
@@ -501,6 +492,4 @@ class WikiTools:
         ) -> Envelope:
             return await writer.write(message, changes, base)
 
-        text = "Write a change directly to the wiki: one commit, no review. `message` is the commit message. "
-        text += CHANGES_HELP + rules + " Returns the commit."
-        return Capability(tool, text, f"{n}:write", write, timeout=WRITE_TIMEOUT)
+        return Capability(f"{n}_write", text, f"{n}:write", write, timeout=WRITE_TIMEOUT)

@@ -23,7 +23,7 @@ REQUIRED = "required"  # read_form's error of a required field left empty; the p
 
 # Fields the core form or the connection sets, per source kind; the rest is "Advanced".
 CORE_KEYS: dict[str, set[str]] = {
-    "wiki": {"purpose", "repo_url", "page_url", "branch", "token_env", "token_file", "trust", "mode", "forge"},
+    "wiki": {"purpose", "repo_url", "page_url", "branch", "token_env", "token_file", "trust", "forge"},
     "hindsight": {"purpose", "url", "token_env", "token_file", "trust"},
     "lightrag": {"purpose", "url", "token_env", "token_file", "workspace", "trust"},
 }

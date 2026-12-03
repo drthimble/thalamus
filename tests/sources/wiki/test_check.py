@@ -14,9 +14,9 @@ def page(title: str, body: str = "") -> str:
 BROKEN = page("Broken", "See [nothing](nope.md).\n")  # LINK error; in no README.md or INDEX.md: INDEX warning
 
 
-def make_check(remote, tmp_path, mode="read") -> WikiCheck:
+def make_check(remote, tmp_path) -> WikiCheck:
     mirror = WikiMirror("facts_wiki", remote.url, "main", tmp_path / "mirror", Git(tmp_path / "home"), 0.0)
-    return WikiCheck("facts_wiki", mirror, mode)
+    return WikiCheck("facts_wiki", mirror)
 
 
 def hold_validator(monkeypatch) -> tuple[threading.Event, threading.Event]:
@@ -34,7 +34,7 @@ def hold_validator(monkeypatch) -> tuple[threading.Event, threading.Event]:
 
 async def test_errors_give_a_notice_for_their_head_only(v2_remote, tmp_path):
     v2_remote.commit("break", {"broken.md": BROKEN})
-    check = make_check(v2_remote, tmp_path, "pr_only")
+    check = make_check(v2_remote, tmp_path)
     await check.mirror.ensure()
     result = await check.current()
     assert (result.head, result.count("error"), result.count("warning")) == (check.mirror.head, 1, 1)
@@ -42,7 +42,8 @@ async def test_errors_give_a_notice_for_their_head_only(v2_remote, tmp_path):
     assert notice.code == "wiki_issues"
     assert notice.message.startswith("1 errors and 1 warnings in this wiki")
     assert "not caused by this call" in notice.message
-    assert "facts_wiki_check" in notice.message and "facts_wiki_propose" in notice.message
+    assert "facts_wiki_check" in notice.message
+    assert "fix them with facts_wiki_write if you have it (agent pages only), otherwise tell the user" in notice.message
     assert check.notices("0" * 40) == [] and check.notices(None) == []  # an answer built from another HEAD
 
 

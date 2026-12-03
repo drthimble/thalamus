@@ -90,7 +90,7 @@ broken = "The file has an error; the last good state stays"
 [sources.list]
 none = "No {kind} sources yet."
 state_none = "none"
-help_wiki = "A wiki of Markdown pages in a Git repository: agents search and read its pages; with mode pr_only or direct_write they write too (as a proposal or directly)."
+help_wiki = "A wiki of Markdown pages in a Git repository: agents search and read its pages; with a token that may push they also write agent pages, if the wiki allows it in _meta/wiki.toml (agents = true)."
 help_hindsight = "A bank of a Hindsight server: agents recall what it holds, explore it and reflect on it."
 help_lightrag = "A workspace of a LightRAG server: agents query its knowledge graph and its documents."
 # Overrides (enabled = false) whose included source is gone: no kind.
@@ -220,9 +220,6 @@ bank = "Bank"
 bank_help = "The Hindsight memory bank the source reads, e.g. claude."
 workspace = "Workspace"
 workspace_help = "Optional: the LightRAG workspace; left empty, the server's default workspace."
-mode = "Write mode"
-mode_default = "read (default)"
-mode_help = "read: agents only read. pr_only: agents propose changes as a pull request that a person merges. direct_write: agents commit straight to the branch."
 
 [sources.edit.override]
 purpose_help = "For agents. Left empty, the included file's purpose applies (grey in the field)."

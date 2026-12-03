@@ -20,8 +20,7 @@ from thalamus.sources.wiki.write import IDENTITY
 WEB = "https://git.example/tc/facts/src/branch/main/"
 API = "https://git.example/api/v1/repos/tc/facts"
 FORGE = {"type": "forgejo", "api_url": API}
-PR_ONLY = {"mode": "pr_only", "token_env": "KP_TEST_WIKI_TOKEN"}
-DIRECT = {"mode": "direct_write", "trust": "unverified", "token_env": "KP_TEST_WIKI_TOKEN"}
+TOKEN = {"token_env": "KP_TEST_WIKI_TOKEN"}
 BROKEN = "---\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
 
 
@@ -88,37 +87,38 @@ def test_build_resolves_the_server_keys(remote, tmp_path, monkeypatch, name):
     assert "[semantic]" in str(exc.value) and f"{name}_token_env" in str(exc.value)
 
 
-@pytest.mark.parametrize(
-    ("extra", "write_tool"), [({}, None), (PR_ONLY, "facts_wiki_propose"), (DIRECT, "facts_wiki_write")]
-)
-def test_write_tools_follow_the_mode(remote, tmp_path, monkeypatch, extra, write_tool):
+@pytest.mark.parametrize("token", [None, "env", "file"])
+def test_a_token_gives_the_write_tool(remote, tmp_path, monkeypatch, token):
+    """The tool is there with a token at any trust; whether agents may write, the wiki says (_meta/wiki.toml)."""
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
+    secret = tmp_path / "facts_wiki-token"
+    secret.write_text("tok\n")
+    extra = {None: {}, "env": TOKEN, "file": {"token_file": str(secret)}}[token]
     scopes = {cap.name: cap.scope for cap in make_source(remote, tmp_path, **extra).capabilities()}
     expected = {f"facts_wiki_{verb}": "facts_wiki:read" for verb in ("search", "read", "list", "check", "history")}
-    if write_tool:
-        expected[write_tool] = "facts_wiki:write"
+    if token:
+        expected["facts_wiki_write"] = "facts_wiki:write"
     assert scopes == expected
 
 
 def test_build_gives_writes_their_own_clone(remote, tmp_path, monkeypatch):
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
-    source = make_source(remote, tmp_path, **PR_ONLY)
+    source = make_source(remote, tmp_path, **TOKEN)
     clone, data = source.writer.clone, (tmp_path / "data").absolute()
     assert (clone.directory, clone.ttl) == (data / "wikis" / "facts_wiki.write", 0.0)
     assert source.writer.mirror is source.mirror and clone.git is not source.mirror.git
     assert clone.git._env["GIT_CONFIG_VALUE_0"] == auth_header("tok")  # the source's one token
     assert (clone.git._env["GIT_AUTHOR_NAME"], clone.git._env["GIT_COMMITTER_EMAIL"]) == (IDENTITY[0], IDENTITY[1])
     assert "GIT_AUTHOR_NAME" not in source.mirror.git._env
-    assert isinstance(source.forge, ForgejoForge) and source.writer.forge is source.forge
-    assert source.forge.api_url == API
+    assert isinstance(source.forge, ForgejoForge) and source.forge.api_url == API  # for `thalamus smoke` only
     assert make_source(remote, tmp_path).writer is None and make_source(remote, tmp_path).forge is None
 
 
 def test_build_makes_a_gitlab_forge(remote, tmp_path, monkeypatch):
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
     gitlab = {"type": "gitlab", "api_url": "https://git.example/api/v4/projects/tc%2Ffacts"}
-    source = make_source(remote, tmp_path, forge=gitlab, **DIRECT)
-    assert isinstance(source.forge, GitLabForge) and source.writer.forge is source.forge
+    source = make_source(remote, tmp_path, forge=gitlab, **TOKEN)
+    assert isinstance(source.forge, GitLabForge)
 
 
 def test_build_rejects_invalid_sections(remote, tmp_path):
@@ -266,7 +266,7 @@ async def test_stop_waits_for_the_sync_in_flight(remote, tmp_path):
 
 async def test_stop_waits_for_the_write_clone_and_a_write_in_flight(remote, tmp_path, monkeypatch):
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
-    source = make_source(remote, tmp_path, **DIRECT)
+    source = make_source(remote, tmp_path, **TOKEN)
     writer = source.writer
     syncing = asyncio.create_task(writer.clone.ensure())
     await until_locked(writer.clone._lock)

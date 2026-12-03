@@ -38,11 +38,10 @@ class WikiCheck:
     """Validator results of the read mirror, one per HEAD. A run holds the mirror's lock: no sync resets the working
     tree under it, so a result belongs to exactly the HEAD it names."""
 
-    def __init__(self, name: str, mirror: WikiMirror, mode: str):
+    def __init__(self, name: str, mirror: WikiMirror):
         self.name = name
         self.mirror = mirror
-        self.mode = mode
-        self.fix = fix_hint(name, mode)
+        self.fix = fix_hint(name)
         self.result: CheckResult | None = None
         self._task: asyncio.Task | None = None
 

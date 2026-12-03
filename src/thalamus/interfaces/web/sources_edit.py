@@ -59,7 +59,6 @@ CONNECTION_FIELDS = {
     for kind, model in CONNECTION_KINDS.items()
 }
 URL_EXAMPLES = {"hindsight": "http://localhost:8888", "lightrag": "http://localhost:9621"}  # a server's usual address
-WRITE_MODES = ("pr_only", "direct_write")  # a wiki's modes beside the default "read"
 
 
 @dataclass
@@ -243,7 +242,6 @@ def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict
         "purpose": _text(section.get("purpose")),
         "trust": trust if isinstance(trust, str) else "",
         "enabled": "false" if section.get("enabled") is False else "true",
-        "mode": _text(section.get("mode")),
     }
     choices = _connection_choices(stand, kind, values["connection"])
     if not values["connection"] and choices:
@@ -262,7 +260,6 @@ def source_page(stand: Stand, name: str | None, kind: str | None = None) -> dict
         "default_trust": _model_default(kind, "trust").value,
         "default_purpose": _default_purpose(kind, values["trust"]),
         "trusts": [trust.value for trust in Trust],
-        "modes": WRITE_MODES,
         "advanced": advanced,
         "token": {**_token_state(section), "via_connection": via_connection},
         "values": {**values, **adv_values, **_token_values(section)},
@@ -508,9 +505,6 @@ def _source_values(kind: str, form: Mapping[str, str], advanced: Mapping[str, An
         values["trust"] = trust
     if form.get("enabled") == "false":
         values["enabled"] = False
-    mode = form.get("mode", "")
-    if kind == "wiki" and mode and mode != _model_default(kind, "mode"):
-        values["mode"] = mode
     return values | nest(advanced)
 
 

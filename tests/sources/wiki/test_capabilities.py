@@ -32,7 +32,7 @@ def make_tools(remote, tmp_path, semantic=None, **overrides):
             await semantic.fill(index)
         return index
 
-    return WikiTools("facts_wiki", config, mirror, refresh, WikiCheck("facts_wiki", mirror, config.mode), semantic)
+    return WikiTools("facts_wiki", config, mirror, refresh, WikiCheck("facts_wiki", mirror), semantic)
 
 
 @pytest.fixture

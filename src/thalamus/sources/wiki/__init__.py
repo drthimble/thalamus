@@ -1,4 +1,4 @@
-"""Git-backed wikis as sources: hybrid search and reads, plus write tools with a write `mode` (spec §9.6)."""
+"""Git-backed wikis as sources: hybrid search and reads, plus a write tool for agent pages with a token (spec §9.6)."""
 
 from __future__ import annotations
 
@@ -54,7 +54,7 @@ class WikiSource:
         self._started = False
         self._task: asyncio.Task | None = None
         self._warm_error: str | None = None  # why the warm-up failed, until a refresh() works
-        self.check = WikiCheck(name, mirror, config.mode)
+        self.check = WikiCheck(name, mirror)
         self._tools = WikiTools(name, config, mirror, self.refresh, self.check, semantic, writer)
 
     def capabilities(self) -> list[Capability]:
@@ -176,12 +176,11 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     semantic = None
     if tei is not None:
         semantic = Semantic(tei, EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite"))
-    forge = None  # only a write mode needs one (pr_only; smoke for direct_write)
-    if config.mode != "read" and config.forge.type in FORGES:
-        forge = FORGES[config.forge.type](config.forge.api_url, token)
-    writer = None
-    if config.mode != "read":  # writes go through a clone of their own, never the read mirror (spec §9.6)
+    forge, writer = None, None
+    if config.token_env or config.token_file:  # a token: a writer; whether agents may write, the wiki says
+        forge = FORGES[config.forge.type](config.forge.api_url, token)  # `thalamus smoke` checks the token's rights
+        # writes go through a clone of their own, never the read mirror (spec §9.6)
         clone_dir, clone_git = data / "wikis" / f"{name}.write", Git(data / "git-home", token, identity=IDENTITY)
         clone = WikiMirror(f"{name} (write)", config.repo_url, config.branch, clone_dir, clone_git, 0.0)
-        writer = WikiWriter(name, config, clone, mirror, forge)
+        writer = WikiWriter(name, config, clone, mirror)
     return WikiSource(name, config, mirror, semantic, writer, forge)

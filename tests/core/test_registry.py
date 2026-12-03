@@ -42,13 +42,20 @@ def test_build_source_from_spec(tmp_path):
         "forge": {"type": "gitlab", "api_url": "https://g.x/api/v4/projects/a%2Fb"},
     }
     source = build_source(SourceSpec("w", "wiki", section, None, "f"), app(tmp_path))
-    assert source.name == "w" and source.forge is None  # read mode: no forge object
+    assert source.name == "w" and source.forge is None and source.writer is None  # no token: reads only
 
 
-def test_pr_only_on_gitlab_builds_its_forge(tmp_path, monkeypatch):
+def test_a_token_on_gitlab_builds_its_forge(tmp_path, monkeypatch):
     monkeypatch.setenv("T", "tok")
-    spec = replace(spec_gitlab, section={**spec_gitlab.section, "mode": "pr_only", "token_env": "T"})
-    assert isinstance(build_source(spec, app(tmp_path)).forge, GitLabForge)
+    spec = replace(spec_gitlab, section={**spec_gitlab.section, "token_env": "T"})
+    source = build_source(spec, app(tmp_path))
+    assert isinstance(source.forge, GitLabForge) and source.writer is not None
+
+
+def test_a_mode_is_an_error_with_a_hint(tmp_path):
+    spec = replace(spec_gitlab, section={**spec_gitlab.section, "mode": "pr_only"})
+    with pytest.raises(ConfigError, match="removed: agents write agent pages when _meta/wiki.toml allows it"):
+        build_source(spec, app(tmp_path))
 
 
 def test_build_source_passes_the_section_and_app_to_the_kinds_builder(tmp_path):
