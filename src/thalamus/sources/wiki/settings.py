@@ -26,10 +26,10 @@ class SettingsError(ValueError):
 
 @dataclass(frozen=True)
 class WikiSettings:
-    maintainer: str
-    accepts: tuple[str, ...] = ("chats",)
-    pages: bool = True
-    agents: bool = False
+    """What thalamus reads of the settings; `maintainer` and `accepts` are only validated (Spine's)."""
+
+    pages: bool
+    agents: bool
 
 
 def _name_problem(name: object) -> str | None:
@@ -76,7 +76,7 @@ def read_settings(root: Path) -> WikiSettings:
     for key, default in (("pages", True), ("agents", False)):
         if not isinstance(data.get(key, default), bool):
             raise SettingsError(f"{key} must be true or false")
-    return WikiSettings(data["maintainer"], tuple(accepts), data.get("pages", True), data.get("agents", False))
+    return WikiSettings(data.get("pages", True), data.get("agents", False))
 
 
 def agents_allowed(root: Path) -> bool:

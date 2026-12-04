@@ -25,9 +25,9 @@ _TRUST: dict[Kind, tuple[Trust, str]] = {
 }
 
 
-def kind_of(author: object) -> Kind:
-    """The kind of a page by its `author` value; anything but a non-empty text is a human."""
-    value = author.strip() if isinstance(author, str) else ""
+def kind_of(author: str | None) -> Kind:
+    """The kind of a page by its trimmed `author` (Page.author); without one a human."""
+    value = author or ""
     if value == SPINE:
         return "topic"
     if value.startswith(f"{SPINE}:"):

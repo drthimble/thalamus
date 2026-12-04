@@ -29,7 +29,6 @@ log = logging.getLogger(__name__)
 
 NAME = "memory"  # tool memory_search_all: no source may carry this name
 TOOL = f"{NAME}_search_all"
-NEEDS_SEMANTIC = "[search_all] needs [semantic] (the common reranker)"
 MIN_QUERY = 3
 MAX_TITLE = 100  # characters of a hit's title put before each of its windows as context
 MIN_WORD = 4  # characters of a query word that counts when a long hit chooses its windows
@@ -128,8 +127,7 @@ def _blank(item: Item) -> bool:
 def _admitted(hit: _Hit) -> bool:
     """Whether the call sees the hit: its effective trust within the call's `max_trust` (CALL_MAX_TRUST) and its
     source's limit in the caller's rights (a curated wiki also holds pages of lower trust)."""
-    trust = hit.item.trust
-    return trust is not None and within_grant(hit.source, trust)
+    return within_grant(hit.source, hit.item.trust)
 
 
 def _shown(hit: _Hit, window: int, score: float | None) -> Item:

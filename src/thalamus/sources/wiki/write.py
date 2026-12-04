@@ -136,8 +136,8 @@ def _read(file: Path, where: str) -> str:
         return file.read_bytes().decode("utf-8")  # bytes: keep the line endings as they are
     except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
         raise SourceError(f"{where}: no such page") from None
-    except (OSError, UnicodeDecodeError):
-        raise SourceError(f"{where}: the page is not readable as UTF-8 text") from None
+    except OSError:  # no UTF-8 error: _owned refused such a page before
+        raise SourceError(f"{where}: the page is not readable") from None
 
 
 def _write(file: Path, text: str, where: str, max_kb: int) -> None:

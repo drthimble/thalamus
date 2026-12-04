@@ -16,13 +16,13 @@ def settings(root, text):
 
 def test_valid_settings_are_read(tmp_path):
     settings(tmp_path, 'maintainer = "tc"\naccepts = ["facts"]\npages = false\nagents = true\n')
-    assert read_settings(tmp_path) == WikiSettings("tc", ("facts",), False, True)
+    assert read_settings(tmp_path) == WikiSettings(pages=False, agents=True)
     assert settings_issue(tmp_path) is None
 
 
 def test_defaults_are_spines(tmp_path):
     settings(tmp_path, 'maintainer = "tc"\n')
-    assert read_settings(tmp_path) == WikiSettings("tc", ("chats",), True, False)
+    assert read_settings(tmp_path) == WikiSettings(pages=True, agents=False)
 
 
 @pytest.mark.parametrize(
