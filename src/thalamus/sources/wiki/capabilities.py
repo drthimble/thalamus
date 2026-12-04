@@ -170,24 +170,29 @@ class WikiTools:
     async def read(self, path: str, at: str = "") -> Envelope:
         rel = page_path(path)
         when = parse_when(at, "at") if at.strip() else None
-        spine = (await self.refresh()).spine
+        spine = (await self.refresh()).spine  # of `head`, which the history below works on
         if when is None:
-            return await self._read_current(rel, spine)
+            return await self._read_current(rel)
         head = self.mirror.head or ""
         version = await self.history_reader.resolve(head, when)
         if version.commit == head:
-            return await self._read_current(rel, spine)
+            return await self._read_current(rel)
         return await self._read_at(rel, head, version, spine)
 
-    async def _read_current(self, rel: str, spine: bool) -> Envelope:
+    async def _read_current(self, rel: str) -> Envelope:
         asked, notices = rel, []
-        file = self._file(rel)
-        if file is None:
+        if self._file(rel) is None:
             target, _ = await self._moved(rel)
             if target is None:
                 raise SourceError(f"page not found: {rel[:200]}")
             notices.append(Notice("moved", f"{rel} → {target}"))
-            rel, file = target, self._file(target)
+            rel = target
+        # The spine rule and the file of one HEAD: no await from this refresh to the read. A pull during an await
+        # above (another call's) must not pair the new file with the old settings, e.g. once `pages` turned true.
+        spine = (await self.refresh()).spine
+        file = self._file(rel)
+        if file is None:  # gone with that pull
+            raise SourceError(f"page not found: {rel[:200]}")
         try:
             page = parse_authored(rel, file.read_text(encoding="utf-8"), spine)
         except (OSError, UnicodeDecodeError):
@@ -199,9 +204,10 @@ class WikiTools:
         return self._envelope([self._item(page, page.text, _read_meta(page))], notices)
 
     async def _read_at(self, rel: str, head: str, version: Version, spine: bool) -> Envelope:
-        """The page `rel` of `head` as it was in `version`, an older commit; its author assumed by `spine`, the current
-        settings (a fixed file without `author` in an old commit counts as Spine's if `pages = true` now, whatever the
-        settings said then)."""
+        """The page `rel` of `head` as it was in `version`, an older commit; its author assumed by `spine`, the settings
+        of `head` (a fixed file without `author` in an old commit counts as Spine's if `pages = true` now, whatever the
+        settings said then). Text and rule come from git objects, never the working tree: a pull meanwhile does not
+        mix them."""
         history = self.history_reader
         commit = version.commit
         stamp = local_time(version.date)

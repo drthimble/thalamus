@@ -330,6 +330,28 @@ def max_trust(trust):
         GRANT.reset(token)
 
 
+async def test_a_read_takes_the_spine_rule_of_the_head_it_reads(remote, tmp_path, monkeypatch):
+    """Another call pulls while a read awaits (here: following a rename) and the pull turns `pages` true: the fixed
+    file is judged by the settings of the HEAD it is read at, so a client capped at curated gets no Spine INDEX.md."""
+    index = "# Index\n\n- [Ports](homelab/ports.md)\n"
+    remote.commit("no topic pages", {"_meta/wiki.toml": 'maintainer = "tc"\npages = false\n', "old-index.md": index})
+    remote.rename("old-index.md", "INDEX.md")
+    tools = make_tools(remote, tmp_path, pull_ttl="0s")
+    with max_trust(Trust.CURATED):
+        assert (await tools.read("old-index.md")).items[0].ref == "INDEX.md"  # a human's page while pages = false
+    moved = tools._moved
+
+    async def pulled_meanwhile(rel):
+        found = await moved(rel)
+        remote.commit("topic pages", {"_meta/wiki.toml": 'maintainer = "tc"\n'})
+        await tools.refresh()
+        return found
+
+    monkeypatch.setattr(tools, "_moved", pulled_meanwhile)
+    with max_trust(Trust.CURATED), pytest.raises(SourceError, match="^old-index.md is not readable at your max_trust"):
+        await tools.read("old-index.md")
+
+
 HUMAN_BED = "---\nauthor: tc\nupdated: 2026-11-04\n---\n# Hochbeet\n\n## Maße\nDas Hochbeet ist 2 m lang.\n"
 
 
