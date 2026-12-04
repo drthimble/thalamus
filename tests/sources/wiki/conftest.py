@@ -21,14 +21,14 @@ IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
 
 PAGES = {
     "_meta/wiki.toml": 'maintainer = "tc"\n',
-    "README.md": "# Facts\n\n> Last updated: 2026-01-01\n\n**Purpose:** Index.\n\n- [Ports](homelab/ports.md)\n",
+    "README.md": "---\nupdated: 2026-01-01\n---\n# Facts\n\n**Purpose:** Index.\n\n- [Ports](homelab/ports.md)\n",
     "homelab/ports.md": (
-        "# Ports used on the Mini\n\n> Last updated: 2026-09-01\n\n**Purpose:** Port registry.\n\n"
+        "---\nupdated: 2026-09-01\n---\n# Ports used on the Mini\n\n**Purpose:** Port registry.\n\n"
         "## Assigned Ports\n- **30008**: TEI embed\n- **30009**: TEI rerank\n"
     ),
     "homelab/network.md": "# Network\n\n## Reverse proxy\nnginx terminates TLS for all services.\n",
     "garden/apfelbaum-goldparmäne.md": (
-        "# Apfelbaum Goldparmäne\n\n> Last updated: 2026-06-03\n\n"
+        "---\nupdated: 2026-06-03\n---\n# Apfelbaum Goldparmäne\n\n"
         "## Facts\n- **Lage**: sonnig\n\n## Schnitt\nApfelbaum schneiden im späten Winter.\n"
     ),
     "garden/lavendel.md": (

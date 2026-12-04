@@ -38,11 +38,11 @@ tags: [garten, staude]
 """
 
 
-def test_v1_page():
+def test_page_without_front_matter():
+    """A page without front matter has no date: the old format's "> Last updated:" line is body text."""
     page = parse_page("garden/lavendel.md", V1)
     assert page.title == "Lavendel"
-    assert page.legacy_updated == "2026-06-03"
-    assert page.updated == "2026-06-03"
+    assert page.updated is None
     assert not page.has_frontmatter
     assert page.frontmatter == {}
     assert (page.author, page.kind, page.status, page.tags) == (None, "human", "stable", [])
@@ -90,8 +90,7 @@ def test_link_in_a_code_span_does_not_count():
 
 
 def test_placeholder_date_is_not_an_update():
-    page = parse_page("homelab/host.md", "# Host\n\n> Last updated: YYYY-MM-DD\n")
-    assert page.legacy_updated == "YYYY-MM-DD"
+    page = parse_page("homelab/host.md", "---\nupdated: YYYY-MM-DD\n---\n# Host\n")
     assert page.updated is None
 
 

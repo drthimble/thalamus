@@ -51,7 +51,6 @@ INLINE_CODE = re.compile(r"(?<!\\)`[^`]*`")  # an escaped backtick (\`) opens no
 _LINK = re.compile(r"\[((?:[^\]\\]|\\.){0,300})\]\(\s*<?([^)\s>]{1,500})>?(?:\s+\"[^\"]*\")?\s*\)")
 # "- **Key**: Value", optionally as a task item ("- [ ] **Key**: Value", as Spine writes facts in chat files)
 _FACT = re.compile(r"\s*[-*]\s+(?:\[[ xX]\]\s+)?\*\*(.+?)\*\*\s*:?\s*(.*)$")
-_LEGACY_UPDATED = re.compile(r">\s*Last updated:\s*(\S+)", re.IGNORECASE)
 _UPDATED = re.compile(r"updated[ \t]*:")  # the top-level front matter key, not a nested one
 _AUTHOR = re.compile(r"author[ \t]*:")
 _ANY_AUTHOR = re.compile(r"\s*author\s*:")  # also indented: Spine reads every `key: value` line, the last wins
@@ -93,13 +92,12 @@ class Page:
     sections: list[Section] = field(default_factory=list)
     facts: dict[str, str] = field(default_factory=dict)  # "- **Key**: Value" (or "- [ ] **Key**: …"), first wins
     links: list[Link] = field(default_factory=list)
-    legacy_updated: str | None = None  # value of a v1 "> Last updated: ..." line, as written
     assumed_author: str | None = None  # the author by the page's path where its head names none (pages.assume_author)
 
     @property
     def updated(self) -> str | None:
-        """ISO date from front matter, else from the v1 line; None if missing or a placeholder."""
-        value = self.frontmatter.get("updated", self.legacy_updated)
+        """ISO date from front matter; None if missing or a placeholder."""
+        value = self.frontmatter.get("updated")
         return value if isinstance(value, str) and DATE.fullmatch(value) else None
 
     @property
@@ -230,7 +228,6 @@ def parse_page(path: str, text: str) -> Page:
     sections: list[Section] = []
     facts: dict[str, str] = {}
     links: list[Link] = []
-    legacy = None
     current_heading, current_line, current_lines = "", body_line, []
     in_code = False
 
@@ -258,8 +255,6 @@ def parse_page(path: str, text: str) -> Page:
                 continue
             if level == 1:
                 continue  # the title is not section text
-        if legacy is None and (match := _LEGACY_UPDATED.match(line)):
-            legacy = match.group(1)
         if (fact := _FACT.match(line)) and fact.group(1).strip().rstrip(":"):
             facts.setdefault(fact.group(1).strip().rstrip(":").strip(), fact.group(2).strip())
         for match in _LINK.finditer(INLINE_CODE.sub("", line)):
@@ -281,5 +276,4 @@ def parse_page(path: str, text: str) -> Page:
         sections=sections,
         facts=facts,
         links=links,
-        legacy_updated=legacy,
     )

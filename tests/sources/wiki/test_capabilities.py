@@ -50,7 +50,7 @@ async def test_search_returns_one_item_per_page(tools):
     assert item.title == "Apfelbaum Goldparmäne"
     assert item.url == WEB + "garden/apfelbaum-goldparm%C3%A4ne.md"
     assert (item.meta["updated"], item.meta["commit"]) == ("2026-06-03", tools.mirror.head[:10])
-    assert "author" not in item.meta and "status" not in item.meta  # v1 page: no front matter
+    assert "author" not in item.meta and "status" not in item.meta  # no author or status in its front matter
     assert (env.source, env.trust, env.stale, env.warnings) == ("facts_wiki", Trust.CURATED, False, [])
     assert env.as_of == tools.mirror.last_sync
 
@@ -109,7 +109,7 @@ async def test_page_links_on_gitlab(remote, tmp_path):
     assert item.url == gitlab + "garden/apfelbaum-goldparm%C3%A4ne.md"
 
 
-async def test_read_v1_page_and_absolute_path(tools):
+async def test_read_page_by_absolute_path(tools):
     item = (await tools.read("/garden/apfelbaum-goldparmäne.md")).items[0]
     assert item.ref == "garden/apfelbaum-goldparmäne.md"
     assert item.meta["updated"] == "2026-06-03"
@@ -215,7 +215,7 @@ async def test_list_pages(tools):
     ]
     garden = (await tools.list_pages("/garden/")).items
     assert [(i.ref, i.title, i.meta, i.content) for i in garden] == [
-        ("garden/apfelbaum-goldparmäne.md", "Apfelbaum Goldparmäne", {"updated": "2026-06-03"}, ""),  # v1 date line
+        ("garden/apfelbaum-goldparmäne.md", "Apfelbaum Goldparmäne", {"updated": "2026-06-03"}, ""),
         ("garden/lavendel.md", "Lavendel", {"author": "tc", "updated": "2026-06-03"}, ""),
     ]
     drafts = (await tools.list_pages("drafts/")).items

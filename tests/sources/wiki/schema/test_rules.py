@@ -255,8 +255,10 @@ def test_fresh_follows_stale_after_else_max_age_days(tmp_path):
     assert fresh(r, "updated: 2025-01-01\nstale_after: 730\n") == []
     assert fresh(r, "updated: 1900-01-01\nstale_after: never\n") == []
     assert fresh(r, "updated: 2024-01-01\nstale_after: 0\n") == [("FRESH", "info")]  # invalid: max_age_days (FM)
-    assert not overdue(page("homelab/h.md", "# H\n> Last updated: YYYY-MM-DD\n"), SCHEMA, TODAY)
-    assert overdue(page("homelab/h.md", "# H\n> Last updated: 2024-01-01\n"), SCHEMA, TODAY)
+    assert not overdue(page("homelab/h.md", "---\nupdated: YYYY-MM-DD\n---\n# H\n"), SCHEMA, TODAY)
+    assert overdue(page("homelab/h.md", "---\nupdated: 2024-01-01\n---\n# H\n"), SCHEMA, TODAY)
+    # The old format's line is no date any more.
+    assert not overdue(page("homelab/h.md", "# H\n> Last updated: 2024-01-01\n"), SCHEMA, TODAY)
     assert not overdue(page("homelab/h.md", "---\nupdated: 2024-13-01\n---\n# H\n"), SCHEMA, TODAY)
 
 
