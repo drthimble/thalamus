@@ -7,6 +7,7 @@ from fastmcp.utilities.tests import asgi_client
 from fakes import FakeForge, app, serve
 from thalamus.core.config import ConfigError
 from thalamus.core.drift import HasContract
+from thalamus.core.envelope import Trust
 from thalamus.core.registry import build_source
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import Searchable
@@ -157,6 +158,19 @@ async def test_entry_page_prefers_index(remote, tmp_path):
     remote.commit("add the index", {"INDEX.md": "# All pages\n\n- [Lavendel](garden/lavendel.md)\n"})
     await source.refresh()
     assert source.entry_page == "INDEX.md"
+
+
+@pytest.mark.parametrize("pages", [True, False])
+async def test_entry_trust_follows_the_author_of_the_entry_page(remote, tmp_path, pages):
+    """Spine's INDEX.md (no author, `pages = true`) is read as selected, before and after the index is loaded."""
+    settings = f'maintainer = "tc"\npages = {str(pages).lower()}\n'
+    remote.commit("index", {"INDEX.md": "# All pages\n", "_meta/wiki.toml": settings})
+    first = make_source(remote, tmp_path)
+    await first.refresh()
+    expected = Trust.SELECTED if pages else Trust.CURATED
+    assert (first.entry_page, first.entry_trust) == ("INDEX.md", expected)
+    second = make_source(remote, tmp_path)  # the clone on disk, no index yet
+    assert (second.entry_page, second.entry_trust) == ("INDEX.md", expected)
 
 
 async def test_entry_page_from_the_clone_before_the_index_is_loaded(remote, tmp_path):

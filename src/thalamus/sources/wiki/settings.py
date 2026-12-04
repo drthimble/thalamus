@@ -12,6 +12,8 @@ from thalamus.sources.wiki.schema import Issue
 
 SETTINGS_FILE = "_meta/wiki.toml"
 KEYS = {"maintainer", "accepts", "pages", "agents"}
+# Who fixes missing or invalid settings: thalamus cannot, and an agent's write is refused without valid ones.
+SETTINGS_FIX = "the maintainer adds it (Spine: spine wiki init/settings; a wiki without a Spine sink: by hand)"
 ACCEPTS = {"chats", "facts"}
 
 
@@ -51,7 +53,7 @@ def read_settings(root: Path) -> WikiSettings:
     if file.parent.is_symlink() or file.is_symlink():
         raise SettingsError("is a symlink")
     if not file.is_file():
-        raise SettingsError("missing; every wiki needs one with a maintainer (spine wiki init writes it)")
+        raise SettingsError("missing; every wiki needs one with a maintainer")
     try:
         data = tomllib.loads(file.read_bytes().decode("utf-8"))
     except OSError:
@@ -96,12 +98,5 @@ def settings_issue(root: Path) -> Issue | None:
     try:
         read_settings(root)
     except SettingsError as exc:
-        return Issue(
-            "SETTINGS",
-            "error",
-            SETTINGS_FILE,
-            1,
-            str(exc),
-            "the wiki's maintainer sets it up in Spine (spine wiki init / spine wiki settings)",
-        )
+        return Issue("SETTINGS", "error", SETTINGS_FILE, 1, str(exc), SETTINGS_FIX)
     return None

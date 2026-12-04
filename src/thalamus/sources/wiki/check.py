@@ -74,6 +74,7 @@ class WikiCheck:
 
     def _check(self, root: Path, head: str) -> CheckResult:
         """Runs in a worker thread under the mirror lock."""
+        extra: list[Issue] = []
         try:
             issue = settings_issue(root)
             extra = [issue] if issue else []
@@ -81,9 +82,9 @@ class WikiCheck:
             if not schema.exists() and not schema.is_symlink():
                 return CheckResult(head, extra, schema=False)
             return CheckResult(head, [*validate_repo(root), *extra])
-        except ValidateError as exc:
+        except ValidateError as exc:  # the pages are not checked; the settings finding still counts
             reason = without_root(str(exc), root)
-            return CheckResult(head, problem=f"{reason} (only a human may change {SCHEMA_FILE})")
+            return CheckResult(head, extra, problem=f"{reason} (only a human may change {SCHEMA_FILE})")
         except Exception as exc:  # a bug must not end in a notice-free wiki or a retry on every call
             log.error("%s: wiki check failed: %s", self.name, type(exc).__name__, exc_info=exc_info(exc))
             return CheckResult(head, problem="unexpected error, see the server log")
@@ -93,15 +94,20 @@ class WikiCheck:
         result = self.result
         if head is None or result is None or result.head != head:
             return []  # no result for this HEAD yet: rather no notice than a stale one
-        if result.problem:
-            return [Notice("wiki_issues", f"the wiki check could not run: {result.problem}; not caused by this call")]
         errors = result.count("error")
+        # without valid settings no agent writes, so the write hint would be wrong
+        fix = "tell the user" if any(issue.code == "SETTINGS" for issue in result.issues) else self.fix
+        if result.problem:
+            also = f"; also {errors} errors: list them with {self.name}_check, {fix}" if errors else ""
+            return [
+                Notice("wiki_issues", f"the wiki check could not run: {result.problem}{also}; not caused by this call")
+            ]
         if not errors:
             return []
         return [
             Notice(
                 "wiki_issues",
                 f"{errors} errors and {result.count('warning')} warnings in this wiki (background check, not caused "
-                f"by this call): list them with {self.name}_check; {self.fix}",
+                f"by this call): list them with {self.name}_check; {fix}",
             )
         ]

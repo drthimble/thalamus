@@ -160,6 +160,36 @@ def test_agents_never_touch_a_page_no_agent_wrote(tree, text, change):
     assert snapshot(tree) == before  # the whole change set is refused: not even notes.md is written
 
 
+FIXED = {
+    "put-new-index": put("INDEX.md", NOTES),
+    "put-new-year": put("chats/2027/README.md", NOTES),
+    "edit-readme": edit("README.md", "Wiki", "Notes"),
+    "delete-readme": delete("README.md"),
+    "move-onto-schema": move("homelab/host.md", "SCHEMA.md"),
+}
+
+
+@pytest.mark.parametrize("change", FIXED.values(), ids=FIXED.keys())
+def test_spines_fixed_files_are_closed_in_a_wiki_with_topic_pages(tree, change):
+    """With `pages = true` the sink rewrites INDEX.md, README.md, SCHEMA.md and chats/<year>/README.md: agents may not
+    write them, also where they do not exist yet or carry an agent's author."""
+    (tree / "_meta" / "wiki.toml").write_text('maintainer = "tc"\nagents = true\n')  # pages defaults to true
+    before = snapshot(tree)
+    with pytest.raises(SourceError) as exc:
+        apply_changes(tree, [put("homelab/notes.md", NOTES), change], [], max_kb=1, client="laptop")
+    rel = change.to or change.path
+    assert str(exc.value) == (
+        f"changes[1] ({change.op} {change.path}): {rel} is one of Spine's fixed files in this wiki (pages = true): "
+        "Spine rewrites it on every run, agents never write it; nothing was written"
+    )
+    assert snapshot(tree) == before
+
+
+def test_without_topic_pages_the_fixed_names_are_ordinary_pages(tree):
+    apply_changes(tree, [put("INDEX.md", NOTES), edit("README.md", "Wiki", "Notes")], [], max_kb=1, client="laptop")
+    assert "agent:laptop" in (tree / "INDEX.md").read_text() and "# Notes" in (tree / "README.md").read_text()
+
+
 SIGNED_AS = {
     "second-author-line": "---\nauthor: agent:laptop\nauthor: Tom\nupdated: 2026-10-01\n---\n# Mine\n",
     "broken-yaml": "---\nupdated: 2026-10-01\ntags: [unclosed\n---\n# Mine\n",  # reads as a human's page

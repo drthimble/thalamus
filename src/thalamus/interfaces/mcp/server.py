@@ -204,6 +204,8 @@ WIKI_PAGES = (
     "Wiki pages carry their own trust by the `author` line of their front matter, never above the wiki's: a person's "
     "name, or none, gets the wiki's trust (curated unless it says 'at most'); `spine` (topic page) selected; "
     "`spine:<name>` (chat file) conversational; `agent:<client>` (agent page, no review) and drafts unverified. "
+    "`spine` topic pages rank person > `spine:<name>` chat > agent and list disagreements under "
+    "Contradictions/Widersprüche; ✓ = verbatim quote of a person's page. "
     "Results show a page's trust where it is lower than the wiki's."
 )
 
@@ -240,7 +242,7 @@ def _guide(live: Live, principal: Principal | None) -> str | None:
     grant = resolve_rights(principal.bundles, stand.info)
     if not grant.read:
         return None
-    return build_instructions(stand.purposes(grant.read), stand.search_all, stand.routes(grant.read))
+    return build_instructions(stand.purposes(grant.read), stand.search_all, stand.routes(grant.read, grant.limits))
 
 
 def _instructions(live: Live) -> str:

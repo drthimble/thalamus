@@ -89,7 +89,7 @@ broken = "Datei fehlerhaft, der letzte gute Stand bleibt"
 [sources.list]
 none = "Noch keine {kind}-Quellen."
 state_none = "keine"
-help_wiki = "Ein Wiki aus Markdown-Seiten in einem Git-Repository: Agenten suchen und lesen seine Seiten; mit einem Token mit Schreibrecht schreiben sie auch Agenten-Seiten, wenn die Wiki es in _meta/wiki.toml erlaubt (agents = true)."
+help_wiki = "Ein Wiki aus Markdown-Seiten in einem Git-Repository: Agenten suchen und lesen seine Seiten; mit einem Token mit Schreibrecht schreiben sie auch Agenten-Seiten, wenn die Wiki es in _meta/wiki.toml erlaubt (gültiger maintainer und agents = true)."
 help_hindsight = "Eine Bank eines Hindsight-Servers: Agenten rufen das Gespeicherte ab (recall), erkunden es (explore) und denken darüber nach (reflect)."
 help_lightrag = "Ein Arbeitsbereich eines LightRAG-Servers: Agenten fragen seinen Wissensgraphen und seine Dokumente."
 # Overrides (enabled = false), deren eingebundene Quelle es nicht mehr gibt: ohne Art.

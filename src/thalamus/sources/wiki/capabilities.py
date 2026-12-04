@@ -124,8 +124,9 @@ class WikiTools:
         )
 
     def _parse(self, path: str, text: str) -> Page:
-        """A page read outside the index, its author assumed as the index does (by the wiki's current settings, also
-        for an older version)."""
+        """A page read outside the index, its author assumed as the index does: by the wiki's current settings, also
+        for an older version (a fixed file without `author` in an old commit counts as Spine's if `pages = true` now,
+        whatever the settings said then)."""
         return assume_author(parse_page(path, text), spine_files(self.mirror.directory))
 
     def _readable(self, page: Page) -> bool:
@@ -198,7 +199,7 @@ class WikiTools:
             raise SourceError(f"page not readable: {rel}") from None
         if not self._readable(page):
             raise SourceError(HIDDEN.format(path=asked))
-        meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts}
+        meta = {**_scalars(page.frontmatter), "author": page.author, "updated": page.updated, "facts": page.facts}
         notices += self.check.notices(self.mirror.head)
         return self._envelope([self._item(page, page.text, meta)], notices)  # with front matter: as an edit sees it
 
@@ -224,7 +225,7 @@ class WikiTools:
         if text is None:  # name_at saw a page there
             raise SourceError(f"page not readable: {name}")
         page = self._parse(name, text)
-        if not self._readable(page):  # judged as it was then, like the item's trust
+        if not self._readable(page):  # by its `author` then, a fixed file without one by today's settings (_parse)
             raise SourceError(HIDDEN.format(path=rel))
         notices = [Notice("moved", f"{rel} → {name} (at {commit[:10]})")] if name != rel else []
         if gone and target is None:
@@ -235,7 +236,8 @@ class WikiTools:
             state = f"the current page is at {target} and {verdict}" if target else f"the current page {verdict}"
         what = f"version of {stamp} (commit {commit[:10]}), not the current page; {state}"
         notices.append(Notice("historical", what))
-        meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts, "version_date": stamp}
+        meta = {**_scalars(page.frontmatter), "author": page.author, "updated": page.updated, "facts": page.facts}
+        meta["version_date"] = stamp
         return self._envelope([self._item(page, page.text, meta, commit, url=False)], notices)
 
     async def _moved(self, rel: str) -> tuple[str | None, str | None]:
@@ -381,8 +383,9 @@ class WikiTools:
         if result is None:  # refresh() has raised already if there is no HEAD
             raise SourceError(f"{self.name} is unavailable (no successful sync yet)")
         head = result.head[:10]
-        if result.problem:
-            raise SourceError(f"the wiki check could not run: {result.problem}")
+        if result.problem:  # with the findings that did not need the schema (SETTINGS)
+            lines = [f"the wiki check could not run: {result.problem}", *issue_lines(result.issues, bullet="- ")]
+            raise SourceError("\n".join(lines))
         if not result.schema and not result.issues:
             content = f"This wiki has no {SCHEMA_FILE}: there is nothing to check."
             return self._envelope([Item(ref=head, title="Wiki check", content=content, meta={"commit": head})])
@@ -458,7 +461,8 @@ class WikiTools:
             ),
             Capability(
                 f"{n}_check",
-                "Check the whole wiki with its validator against its wiki-schema.toml: all errors, warnings and hints "
+                "Check the whole wiki with its validator against its wiki-schema.toml, and its _meta/wiki.toml "
+                "(SETTINGS): all errors, warnings and hints "
                 f"at the current commit, errors first, at most {MAX_REPORT} findings, then '… and N more'. "
                 f"While the wiki has errors, answers of {n}_search, {n}_read and {n}_list carry the warning "
                 f"'wiki_issues'. {fix}",
@@ -493,7 +497,7 @@ class WikiTools:
             "Write directly to the wiki: one commit per call, no review. Agents write agent pages only: create new "
             "pages, or change, move and delete pages whose `author` starts with 'agent:'; touching any other page (a "
             "person's, or Spine's) refuses the whole call, and so does every call while the wiki's _meta/wiki.toml "
-            "does not set agents = true: tell the user then. On every page whose text a put or edit changes, `author` "
+            "lacks a valid maintainer or agents = true: tell the user then. On every page whose text a put or edit changes, `author` "
             "becomes agent:<you> and `updated` today: leave both as they are. "
             + CHANGES_HELP
             + f"Read the pages first ({n}_read) and pass that read's meta.commit as `base`: the call fails if a touched "

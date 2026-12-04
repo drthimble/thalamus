@@ -311,6 +311,7 @@ async def test_spine_files_are_spines_in_a_wiki_with_topic_pages(remote, tmp_pat
     assert {ref: listed[ref] for ref in expected} == expected
     for ref, trust in expected.items():
         assert ((item := (await tools.read(ref)).items[0]).trust, item.trust_reason) == trust
+    assert (await tools.read("INDEX.md")).items[0].meta.get("author") == ("spine" if pages else None)  # as list shows
     assert [i.ref for i in (await tools.list_pages("", author="spine")).items] == (["INDEX.md"] if pages else [])
     assert [i.ref for i in (await tools.list_pages("", author="tcgoellnitz")).items] == ["README.md"]
     with max_trust(Trust.CURATED):
@@ -545,6 +546,15 @@ async def test_check_without_a_usable_schema(v2_remote, tmp_path):
     v2_remote.commit("drop the schema")
     item = (await make_tools(v2_remote, tmp_path / "none").report()).items[0]
     assert "nothing to check" in item.content
+
+
+async def test_check_with_an_invalid_schema_still_reports_missing_settings(v2_remote, tmp_path):
+    v2_remote.commit("break both", {"wiki-schema.toml": "base = 2\n"}, delete=["_meta/wiki.toml"])
+    with pytest.raises(SourceError) as exc:
+        await make_tools(v2_remote, tmp_path).report()
+    lines = str(exc.value).splitlines()  # the schema's reason may take several lines
+    assert lines[0].startswith("the wiki check could not run: wiki-schema.toml: ")
+    assert lines[-1].startswith("- error SETTINGS _meta/wiki.toml:1: _meta/wiki.toml: missing")
 
 
 async def test_check_without_schema_still_reports_missing_settings(v2_remote, tmp_path):

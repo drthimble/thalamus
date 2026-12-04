@@ -54,7 +54,9 @@ def test_invalid_settings_are_refused(tmp_path, text, message):
     issue = settings_issue(tmp_path)
     assert (issue.code, issue.severity, issue.path, issue.line) == ("SETTINGS", "error", "_meta/wiki.toml", 1)
     assert issue.message == str(exc.value)
-    assert issue.fix == "the wiki's maintainer sets it up in Spine (spine wiki init / spine wiki settings)"
+    assert issue.fix == (
+        "the maintainer adds it (Spine: spine wiki init/settings; a wiki without a Spine sink: by hand)"
+    )
 
 
 def test_a_missing_file_is_an_error(tmp_path):

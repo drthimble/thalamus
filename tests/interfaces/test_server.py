@@ -281,6 +281,9 @@ def test_instructions_trust_per_page_only_for_wikis():
     assert "- bank (trust: conversational): B." in text
     assert "- x (trust: selected): X." in text
     assert text.splitlines()[2] == WIKI_PAGES  # the page model once, beside the ladder
+    # rank and conflicts reach every wiki, also one with its own purpose (no PAGE_AUTHORS)
+    assert "rank person > `spine:<name>` chat > agent" in WIKI_PAGES
+    assert "Contradictions/Widersprüche" in WIKI_PAGES and "✓ = verbatim quote of a person's page" in WIKI_PAGES
 
 
 def test_instructions_show_the_cap_of_a_wiki_below_curated():

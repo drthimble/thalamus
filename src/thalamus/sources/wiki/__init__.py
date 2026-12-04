@@ -9,16 +9,18 @@ from typing import Any
 
 from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, optional_secret, parse_section
-from thalamus.core.envelope import Envelope
+from thalamus.core.envelope import Envelope, Trust, worst
 from thalamus.core.privacy import detail
 from thalamus.core.semantic import semantic_client
 from thalamus.core.source import SmokeResult, SourceError, SourceStatus, cancel, describe, elapsed_ms
 from thalamus.forges import FORGES, Forge
+from thalamus.sources.wiki.authors import page_trust
 from thalamus.sources.wiki.capabilities import WikiTools
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.index import SectionIndex
-from thalamus.sources.wiki.pages import is_ignored, load_pages
+from thalamus.sources.wiki.page import Page, parse_page
+from thalamus.sources.wiki.pages import assume_author, is_ignored, load_pages, spine_files
 from thalamus.sources.wiki.repo import Git, WikiMirror
 from thalamus.sources.wiki.search import hybrid_search
 from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
@@ -66,10 +68,30 @@ class WikiSource:
         """The page an agent starts with (the instructions' suggested order): INDEX.md at the wiki's root, else
         README.md there, as of the last loaded index; before that, as of the clone on disk (an earlier run's), so a
         client that connects during the warm-up gets it too. None without either."""
+        page = self._entry()
+        return None if page is None else page.path
+
+    @property
+    def entry_trust(self) -> Trust | None:
+        """The trust `entry_page` is read with (the wiki's, downgraded by the page's author): a client whose max_trust
+        is below it gets no hint to read it. None without an entry page."""
+        page = self._entry()
+        return None if page is None else worst(self.trust, page_trust(page).get("trust", self.trust))
+
+    def _entry(self) -> Page | None:
         if self._index is not None:
-            return next((name for name in ENTRY_PAGES if name in self._index.pages), None)
-        on_disk = (n for n in ENTRY_PAGES if not is_ignored(n, self.config.ignore))
-        return next((n for n in on_disk if (self.mirror.directory / n).is_file()), None)
+            return next((self._index.pages[name] for name in ENTRY_PAGES if name in self._index.pages), None)
+        root = self.mirror.directory
+        for name in ENTRY_PAGES:
+            file = root / name
+            if is_ignored(name, self.config.ignore) or not file.is_file():
+                continue
+            try:
+                text = file.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                text = ""  # its author unknown: a human's, as everywhere
+            return assume_author(parse_page(name, text), spine_files(root))
+        return None
 
     async def search_hits(self, query: str) -> Envelope:
         return await self._tools.search_hits(query)

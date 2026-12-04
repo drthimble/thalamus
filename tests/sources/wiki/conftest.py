@@ -194,7 +194,8 @@ def v2_remote(tmp_path, _v2_template) -> Remote:
     return _copy_remote(_v2_template, tmp_path)
 
 
-AGENTS_ALLOWED = 'maintainer = "tc"\nagents = true\n'  # _meta/wiki.toml of a wiki agents may write
+# _meta/wiki.toml of a wiki agents may write; no Spine sink, so no topic pages and README.md is no fixed file of Spine's
+AGENTS_ALLOWED = 'maintainer = "tc"\npages = false\nagents = true\n'
 
 
 def agent_page(title: str, body: str = "", author: str = "agent:seed") -> str:

@@ -20,7 +20,7 @@ agents to write; tried against github.com, 2026-11-29: check, push).
 | Facade tool | Returns |
 |---|---|
 | `<name>_search(query, limit=10)` | one hit per page: path, title, snippet of the best section, URL, `author`/`status`/`updated`/`section`, commit |
-| `<name>_read(path, at="")` | the whole file including its front matter, scalar front matter fields, `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`). `at` (a date `YYYY-MM-DD` or a commit id) reads the page as it was then: no URL, `meta.version_date`, warning `historical` (the current page differs, is the same, or no longer exists at this path) |
+| `<name>_read(path, at="")` | the whole file including its front matter, scalar front matter fields, `author` (an assumed one too), `facts` (structured content only), `updated`, commit, URL; follows renames (`moved`). `at` (a date `YYYY-MM-DD` or a commit id) reads the page as it was then: no URL, `meta.version_date`, warning `historical` (the current page differs, is the same, or no longer exists at this path) |
 | `<name>_list(prefix="", author="")` | path, title and `author`, `updated`, `status`, `sources`, `description` of every page (sorted); `author` keeps only pages of exactly this author, or of all authors starting with it when it ends with `:` (`spine:`, `agent:`) |
 | `<name>_check()` | the validator findings of the whole wiki at the current commit: errors, warnings, hints, errors first, at most 50 (then "… and N more"; see "Wiki check") |
 | `<name>_history(path="", text="", since="", until="", limit=10)` | the changes of a page (`path`) or the commits that added or removed a text (`text`, optionally only on `path`), newest first: per entry commit, title, date, author, `Client`, pages, merged commits and the changed lines; see "History" |
@@ -29,10 +29,16 @@ agents to write; tried against github.com, 2026-11-29: check, push).
 Every wiki needs `_meta/wiki.toml` (`settings.py`, owned by Spine) with a valid `maintainer` (not empty, no
 surrounding whitespace, no `:`, not `spine`, no control characters); `accepts`, `pages` (default true) and `agents`
 (default false) are optional, unknown keys are errors. Without a valid file `<name>_check` reports the error
-`SETTINGS` and no agent writes. With `pages = true` Spine's fixed files count as `spine`'s without an `author`: the
-root `README.md`, `INDEX.md` and `SCHEMA.md`, and `chats/<year>/README.md`. Spine's topic pages (`author: spine`)
-sit in free folders, found by their front matter, not by path; on conflict their "Contradictions" section lists what
-the sources say, ranked person > chat > agent, and ✓ marks a quote that stands verbatim on a person's page.
+`SETTINGS` (fix: the maintainer adds it, with `spine wiki init`/`settings`, or by hand in a wiki without a Spine
+sink) and no agent writes. With `pages = true` Spine's fixed files count as `spine`'s without an `author`: the
+root `README.md`, `INDEX.md` and `SCHEMA.md`, and `chats/<year>/README.md`; agents may not write these paths there,
+not even to create one (the next sink run would overwrite it). Fail-open: while the file is invalid, also when a
+newer Spine adds a key this version does not know, the fixed files fall back to the wiki's trust like any page
+without `author`, until the file is one this version reads again. Each read judges by the settings of the current commit, an
+old version (`at`) too. Spine's topic pages (`author: spine`)
+sit in free folders, found by their front matter, not by path; on conflict their "Contradictions" ("Widersprüche"
+in the German pack) section lists what the sources say, ranked person > chat > agent, and ✓ marks a quote that
+stands verbatim on a person's page.
 
 A page's trust follows its `author` (front matter, one line, trimmed, case-sensitive): a name (a person) keeps the
 wiki's trust; `spine` (a topic page) is `selected` (`trust_reason: "topic page by spine"`), `spine:<name>` (a chat
@@ -204,9 +210,11 @@ last run.
 
 - Notice `wiki_issues` on search, read and list answers whose HEAD has validator errors: "<E> errors and <W>
   warnings in this wiki (background check, not caused by this call): list them with <name>_check; fix them with
-  <name>_write if you have it (agent pages only), otherwise tell the user". Warnings and hints alone give none.
+  <name>_write if you have it (agent pages only), otherwise tell the user"; with a `SETTINGS` error it ends "…; tell
+  the user" (no agent writes then). Warnings and hints alone give none.
 - An invalid `wiki-schema.toml` gives the notice "the wiki check could not run: … (only a human may change
-  wiki-schema.toml); not caused by this call", without server paths. Any other exception is logged with its
+  wiki-schema.toml); not caused by this call", without server paths; a `SETTINGS` error found before it stays
+  ("…; also 1 errors: list them with <name>_check, tell the user; …", and in `<name>_check`'s refusal). Any other exception is logged with its
   traceback and reported as "unexpected error, see the server log", with no new run until the next HEAD. Without
   `wiki-schema.toml` the wiki is not checked and gets no notice.
 - The write clone never feeds the check: after a write the read mirror is due at once, and the next read starts the
@@ -219,7 +227,8 @@ last run.
 
 `write.py` (V1 spec §9.6). A source with a token (its own or its connection's) has a `WikiWriter` and the tool
 `<name>_write`, offered to those with the source in `write`; whether agents may write at all, the wiki says
-(`settings.agents_allowed`: valid `_meta/wiki.toml` with a maintainer and `agents = true`; a missing, invalid or symlinked file, or none of `agents`, counts as no, `settings.why_not` says why).
+(`settings.agents_allowed`: valid `_meta/wiki.toml` with a maintainer and `agents = true`; a missing, invalid or
+symlinked file, or one without `agents = true`, counts as no, `settings.why_not` says why).
 Agents write agent pages only: they create pages and change, move or delete pages whose `author` starts with
 `agent:` (`authors.kind_of`). The writer works in its own clone `$THALAMUS_DATA_DIR/wikis/<name>.write` (a second
 `WikiMirror` with TTL 0 and a `Git` runner whose commits are by `Thalamus`), one write at a time per wiki
@@ -238,7 +247,9 @@ Agents write agent pages only: they create pages and change, move or delete page
 3. With `base`: refuse if a touched path (`path`, `to`) differs between `base` and `origin/<branch>`.
 4. `apply_changes`: first, before anything is written, every existing page a change finds (a `put` onto it, `edit`,
    `delete`, either end of a `move`) must be an agent page; a page that cannot be read counts as a human's. One
-   that is not refuses the whole call ("… is not an agent page (a <kind> page) …; nothing was written"). Then, in
+   that is not refuses the whole call ("… is not an agent page (a <kind> page) …; nothing was written"); so does
+   any path of Spine's fixed files in a wiki with `pages = true`, existing or not ("… is one of Spine's fixed files
+   in this wiki (pages = true) …"). Then, in
    order, it refuses paths not in normalized form, ignored paths (source `ignore` plus `wiki-schema.toml`
    `ignore`), symlinks on the way and pages written by `put`/`edit` above `max_page_kb` (a `move` or `delete` of a
    larger page is fine). `edit` needs `old` exactly once; overlapping matches count (`aa` in `aaa` is ambiguous).

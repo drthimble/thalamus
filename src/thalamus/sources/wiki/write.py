@@ -23,7 +23,7 @@ from thalamus.core.source import SourceError
 from thalamus.sources.wiki.authors import kind_of
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.page import author_lines, parse_page, with_author, with_updated
-from thalamus.sources.wiki.pages import has_hidden_characters, is_ignored, page_path
+from thalamus.sources.wiki.pages import SPINE_FILES, has_hidden_characters, is_ignored, page_path, spine_files
 from thalamus.sources.wiki.repo import COMMIT_ID, GitError, WikiMirror, literal
 from thalamus.sources.wiki.schema import (
     SCHEMA_FILE,
@@ -169,11 +169,18 @@ def apply_changes(
     anything is written, every page a change finds (put onto it, edit, delete, either end of a move) must be an agent
     page. Then every page whose text a put or edit changed gets `author: agent:<client>` and `updated: <today>`: last,
     so an edit may still quote the old lines; each must then read as an agent page, else SourceError before any of
-    them is stamped."""
+    them is stamped. In a wiki with `pages = true` Spine's fixed files are Spine's whether they exist or not: the
+    next sink run would overwrite them."""
+    spine = spine_files(root)
     for i, change in enumerate(changes):
         where = f"changes[{i}] ({change.op} {change.path[:200]})"
         for rel in filter(None, (change.path, change.to)):
             file = _target(root, rel, ignore, where)
+            if spine and SPINE_FILES.fullmatch(rel):
+                raise SourceError(
+                    f"{where}: {rel} is one of Spine's fixed files in this wiki (pages = true): Spine rewrites it on "
+                    "every run, agents never write it; nothing was written"
+                )
             if file.is_file():
                 _owned(file, rel, where)
     before: dict[str, bytes | None] = {}  # each page put or edited, by its current path: its bytes before this call

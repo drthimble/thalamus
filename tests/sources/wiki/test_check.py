@@ -140,6 +140,19 @@ async def test_a_wiki_without_settings_lists_a_settings_error(v2_remote, tmp_pat
     assert [i.code for i in result.issues if i.severity == "error"] == ["SETTINGS"]
     [notice] = check.notices(check.mirror.head)
     assert notice.message.startswith("1 errors and")
+    assert notice.message.endswith("list them with facts_wiki_check; tell the user")  # no agent writes without it
+    assert "facts_wiki_write" not in notice.message
+
+
+async def test_an_invalid_schema_keeps_the_settings_error(v2_remote, tmp_path):
+    v2_remote.commit("break both", {"wiki-schema.toml": "base = 2\n"}, delete=["_meta/wiki.toml"])
+    check = make_check(v2_remote, tmp_path)
+    await check.mirror.ensure()
+    result = await check.current()
+    assert result.problem and [i.code for i in result.issues] == ["SETTINGS"]
+    [notice] = check.notices(check.mirror.head)
+    assert notice.message.startswith("the wiki check could not run: wiki-schema.toml: ")
+    assert "; also 1 errors: list them with facts_wiki_check, tell the user; not caused by this call" in notice.message
 
 
 async def test_a_wiki_without_schema_and_settings_still_lists_the_error(v2_remote, tmp_path):

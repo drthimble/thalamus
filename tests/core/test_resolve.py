@@ -38,9 +38,12 @@ def test_purpose_templates_verbatim():
         "{description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
     )
     assert "a person's are reviewed and win on conflict" in PAGE_AUTHORS
-    assert "Contradictions" in PAGE_AUTHORS and "person > chat > agent" in PAGE_AUTHORS
+    assert "person > chat > agent" in PAGE_AUTHORS and "`spine:<name>` chat files" in PAGE_AUTHORS
+    assert "dated by their newest source" in PAGE_AUTHORS and "(drafts: never fill gaps)" in PAGE_AUTHORS
     assert "`stale_after`" in STALE_AFTER and "a year" not in WIKI_PURPOSE
-    assert len(PAGE_AUTHORS + " " + STALE_AFTER) <= 320  # it heads every tool description of every such wiki
+    # It heads every tool description of every such wiki. 360, not 320 (ruling P20's escape): the rank must fit beside
+    # chat files, the meaning of `updated` and "drafts:" that a 320 cut lost; the section names live in WIKI_PAGES.
+    assert len(PAGE_AUTHORS + " " + STALE_AFTER) <= 360
     assert HINDSIGHT_PURPOSE == (
         "Hindsight memory bank {bank}, filled by Spine from the user's AI chats: past decisions, "
         "discussions, experience. Experience, not current truth: cross-check hard facts on a person's pages in a "

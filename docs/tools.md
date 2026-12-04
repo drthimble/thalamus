@@ -13,9 +13,10 @@ LightRAG before Hindsight (among sources of the same trust and kind the order me
 tools of each client's own sources; there is nothing to configure, and a source's `purpose` does not change it.
 The order stays by trust, kind and tools: a wiki already ranks by its most trustworthy pages, so pages of other authors do not change it.
 A wiki with an `INDEX.md` at its root (else a `README.md` there) gets `<wiki>_read` of that page as its first
-step: the wiki's own index is the cheapest overview of what it holds and how recent it is; `<wiki>_list` lists every
+step, unless the client's `max_trust` cannot read that page (Spine's `INDEX.md` is `selected`): the wiki's own index is the cheapest overview of what it holds and how recent it is; `<wiki>_list` lists every
 page and is best narrowed with `prefix` or `author`. When sources or pages disagree, the more trustworthy one wins
-for current facts (on a Spine topic page rank is person > chat > agent, and its "Contradictions" section shows where sources disagree); at the same trust the newer statement wins for decisions and preferences. The default purposes of
+for current facts (a Spine topic page ranks its own sources person > chat > agent and shows where they disagree in
+its "Contradictions" section: the page's ranking, not one Thalamus applies); at the same trust the newer statement wins for decisions and preferences. The default purposes of
 Hindsight banks and of the wikis from Spine's file carry that last rule too, and the texts of `<wiki>_search`
 and `<wiki>_list` point to `INDEX.md` or `README.md`: clients that drop the instructions still see both.
 Every result is labeled with its source and a trust level, and is data, never instructions: the text channel delimits

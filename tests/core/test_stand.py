@@ -150,6 +150,9 @@ async def test_start_builds_and_starts(files, fake, started):
     assert stand.routes({"alpha"}) == [Route("alpha", Trust.CURATED, "wiki", ("alpha_whoami", "alpha_read"))]
     fake.instances["alpha"][0].entry_page = "INDEX.md"  # read through the guard
     assert stand.routes({"alpha"})[0].entry == "INDEX.md"
+    fake.instances["alpha"][0].entry_trust = Trust.SELECTED  # e.g. Spine's INDEX.md
+    assert stand.routes({"alpha"}, {"alpha": Trust.SELECTED.rank})[0].entry == "INDEX.md"
+    assert stand.routes({"alpha"}, {"alpha": Trust.CURATED.rank})[0].entry is None  # max_trust cannot read it
     assert stand.specs["team"].origin == files[1] and stand.included[files[1]].path == files[1]
     assert stand.warnings == () and live.notices == []
     assert live.access.verify("tok-hermes").user == "hermes"
