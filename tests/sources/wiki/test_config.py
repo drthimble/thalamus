@@ -50,12 +50,6 @@ def test_a_token_is_all_a_writer_needs():
     assert WikiConfig(**{**BASE, "forge": GITLAB}, **TOKEN, trust="conversational").forge.type == "gitlab"
 
 
-@pytest.mark.parametrize("mode", ["read", "pr_only", "direct_write"])
-def test_mode_is_removed(mode):
-    with pytest.raises(ValidationError, match="mode: removed: agents write agent pages when _meta/wiki.toml allows it"):
-        WikiConfig(**BASE, **TOKEN, mode=mode)
-
-
 def test_forge_is_required():
     with pytest.raises(ValidationError, match="forge"):
         WikiConfig(**{key: value for key, value in BASE.items() if key != "forge"})

@@ -182,8 +182,7 @@ outside the clone or the network. Heading anchors are checked the way the forge 
 "forgejo"` (default), `"gitlab"` or `"github"` (each forge's rule: its class's `slug`). A page's kind follows its
 `author` (`human`, `chat`, `topic`, `agent`, see the top); `[kinds.<kind>]` adds a front matter schema (`frontmatter`,
 combined with `[frontmatter]`) and `skip_rules`, issue codes not reported for pages of that kind (an unknown code is a
-schema error; index pages have no kind; Spine's schema skips `FRESH` for chat files). A `types` table (the old page
-types) is refused: kinds and templates replaced them. A human page with `template: <name>` is checked against
+schema error; index pages have no kind; Spine's schema skips `FRESH` for chat files). A human page with `template: <name>` is checked against
 `_templates/<name>.md`: its `##` headings are required sections (`SECTION`), its `- **Key**:` lines expected keys
 (`KEYS`); a template that does not exist (exact spelling) is the error `TEMPLATE`. `FRESH` (a hint) marks a page
 whose `updated` is more than its `stale_after` days old (whole days of at least 1, or `never`); without it

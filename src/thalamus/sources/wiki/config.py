@@ -81,13 +81,6 @@ class WikiConfig(StrictModel):
 
     @model_validator(mode="before")
     @classmethod
-    def _no_mode(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "mode" in data:  # the write modes before the page model
-            raise ValueError("mode: removed: agents write agent pages when _meta/wiki.toml allows it")
-        return data
-
-    @model_validator(mode="before")
-    @classmethod
     def _purpose_by_trust(cls, data: Any) -> Any:
         if not isinstance(data, dict) or "purpose" in data:
             return data

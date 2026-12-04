@@ -52,9 +52,9 @@ def test_a_token_on_gitlab_builds_its_forge(tmp_path, monkeypatch):
     assert isinstance(source.forge, GitLabForge) and source.writer is not None
 
 
-def test_a_mode_is_an_error_with_a_hint(tmp_path):
+def test_an_unknown_key_of_a_wiki_is_an_error(tmp_path):
     spec = replace(spec_gitlab, section={**spec_gitlab.section, "mode": "pr_only"})
-    with pytest.raises(ConfigError, match="removed: agents write agent pages when _meta/wiki.toml allows it"):
+    with pytest.raises(ConfigError, match=r"unknown key\(s\): mode; valid: "):
         build_source(spec, app(tmp_path))
 
 

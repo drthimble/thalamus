@@ -528,10 +528,10 @@ async def test_no_writes_without_a_valid_schema(writer, agent_remote, broken):
 async def test_a_schema_changed_by_a_pull_counts_for_the_next_write(writer, agent_remote):
     await write(writer, put("homelab/notes.md", NOTES))
     agent_remote.git("pull", "--quiet", "--ff-only", "origin", "main")
-    schema = at(agent_remote, "main", "wiki-schema.toml") + '[types.fact]\npaths = ["**"]\n'
-    agent_remote.commit("old page types", {"wiki-schema.toml": schema})  # the writer loads the schema per write
+    schema = at(agent_remote, "main", "wiki-schema.toml") + "bogus = 1\n"
+    agent_remote.commit("break the schema", {"wiki-schema.toml": schema})  # the writer loads the schema per write
     before = refs(agent_remote)
-    with pytest.raises(SourceError, match=r"page types were replaced by \[kinds\.\*\]"):
+    with pytest.raises(SourceError, match="bogus"):
         await write(writer, edit("homelab/notes.md", "2 TB", "4 TB"))
     assert refs(agent_remote) == before
     assert "2 TB" in at(agent_remote, "main", "homelab/notes.md")

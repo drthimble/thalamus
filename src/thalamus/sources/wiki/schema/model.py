@@ -8,7 +8,7 @@ from typing import Any, Literal
 
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import SchemaError
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, field_validator
 
 from thalamus.core.config import StrictModel
 from thalamus.forges import ForgeName
@@ -45,18 +45,6 @@ class WikiSchema(StrictModel):
     frontmatter: dict[str, Any] = {}  # JSON Schema (Draft 2020-12) for every page
     kinds: dict[Kind, KindRule] = {}
     anchors: ForgeName = "forgejo"  # how the forge builds heading anchors (LINK)
-
-    @model_validator(mode="before")
-    @classmethod
-    def _no_removed_keys(cls, data: Any) -> Any:
-        if isinstance(data, dict) and "types" in data:
-            raise ValueError("page types were replaced by [kinds.*] and _templates/; rewrite wiki-schema.toml")
-        if isinstance(data, dict) and "managed_by" in data:
-            raise ValueError(
-                "managed_by was removed (who maintains the wiki is `maintainer` in _meta/wiki.toml); rewrite "
-                "wiki-schema.toml"
-            )
-        return data
 
     def kind_rule(self, kind: Kind) -> KindRule | None:
         return self.kinds.get(kind)
