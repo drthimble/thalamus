@@ -137,7 +137,8 @@ def check_template(page: Page, repo: Repo) -> list[Issue]:
     return [Issue("TEMPLATE", "error", page.path, 1, message, fix)]
 
 
-INDEX_NAMES = ("README.md", "INDEX.md")  # INDEX.md: the full index of Spine wikis next to a short README.md
+# INDEX.md: the full index of Spine wikis next to a short README.md; in this order the wiki's entry page (WikiSource)
+INDEX_NAMES = ("INDEX.md", "README.md")
 
 
 def is_index(path: str) -> bool:

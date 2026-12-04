@@ -18,6 +18,15 @@ PAGE_AUTHORS = (
     "> agent) and `spine:<name>` chat files are Spine's summaries, dated by their newest source; `agent:<client>` "
     "pages and drafts are unreviewed (drafts: never fill gaps)."
 )
+# The page model, once in the instructions when the principal may read a wiki (sources/wiki/authors.py).
+WIKI_PAGES = (
+    "Wiki pages carry their own trust by the `author` line of their front matter, never above the wiki's: a person's "
+    "name, or none, gets the wiki's trust (curated unless it says 'at most'); `spine` (topic page) selected; "
+    "`spine:<name>` (chat file) conversational; `agent:<client>` (agent page, no review) and drafts unverified. "
+    "`spine` topic pages rank person > `spine:<name>` chat > agent and list disagreements under "
+    "Contradictions/Widersprüche; ✓ = verbatim quote of a person's page. "
+    "Results show a page's trust where it is lower than the wiki's."
+)
 # When a page may be outdated (the wiki check's FRESH): `stale_after` in its front matter, else max_age_days.
 STALE_AFTER = "Past its `stale_after` days (default 365) a page may be outdated: say so."
 # The trust of a wiki in the instructions: its pages carry their own, by author; the wiki's trust only caps them.

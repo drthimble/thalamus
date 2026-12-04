@@ -46,11 +46,8 @@ class WikiSchema(StrictModel):
     kinds: dict[Kind, KindRule] = {}
     anchors: ForgeName = "forgejo"  # how the forge builds heading anchors (LINK)
 
-    def kind_rule(self, kind: Kind) -> KindRule | None:
-        return self.kinds.get(kind)
-
     def frontmatter_schema(self, kind: Kind) -> dict[str, Any]:
-        rule = self.kind_rule(kind)
+        rule = self.kinds.get(kind)
         if rule and rule.frontmatter:
             return {"allOf": [self.frontmatter, rule.frontmatter]}
         return self.frontmatter

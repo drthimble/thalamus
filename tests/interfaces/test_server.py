@@ -12,13 +12,13 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Envelope, Item, Trust
 from thalamus.core.observability import CallLog
+from thalamus.core.routing import WIKI_PAGES
 from thalamus.core.search_all import SearchAll, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
 from thalamus.core.stand import Live
 from thalamus.interfaces.mcp.server import (
     MAX_LOGGED_CHARS,
-    WIKI_PAGES,
     _shorten,
     build_instructions,
     build_server,

@@ -33,7 +33,7 @@ from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Trust
 from thalamus.core.observability import CallLog
 from thalamus.core.privacy import exc_info, log_queries
-from thalamus.core.routing import Route, routing_text, trust_label
+from thalamus.core.routing import WIKI_PAGES, Route, routing_text, trust_label
 from thalamus.core.search_all import NAME, TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
 from thalamus.core.stand import Live, Stand
@@ -197,17 +197,6 @@ def _log_job(log: CallLog, live: Live, job: Job) -> None:
         entry.update(_answered(task.result()))
     entry["ms"] = int((job.finished - job.started) * 1000)
     _write(log, entry)
-
-
-# The page model, once, when the principal may read a wiki (sources/wiki/authors.py).
-WIKI_PAGES = (
-    "Wiki pages carry their own trust by the `author` line of their front matter, never above the wiki's: a person's "
-    "name, or none, gets the wiki's trust (curated unless it says 'at most'); `spine` (topic page) selected; "
-    "`spine:<name>` (chat file) conversational; `agent:<client>` (agent page, no review) and drafts unverified. "
-    "`spine` topic pages rank person > `spine:<name>` chat > agent and list disagreements under "
-    "Contradictions/Widersprüche; ✓ = verbatim quote of a person's page. "
-    "Results show a page's trust where it is lower than the wiki's."
-)
 
 
 def build_instructions(

@@ -4,7 +4,7 @@ from datetime import date
 import pytest
 
 from thalamus.sources.wiki.page import parse_page
-from thalamus.sources.wiki.pages import load_pages
+from thalamus.sources.wiki.pages import load_pages, spine_files
 from thalamus.sources.wiki.schema.model import WikiSchema
 from thalamus.sources.wiki.schema.rules import (
     PAGE_RULES,
@@ -71,7 +71,7 @@ def repo(tmp_path, files=None, renames=None, indexed=()):
         (tmp_path / path).write_text(text, encoding="utf-8")
     paths = {p.relative_to(tmp_path).as_posix() for p in tmp_path.rglob("*")}
     templates = {name: load_template(tmp_path, name) for name in ("recipe", "plant", "Plant", "nope")}
-    return Repo(SCHEMA, load_pages(tmp_path, []), paths, renames or {}, set(indexed), templates, TODAY)
+    return Repo(SCHEMA, load_pages(tmp_path, [], spine_files(tmp_path)), paths, renames or {}, set(indexed), templates, TODAY)
 
 
 def codes(issues):

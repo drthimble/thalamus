@@ -58,12 +58,12 @@ class Stand:
         """(name, trust, purpose, kind) of the sources in `readable`, in source order: the instructions' source list.
         `kind` is the source kind of its spec ("wiki", ...); None if unknown."""
         return [
-            (name, source.trust, source.purpose, spec.kind if (spec := self.specs.get(name)) is not None else None)
+            (name, source.trust, source.purpose, self._kind(name))
             for name, source in self.sources.items()
             if name in readable
         ]
 
-    def routes(self, readable: Collection[str], limits: Mapping[str, int] | None = None) -> list[Route]:
+    def routes(self, readable: Collection[str], limits: Mapping[str, int]) -> list[Route]:
         """The sources in `readable` for the instructions' suggested order (core/routing.py), in source order: trust,
         kind from the spec, the names of their read tools and their entry page (`entry_page`, wikis only; left out
         where its `entry_trust` is beyond the reader's limit in `limits`, Grant.limits)."""
@@ -71,13 +71,18 @@ class Stand:
             Route(
                 name,
                 source.trust,
-                spec.kind if (spec := self.specs.get(name)) is not None else None,
+                self._kind(name),
                 tuple(cap.name for cap in source.capabilities() if cap.scope == f"{name}:read"),
-                _entry(name, source, limits or {}),
+                _entry(name, source, limits),
             )
             for name, source in self.sources.items()
             if name in readable
         ]
+
+    def _kind(self, name: str) -> str | None:
+        """The source kind of its spec ("wiki", ...); None if unknown."""
+        spec = self.specs.get(name)
+        return None if spec is None else spec.kind
 
 
 def _entry(name: str, source: Source, limits: Mapping[str, int]) -> str | None:

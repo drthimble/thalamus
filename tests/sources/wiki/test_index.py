@@ -15,7 +15,7 @@ PAGES = {
 
 
 def build(pages):
-    return SectionIndex({path: parse_page(path, text) for path, text in pages.items()})
+    return SectionIndex({path: parse_page(path, text) for path, text in pages.items()}, spine=False)
 
 
 @pytest.fixture

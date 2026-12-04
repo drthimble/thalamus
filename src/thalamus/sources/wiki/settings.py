@@ -8,12 +8,8 @@ import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 
-from thalamus.sources.wiki.schema import Issue
-
 SETTINGS_FILE = "_meta/wiki.toml"
 KEYS = {"maintainer", "accepts", "pages", "agents"}
-# Who fixes missing or invalid settings: thalamus cannot, and an agent's write is refused without valid ones.
-SETTINGS_FIX = "the maintainer adds it (Spine: spine wiki init/settings; a wiki without a Spine sink: by hand)"
 ACCEPTS = {"chats", "facts"}
 
 
@@ -79,11 +75,6 @@ def read_settings(root: Path) -> WikiSettings:
     return WikiSettings(data.get("pages", True), data.get("agents", False))
 
 
-def agents_allowed(root: Path) -> bool:
-    """Whether the wiki below root lets agents write: valid settings with `agents = true`."""
-    return why_not(root) is None
-
-
 def why_not(root: Path) -> str | None:
     """Why agents may not write in the wiki below root, else None."""
     try:
@@ -91,12 +82,3 @@ def why_not(root: Path) -> str | None:
     except SettingsError as exc:
         return str(exc)
     return None if settings.agents else f"{SETTINGS_FILE}: agents is not true"
-
-
-def settings_issue(root: Path) -> Issue | None:
-    """The check finding for missing or invalid settings, else None."""
-    try:
-        read_settings(root)
-    except SettingsError as exc:
-        return Issue("SETTINGS", "error", SETTINGS_FILE, 1, str(exc), SETTINGS_FIX)
-    return None

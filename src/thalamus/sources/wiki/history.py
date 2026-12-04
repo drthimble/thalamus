@@ -60,9 +60,9 @@ _CAPITALS = {"ß": "ẞ"}  # a capital that is not `upper()` (ß.upper() is "SS"
 
 
 def _case_forms(char: str) -> list[str]:
-    """The forms a character of a search text matches in: an ASCII character itself (git's `-i` and re.ASCII fold its
-    case), another its one-letter lower and upper case, itself (titlecase ǅ) and a capital of its own (ß, ẞ), never an
-    ASCII letter (dotless ı stays ı)."""
+    """The forms a character of a search text matches in: an ASCII character itself (git's `-i` and re.ASCII fold
+    its case), another its one-letter lower and upper case, itself (titlecase ǅ) and a capital of its own (ß, ẞ),
+    never an ASCII letter (dotless ı stays ı)."""
     if char.isascii():
         return [char]
     forms = (char.lower(), char.upper(), char, _CAPITALS.get(char, ""))

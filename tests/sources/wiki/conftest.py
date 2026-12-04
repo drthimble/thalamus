@@ -351,7 +351,7 @@ def utc_tz():
 @pytest.fixture
 def index() -> SectionIndex:
     """SectionIndex over PAGES (without the template), no git involved."""
-    return SectionIndex({p: parse_page(p, t) for p, t in PAGES.items() if not p.startswith("_")})
+    return SectionIndex({p: parse_page(p, t) for p, t in PAGES.items() if not p.startswith("_")}, spine=False)
 
 
 @pytest.fixture

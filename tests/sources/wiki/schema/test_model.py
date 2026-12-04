@@ -41,10 +41,8 @@ def test_load_schema_reads_all_parts(tmp_path):
     assert schema.kinds["topic"].skip_rules == []
 
 
-def test_kind_rule_and_frontmatter_per_kind(tmp_path):
+def test_frontmatter_per_kind(tmp_path):
     schema = load_schema(write(tmp_path, SCHEMA))
-    assert schema.kind_rule("chat") is schema.kinds["chat"]
-    assert schema.kind_rule("human") is None
     assert schema.frontmatter_schema("human") == schema.frontmatter
     assert schema.frontmatter_schema("agent") == schema.frontmatter
     assert schema.frontmatter_schema("topic") == {"allOf": [schema.frontmatter, {"required": ["author", "title"]}]}

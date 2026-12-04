@@ -226,8 +226,8 @@ last run.
 
 `write.py` (V1 spec §9.6). A source with a token (its own or its connection's) has a `WikiWriter` and the tool
 `<name>_write`, offered to those with the source in `write`; whether agents may write at all, the wiki says
-(`settings.agents_allowed`: valid `_meta/wiki.toml` with a maintainer and `agents = true`; a missing, invalid or
-symlinked file, or one without `agents = true`, counts as no, `settings.why_not` says why).
+(`settings.why_not` is None: valid `_meta/wiki.toml` with a maintainer and `agents = true`; a missing, invalid or
+symlinked file, or one without `agents = true`, counts as no, and `why_not` says why).
 Agents write agent pages only: they create pages and change, move or delete pages whose `author` starts with
 `agent:` (`authors.kind_of`). The writer works in its own clone `$THALAMUS_DATA_DIR/wikis/<name>.write` (a second
 `WikiMirror` with TTL 0 and a `Git` runner whose commits are by `Thalamus`), one write at a time per wiki

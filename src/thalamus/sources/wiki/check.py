@@ -19,9 +19,20 @@ from thalamus.sources.wiki.schema import (
     validate_repo,
     without_root,
 )
-from thalamus.sources.wiki.settings import settings_issue
+from thalamus.sources.wiki.settings import SETTINGS_FILE, SettingsError, read_settings
 
 log = logging.getLogger(__name__)
+# Who fixes missing or invalid settings: thalamus cannot, and an agent's write is refused without valid ones.
+SETTINGS_FIX = "the maintainer adds it (Spine: spine wiki init/settings; a wiki without a Spine sink: by hand)"
+
+
+def settings_issue(root: Path) -> Issue | None:
+    """The check finding for missing or invalid settings, else None."""
+    try:
+        read_settings(root)
+    except SettingsError as exc:
+        return Issue("SETTINGS", "error", SETTINGS_FILE, 1, str(exc), SETTINGS_FIX)
+    return None
 
 
 @dataclass(frozen=True)

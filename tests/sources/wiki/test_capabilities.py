@@ -14,7 +14,7 @@ from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.index import SectionIndex
 from thalamus.sources.wiki.page import parse_page
-from thalamus.sources.wiki.pages import load_pages
+from thalamus.sources.wiki.pages import load_pages, spine_files
 from thalamus.sources.wiki.repo import Git, WikiMirror
 
 WEB = "https://git.example/tc/facts/src/branch/main/"
@@ -29,7 +29,8 @@ def make_tools(remote, tmp_path, semantic=None, **overrides):
 
     async def refresh():  # what WikiSource.refresh does, minus caching and the background fill
         await mirror.ensure()
-        index = SectionIndex(load_pages(mirror.directory, config.ignore))
+        spine = spine_files(mirror.directory)
+        index = SectionIndex(load_pages(mirror.directory, config.ignore, spine), spine)
         if semantic is not None:
             semantic.use(index)
             await semantic.fill(index)
@@ -321,7 +322,7 @@ async def test_spine_files_are_spines_in_a_wiki_with_topic_pages(remote, tmp_pat
 @contextmanager
 def max_trust(trust):
     """Calls as a client that may read facts_wiki up to `trust`."""
-    token = GRANT.set(Grant(frozenset({"facts_wiki"}), frozenset(), frozenset(), {"facts_wiki": trust.rank}))
+    token = GRANT.set(Grant(frozenset(), frozenset(), {"facts_wiki": trust.rank}))
     try:
         yield
     finally:
@@ -413,7 +414,7 @@ async def test_search_all_max_trust_reaches_the_wiki_before_its_cut(
     urls = {"embed_url": "http://tei/v1/embeddings", "rerank_url": "http://rerank/v1/rerank"}
     tei = TeiClient(SemanticConfig(**urls), transport=httpx2.MockTransport(fake_tei.handler))
     search_all = SearchAll(SearchAllConfig(purpose="All."), [Searchable(tools)], tei)
-    token = GRANT.set(Grant(frozenset({"facts_wiki"}), frozenset(), frozenset(), {}))
+    token = GRANT.set(Grant(frozenset(), frozenset(), {"facts_wiki": len(Trust)}))
     try:
         result = await search_all.search(query, max_trust=Trust.CURATED.rank)
     finally:
@@ -426,7 +427,7 @@ async def test_search_all_max_trust_reaches_the_wiki_before_its_cut(
 async def test_history_of_a_limited_client_looks_up_each_blob_once(authored, remote, monkeypatch):
     """`_readable_then` reads the text of the blob it found, without a second `git ls-tree` per version."""
     human = remote.commit("a human page", {"garden/hochbeet.md": HUMAN_BED})
-    await authored.refresh()
+    index = await authored.refresh()
     reader = authored.history_reader
     looked_up = []
     blob_id = reader.blob_id
@@ -437,7 +438,7 @@ async def test_history_of_a_limited_client_looks_up_each_blob_once(authored, rem
 
     monkeypatch.setattr(reader, "blob_id", counted)
     with max_trust(Trust.CURATED):
-        assert await authored._readable_then(human, "garden/hochbeet.md")
+        assert await authored._readable_then(human, "garden/hochbeet.md", index.spine)
     assert looked_up == [human, f"{human}^"]  # the page in the commit, none in its parent
 
 

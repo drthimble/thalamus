@@ -9,7 +9,7 @@ import hmac
 import secrets
 from collections.abc import Iterable, Mapping
 from contextvars import ContextVar
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Protocol
 
 from thalamus.core.config import ALL, ClientConfig, coded_error
@@ -50,12 +50,16 @@ class Grant:
     """Rights resolved against the current sources: the source names a request may read and write, and the names
     in the rights that match no (writable) source: a warning, never an error; they work again once the source is
     back. `limits`: per readable source the highest trust rank its items may have (the most generous bundle that
-    makes it readable; a source without one is not limited)."""
+    makes it readable)."""
 
-    read: frozenset[str]
     write: frozenset[str]
     unknown: frozenset[str]
-    limits: Mapping[str, int] = field(default_factory=dict)
+    limits: Mapping[str, int]
+
+    @property
+    def read(self) -> frozenset[str]:
+        """The readable sources: those with a limit."""
+        return frozenset(self.limits)
 
 
 # Name of the user whose tool call is running. The interface sets it; sources may read it (write tools name
@@ -92,7 +96,7 @@ def resolve_rights(bundles: Iterable[Rights], sources: Mapping[str, SourceInfo])
                 limits[name] = len(Trust)
             else:
                 unknown.add(name)
-    return Grant(frozenset(limits), frozenset(write), frozenset(unknown), limits)
+    return Grant(frozenset(write), frozenset(unknown), limits)
 
 
 def within_grant(source: str, trust: Trust) -> bool:

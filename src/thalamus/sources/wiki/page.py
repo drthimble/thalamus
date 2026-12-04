@@ -92,7 +92,7 @@ class Page:
     sections: list[Section] = field(default_factory=list)
     facts: dict[str, str] = field(default_factory=dict)  # "- **Key**: Value" (or "- [ ] **Key**: …"), first wins
     links: list[Link] = field(default_factory=list)
-    assumed_author: str | None = None  # the author by the page's path where its head names none (pages.assume_author)
+    assumed_author: str | None = None  # the author by the page's path where its head names none (pages.parse_authored)
 
     @property
     def updated(self) -> str | None:
@@ -142,12 +142,10 @@ def _text(value: Any) -> str | None:
 def _split_frontmatter(text: str) -> tuple[str | None, str, int]:
     """(front matter source or None, body, 1-based body start line)."""
     lines = text.split("\n")
-    if not lines or lines[0].rstrip() != "---":
+    close = _close(lines)
+    if close is None:  # also without a closing marker: the file has no front matter
         return None, text, 1
-    for i in range(1, len(lines)):
-        if lines[i].rstrip() in ("---", "..."):
-            return "\n".join(lines[1:i]), "\n".join(lines[i + 1 :]), i + 2
-    return None, text, 1  # no closing marker: treat the file as having no front matter
+    return "\n".join(lines[1:close]), "\n".join(lines[close + 1 :]), close + 2
 
 
 def _close(lines: list[str]) -> int | None:

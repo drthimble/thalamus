@@ -12,6 +12,7 @@ from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.authors import SPINE
 from thalamus.sources.wiki.page import Page, parse_page
+from thalamus.sources.wiki.settings import SettingsError, read_settings
 
 log = logging.getLogger(__name__)
 
@@ -49,26 +50,24 @@ def is_ignored(path: str, ignore: list[str]) -> bool:
 def spine_files(root: Path) -> bool:
     """Whether Spine's fixed files count as Spine's in the wiki below root: its `_meta/wiki.toml` is valid and says
     `pages = true`."""
-    from thalamus.sources.wiki.settings import SettingsError, read_settings  # here: settings -> schema -> pages
-
     try:
         return read_settings(root).pages
     except SettingsError:
         return False
 
 
-def assume_author(page: Page, spine: bool) -> Page:
-    """`page` with the assumed author `spine` if `spine` (see spine_files), its path is one of SPINE_FILES and its head
-    names no author; else `page` as it is."""
-    if spine and page.author is None and SPINE_FILES.fullmatch(page.path):
+def parse_authored(path: str, text: str, spine: bool) -> Page:
+    """The page parsed, with the assumed author `spine` if `spine` (spine_files of its wiki), its path is one of
+    SPINE_FILES and its head names no author."""
+    page = parse_page(path, text)
+    if spine and page.author is None and SPINE_FILES.fullmatch(path):
         return replace(page, assumed_author=SPINE)
     return page
 
 
-def load_pages(root: Path, ignore: list[str]) -> dict[str, Page]:
-    """Every `*.md` below root (no .git, no symlinks, no ignored globs), parsed, keyed by path; Spine's fixed files
-    without an author are Spine's where the wiki has topic pages (assume_author)."""
-    spine = spine_files(root)
+def load_pages(root: Path, ignore: list[str], spine: bool) -> dict[str, Page]:
+    """Every `*.md` below root (no .git, no symlinks, no ignored globs), parsed, keyed by path; `spine`: spine_files
+    of root (parse_authored)."""
     pages: dict[str, Page] = {}
     for file in sorted(root.rglob("*.md")):
         rel = file.relative_to(root).as_posix()
@@ -79,5 +78,5 @@ def load_pages(root: Path, ignore: list[str]) -> dict[str, Page]:
         except (OSError, UnicodeDecodeError) as exc:
             log.warning("skipping an unreadable page: %s: %s", type(exc).__name__, detail(f"{rel}: {exc}"))
             continue
-        pages[rel] = assume_author(parse_page(rel, text), spine)
+        pages[rel] = parse_authored(rel, text, spine)
     return pages

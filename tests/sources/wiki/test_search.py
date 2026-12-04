@@ -66,7 +66,7 @@ async def test_lexical_candidates_are_the_best_section_per_page(make_semantic, f
         "b.md": "# B\n\n## Lage\nDer Hang ist sonnig, " + "und sonst sehr lang beschrieben " * 20 + "\n",
         **{f"z{k:02d}.md": f"# Z{k}\n\n## Teil\nanderes Thema {k}\n" for k in range(20)},
     }
-    index = SectionIndex({path: parse_page(path, text) for path, text in pages.items()})
+    index = SectionIndex({path: parse_page(path, text) for path, text in pages.items()}, spine=False)
     semantic = await filled(make_semantic, index, rerank_candidates=4)
     hits, _ = await hybrid_search("sonnig", 10, index, semantic)
     assert "b.md" in paths(hits)

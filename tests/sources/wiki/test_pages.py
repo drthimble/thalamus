@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-from thalamus.sources.wiki.pages import is_ignored, load_pages
+from thalamus.sources.wiki.pages import is_ignored, load_pages, spine_files
 
 DEFAULT_IGNORE = ["**/_*", "**/_*/**"]
 
@@ -40,7 +40,7 @@ def test_load_pages_skips_git_symlinks_ignored_and_undecodable(remote):
     elsewhere.mkdir()
     (elsewhere / "x.md").write_text("# x\n")
     (remote.work / "linked").symlink_to(elsewhere, target_is_directory=True)
-    pages = load_pages(remote.work, DEFAULT_IGNORE)
+    pages = load_pages(remote.work, DEFAULT_IGNORE, spine_files(remote.work))
     assert sorted(pages) == [
         "README.md",
         "drafts/idea.md",
@@ -75,7 +75,7 @@ def _wiki(root, settings, files=FIXED):
     if settings is not None:
         (root / "_meta").mkdir(exist_ok=True)
         (root / "_meta" / "wiki.toml").write_text(settings, encoding="utf-8")
-    return {path: (page.author, page.kind) for path, page in load_pages(root, DEFAULT_IGNORE).items()}
+    return {path: (page.author, page.kind) for path, page in load_pages(root, DEFAULT_IGNORE, spine_files(root)).items()}
 
 
 def test_spine_files_count_as_spines_in_a_wiki_with_topic_pages(tmp_path):

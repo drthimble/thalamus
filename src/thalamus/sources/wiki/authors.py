@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Literal
 
-from thalamus.core.envelope import Trust
+from thalamus.core.envelope import Trust, worst
 
 if TYPE_CHECKING:
     from thalamus.sources.wiki.page import Page
@@ -43,3 +43,8 @@ def page_trust(page: Page) -> dict[str, Any]:
         return {"trust": Trust.UNVERIFIED, "trust_reason": "draft"}
     found = _TRUST.get(page.kind)
     return {} if found is None else {"trust": found[0], "trust_reason": found[1]}
+
+
+def effective_trust(wiki: Trust, page: Page) -> Trust:
+    """The trust `page` is read with: the wiki's, downgraded by page_trust (never raised above the wiki's)."""
+    return worst(wiki, page_trust(page).get("trust", wiki))

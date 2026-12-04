@@ -57,8 +57,8 @@ async def make(reranker):
 async def run(search_all, query="apple tree", client="laptop", limits=None, **kwargs):
     """Searches with the rights of `client` in READS (none for an unknown one); `client=None`: no rights at all.
     `limits`: the grant's highest trust rank per source (none: every level)."""
-    reads = frozenset(READS.get(client, ()))
-    grant = None if client is None else Grant(reads, frozenset(), frozenset(), limits or {})
+    reads = dict.fromkeys(READS.get(client, ()), len(Trust))
+    grant = None if client is None else Grant(frozenset(), frozenset(), reads | (limits or {}))
     token = GRANT.set(grant)
     try:
         return await search_all.search(query, **kwargs)

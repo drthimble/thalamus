@@ -9,28 +9,26 @@ from typing import Any
 
 from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, optional_secret, parse_section
-from thalamus.core.envelope import Envelope, Trust, worst
+from thalamus.core.envelope import Envelope, Trust
 from thalamus.core.privacy import detail
 from thalamus.core.semantic import semantic_client
 from thalamus.core.source import SmokeResult, SourceError, SourceStatus, cancel, describe, elapsed_ms
 from thalamus.forges import FORGES, Forge
-from thalamus.sources.wiki.authors import page_trust
+from thalamus.sources.wiki.authors import effective_trust
 from thalamus.sources.wiki.capabilities import WikiTools
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.index import SectionIndex
-from thalamus.sources.wiki.page import Page, parse_page
-from thalamus.sources.wiki.pages import assume_author, is_ignored, load_pages, spine_files
+from thalamus.sources.wiki.page import Page
+from thalamus.sources.wiki.pages import is_ignored, load_pages, parse_authored, spine_files
 from thalamus.sources.wiki.repo import Git, WikiMirror
+from thalamus.sources.wiki.schema.rules import INDEX_NAMES
 from thalamus.sources.wiki.search import hybrid_search
 from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
-from thalamus.sources.wiki.settings import agents_allowed
+from thalamus.sources.wiki.settings import why_not
 from thalamus.sources.wiki.write import IDENTITY, WikiWriter
 
 log = logging.getLogger(__name__)
-# At the root, in this order: the full index first. The same files schema.rules.INDEX_NAMES knows as index pages.
-ENTRY_PAGES = ("INDEX.md", "README.md")
-
 MIN_FILL_INTERVAL = 60.0
 
 
@@ -76,13 +74,13 @@ class WikiSource:
         """The trust `entry_page` is read with (the wiki's, downgraded by the page's author): a client whose max_trust
         is below it gets no hint to read it. None without an entry page."""
         page = self._entry()
-        return None if page is None else worst(self.trust, page_trust(page).get("trust", self.trust))
+        return None if page is None else effective_trust(self.trust, page)
 
     def _entry(self) -> Page | None:
         if self._index is not None:
-            return next((self._index.pages[name] for name in ENTRY_PAGES if name in self._index.pages), None)
+            return next((self._index.pages[name] for name in INDEX_NAMES if name in self._index.pages), None)
         root = self.mirror.directory
-        for name in ENTRY_PAGES:
+        for name in INDEX_NAMES:
             file = root / name
             if is_ignored(name, self.config.ignore) or not file.is_file():
                 continue
@@ -90,7 +88,7 @@ class WikiSource:
                 text = file.read_text(encoding="utf-8")
             except (OSError, UnicodeDecodeError):
                 text = ""  # its author unknown: a human's, as everywhere
-            return assume_author(parse_page(name, text), spine_files(root))
+            return parse_authored(name, text, spine_files(root))
         return None
 
     async def search_hits(self, query: str) -> Envelope:
@@ -103,8 +101,9 @@ class WikiSource:
         if head is None:
             raise SourceError(f"{self.name} is unavailable (no successful sync yet)")
         if self._index is None or head != self._head:
-            pages = load_pages(self.mirror.directory, self.config.ignore)
-            self._index = SectionIndex(pages)
+            spine = spine_files(self.mirror.directory)
+            pages = load_pages(self.mirror.directory, self.config.ignore, spine)
+            self._index = SectionIndex(pages, spine)
             self._head = head
             sections = len(self._index.sections)
             log.info("%s: indexed %d pages (%d sections) at %s", self.name, len(pages), sections, head[:10])
@@ -131,8 +130,9 @@ class WikiSource:
 
     async def status(self) -> SourceStatus:
         """Warming while the warm-up runs; then an error if it failed or the last finished wiki check found errors;
-        else ready. Each with the progress of the background embedding while it is not through. Starts and waits for nothing: a stopped instance must not touch its folder again (a successor may
-        use it), and a page render must not wait for a validator run."""
+        else ready. Each with the progress of the background embedding while it is not through. Starts and waits for
+        nothing: a stopped instance must not touch its folder again (a successor may use it), and a page render must
+        not wait for a validator run."""
         embedding = self.semantic.progress() if self.semantic is not None else None
         if self._task is not None and not self._task.done():
             return SourceStatus("warming", embedding=embedding)
@@ -175,7 +175,7 @@ class WikiSource:
             warnings.append("semantic unavailable: TEI or reranker unreachable or failing, search is lexical only")
         if self.forge is not None:  # the token's rights concern writing only: the reads above decide `ok`
             errors, forge_warnings = await self.forge.check()
-            if agents_allowed(self.mirror.directory):  # else no agent writes anyway: a read-only token is fine
+            if why_not(self.mirror.directory) is None:  # else no agent writes anyway: a read-only token is fine
                 warnings += [f"forge: {error}; {self.name}_write will fail" for error in errors]
             warnings += [f"forge: {warning}" for warning in forge_warnings]
         check = await self.check.current()

@@ -11,7 +11,7 @@ from datetime import date
 from pathlib import Path
 
 from thalamus.sources.wiki.page import Page
-from thalamus.sources.wiki.pages import is_ignored, load_pages
+from thalamus.sources.wiki.pages import is_ignored, load_pages, spine_files
 from thalamus.sources.wiki.repo import RENAME_LOG_ARGS, git_base_args, git_env, parse_renames
 from thalamus.sources.wiki.schema.model import SCHEMA_FILE, ValidateError, load_schema
 from thalamus.sources.wiki.schema.rules import (
@@ -88,7 +88,7 @@ def validate_repo(root: Path, changed_since: str | None = None, today: date | No
     """
     root = Path(root)
     schema = load_schema(root / SCHEMA_FILE)
-    every = load_pages(root, [])
+    every = load_pages(root, [], spine_files(root))
     pages = {path: page for path, page in every.items() if not is_ignored(path, schema.ignore)}
     indexed = set().union(*(_targets(page) for path, page in pages.items() if is_index(path)))
     selected = list(pages)
@@ -105,7 +105,7 @@ def validate_repo(root: Path, changed_since: str | None = None, today: date | No
     issues: list[Issue] = []
     for path in selected:
         index = is_index(path)
-        rule = None if index else schema.kind_rule(pages[path].kind)  # an index page has no kind
+        rule = None if index else schema.kinds.get(pages[path].kind)  # an index page has no kind
         skip = rule.skip_rules if rule else []
         for check in INDEX_RULES if index else PAGE_RULES:
             issues += [issue for issue in check(pages[path], repo) if issue.code not in skip]

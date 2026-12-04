@@ -20,7 +20,6 @@ from thalamus.core.access import CLIENT
 from thalamus.core.envelope import Envelope, Item
 from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
-from thalamus.sources.wiki.authors import kind_of
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.page import author_lines, parse_page, with_author, with_updated
 from thalamus.sources.wiki.pages import SPINE_FILES, has_hidden_characters, is_ignored, page_path, spine_files
@@ -151,10 +150,9 @@ def _write(file: Path, text: str, where: str, max_kb: int) -> None:
 def _owned(file: Path, rel: str, where: str) -> None:
     """SourceError unless the existing page `file` is an agent page. A page that cannot be read counts as a human's."""
     try:
-        author = parse_page(rel, file.read_bytes().decode("utf-8")).author
+        kind = parse_page(rel, file.read_bytes().decode("utf-8")).kind
     except (OSError, UnicodeDecodeError):
-        author = None
-    kind = kind_of(author)
+        kind = "human"
     if kind != "agent":
         raise SourceError(
             f"{where}: {rel[:200]} is not an agent page (a {kind} page): agents change only pages whose author starts "
@@ -224,7 +222,7 @@ def apply_changes(
             text = with_updated(with_author(data.decode("utf-8"), f"agent:{client}"), day)
             # a second `author` line wins over the stamped one, and broken YAML reads as a human's page; an indented
             # one (in a block scalar, say) is no key to YAML but is to Spine, which reads every `key: value` line
-            if author_lines(text) != 1 or kind_of(parse_page(rel, text).author) != "agent":
+            if author_lines(text) != 1 or parse_page(rel, text).kind != "agent":
                 raise SourceError(
                     f"{rel[:200]}: the page would not read as an agent page: keep exactly one `author` line and valid "
                     "YAML in its front matter; nothing was written"

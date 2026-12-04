@@ -1,12 +1,7 @@
 import pytest
 
-from thalamus.sources.wiki.settings import (
-    SettingsError,
-    WikiSettings,
-    agents_allowed,
-    read_settings,
-    settings_issue,
-)
+from thalamus.sources.wiki.check import settings_issue
+from thalamus.sources.wiki.settings import SettingsError, WikiSettings, read_settings, why_not
 
 
 def settings(root, text):
@@ -50,7 +45,7 @@ def test_invalid_settings_are_refused(tmp_path, text, message):
     with pytest.raises(SettingsError, match=message) as exc:
         read_settings(tmp_path)
     assert str(exc.value).startswith("_meta/wiki.toml:")
-    assert not agents_allowed(tmp_path)
+    assert why_not(tmp_path)
     issue = settings_issue(tmp_path)
     assert (issue.code, issue.severity, issue.path, issue.line) == ("SETTINGS", "error", "_meta/wiki.toml", 1)
     assert issue.message == str(exc.value)
@@ -62,23 +57,23 @@ def test_invalid_settings_are_refused(tmp_path, text, message):
 def test_a_missing_file_is_an_error(tmp_path):
     with pytest.raises(SettingsError, match="missing; every wiki needs one with a maintainer"):
         read_settings(tmp_path)
-    assert not agents_allowed(tmp_path)
+    assert why_not(tmp_path)
 
 
 def test_agents_may_write_when_the_wiki_says_so(tmp_path):
     settings(tmp_path, 'maintainer = "tc"\naccepts = ["chats"]\npages = true\nagents = true\n')
-    assert agents_allowed(tmp_path)
+    assert why_not(tmp_path) is None
 
 
 def test_agents_true_without_a_maintainer_keeps_agents_out(tmp_path):
     settings(tmp_path, "agents = true\n")
-    assert not agents_allowed(tmp_path)
+    assert why_not(tmp_path)
 
 
 @pytest.mark.parametrize("text", ['maintainer = "tc"\nagents = false\n', 'maintainer = "tc"\n'])
 def test_anything_but_agents_true_keeps_agents_out(tmp_path, text):
     settings(tmp_path, text)
-    assert not agents_allowed(tmp_path)
+    assert why_not(tmp_path)
 
 
 def test_not_utf8_is_refused(tmp_path):
@@ -101,7 +96,7 @@ def test_a_symlink_is_refused(tmp_path, linked):
         (root / "_meta").symlink_to(elsewhere / "_meta")
     with pytest.raises(SettingsError, match="symlink"):
         read_settings(root)
-    assert not agents_allowed(root)
+    assert why_not(root)
 
 
 def test_a_folder_in_place_of_the_file_is_refused(tmp_path):
