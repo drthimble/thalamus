@@ -23,7 +23,9 @@ def test_defaults_are_spines(tmp_path):
 @pytest.mark.parametrize(
     ("text", "message"),
     [
+        (None, "missing; every wiki needs one with a maintainer"),  # no file at all
         ("", "maintainer is missing"),
+        ("agents = true\n", "maintainer is missing"),
         ('maintainer = "a:b"\n', "must not contain ':'"),
         ('maintainer = "spine"\n', "must not be 'spine'"),
         ('maintainer = " x"\n', "surrounding whitespace"),
@@ -41,7 +43,8 @@ def test_defaults_are_spines(tmp_path):
     ],
 )
 def test_invalid_settings_are_refused(tmp_path, text, message):
-    settings(tmp_path, text)
+    if text is not None:
+        settings(tmp_path, text)
     with pytest.raises(SettingsError, match=message) as exc:
         read_settings(tmp_path)
     assert str(exc.value).startswith("_meta/wiki.toml:")
@@ -54,20 +57,9 @@ def test_invalid_settings_are_refused(tmp_path, text, message):
     )
 
 
-def test_a_missing_file_is_an_error(tmp_path):
-    with pytest.raises(SettingsError, match="missing; every wiki needs one with a maintainer"):
-        read_settings(tmp_path)
-    assert why_not(tmp_path)
-
-
 def test_agents_may_write_when_the_wiki_says_so(tmp_path):
     settings(tmp_path, 'maintainer = "tc"\naccepts = ["chats"]\npages = true\nagents = true\n')
     assert why_not(tmp_path) is None
-
-
-def test_agents_true_without_a_maintainer_keeps_agents_out(tmp_path):
-    settings(tmp_path, "agents = true\n")
-    assert why_not(tmp_path)
 
 
 @pytest.mark.parametrize("text", ['maintainer = "tc"\nagents = false\n', 'maintainer = "tc"\n'])

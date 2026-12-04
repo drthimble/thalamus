@@ -9,6 +9,7 @@ from thalamus.core.envelope import Trust
 from thalamus.core.search_all import SearchAll, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
+from thalamus.sources.wiki import WikiSource
 from thalamus.sources.wiki.capabilities import WikiTools, list_meta, page_path
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
@@ -378,14 +379,22 @@ async def test_max_trust_filters_the_history(authored, remote):
         assert str(exc.value) == "topics/garten.md is not readable at your max_trust"
 
 
-class Searchable:
-    """WikiTools as a source of memory_search_all."""
+async def test_history_of_a_limited_client_reaches_the_root_commit(authored, remote):
+    """An entry of the first commit has no parent to judge: its own version decides (a human page here)."""
+    root = remote.git("rev-list", "--max-parents=0", "HEAD").strip()
+    with max_trust(Trust.CURATED):
+        env = await authored.history("", "mager", "", "", 10)  # only garden/lavendel.md, by tc, says so
+    assert [i.ref for i in env.items] == [root[:10]]
 
-    def __init__(self, tools):
-        self.name, self.trust, self.tools = tools.name, tools.config.trust, tools
 
-    async def search_hits(self, query):
-        return await self.tools.search_hits(query)
+async def test_history_hides_a_version_that_is_not_utf8(authored, remote):
+    """A version that is no UTF-8 text has no known author: a limited client gets no entry that shows it."""
+    (remote.work / "notes").mkdir(exist_ok=True)
+    (remote.work / "notes" / "latin.md").write_bytes("# Kohlrabi\n\nKohlrabi gro\xdf.\n".encode("latin-1"))
+    latin = remote.commit("a latin-1 page")
+    assert [i.ref for i in (await authored.history("", "Kohlrabi", "", "", 10)).items] == [latin[:10]]
+    with max_trust(Trust.CURATED):
+        assert (await authored.history("", "Kohlrabi", "", "", 10)).items == []
 
 
 CHATS = 12  # more than a wiki's hits in memory_search_all (SEARCH_ALL_LIMIT)
@@ -409,11 +418,13 @@ async def test_search_all_max_trust_reaches_the_wiki_before_its_cut(
     chats = {f"chats/2026-11-{k + 1:02d}-c.md": by("spine:tc", chat) for k in range(CHATS)}
     remote.commit("chats and a human page", {**chats, "garden/hochbeet.md": by("tc", human)})
     tools = make_tools(remote, tmp_path, semantic=make_semantic())
-    unlimited = [i.ref for i in (await tools.search_hits(query)).items]
+    source = WikiSource(tools.name, tools.config, tools.mirror, tools.semantic)
+    await source.semantic.fill(await source.refresh())  # a started source fills in the background
+    unlimited = [i.ref for i in (await source.search_hits(query)).items]
     assert "garden/hochbeet.md" not in unlimited  # crowded out without the limit
     urls = {"embed_url": "http://tei/v1/embeddings", "rerank_url": "http://rerank/v1/rerank"}
     tei = TeiClient(SemanticConfig(**urls), transport=httpx2.MockTransport(fake_tei.handler))
-    search_all = SearchAll(SearchAllConfig(purpose="All."), [Searchable(tools)], tei)
+    search_all = SearchAll(SearchAllConfig(purpose="All."), [source], tei)
     token = GRANT.set(Grant(frozenset(), frozenset(), {"facts_wiki": len(Trust)}))
     try:
         result = await search_all.search(query, max_trust=Trust.CURATED.rank)

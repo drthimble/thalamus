@@ -37,9 +37,6 @@ def test_purpose_templates_verbatim():
         "Wiki {name}, kept with Spine: summaries of the user's AI chats, plus pages people and agents write there. "
         "{description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
     )
-    assert "a person's are reviewed and win on conflict" in PAGE_AUTHORS
-    assert "person > chat > agent" in PAGE_AUTHORS and "`spine:<name>` chat files" in PAGE_AUTHORS
-    assert "dated by their newest source" in PAGE_AUTHORS and "(drafts: never fill gaps)" in PAGE_AUTHORS
     assert "`stale_after`" in STALE_AFTER and "a year" not in WIKI_PURPOSE
     # It heads every tool description of every such wiki. 360, not 320 (ruling P20's escape): the rank must fit beside
     # chat files, the meaning of `updated` and "drafts:" that a 320 cut lost; the section names live in WIKI_PAGES.

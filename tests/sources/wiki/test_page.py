@@ -229,7 +229,10 @@ def test_with_author_sets_the_front_matter_author(text, expected):
     assert with_author(text, "agent:claude") == expected
 
 
-@pytest.mark.parametrize("author", ["tc", "spine:tc", "agent:claude", "true", "42", "#x", "a: b", "line\nbreak"])
+# "agent:x: y: z": YAML cannot load it at all, so it is quoted too
+@pytest.mark.parametrize(
+    "author", ["tc", "spine:tc", "agent:claude", "true", "42", "#x", "a: b", "agent:x: y: z", "line\nbreak"]
+)
 def test_with_author_writes_a_value_that_reads_back(author):
     for text in ("# T\n", "---\nupdated: 2026-06-03\n---\n# T\n"):
         page = parse_page("a.md", with_author(text, author))

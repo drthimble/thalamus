@@ -19,7 +19,7 @@ from thalamus.sources.wiki import build
 from thalamus.sources.wiki import write as write_module
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.repo import RENAME_LOG_ARGS, Git, GitError, WikiMirror, parse_renames
-from thalamus.sources.wiki.schema import validate_repo
+from thalamus.sources.wiki.schema import ValidateError, validate_repo
 from thalamus.sources.wiki.write import IDENTITY, Change, WikiWriter, apply_changes
 
 
@@ -399,6 +399,22 @@ async def test_a_second_author_line_writes_nothing(writer, agent_remote, how):
     assert refs(agent_remote) == before
 
 
+async def test_a_page_a_human_adopted_is_closed_to_agents(agent_remote, tmp_path, monkeypatch):
+    """A person takes over an agent page by setting `author: tc`: the agent's edit is refused from then on, and the
+    page reads with the wiki's trust."""
+    adopted = at(agent_remote, "main", "homelab/host.md").replace("author: agent:seed", "author: tc")
+    agent_remote.commit("adopt the host page", {"homelab/host.md": adopted})
+    source, _ = wiki_server(agent_remote, tmp_path, monkeypatch)
+    before = refs(agent_remote)
+    with pytest.raises(SourceError, match=r"homelab/host.md is not an agent page \(a human page\)"):
+        await write(source.writer, edit("homelab/host.md", "M4", "M4 Pro"))
+    assert refs(agent_remote) == before
+    read = next(cap.handler for cap in source.capabilities() if cap.name == "wiki_read")
+    env = await read("homelab/host.md")
+    item = env.items[0]
+    assert (item.meta["author"], env.effective(item)) == ("tc", (env.trust, None))
+
+
 async def test_move_edit_and_delete_in_one_change_set(writer, agent_remote):
     await write(
         writer,
@@ -509,6 +525,18 @@ async def test_validator_errors_block_and_come_back_all_at_once(writer, agent_re
     assert "error TITLE homelab/notes.md" in text
     assert "error LINK README.md" in text and "(not in your change)" in text  # README links the deleted page
     assert "warning INDEX homelab/notes.md" in text  # warnings come along, so one round fixes everything
+    assert refs(agent_remote) == before
+
+
+async def test_a_validator_that_cannot_run_writes_nothing(writer, agent_remote, monkeypatch):
+    def failing(root, origin):
+        raise ValidateError(f"git failed in {root}/homelab")
+
+    monkeypatch.setattr(write_module, "validate_repo", failing)
+    before = refs(agent_remote)
+    with pytest.raises(SourceError) as exc:
+        await write(writer, put("homelab/notes.md", NOTES))
+    assert str(exc.value) == "wiki: validation could not run: git failed in homelab"  # no host path
     assert refs(agent_remote) == before
 
 
