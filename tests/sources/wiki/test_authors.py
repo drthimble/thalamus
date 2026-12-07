@@ -38,6 +38,10 @@ def page(head: str) -> Page:
         ("author: agent:claude\n", {"trust": Trust.UNVERIFIED, "trust_reason": "written by an agent"}),
         ("author: tcgoellnitz\nstatus: draft\n", {"trust": Trust.UNVERIFIED, "trust_reason": "draft"}),
         ("author: spine\nstatus: draft\n", {"trust": Trust.UNVERIFIED, "trust_reason": "draft"}),
+        # an unreadable head names no author it can be trusted by: never the wiki's (curated) trust
+        ("author: agent:claude\ntitle: Foo: Bar\n", {"trust": Trust.UNVERIFIED, "trust_reason": "unreadable front matter"}),
+        ("author: spine:\n", {"trust": Trust.UNVERIFIED, "trust_reason": "unreadable front matter"}),
+        ("- author: tcgoellnitz\n", {"trust": Trust.UNVERIFIED, "trust_reason": "unreadable front matter"}),
     ],
 )
 def test_page_trust(head, trust):

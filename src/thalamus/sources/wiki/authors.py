@@ -38,7 +38,10 @@ def kind_of(author: str | None) -> Kind:
 
 
 def page_trust(page: Page) -> dict[str, Any]:
-    """Item trust fields of a page: a draft is unverified, else by author; a human page keeps the wiki's trust."""
+    """Item trust fields of a page: unreadable front matter or a draft is unverified, else by author; a human page
+    keeps the wiki's trust. A head YAML cannot read names no author, and an agent's page must not read as a human's."""
+    if page.frontmatter_error:
+        return {"trust": Trust.UNVERIFIED, "trust_reason": "unreadable front matter"}
     if page.status == "draft":
         return {"trust": Trust.UNVERIFIED, "trust_reason": "draft"}
     found = _TRUST.get(page.kind)
