@@ -33,7 +33,8 @@ def page(head: str) -> Page:
     [
         ("author: tcgoellnitz\n", {}),
         ("updated: 2026-12-01\n", {}),  # no author: the wiki's trust
-        ("author: spine\n", {"trust": Trust.SELECTED, "trust_reason": "topic page by spine"}),
+        # a summary of its sources that nobody checked: no better than an agent's page
+        ("author: spine\n", {"trust": Trust.UNVERIFIED, "trust_reason": "topic page by spine"}),
         ("author: spine:tcgoellnitz\n", {"trust": Trust.CONVERSATIONAL, "trust_reason": "written by spine"}),
         ("author: agent:claude\n", {"trust": Trust.UNVERIFIED, "trust_reason": "written by an agent"}),
         ("author: tcgoellnitz\nstatus: draft\n", {"trust": Trust.UNVERIFIED, "trust_reason": "draft"}),
@@ -56,11 +57,12 @@ def test_page_without_front_matter_is_a_human_page():
     ("wiki", "head", "trust"),
     [
         (Trust.CURATED, "author: tcgoellnitz\n", {"trust": Trust.CURATED}),  # a person's page: the wiki's trust
-        (Trust.CURATED, "author: spine\n", {"trust": Trust.SELECTED, "trust_reason": "topic page by spine"}),
+        (Trust.CURATED, "author: spine\n", {"trust": Trust.UNVERIFIED, "trust_reason": "topic page by spine"}),
         (Trust.CURATED, "author: agent:claude\n", {"trust": Trust.UNVERIFIED, "trust_reason": "written by an agent"}),
         # the wiki's trust caps the page's: the page's own reason is then not the reason
         (Trust.CONVERSATIONAL, "author: tcgoellnitz\n", {"trust": Trust.CONVERSATIONAL}),
-        (Trust.CONVERSATIONAL, "author: spine\n", {"trust": Trust.CONVERSATIONAL}),
+        (Trust.CONVERSATIONAL, "author: spine\n", {"trust": Trust.UNVERIFIED, "trust_reason": "topic page by spine"}),
+        (Trust.UNVERIFIED, "author: spine:tc\n", {"trust": Trust.UNVERIFIED}),
         (Trust.UNVERIFIED, "author: agent:claude\n", {"trust": Trust.UNVERIFIED, "trust_reason": "written by an agent"}),
     ],
 )

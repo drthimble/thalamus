@@ -21,8 +21,9 @@ PAGE_AUTHORS = (
 # The page model, once in the instructions when the principal may read a wiki (sources/wiki/authors.py).
 WIKI_PAGES = (
     "Wiki pages carry their own trust by the `author` line of their front matter, never above the wiki's: a person's "
-    "name, or none, gets the wiki's trust (curated unless it says 'at most'); `spine` (topic page) selected; "
-    "`spine:<name>` (chat file) conversational; `agent:<client>` (agent page, no review) and drafts unverified. "
+    "name, or none, gets the wiki's trust (curated unless it says 'at most'); `spine:<name>` (chat file) "
+    "conversational; `spine` (topic page: Spine's summary of its sources, no review), `agent:<client>` (agent page, "
+    "no review) and drafts unverified. "
     "`spine` topic pages rank person > `spine:<name>` chat > agent and list disagreements under "
     "Contradictions/Widersprüche; ✓ = verbatim quote of a person's page. "
     "A wiki's result has no trust of its own: every page in it shows its trust; what a tool reports itself (a "

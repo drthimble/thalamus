@@ -21,7 +21,9 @@ SPINE = "spine"
 _TRUST: dict[Kind, tuple[Trust, str]] = {
     "agent": (Trust.UNVERIFIED, "written by an agent"),
     "chat": (Trust.CONVERSATIONAL, "written by spine"),
-    "topic": (Trust.SELECTED, "topic page by spine"),
+    # Spine's summary of its sources, checked by nobody: no better than an agent's page, and below the chat files
+    # it is made of. (Its trust by the sources it rests on is an idea for later.)
+    "topic": (Trust.UNVERIFIED, "topic page by spine"),
 }
 
 

@@ -46,8 +46,8 @@ Thalamus lets agents read them, and write agent pages in a wiki that allows it. 
 Every source has a trust level: `curated` (1, checked by a person) > `selected` (2) >
 `conversational` (3) > `unverified` (4) > `external` (5, from the web). A result of a bank or a collection carries
 its source's trust. A result of a wiki carries none of its own: each
-wiki page in it carries its trust by its `author` (a person's page the wiki's trust, a topic page by Spine `selected`, a
-chat file `conversational`, an agent page `unverified`), and a page marked `status: draft` comes back `unverified`.
+wiki page in it carries its trust by its `author` (a person's page the wiki's trust, a
+chat file `conversational`, a topic page by Spine and an agent page `unverified`), and a page marked `status: draft` comes back `unverified`.
 For a wiki the configured trust is therefore only a cap (see "Wiki pages and trust" in [tools.md](tools.md)). A source's `purpose` is the hand-curated routing text
 agents read: it heads every tool description of the source and is its line in the server instructions.
 

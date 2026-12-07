@@ -41,8 +41,9 @@ in the German pack) section lists what the sources say, ranked person > chat > a
 stands verbatim on a person's page.
 
 A page's trust follows its `author` (front matter, one line, trimmed, case-sensitive): a name (a person) keeps the
-wiki's trust; `spine` (a topic page) is `selected` (`trust_reason: "topic page by spine"`), `spine:<name>` (a chat
-file) `conversational` (`"written by spine"`), `agent:<client>` `unverified` (`"written by an agent"`); a page with
+wiki's trust; `spine:<name>` (a chat
+file) is `conversational` (`trust_reason: "written by spine"`), `spine` (a topic page) `unverified` (`"topic page by spine"`:
+a summary of its sources nobody checked), `agent:<client>` `unverified` (`"written by an agent"`); a page with
 `status: draft` is `unverified` (`"draft"`) whoever wrote it, and a page without `author` keeps the wiki's trust. A
 page is never upgraded above its wiki's trust, in `list` too. A wiki from Spine's file is `curated`: the upper bound
 its pages downgrade from. An answer's envelope has no trust (`trust=None`): every page item carries the trust it is

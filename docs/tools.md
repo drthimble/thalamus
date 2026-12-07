@@ -13,7 +13,7 @@ LightRAG before Hindsight (among sources of the same trust and kind the order me
 tools of each client's own sources; there is nothing to configure, and a source's `purpose` does not change it.
 The order stays by trust, kind and tools: a wiki already ranks by its most trustworthy pages, so pages of other authors do not change it.
 A wiki with an `INDEX.md` at its root (else a `README.md` there) gets `<wiki>_read` of that page as its first
-step, unless the client's `max_trust` cannot read that page (Spine's `INDEX.md` is `selected`): the wiki's own index is the cheapest overview of what it holds and how recent it is; `<wiki>_list` lists every
+step, unless the client's `max_trust` cannot read that page (Spine's `INDEX.md` is `unverified`): the wiki's own index is the cheapest overview of what it holds and how recent it is; `<wiki>_list` lists every
 page and is best narrowed with `prefix` or `author`. When sources or pages disagree, the more trustworthy one wins
 for current facts (a Spine topic page ranks its own sources person > chat > agent and shows where they disagree in
 its "Contradictions" section: the page's ranking, not one Thalamus applies); at the same trust the newer statement wins for decisions and preferences. The default purposes of
@@ -71,8 +71,8 @@ case-sensitive):
 | `author` | Page | Trust in Thalamus |
 |---|---|---|
 | a person's name (`tcgoellnitz`), or none | human page, reviewed; wins on conflict | the wiki's `trust` (`curated` unless configured lower) |
-| `spine` | topic page: Spine's summary of everything on a topic | `selected` |
 | `spine:<name>` | chat file: Spine's summary of one chat of that person | `conversational` |
+| `spine` | topic page: Spine's summary of everything on a topic, checked by nobody | `unverified` |
 | `agent:<client>` | agent page, written by an agent through `<wiki>_write`, no review | `unverified` |
 
 A page with `status: draft` is `unverified` whoever wrote it. A page's trust is never above its wiki's `trust`, so

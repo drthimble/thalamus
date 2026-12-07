@@ -265,7 +265,7 @@ async def test_trust_by_author(authored):
     expected = {
         "garden/lavendel.md": (Trust.CURATED, None),
         "people/spine.md": (Trust.CURATED, None),
-        "topics/garten.md": (Trust.SELECTED, "topic page by spine"),
+        "topics/garten.md": (Trust.UNVERIFIED, "topic page by spine"),
         "chats/2026-11-01-beet.md": (Trust.CONVERSATIONAL, "written by spine"),
         "agents/notiz.md": (Trust.UNVERIFIED, "written by an agent"),
     }
@@ -280,18 +280,19 @@ async def test_trust_by_author(authored):
     assert chat["trust"] == {"level": "conversational", "rank": 3} and chat["trust_reason"] == "written by spine"
     assert hits["chats/2026-11-01-beet.md"].meta["author"] == "spine:tc"
     whole = {i.ref: (i.trust, i.trust_reason) for i in (await authored.search_hits("Hochbeet")).items}
-    assert whole["topics/garten.md"] == (Trust.SELECTED, "topic page by spine")
+    assert whole["topics/garten.md"] == (Trust.UNVERIFIED, "topic page by spine")
 
 
 async def test_page_trust_never_upgrades(remote, tmp_path):
-    """In a wiki configured below curated, a human page gets the wiki's trust and a topic page cannot climb above it."""
+    """In a wiki configured below curated, a human page gets the wiki's trust and a chat file cannot climb above it."""
     remote.commit("pages by author", AUTHORED)
     tools = make_tools(remote, tmp_path, trust="unverified")
     env = await tools.list_pages("")
     shown = {i.ref: (i.trust, i.trust_reason) for i in env.items}
     assert env.trust is None
     assert shown["garden/lavendel.md"] == (Trust.UNVERIFIED, None)
-    assert shown["topics/garten.md"] == (Trust.UNVERIFIED, None)
+    assert shown["chats/2026-11-01-beet.md"] == (Trust.UNVERIFIED, None)
+    assert shown["topics/garten.md"] == (Trust.UNVERIFIED, "topic page by spine")
     assert shown["agents/notiz.md"] == (Trust.UNVERIFIED, "written by an agent")
 
 
@@ -311,14 +312,14 @@ SPINE_FILES = {
 
 @pytest.mark.parametrize("pages", [True, False])
 async def test_spine_files_are_spines_in_a_wiki_with_topic_pages(remote, tmp_path, pages):
-    """`INDEX.md` without a head is Spine's topic page where `_meta/wiki.toml` says `pages = true`: selected in every
+    """`INDEX.md` without a head is Spine's topic page where `_meta/wiki.toml` says `pages = true`: unverified in every
     tool, and listed by author spine; with `pages = false` it keeps the wiki's trust. A root `README.md` with an author
     is that person's; `kitchen/README.md` is never Spine's."""
     settings = f'maintainer = "tc"\npages = {str(pages).lower()}\n'
     remote.commit("spine files", {**SPINE_FILES, "_meta/wiki.toml": settings})
     tools = make_tools(remote, tmp_path)
     human = (Trust.CURATED, None)
-    spines = (Trust.SELECTED, "topic page by spine") if pages else human
+    spines = (Trust.UNVERIFIED, "topic page by spine") if pages else human
     expected = {"INDEX.md": spines, "README.md": human, "kitchen/README.md": human}
     listed = {i.ref: (i.trust, i.trust_reason) for i in (await tools.list_pages("")).items}
     assert {ref: listed[ref] for ref in expected} == expected
@@ -386,9 +387,13 @@ async def test_max_trust_filters_pages(authored, remote):
         with pytest.raises(SourceError) as exc:
             await authored.read("topics/garten.md", at=first[:10])  # an older version: judged as it was then
         assert str(exc.value) == "topics/garten.md is not readable at your max_trust"
-    with max_trust(Trust.SELECTED):
-        assert (await authored.read("topics/garten.md")).items[0].trust == Trust.SELECTED
-        assert {i.ref for i in (await authored.list_pages("")).items} == everything - set(hidden[:3])
+    with max_trust(Trust.CONVERSATIONAL):  # the chat files, but not what Spine made of them
+        assert {i.ref for i in (await authored.list_pages("")).items} == everything - set(hidden) | {hidden[1]}
+        with pytest.raises(SourceError, match="topics/garten.md is not readable at your max_trust"):
+            await authored.read("topics/garten.md")
+    with max_trust(Trust.UNVERIFIED):
+        assert (await authored.read("topics/garten.md")).items[0].trust == Trust.UNVERIFIED
+        assert {i.ref for i in (await authored.list_pages("")).items} == everything
     assert {i.ref for i in (await authored.search("Hochbeet", 10)).items} >= {"topics/garten.md", "garden/hochbeet.md"}
     assert (await authored.read("chats/2026-11-01-beet.md")).items[0].trust == Trust.CONVERSATIONAL
 

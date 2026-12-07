@@ -162,12 +162,12 @@ async def test_entry_page_prefers_index(remote, tmp_path):
 
 @pytest.mark.parametrize("pages", [True, False])
 async def test_entry_trust_follows_the_author_of_the_entry_page(remote, tmp_path, pages):
-    """Spine's INDEX.md (no author, `pages = true`) is read as selected, before and after the index is loaded."""
+    """Spine's INDEX.md (no author, `pages = true`) is read as unverified, before and after the index is loaded."""
     settings = f'maintainer = "tc"\npages = {str(pages).lower()}\n'
     remote.commit("index", {"INDEX.md": "# All pages\n", "_meta/wiki.toml": settings})
     first = make_source(remote, tmp_path)
     await first.refresh()
-    expected = Trust.SELECTED if pages else Trust.CURATED
+    expected = Trust.UNVERIFIED if pages else Trust.CURATED
     assert (first.entry_page, first.entry_trust) == ("INDEX.md", expected)
     second = make_source(remote, tmp_path)  # the clone on disk, no index yet
     assert (second.entry_page, second.entry_trust) == ("INDEX.md", expected)
