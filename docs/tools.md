@@ -99,6 +99,50 @@ without a valid one (see "Wiki write tools"). The fact lines `read` returns, and
 (`ignore`, by default every path segment starting with `_`): see "Format v2" and the top of the
 [wiki README](../src/thalamus/sources/wiki/README.md).
 
+## A wiki without Spine
+
+A wiki that Spine writes gets its settings and its schema from Spine (`spine wiki init`, then every run). A wiki
+without a Spine sink, such as one where only agents take notes, needs two files of its own. Write them by hand,
+commit them and push them as someone who may push to the wiki's branch: no agent can write either of them.
+
+`_meta/wiki.toml`, the wiki's settings:
+
+```toml
+maintainer = "ada"        # a person's name; no ":", not "spine"
+accepts    = []           # what Spine may write here: nothing, there is no Spine sink
+pages      = false        # no topic pages by Spine; README.md and INDEX.md are your own
+agents     = true         # agents may write agent pages through <wiki>_write
+```
+
+`maintainer` is required; `accepts` (a list of `chats` and `facts`, default `["chats"]`), `pages` (default `true`) and
+`agents` (default `false`) may be left out, and any other key makes the file invalid. With `pages = true` Thalamus
+takes a `README.md` or `INDEX.md` without `author` for Spine's, so say `false` in a wiki Spine does not write.
+
+`wiki-schema.toml`, what the wiki check and the write tool hold every page against:
+
+```toml
+base = 1
+anchors = "forgejo"       # how the forge builds heading anchors: forgejo, gitlab or github
+ignore = ["_meta/**", "_templates/**", "SCHEMA.md"]
+
+[frontmatter]
+type = "object"
+required = ["author"]
+
+[frontmatter.properties]
+author = { type = "string" }
+stale_after = { oneOf = [{ type = "integer", minimum = 1 }, { const = "never" }] }
+template = { type = "string" }
+```
+
+Every page then needs front matter with an `author` line (see "Wiki pages and trust"). Give pages that agents wrote
+before `author: "agent:<name>"`: a page without `author` counts as a person's, reviewed, and takes the wiki's trust.
+On every page an agent writes from then on, Thalamus sets `author` and `updated` itself. A `SCHEMA.md` at the top is
+optional: the write tool points agents to it for the front matter the wiki's pages have.
+
+Check the clone before you push: `thalamus validate <clone>` must report no errors. Once Thalamus has pulled,
+`<wiki>_check` must report no `SETTINGS` finding, and a write through `<wiki>_write` must go through.
+
 ## Wiki write tools
 
 A wiki source with a token (`token_env` or `token_file` of the source or its connection: one token with
