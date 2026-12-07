@@ -45,7 +45,8 @@ wiki's trust; `spine` (a topic page) is `selected` (`trust_reason: "topic page b
 file) `conversational` (`"written by spine"`), `agent:<client>` `unverified` (`"written by an agent"`); a page with
 `status: draft` is `unverified` (`"draft"`) whoever wrote it, and a page without `author` keeps the wiki's trust. A
 page is never upgraded above its wiki's trust, in `list` too. A wiki from Spine's file is `curated`: the upper bound
-its pages downgrade from. Pages matching `ignore` are neither indexed nor listed and never written, but can be read by path.
+its pages downgrade from. An answer's envelope has no trust (`trust=None`): every page item carries the trust it is
+delivered with (`authors.delivered`), an item that is no page (a check report, a history entry, a write's commit) none. Pages matching `ignore` are neither indexed nor listed and never written, but can be read by path.
 The default (`["**/_*", "**/_*/**"]`) is a convention: a path segment starting with `_` is infrastructure, not a
 page (`_template.md`, `_meta/review.md` that Spine writes, a forge's `_Sidebar.md`); `SCHEMA.md` stays searchable,
 since agents need the schema to search and to write. A set `ignore` replaces the default: keep `"**/_*", "**/_*/**"`

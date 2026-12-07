@@ -25,7 +25,8 @@ WIKI_PAGES = (
     "`spine:<name>` (chat file) conversational; `agent:<client>` (agent page, no review) and drafts unverified. "
     "`spine` topic pages rank person > `spine:<name>` chat > agent and list disagreements under "
     "Contradictions/Widersprüche; ✓ = verbatim quote of a person's page. "
-    "Results show a page's trust where it is lower than the wiki's."
+    "A wiki's result has no trust of its own: every page in it shows its trust; what a tool reports itself (a "
+    "check, a commit) has none."
 )
 # When a page may be outdated (the wiki check's FRESH): `stale_after` in its front matter, else max_age_days.
 STALE_AFTER = "Past its `stale_after` days (default 365) a page may be outdated: say so."

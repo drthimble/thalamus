@@ -53,7 +53,8 @@ async def test_search_returns_one_item_per_page(tools):
     assert item.url == WEB + "garden/apfelbaum-goldparm%C3%A4ne.md"
     assert (item.meta["updated"], item.meta["commit"]) == ("2026-06-03", tools.mirror.head[:10])
     assert "author" not in item.meta and "status" not in item.meta  # no author or status in its front matter
-    assert (env.source, env.trust, env.stale, env.warnings) == ("facts_wiki", Trust.CURATED, False, [])
+    assert (env.source, env.stale, env.warnings) == ("facts_wiki", False, [])
+    assert (env.trust, item.trust, item.trust_reason) == (None, Trust.CURATED, None)  # the page says it, not the wiki
     assert env.as_of == tools.mirror.last_sync
 
 
@@ -86,7 +87,7 @@ async def test_drafts_are_downgraded(tools):
         assert item["trust_reason"] == "draft"
     for env in (searched, read):
         assert env.items[0].meta["status"] == "draft"
-    assert [i.trust for i in (await tools.list_pages("garden/")).items] == [None, None]
+    assert [i.trust for i in (await tools.list_pages("garden/")).items] == [Trust.CURATED, Trust.CURATED]
 
 
 async def test_read_v2_page(tools):
@@ -260,10 +261,10 @@ async def test_list_pages_author_filter(authored):
 
 
 async def test_trust_by_author(authored):
-    """A curated wiki: human pages keep curated, Spine's and agents' pages are downgraded with a reason."""
+    """A curated wiki: human pages are curated, Spine's and agents' pages are downgraded with a reason."""
     expected = {
-        "garden/lavendel.md": (None, None),
-        "people/spine.md": (None, None),
+        "garden/lavendel.md": (Trust.CURATED, None),
+        "people/spine.md": (Trust.CURATED, None),
         "topics/garten.md": (Trust.SELECTED, "topic page by spine"),
         "chats/2026-11-01-beet.md": (Trust.CONVERSATIONAL, "written by spine"),
         "agents/notiz.md": (Trust.UNVERIFIED, "written by an agent"),
@@ -283,13 +284,22 @@ async def test_trust_by_author(authored):
 
 
 async def test_page_trust_never_upgrades(remote, tmp_path):
-    """In a wiki configured below curated, a human page keeps the wiki's trust and a topic page cannot climb above it."""
+    """In a wiki configured below curated, a human page gets the wiki's trust and a topic page cannot climb above it."""
     remote.commit("pages by author", AUTHORED)
     tools = make_tools(remote, tmp_path, trust="unverified")
     env = await tools.list_pages("")
-    effective = {i.ref: env.effective(i) for i in env.items}
-    assert effective["garden/lavendel.md"] == (Trust.UNVERIFIED, None)
-    assert effective["topics/garten.md"] == (Trust.UNVERIFIED, None)
+    shown = {i.ref: (i.trust, i.trust_reason) for i in env.items}
+    assert env.trust is None
+    assert shown["garden/lavendel.md"] == (Trust.UNVERIFIED, None)
+    assert shown["topics/garten.md"] == (Trust.UNVERIFIED, None)
+    assert shown["agents/notiz.md"] == (Trust.UNVERIFIED, "written by an agent")
+
+
+async def test_what_the_tool_says_itself_carries_no_trust(authored):
+    """A check report and a commit of the history are no page: nothing of the wiki's trust rubs off on them."""
+    for env in (await authored.report(), await authored.history("", "Hochbeet", "", "", 10)):
+        assert env.trust is None and env.items
+        assert [env.effective(item) for item in env.items] == [(None, None)] * len(env.items)
 
 
 SPINE_FILES = {
@@ -307,8 +317,9 @@ async def test_spine_files_are_spines_in_a_wiki_with_topic_pages(remote, tmp_pat
     settings = f'maintainer = "tc"\npages = {str(pages).lower()}\n'
     remote.commit("spine files", {**SPINE_FILES, "_meta/wiki.toml": settings})
     tools = make_tools(remote, tmp_path)
-    spines = (Trust.SELECTED, "topic page by spine") if pages else (None, None)
-    expected = {"INDEX.md": spines, "README.md": (None, None), "kitchen/README.md": (None, None)}
+    human = (Trust.CURATED, None)
+    spines = (Trust.SELECTED, "topic page by spine") if pages else human
+    expected = {"INDEX.md": spines, "README.md": human, "kitchen/README.md": human}
     listed = {i.ref: (i.trust, i.trust_reason) for i in (await tools.list_pages("")).items}
     assert {ref: listed[ref] for ref in expected} == expected
     for ref, trust in expected.items():

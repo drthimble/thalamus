@@ -155,6 +155,7 @@ class HitSource:
 
     def __init__(self, name, trust=Trust.CURATED, items=(), error=None, delay=0.0, warnings=(), stale=False):
         self.name, self.trust = name, trust
+        self.answer_trust: Trust | None = trust  # None: like a wiki, whose pages carry their own
         self.items, self.error, self.delay = list(items), error, delay
         self.warnings, self.stale = list(warnings), stale
         self.queries: list[str] = []
@@ -164,4 +165,4 @@ class HitSource:
         await asyncio.sleep(self.delay)
         if self.error is not None:
             raise self.error
-        return Envelope(self.name, self.trust, items=self.items, warnings=self.warnings, stale=self.stale)
+        return Envelope(self.name, self.answer_trust, items=self.items, warnings=self.warnings, stale=self.stale)

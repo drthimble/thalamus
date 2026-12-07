@@ -76,7 +76,9 @@ case-sensitive):
 | `agent:<client>` | agent page, written by an agent through `<wiki>_write`, no review | `unverified` |
 
 A page with `status: draft` is `unverified` whoever wrote it. A page's trust is never above its wiki's `trust`, so
-for a wiki the configured trust is a cap. A client's `max_trust` (and that of `memory_search_all`) leaves out pages,
+for a wiki the configured trust is a cap, and no more: a wiki's result names no trust of the wiki, every page in it
+shows its own (with `trust_reason` where the page's author or status sets it), and what a tool reports itself (the
+report of `<wiki>_check`, a commit in `<wiki>_history`, the answer of `<wiki>_write`) shows none. A client's `max_trust` (and that of `memory_search_all`) leaves out pages,
 not whole wikis: with `max_trust = "curated"` a client sees only the human pages of a mixed wiki, and `<wiki>_read`
 of a page above its limit answers "<path> is not readable at your max_trust" rather than "not found".
 

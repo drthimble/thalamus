@@ -15,7 +15,7 @@ from thalamus.core.access import within_grant
 from thalamus.core.capability import Capability
 from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.core.source import SourceError
-from thalamus.sources.wiki.authors import effective_trust, page_trust
+from thalamus.sources.wiki.authors import delivered, effective_trust
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig, fix_hint
 from thalamus.sources.wiki.history import Entry, Version, WikiHistory, local_time, parse_when, spend
@@ -108,9 +108,8 @@ class WikiTools:
         stale = self.mirror.error is not None
         warnings = ([Notice("sync_failed", SYNC_FAILED)] if stale else []) + (notices or [])
         as_of = self.mirror.last_sync or datetime.now(UTC)
-        return Envelope(
-            source=self.name, trust=self.config.trust, items=items, warnings=warnings, stale=stale, as_of=as_of
-        )
+        # no trust of the wiki's: each page carries its own (authors.delivered), a report or a commit none
+        return Envelope(source=self.name, trust=None, items=items, warnings=warnings, stale=stale, as_of=as_of)
 
     def _item(
         self, page: Page, content: str, meta: dict[str, Any], head: str | None = None, url: bool = True
@@ -122,7 +121,7 @@ class WikiTools:
             content=content,
             url=self._url(page.path) if url else None,
             meta={k: v for k, v in meta.items() if v not in (None, "", {})},
-            **page_trust(page),
+            **delivered(self.config.trust, page),
         )
 
     def _readable(self, page: Page) -> bool:
@@ -373,7 +372,7 @@ class WikiTools:
             return page.author == wanted
 
         items = [
-            Item(ref=path, title=page.title, content="", meta=list_meta(page), **page_trust(page))
+            Item(ref=path, title=page.title, content="", meta=list_meta(page), **delivered(self.config.trust, page))
             for path, page in sorted(index.pages.items())
             if path.startswith(start) and chosen(page)
         ]

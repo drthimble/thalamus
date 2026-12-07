@@ -405,4 +405,4 @@ class WikiWriter:
         issues = [asdict(issue) for issue in done.issues]
         meta = {"branch": branch, "commit": done.sha[:10], "changed": done.changed, "issues": issues}
         item = Item(ref=done.sha[:10], content=text, title=message, meta=meta)
-        return Envelope(source=self.name, trust=self.config.trust, items=[item])
+        return Envelope(source=self.name, trust=None, items=[item])  # a commit is no page: no trust

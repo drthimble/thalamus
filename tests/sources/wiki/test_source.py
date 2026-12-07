@@ -452,7 +452,8 @@ async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
     assert tools["facts_wiki_search"].input_schema["properties"]["limit"]["maximum"] == 50
     assert tools["facts_wiki_search"].description.startswith("Curated facts.")
     assert result.structured_content["items"][0]["ref"] == "kitchen/weizensauerteig.md"
-    assert '<source name="facts_wiki" trust="curated"' in result.content[0].text
+    assert '<source name="facts_wiki" as_of=' in result.content[0].text  # no trust of the wiki: each page has its own
+    assert 'ref="kitchen/weizensauerteig.md"' in result.content[0].text and 'trust="curated">' in result.content[0].text
 
 
 @pytest.mark.usefixtures("utc_tz")

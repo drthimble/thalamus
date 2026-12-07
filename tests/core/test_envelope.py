@@ -1,7 +1,5 @@
 from datetime import UTC, datetime
 
-import pytest
-
 from thalamus.core.envelope import Envelope, Item, Notice, Trust, worst
 
 
@@ -93,5 +91,10 @@ def test_mixed_envelope_keeps_the_trust_of_each_item():
     levels = [(i["trust"]["level"], i.get("trust_reason")) for i in d["items"]]
     assert levels == [("curated", None), ("unverified", "draft")]
     assert "trust_reason" not in d["items"][0]
-    with pytest.raises(ValueError):
-        Envelope(source="memory_search_all", trust=None, items=[Item(ref="c", content="z")]).to_dict()
+
+
+def test_an_item_without_trust_in_an_envelope_without_one_carries_none():
+    """A tool's own report (a wiki check, a commit) is no statement of the source: it has no trust."""
+    env = Envelope(source="facts_wiki", trust=None, items=[Item(ref="c", content="z")])
+    assert env.effective(env.items[0]) == (None, None)
+    assert env.to_dict()["items"] == [{"ref": "c", "content": "z"}]

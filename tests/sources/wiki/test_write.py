@@ -412,7 +412,7 @@ async def test_a_page_a_human_adopted_is_closed_to_agents(agent_remote, tmp_path
     read = next(cap.handler for cap in source.capabilities() if cap.name == "wiki_read")
     env = await read("homelab/host.md")
     item = env.items[0]
-    assert (item.meta["author"], env.effective(item)) == ("tc", (env.trust, None))
+    assert (item.meta["author"], env.trust, env.effective(item)) == ("tc", None, (source.trust, None))
 
 
 async def test_move_edit_and_delete_in_one_change_set(writer, agent_remote):
@@ -712,6 +712,7 @@ async def test_write_through_the_mcp_server(agent_remote, tmp_path, monkeypatch)
     assert "- **CPU**: M4 Pro" in at(agent_remote, "main", "homelab/host.md")
     item = result.structured_content["items"][0]
     assert item["ref"] == item["meta"]["commit"] == new[:10]
+    assert result.structured_content["trust"] is None and "trust" not in item  # a commit is no page
     item = read.structured_content["items"][0]
     assert "- **CPU**: M4 Pro" in item["content"] and item["meta"]["commit"] == new[:10]
     assert item["meta"]["author"] == "agent:laptop"

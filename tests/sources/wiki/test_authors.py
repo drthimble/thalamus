@@ -1,7 +1,7 @@
 import pytest
 
 from thalamus.core.envelope import Trust
-from thalamus.sources.wiki.authors import kind_of, page_trust
+from thalamus.sources.wiki.authors import delivered, kind_of, page_trust
 from thalamus.sources.wiki.page import Page, parse_page
 
 
@@ -50,3 +50,19 @@ def test_page_trust(head, trust):
 
 def test_page_without_front_matter_is_a_human_page():
     assert page_trust(parse_page("a.md", "# A\n")) == {}
+
+
+@pytest.mark.parametrize(
+    ("wiki", "head", "trust"),
+    [
+        (Trust.CURATED, "author: tcgoellnitz\n", {"trust": Trust.CURATED}),  # a person's page: the wiki's trust
+        (Trust.CURATED, "author: spine\n", {"trust": Trust.SELECTED, "trust_reason": "topic page by spine"}),
+        (Trust.CURATED, "author: agent:claude\n", {"trust": Trust.UNVERIFIED, "trust_reason": "written by an agent"}),
+        # the wiki's trust caps the page's: the page's own reason is then not the reason
+        (Trust.CONVERSATIONAL, "author: tcgoellnitz\n", {"trust": Trust.CONVERSATIONAL}),
+        (Trust.CONVERSATIONAL, "author: spine\n", {"trust": Trust.CONVERSATIONAL}),
+        (Trust.UNVERIFIED, "author: agent:claude\n", {"trust": Trust.UNVERIFIED, "trust_reason": "written by an agent"}),
+    ],
+)
+def test_a_page_is_delivered_with_its_own_trust_capped_by_the_wikis(wiki, head, trust):
+    assert delivered(wiki, page(head)) == trust

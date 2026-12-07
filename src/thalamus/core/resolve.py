@@ -43,8 +43,8 @@ HINDSIGHT_PURPOSE = (
     "curated wiki. "
     "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis. " + NEWER_WINS
 )
-# A wiki from Spine's file mixes human, topic and chat pages: curated is the upper bound, its pages downgrade themselves
-# by author (sources/wiki/authors.py). A bank holds only what Spine took from chats.
+# A wiki from Spine's file mixes human, topic and chat pages: curated is only the upper bound (no cap), each page is
+# delivered with its own trust by author (sources/wiki/authors.py). A bank holds only what Spine took from chats.
 _DERIVED_WIKI_TRUST = "curated"
 _DERIVED_BANK_TRUST = "conversational"
 _TOKEN = ("token_env", "token_file")

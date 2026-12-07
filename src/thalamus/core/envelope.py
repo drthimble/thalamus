@@ -46,7 +46,7 @@ class Item:
     content: str
     title: str | None = None
     url: str | None = None
-    trust: Trust | None = None  # may only downgrade the source trust, never upgrade it
+    trust: Trust | None = None  # under a source's trust it may only downgrade that, never upgrade it
     trust_reason: str | None = None
     synthesized: bool = False
     meta: dict[str, Any] = field(default_factory=dict)
@@ -55,17 +55,17 @@ class Item:
 @dataclass
 class Envelope:
     source: str
-    trust: Trust | None  # None: mixed sources (memory_search_all); every item then carries its own trust
+    # None: the items carry their own trust (memory_search_all, a wiki, whose pages differ by author); an item
+    # without one is then what the tool says itself (a wiki check, a commit), not a statement of the source
+    trust: Trust | None
     items: list[Item] = field(default_factory=list)
     warnings: list[Notice] = field(default_factory=list)
     stale: bool = False
     as_of: datetime = field(default_factory=lambda: datetime.now(UTC))
 
-    def effective(self, item: Item) -> tuple[Trust, str | None]:
-        """The trust an item is delivered with, and its reason (only for a downgrade)."""
+    def effective(self, item: Item) -> tuple[Trust | None, str | None]:
+        """The trust an item is delivered with, and its reason (under a source's trust only for a downgrade)."""
         if self.trust is None:
-            if item.trust is None:
-                raise ValueError("an item of a mixed envelope needs its own trust")
             return item.trust, item.trust_reason
         trust = self.trust if item.trust is None else worst(self.trust, item.trust)
         return trust, item.trust_reason if trust != self.trust else None
@@ -92,7 +92,7 @@ class Envelope:
             "title": item.title,
             "content": item.content,
             "url": item.url,
-            "trust": trust.as_dict() if trust != self.trust else None,
+            "trust": trust.as_dict() if trust is not None and trust != self.trust else None,
             "trust_reason": reason,
             "synthesized": item.synthesized,
             "meta": item.meta,

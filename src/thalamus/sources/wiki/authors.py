@@ -51,3 +51,10 @@ def page_trust(page: Page) -> dict[str, Any]:
 def effective_trust(wiki: Trust, page: Page) -> Trust:
     """The trust `page` is read with: the wiki's, downgraded by page_trust (never raised above the wiki's)."""
     return worst(wiki, page_trust(page).get("trust", wiki))
+
+
+def delivered(wiki: Trust, page: Page) -> dict[str, Any]:
+    """The trust fields `page` is delivered with: its effective trust, and page_trust's reason where that trust is
+    the page's own (where the wiki's trust caps it, the page's reason is not the reason)."""
+    own, trust = page_trust(page), effective_trust(wiki, page)
+    return {"trust": trust} if own.get("trust") is not trust else own

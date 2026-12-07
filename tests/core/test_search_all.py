@@ -10,7 +10,7 @@ from fake_tei import FakeTei, count_matches
 from fakes import FakeSource, HitSource, app
 from thalamus.core.access import GRANT, Grant
 from thalamus.core.config import ConfigError
-from thalamus.core.envelope import Item, Notice, Trust
+from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.core.search_all import (
     DEFAULT_PURPOSE,
     TOOL,
@@ -144,6 +144,20 @@ async def test_hits_beyond_max_trust_or_the_source_limit_are_left_out(make):
     assert await refs() == ["agent", "b", "human", "topic"]
     assert await refs(max_trust=3) == ["b", "human", "topic"]
     assert await refs(limits={"alpha": Trust.CURATED.rank, "beta": 5}) == ["b", "human"]
+
+
+async def test_a_wikis_hits_carry_their_own_trust(make):
+    """A wiki's answer has no trust of its own: each page says how far it is trusted."""
+    wiki = HitSource("alpha", items=[Item(ref="topic", content="match", trust=Trust.SELECTED, trust_reason="topic")])
+    wiki.answer_trust = None
+    data = (await run(make(wiki))).to_dict()
+    assert [(i["ref"], i["trust"]["level"], i["trust_reason"]) for i in data["items"]] == [("topic", "selected", "topic")]
+
+
+async def test_a_hit_without_trust_is_refused(make):
+    """Only pages are hits: an item nobody rated must not reach the caller unrated."""
+    with pytest.raises(ValueError, match="alpha: a hit without trust"):
+        make()._hit("alpha", Envelope("alpha", None), Item(ref="report", content="match"))
 
 
 @pytest.mark.parametrize(

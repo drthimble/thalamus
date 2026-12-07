@@ -172,6 +172,8 @@ class SearchAll:
 
     def _hit(self, name: str, envelope: Envelope, item: Item) -> _Hit:
         trust, reason = envelope.effective(item)
+        if trust is None:  # only what a source's tool says itself has none, and that is no hit
+            raise ValueError(f"{name}: a hit without trust")
         size = self.tei.config.rerank_max_chars
         title = (item.title or "").strip()[: min(MAX_TITLE, size // 4)]
         prefix = f"{title}\n" if title else ""
