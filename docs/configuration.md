@@ -14,7 +14,7 @@ include = ["~/Library/Application Support/spine/spine.toml"]
 port = 8700
 
 [wikis.facts]
-web_url = "https://git.example.com/tcgoellnitz/facts"
+web_url = "https://forgejo.example.com/me/facts"
 forge = "forgejo"
 token_env = "FACTS_WIKI_TOKEN"
 

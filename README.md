@@ -8,19 +8,32 @@ by its author: a person, Spine or an agent), and agents get tools per source (`f
 Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
 headless as a server, also in a container (`thalamus serve`).
 
-**With Spine and Dr.Thimble.** [Spine](https://git.example.com/tcgoellnitz/spine) collects your chats
+**With Spine and Dr.Thimble.** [Spine](https://github.com/drthimble/spine) collects your chats
 with AI tools and writes them into Hindsight banks and git wikis; Thalamus lets agents read them, and write agent
 pages in a wiki that allows it (every wiki names its maintainer in `_meta/wiki.toml`). Spine's topic pages rank
 their sources person > chat > agent and list where they disagree. Both read the same
 connection blocks (`[wikis.*]`, `[hindsight.*]`): `include` Spine's `spine.toml`, and each of its wikis and banks
-becomes a source. Spine can start and stop Thalamus. [Dr.Thimble](https://git.example.com/tcgoellnitz/drthimble)
+becomes a source. Spine can start and stop Thalamus. [Dr.Thimble](https://github.com/drthimble/drthimble)
 installs both together.
+
+- **Where it came from.** My agents needed my memories, with rights set clearly: one token per
+  agent, each allowed only what it needs, and never the central token of Hindsight or LightRAG in
+  an agent's hands.
+- **Trust.** Every source has a trust level, from `curated` (checked by a person) through
+  `selected`, `conversational` and `unverified` to `external`. Every result carries it, and the
+  server's guidance tells agents which source wins when they disagree.
+- **Across and deeper.** `memory_search_all` asks every source at once and reranks the hits
+  together. A bank's `explore` first lets Hindsight reflect on the question, then follows up with
+  recalls of the queries it suggests, to dig further than one search would.
+- **Wikis with history.** The wiki tools show a page's `history`, read it as it was at a date or
+  commit (`read` with `at`) and `check` it against the wiki's schema; with write access an agent
+  proposes changes as pull requests.
 
 `main` holds the releases, work happens on `develop`. V1 is the tag `v1`; V2 does not read its config.
 
 ## Install
 
-- **Colleagues:** install [Dr.Thimble](https://git.example.com/tcgoellnitz/drthimble); it brings Thalamus along.
+- **Users:** install [Dr.Thimble](https://github.com/drthimble/drthimble); it brings Thalamus along.
 - **Developers:** in a checkout, `uv sync` (Python 3.14 or later, git on `PATH`).
 - **Server:** the `Dockerfile` builds an image that runs `thalamus serve`.
 
@@ -72,3 +85,11 @@ Options and exit codes: [docs/operations.md](docs/operations.md).
 uv sync
 uv run pytest
 ```
+
+## About this project
+
+Thalamus, Spine and Dr.Thimble are a private project by Thimo Göllnitz. Most of the code was
+written by AI coding agents (Claude Code), steered, reviewed and tested by me; the design
+documents behind that work are in `docs/superpowers/`, in German. Support is best effort: issues
+are welcome, but there are no guarantees on response times, and I do not take outside
+contributions for now. Licensed under the [Apache License 2.0](LICENSE).

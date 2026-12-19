@@ -36,7 +36,7 @@ max_jobs = 20           # stored jobs per client; above it the oldest finished j
 # A wiki repository on a forge. web_url is the repository's page (no '/' at the end); the forge API address and the
 # links to pages derive from it and `forge`; Thalamus clones web_url + ".git" (no SSH).
 [wikis.facts]
-web_url = "https://git.example.com/tcgoellnitz/facts"
+web_url = "https://forgejo.example.com/me/facts"
 forge = "forgejo"                              # or "gitlab" or "github"
 branch = "main"
 token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:repository to write); bot user
@@ -45,7 +45,7 @@ token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:reposito
 
 # The agent wiki's repository (see [sources.agent_wiki] below).
 # [wikis.agent]
-# web_url = "https://git.example.com/tcgoellnitz/agent-wiki"
+# web_url = "https://forgejo.example.com/me/agent-wiki"
 # forge = "forgejo"                            # thalamus smoke checks the bot user's rights (push, no admin)
 # token_file = "/run/secrets/agent_wiki_token"  # write:repository
 
