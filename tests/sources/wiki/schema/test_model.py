@@ -102,7 +102,7 @@ def test_invalid_schemas_are_rejected(tmp_path, text, message):
     ("base", "message"),
     [
         (2, r"base = 2 is a newer wiki format than this Thalamus reads \(base 1\): update Thalamus"),
-        (0, r"base = 0 is an older wiki format than this Thalamus reads \(base 1\): update the wiki"),
+        (0, r"base = 0 is an older wiki format than this Thalamus reads \(base 1\): bring the wiki to base 1"),
     ],
 )
 def test_an_unknown_base_says_which_side_to_update(tmp_path, base, message):
