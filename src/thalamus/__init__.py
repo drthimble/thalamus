@@ -3,6 +3,8 @@
 `__version__` is the installed one (the package's metadata), so the MCP server and the sidebar of the pages name the
 same: the release of pyproject.toml, and from a Dr.Thimble package also its build as a local version
 (`2.0.0rc1+26k26p07`)."""
+# Counterpart: Spine's spine_app/version.py (split_version).
+# The same pattern, adapted to each side: a change to what both share goes to both.
 
 from __future__ import annotations
 
