@@ -8,17 +8,17 @@ tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search 
 Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
 headless as a server, also in a container (`thalamus serve`).
 
-**With Spine and Dr.Thimble.** [Spine](https://github.com/ORG/spine) collects your chats
+**With Spine and Dr.Thimble.** [Spine](https://github.com/drthimble/spine) collects your chats
 with AI tools and writes them into Hindsight banks and git wikis; Thalamus lets agents read them. Both read the same
 connection blocks (`[wikis.*]`, `[hindsight.*]`): `include` Spine's `spine.toml`, and each of its wikis and banks
-becomes a source. Spine can start and stop Thalamus. [Dr.Thimble](https://github.com/ORG/drthimble)
+becomes a source. Spine can start and stop Thalamus. [Dr.Thimble](https://github.com/drthimble/drthimble)
 installs both together.
 
 `main` holds the releases, work happens on `develop`. V1 is the tag `v1`; V2 does not read its config.
 
 ## Install
 
-- **Users:** install [Dr.Thimble](https://github.com/ORG/drthimble); it brings Thalamus along.
+- **Users:** install [Dr.Thimble](https://github.com/drthimble/drthimble); it brings Thalamus along.
 - **Developers:** in a checkout, `uv sync` (Python 3.14 or later, git on `PATH`).
 - **Server:** the `Dockerfile` builds an image that runs `thalamus serve`.
 

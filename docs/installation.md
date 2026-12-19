@@ -5,7 +5,7 @@ needs Python 3.14 or later and git (the wikis are git repositories).
 
 ## Dr.Thimble
 
-[Dr.Thimble](https://github.com/ORG/drthimble) installs Spine and Thalamus together from one zip, on
+[Dr.Thimble](https://github.com/drthimble/drthimble) installs Spine and Thalamus together from one zip, on
 macOS and Windows (and Linux, without a shortcut), with exactly the package versions of the committed `uv.lock`. Its
 README says how to install, update and uninstall.
 
