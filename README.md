@@ -14,6 +14,19 @@ connection blocks (`[wikis.*]`, `[hindsight.*]`): `include` Spine's `spine.toml`
 becomes a source. Spine can start and stop Thalamus. [Dr.Thimble](https://github.com/drthimble/drthimble)
 installs both together.
 
+- **Where it came from.** My agents needed my memories, with rights set clearly: one token per
+  agent, each allowed only what it needs, and never the central token of Hindsight or LightRAG in
+  an agent's hands.
+- **Trust.** Every source has a trust level, from `curated` (checked by a person) through
+  `selected`, `conversational` and `unverified` to `external`. Every result carries it, and the
+  server's guidance tells agents which source wins when they disagree.
+- **Across and deeper.** `memory_search_all` asks every source at once and reranks the hits
+  together. A bank's `explore` first lets Hindsight reflect on the question, then follows up with
+  recalls of the queries it suggests, to dig further than one search would.
+- **Wikis with history.** The wiki tools show a page's `history`, read it as it was at a date or
+  commit (`read` with `at`) and `check` it against the wiki's schema; with write access an agent
+  proposes changes as pull requests.
+
 `main` holds the releases, work happens on `develop`. V1 is the tag `v1`; V2 does not read its config.
 
 ## Install
