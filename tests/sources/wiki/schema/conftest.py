@@ -1,7 +1,7 @@
 import pytest
 
 SCHEMA = """
-base = 1
+base = 2
 ignore = ["skill/**", "_*.md", "_templates/**"]
 
 [frontmatter]

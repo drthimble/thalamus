@@ -358,7 +358,7 @@ async def test_wiki_status_reports_the_check(v2_remote, tmp_path):
     assert await source_status(source) == SourceStatus("ready")  # no check has finished yet
     await source.check._task
     assert await source_status(source) == SourceStatus("error", "check: 1 errors")
-    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 3\n"})
     await source.refresh()
     assert await source_status(source) == SourceStatus("error", "check: 1 errors")  # the last finished result
     await source.check._task
@@ -415,7 +415,7 @@ async def test_smoke_warns_about_validator_errors(v2_remote, tmp_path):
     source = make_source(v2_remote, tmp_path, pull_ttl="0s")
     result = await source.smoke()
     assert result.ok and result.warnings == ["check: 1 errors, 1 warnings; list them with facts_wiki_check"]
-    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 3\n"})
     [warning] = (await source.smoke()).warnings
     assert warning.startswith("check could not run: wiki-schema.toml: ")
 

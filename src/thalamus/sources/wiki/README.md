@@ -178,7 +178,7 @@ Search, read and list use front matter (`author`, `updated`, `status` as meta fi
 `status: draft`, see the top) but not `wiki-schema.toml` (the wiki check reads it, see below), and they do not judge
 age: the source's `purpose` tells agents how to read `updated` and `stale_after`. The write tool loads
 `wiki-schema.toml` from the write clone (see "Write tools"). `thalamus validate <repo>` checks the format; its rules
-(`base = 1`, one function per code) are in `schema/rules.py`. The validator refuses a symlinked
+(`base = 2`, one function per code) are in `schema/rules.py`. The validator refuses a symlinked
 `wiki-schema.toml` and `$ref`, `$dynamicRef` or `$recursiveRef` in its front matter schemas, so it never reads
 outside the clone or the network. Heading anchors are checked the way the forge builds them: `anchors =
 "forgejo"` (default), `"gitlab"` or `"github"` (each forge's rule: its class's `slug`). A page's kind follows its

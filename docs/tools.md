@@ -123,7 +123,7 @@ takes a `README.md` or `INDEX.md` without `author` for Spine's, so say `false` i
 `wiki-schema.toml`, what the wiki check and the write tool hold every page against:
 
 ```toml
-base = 1
+base = 2
 anchors = "forgejo"       # how the forge builds heading anchors: forgejo, gitlab or github
 ignore = ["_meta/**", "_templates/**", "SCHEMA.md"]
 

@@ -431,7 +431,7 @@ def test_upstream_diff_reports_an_unreadable_lock_as_config_error(tmp_path, monk
     assert str(lock) in err
 
 
-WIKI_SCHEMA = 'base = 1\nmax_age_days = 36500\n[frontmatter]\ntype = "object"\nrequired = ["updated"]\n'  # no FRESH by date
+WIKI_SCHEMA = 'base = 2\nmax_age_days = 36500\n[frontmatter]\ntype = "object"\nrequired = ["updated"]\n'  # no FRESH by date
 
 
 def write_wiki(tmp_path, page):

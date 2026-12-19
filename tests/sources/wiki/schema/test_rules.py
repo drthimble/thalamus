@@ -31,7 +31,7 @@ from thalamus.sources.wiki.schema.templates import load_template
 SCHEMA = WikiSchema.model_validate(
     tomllib.loads(
         """
-base = 1
+base = 2
 ignore = ["_*.md", "_templates/**"]
 max_age_days = 365
 

@@ -588,7 +588,7 @@ async def test_check_lists_every_issue_errors_first(v2_remote, tmp_path):
 
 
 async def test_check_without_a_usable_schema(v2_remote, tmp_path):
-    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 3\n"})
     with pytest.raises(SourceError) as exc:
         await make_tools(v2_remote, tmp_path / "broken").report()
     assert str(exc.value).startswith("the wiki check could not run: wiki-schema.toml: ")
@@ -599,7 +599,7 @@ async def test_check_without_a_usable_schema(v2_remote, tmp_path):
 
 
 async def test_check_with_an_invalid_schema_still_reports_missing_settings(v2_remote, tmp_path):
-    v2_remote.commit("break both", {"wiki-schema.toml": "base = 2\n"}, delete=["_meta/wiki.toml"])
+    v2_remote.commit("break both", {"wiki-schema.toml": "base = 3\n"}, delete=["_meta/wiki.toml"])
     with pytest.raises(SourceError) as exc:
         await make_tools(v2_remote, tmp_path).report()
     lines = str(exc.value).splitlines()  # the schema's reason may take several lines

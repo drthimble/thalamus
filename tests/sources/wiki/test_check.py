@@ -99,7 +99,7 @@ async def test_a_caller_giving_up_does_not_stop_the_run(v2_remote, tmp_path, mon
 
 
 async def test_an_invalid_schema_gives_a_notice_without_server_paths(v2_remote, tmp_path):
-    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 3\n"})
     check = make_check(v2_remote, tmp_path)
     await check.mirror.ensure()
     assert (await check.current()).problem
@@ -145,7 +145,7 @@ async def test_a_wiki_without_settings_lists_a_settings_error(v2_remote, tmp_pat
 
 
 async def test_an_invalid_schema_keeps_the_settings_error(v2_remote, tmp_path):
-    v2_remote.commit("break both", {"wiki-schema.toml": "base = 2\n"}, delete=["_meta/wiki.toml"])
+    v2_remote.commit("break both", {"wiki-schema.toml": "base = 3\n"}, delete=["_meta/wiki.toml"])
     check = make_check(v2_remote, tmp_path)
     await check.mirror.ensure()
     result = await check.current()

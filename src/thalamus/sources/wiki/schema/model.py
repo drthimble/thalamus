@@ -16,7 +16,7 @@ from thalamus.sources.wiki.authors import Kind
 from thalamus.sources.wiki.schema.rules import RULE_CODES
 
 SCHEMA_FILE = "wiki-schema.toml"
-BASE = 1  # the version of the wiki format (wiki-schema.toml, front matter) this Thalamus reads
+BASE = 2  # the version of the wiki format (wiki-schema.toml, front matter) this Thalamus reads
 REFERENCES = {"$ref", "$dynamicRef", "$recursiveRef"}  # jsonschema would fetch URLs or read files for these
 
 
@@ -40,7 +40,7 @@ class KindRule(StrictModel):
 
 
 class WikiSchema(StrictModel):
-    base: Literal[1]  # version of the wiki format: BASE; another one is refused by _check_base
+    base: Literal[2]  # version of the wiki format: BASE; another one is refused by _check_base
     ignore: list[str] = []  # globs: neither validated nor link sources
     max_age_days: int = Field(365, ge=1)  # FRESH for a page without stale_after
     frontmatter: dict[str, Any] = {}  # JSON Schema (Draft 2020-12) for every page

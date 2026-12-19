@@ -1,4 +1,4 @@
-"""Base rules (base = 1, spec §10.3): one function per code, each returns a list of Issues."""
+"""Base rules (base = 2, spec §10.3): one function per code, each returns a list of Issues."""
 
 from __future__ import annotations
 
