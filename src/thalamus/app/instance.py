@@ -2,6 +2,8 @@
 logs/, data/, app.json, app.lock). Without --config the app uses a folder of the user (default_home) and creates it
 with a minimal thalamus.toml; with --config the folder of that file is the instance, so the app and `thalamus serve`
 can point at the same one."""
+# Counterpart: Spine's spine_app/instance.py.
+# The same pattern, adapted to each side: a change to what both share goes to both.
 
 from __future__ import annotations
 
