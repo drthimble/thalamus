@@ -74,7 +74,8 @@ def _check_base(path: Path, base: object) -> None:
         )
     raise ValidateError(
         f"{path}: base = {base} is an older wiki format than this Thalamus reads (base {BASE}): "
-        "update the wiki (a newer Spine writes it anew)"
+        f"bring the wiki to base {BASE} (Spine rewrites the wikis it keeps; in a wiki kept by hand, "
+        "change its wiki-schema.toml)"
     )
 
 
