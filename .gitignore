@@ -26,4 +26,5 @@ app.lock
 *.env
 
 # Local configs with real endpoints
+thalamus.toml
 *.local.toml
