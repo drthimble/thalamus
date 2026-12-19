@@ -1,11 +1,11 @@
 # Installation
 
-Three ways: Dr.Thimble for colleagues, from source with uv for developers, and the container for a server. Thalamus
+Three ways: Dr.Thimble for users, from source with uv for developers, and the container for a server. Thalamus
 needs Python 3.14 or later and git (the wikis are git repositories).
 
 ## Dr.Thimble
 
-[Dr.Thimble](https://git.example.com/tcgoellnitz/drthimble) installs Spine and Thalamus together from one zip, on
+[Dr.Thimble](https://github.com/ORG/drthimble) installs Spine and Thalamus together from one zip, on
 macOS and Windows (and Linux, without a shortcut), with exactly the package versions of the committed `uv.lock`. Its
 README says how to install, update and uninstall.
 

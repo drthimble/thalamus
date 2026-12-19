@@ -15,9 +15,9 @@ from thalamus.core.connections import (
 
 
 def test_forgejo_urls():
-    assert forge_urls("forgejo", "https://git.example.com/team/homelab", "main") == (
-        "https://git.example.com/api/v1/repos/team/homelab",
-        "https://git.example.com/team/homelab/src/branch/main/",
+    assert forge_urls("forgejo", "https://forgejo.example.com/team/homelab", "main") == (
+        "https://forgejo.example.com/api/v1/repos/team/homelab",
+        "https://forgejo.example.com/team/homelab/src/branch/main/",
     )
 
 
