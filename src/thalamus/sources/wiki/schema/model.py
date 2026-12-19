@@ -15,6 +15,7 @@ from thalamus.forges import ForgeName
 from thalamus.sources.wiki.schema.rules import RULE_CODES
 
 SCHEMA_FILE = "wiki-schema.toml"
+BASE = 1  # the version of the wiki format (wiki-schema.toml, front matter) this Thalamus reads
 REFERENCES = {"$ref", "$dynamicRef", "$recursiveRef"}  # jsonschema would fetch URLs or read files for these
 
 
@@ -40,7 +41,7 @@ class TypeRule(StrictModel):
 
 
 class WikiSchema(StrictModel):
-    base: Literal[1]  # version of the base rules; only 1 exists
+    base: Literal[1]  # version of the wiki format: BASE; another one is refused by _check_base
     ignore: list[str] = []  # globs: neither validated nor link sources
     max_age_days: int | None = Field(None, ge=1)
     frontmatter: dict[str, Any] = {}  # JSON Schema (Draft 2020-12) for every page
@@ -79,6 +80,21 @@ def keywords(node: Any) -> set[str]:
     return set()
 
 
+def _check_base(path: Path, base: object) -> None:
+    """A wiki in another format than BASE: says which side is behind instead of pydantic's literal error.
+    Spine writes wiki-schema.toml, so a newer base comes from a newer Spine; no Thalamus reads two formats."""
+    if not isinstance(base, int) or isinstance(base, bool) or base == BASE:
+        return  # missing or of the wrong type: the model says so
+    if base > BASE:
+        raise ValidateError(
+            f"{path}: base = {base} is a newer wiki format than this Thalamus reads (base {BASE}): update Thalamus"
+        )
+    raise ValidateError(
+        f"{path}: base = {base} is an older wiki format than this Thalamus reads (base {BASE}): "
+        "update the wiki (a newer Spine writes it anew)"
+    )
+
+
 def load_schema(path: Path) -> WikiSchema:
     if path.is_symlink():  # like load_pages: never follow a link out of the clone
         raise ValidateError(f"{path}: must not be a symlink")
@@ -92,6 +108,7 @@ def load_schema(path: Path) -> WikiSchema:
         raise ValidateError(f"{path}: {exc}") from None
     except RecursionError:
         raise ValidateError(f"{path}: nested too deeply") from None
+    _check_base(path, raw.get("base"))
     try:
         schema = WikiSchema.model_validate(raw)
         fragments = {"frontmatter": schema.frontmatter} | {
