@@ -16,7 +16,7 @@ def test_split_version():
 
 
 def test_version_is_the_installed_one():
-    assert thalamus.__version__ == importlib.metadata.version("thalamus")
+    assert thalamus.__version__ == importlib.metadata.version(thalamus.DISTRIBUTION)
 
 
 def test_version_without_metadata(monkeypatch):

@@ -18,6 +18,9 @@ Works with Spine 2.1.x: wiki format `base = 2`.
 The first public release. Works with Spine 2.0.x: wiki format `base = 1`, the connection blocks
 `[wikis.*]` and `[hindsight.*]` of the `spine.toml` it includes.
 
+The package is called `drthimble-thalamus` (PyPI has another project called `thalamus`); the
+command `thalamus` and the import name `thalamus` are the same as before.
+
 - One MCP endpoint (`/mcp`) in front of Hindsight banks, git wikis (Forgejo, GitLab, GitHub) and
   LightRAG collections; each client has a token of its own and sees only its sources.
 - A trust level on every source and every result, from `curated` to `external`.
