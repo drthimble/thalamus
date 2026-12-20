@@ -8,12 +8,6 @@ tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search 
 Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
 headless as a server, also in a container (`thalamus serve`).
 
-**With Spine and Dr.Thimble.** [Spine](https://github.com/drthimble/spine) collects your chats
-with AI tools and writes them into Hindsight banks and git wikis; Thalamus lets agents read them. Both read the same
-connection blocks (`[wikis.*]`, `[hindsight.*]`): `include` Spine's `spine.toml`, and each of its wikis and banks
-becomes a source. Spine can start and stop Thalamus. [Dr.Thimble](https://github.com/drthimble/drthimble)
-installs both together.
-
 - **Where it came from.** My agents needed my memories, with rights set clearly: one token per
   agent, each allowed only what it needs, and never the central token of Hindsight or LightRAG in
   an agent's hands.
@@ -27,17 +21,37 @@ installs both together.
   commit (`read` with `at`) and `check` it against the wiki's schema; with write access an agent
   proposes changes as pull requests.
 
-`main` holds the releases, work happens on `develop`. V1 is the tag `v1`; V2 does not read its config.
+## Spine, Thalamus and Dr.Thimble
+
+[Spine](https://github.com/drthimble/spine) collects your chats with AI tools and writes them
+into Hindsight banks and git wikis; [Thalamus](https://github.com/drthimble/thalamus) is the MCP
+server that lets your agents read them, with a token and rights per agent;
+[Dr.Thimble](https://github.com/drthimble/drthimble) installs both together. Each runs on its own
+as well: Spine without Thalamus, Thalamus alone (also in a container), Spine's core as a CLI
+without the app. Which wikis and banks to set up:
+[a recommended memory setup](https://github.com/drthimble/drthimble#a-recommended-memory-setup).
+
+Thalamus reads the same connection blocks as Spine (`[wikis.*]`, `[hindsight.*]`): `include`
+Spine's `spine.toml`, and each of its wikis and banks becomes a source. Spine can start and stop
+Thalamus.
 
 ## Install
 
 - **Users:** install [Dr.Thimble](https://github.com/drthimble/drthimble); it brings Thalamus along.
-- **Developers:** in a checkout, `uv sync` (Python 3.14 or later, git on `PATH`).
+- **From source:** with [uv](https://docs.astral.sh/uv/), pinned to the committed `uv.lock`
+  (Python 3.14 or later, git on `PATH`):
+
+  ```bash
+  git clone https://github.com/drthimble/thalamus.git
+  cd thalamus
+  uv sync --locked
+  ```
+
 - **Server:** the `Dockerfile` builds an image that runs `thalamus serve`.
 
 Details: [docs/installation.md](docs/installation.md).
 
-## Use
+## Quick start
 
 ```bash
 uv run thalamus app    # or just: thalamus app, when installed
@@ -46,6 +60,8 @@ uv run thalamus app    # or just: thalamus app, when installed
 The browser opens the app. On **Sources** add a connection and a source (or start once with
 `thalamus app --include <spine.toml>`), on **Access** connect a client: "Connect Claude Code" makes a token and shows
 the command that connects it. See [docs/app.md](docs/app.md) and [docs/clients.md](docs/clients.md).
+
+## Commands
 
 | Command | Purpose |
 |---|---|
@@ -58,7 +74,7 @@ the command that connects it. See [docs/app.md](docs/app.md) and [docs/clients.m
 
 Options and exit codes: [docs/operations.md](docs/operations.md).
 
-## Where to read on
+## Documentation
 
 - [docs/architecture.md](docs/architecture.md): the two modes, connections and sources, trust, the live state, rights,
   jobs, module map and glossary.
@@ -80,9 +96,13 @@ Options and exit codes: [docs/operations.md](docs/operations.md).
 ## Development
 
 ```bash
-uv sync
+uv sync --locked
 uv run pytest
+uvx ruff check
 ```
+
+`main` holds the releases, work happens on `develop`. What changed in each release is in
+[CHANGELOG.md](CHANGELOG.md).
 
 ## About this project
 
