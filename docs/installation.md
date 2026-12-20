@@ -13,6 +13,9 @@ Dr.Thimble makes no shortcut for Thalamus and does not start it. Thalamus runs w
 with Spine** is on (Spine's settings page **Data & instance**), or by hand: `thalamus app --include <spine.toml>`
 once, then `thalamus app`. Then connect your clients on the page Access ([the app](app.md)).
 
+Thalamus is not on PyPI. Its package is called `drthimble-thalamus`, as PyPI's `thalamus` is a
+different project; the command and the import name stay `thalamus`.
+
 ## From source with uv
 
 In a checkout:
@@ -22,7 +25,7 @@ uv sync                  # the locked versions of uv.lock, into .venv
 uv run thalamus app      # the app; or uv run thalamus serve
 ```
 
-Or install the command `thalamus` as a uv tool:
+Or install the command `thalamus` as a uv tool (uv lists it as `drthimble-thalamus`):
 
 ```bash
 uv tool install .        # fetches Python 3.14 if needed; resolves the dependencies anew (it does not read uv.lock)

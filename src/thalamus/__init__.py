@@ -12,12 +12,15 @@ import importlib.metadata
 
 # The version of a Thalamus that is not installed (no metadata, e.g. the sources on PYTHONPATH).
 UNKNOWN_VERSION = "0+unknown"
+# The name Thalamus is installed under: its pyproject.toml's name, which differs from the import
+# name thalamus, as PyPI has a different project called thalamus.
+DISTRIBUTION = "drthimble-thalamus"
 
 
 def installed_version() -> str:
-    """The version in the installed metadata of thalamus, UNKNOWN_VERSION without them."""
+    """The version in the installed metadata of drthimble-thalamus, UNKNOWN_VERSION without them."""
     try:
-        return importlib.metadata.version("thalamus")
+        return importlib.metadata.version(DISTRIBUTION)
     except importlib.metadata.PackageNotFoundError:
         return UNKNOWN_VERSION
 

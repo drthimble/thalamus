@@ -1,5 +1,5 @@
 [project]
-name = "thalamus"
+name = "drthimble-thalamus"
 version = "2.0.0"
 license = "Apache-2.0"
 license-files = ["LICENSE", "NOTICE"]
