@@ -45,7 +45,7 @@ With `[search_all]` (it needs `[semantic]`) everyone who may read at least one s
 hit's best-matching window of `rerank_max_chars` with its source, trust, date and `score`. The call's own
 `max_trust` (1 to 5, default 4) leaves out external sources unless it is 5. The `purpose` in `[search_all]` tells
 agents when to use it: when no source clearly fits a question. Without one the built-in default says just that (the
-text in `config.example.toml`); set your own to hand-curate it. The tools of each source stay the way to follow up.
+text in `thalamus.toml.example`); set your own to hand-curate it. The tools of each source stay the way to follow up.
 Design: V1 spec §11a.
 
 - What each source contributes: a wiki its hybrid search (10 hits, whole sections), Hindsight `recall` with budget

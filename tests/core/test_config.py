@@ -274,7 +274,7 @@ def test_unlock_is_optional_and_hidden(tmp_path):
     cfg = load_config(write(tmp_path, 'unlock = ["unsupported", "experimental"]\n[server]\nport = 8001\n'), env={})
     assert cfg.unlock == frozenset({"unsupported", "experimental"}) and cfg.server.port == 8001
     # Only "experimental" is named in the example (and in docs/experimental/); "unsupported" stays hidden.
-    assert "unsupported" not in (Path(__file__).parents[2] / "config.example.toml").read_text(encoding="utf-8")
+    assert "unsupported" not in (Path(__file__).parents[2] / "thalamus.toml.example").read_text(encoding="utf-8")
 
 
 def test_experimental_section_is_kept_raw_and_optional(tmp_path):

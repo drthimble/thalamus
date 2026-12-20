@@ -38,7 +38,7 @@ file. A local start from the example:
 
 ```bash
 uv sync
-cp config.example.toml thalamus.local.toml    # git-ignored (*.local.toml)
+cp thalamus.toml.example thalamus.local.toml    # git-ignored (*.local.toml)
 uv run thalamus token new laptop
 ```
 
@@ -104,7 +104,7 @@ container run -d --init --name thalamus \
 ```
 
 - **`--init`.** `thalamus serve` runs git subprocesses; an init process reaps them (PID 1 would not).
-- **Mounted files.** `/path/to/config/thalamus.toml` (a copy of `config.example.toml` with real hashes and `url`s; it
+- **Mounted files.** `/path/to/config/thalamus.toml` (a copy of `thalamus.toml.example` with real hashes and `url`s; it
   keeps `[server] host = "0.0.0.0"` and `port = 8000`), `/path/to/secrets/hindsight_token` (the Hindsight API key),
   `/path/to/secrets/facts_wiki_token` (Forgejo token: `read:repository`, `write:repository` if agents may write there),
   `/path/to/secrets/reranker_token` (llama-server API key) and `/path/to/secrets/lightrag_token` (LightRAG API key,

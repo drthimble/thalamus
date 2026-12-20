@@ -85,7 +85,7 @@ Options and exit codes: [docs/operations.md](docs/operations.md).
 - [docs/installation.md](docs/installation.md): Dr.Thimble, from source with uv, `thalamus serve`, the container,
   Windows.
 - [docs/configuration.md](docs/configuration.md): the config file and included files; every key is explained in
-  [config.example.toml](config.example.toml).
+  [thalamus.toml.example](thalamus.toml.example).
 - [docs/app.md](docs/app.md): `thalamus app`, its instance folder and its pages.
 - [docs/clients.md](docs/clients.md): connecting Claude Code, Claude Desktop, Hermes and other clients; slow tools.
 - [docs/tools.md](docs/tools.md): the MCP tools, `memory_search_all`, the wiki format and the wiki write tools.
@@ -114,4 +114,5 @@ Thalamus, Spine and Dr.Thimble are a private project by Dr. Thimo-Christian Göl
 (tcgoellnitz). Most of the code was written by AI coding agents (Claude Code), steered, reviewed
 and tested by me; the design documents behind that work are in `docs/superpowers/`, in German.
 Support is best effort: issues are welcome, but there are no guarantees on response times, and I
-do not take outside contributions for now. Licensed under the [Apache License 2.0](LICENSE).
+do not take outside contributions for now. To report a security problem, see
+[SECURITY.md](SECURITY.md). Licensed under the [Apache License 2.0](LICENSE).

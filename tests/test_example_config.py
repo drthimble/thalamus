@@ -8,7 +8,7 @@ from thalamus.core.resolve import read_includes, resolve
 from thalamus.core.search_all import SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
 
-EXAMPLE = Path(__file__).parents[1] / "config.example.toml"
+EXAMPLE = Path(__file__).parents[1] / "thalamus.toml.example"
 PLACEHOLDER = "replace-with-the-hash-from-thalamus-token-new"
 
 # "# key = value" and "# [table]" lose their "# "; prose (and a key's continuation lines) stays a comment.

@@ -8,12 +8,12 @@ from thalamus.core.access import hash_token
 from thalamus.core.config import ConfigError
 from thalamus.experimental.systemone_proxy.config import SystemOneProxyConfig, proxy_settings
 
-EXAMPLE = Path(__file__).parents[3] / "config.example.toml"
+EXAMPLE = Path(__file__).parents[3] / "thalamus.toml.example"
 BASE = {"upstream_url": "https://llm.example.com", "upstream_model": "m", "clients": {"a": hash_token("a")}}
 
 
 def test_the_example_section_is_valid():
-    """The commented-out [experimental.systemone_proxy] of config.example.toml, enabled, with a real-looking hash."""
+    """The commented-out [experimental.systemone_proxy] of thalamus.toml.example, enabled, with a real-looking hash."""
     text = EXAMPLE.read_text(encoding="utf-8")
     block = text[text.index("# [experimental.systemone_proxy]") :].splitlines()[1:]
     lines = [re.sub(r"^# ?", "", line) for line in block if re.match(r"^# ?[a-z_]+ = ", line)]

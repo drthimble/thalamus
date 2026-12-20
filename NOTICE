@@ -2,3 +2,6 @@ Thalamus
 Copyright 2026 Dr. Thimo-Christian Göllnitz
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+This product includes htmx 2.0.11 (https://htmx.org), licensed under the Zero-Clause BSD
+license, in src/thalamus/interfaces/web/static/htmx.min.js.
