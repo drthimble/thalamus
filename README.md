@@ -8,6 +8,8 @@ by its author: a person, Spine or an agent), and agents get tools per source (`f
 Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
 headless as a server, also in a container (`thalamus serve`).
 
+![Thalamus' app: its overview with the sources, problems, calls and access](docs/images/thalamus-overview.png)
+
 - **Where it came from.** My agents needed my memories, with rights set clearly: one token per
   agent, each allowed only what it needs, and never the central token of Hindsight or LightRAG in
   an agent's hands.
