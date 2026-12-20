@@ -1,7 +1,7 @@
 # Configuration
 
 One TOML file: **connections** say where data lives, **sources** what Thalamus offers from it. The key reference is
-[`config.example.toml`](../config.example.toml): it explains every key, with its default. Under `thalamus app` the
+[`thalamus.toml.example`](../thalamus.toml.example): it explains every key, with its default. Under `thalamus app` the
 page Sources edits the file and keeps your comments ([app.md](app.md)); under `thalamus serve` you edit it by hand.
 Either way a change takes effect while Thalamus runs ([architecture.md](architecture.md), "The live state").
 

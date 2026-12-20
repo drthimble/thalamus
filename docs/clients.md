@@ -86,7 +86,7 @@ source's `<name>_ask` about 40 s. How each client copes:
 
 - **Claude Desktop** (and bridges via `npx mcp-remote`) cancels every request after 60 s. Give it a token of its own
   with `wait`: under `app` "Connect Claude Desktop" on the page Access sets `wait` to 40 s; under `serve` its
-  `[clients.<name>]` gets `wait = "40s"` (`desktop` in `config.example.toml`). A call still running after `wait`
+  `[clients.<name>]` gets `wait = "40s"` (`desktop` in `thalamus.toml.example`). A call still running after `wait`
   returns a job ticket instead (`Job k7m2qx: hindsight_reflect is still running …`). The job keeps running in
   Thalamus; the model fetches the result with `fetch_result(job=…)`, or you ask later for "result k7m2qx".
   `fetch_result()` without a code lists the token's jobs. Only a token with `wait` sees `fetch_result`, and only its

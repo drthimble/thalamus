@@ -12,7 +12,7 @@ DOCS = [
     ROOT / "README.md",
     *sorted((ROOT / "docs").glob("*.md")),  # not docs/superpowers/: specs, plans and reviews are history
     *sorted((ROOT / "docs" / "experimental").glob("*.md")),
-    ROOT / "config.example.toml",
+    ROOT / "thalamus.toml.example",
     *sorted((ROOT / "src" / "thalamus" / "sources").glob("*/README.md")),
 ]
 V1 = {  # pattern -> what replaced it

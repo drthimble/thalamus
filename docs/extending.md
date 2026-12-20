@@ -68,7 +68,7 @@ kinds Spine's file can carry.
    - a kind-specific core field (like LightRAG's `workspace`): `templates/_source_forms.html` (the field),
      `sources_edit.py` → `source_page` (load) and `_source_values` (save), `i18n/en.toml`, `i18n/de.toml` →
      `sources.edit.source.<key>` (its label)
-4. Tests: `config.example.toml`, `tests/test_example_config.py` → `MODELS` (every kind of `_builders()`),
+4. Tests: `thalamus.toml.example`, `tests/test_example_config.py` → `MODELS` (every kind of `_builders()`),
    `tests/sources/<kind>/`.
 5. Add a source of the kind to the config and add it to someone's `read` (see "Rights" in
    [architecture.md](architecture.md)).

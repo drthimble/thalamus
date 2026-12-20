@@ -47,7 +47,7 @@ _TOP_LEVEL = _SECTIONS | {"include", "unlock"}
 # Keys a message never lists as valid: only who knows of them sets them.
 HIDDEN_KEYS = frozenset({"unlock"})
 # The hidden options a top-level `unlock` list may name; the app offers an option of one only once it is named. The key
-# is left out of config.example.toml and the docs, so only who knows of it sets it: hidden is all it is, not a lock.
+# is left out of thalamus.toml.example and the docs, so only who knows of it sets it: hidden is all it is, not a lock.
 # "unsupported" offers what works but is kept up by nobody, "experimental" what is not done yet. Spine has the same in
 # its spine.toml ([app] unlock). Except "experimental": docs/experimental/ and the example name it.
 UNLOCKS = ("unsupported", "experimental")
