@@ -28,10 +28,10 @@ CORE = (35.0, 33.0)
 # Field (centre, middle), smoke (low left, high right, behind the brain),
 # core (white, light, deep), rays.
 PALETTES = {
-    "violet": dict(bg0="#4b2f73", bg1="#1f1436", sm1="#6b2a7a", sm2="#3a2a8a", sm3="#9a4cff",
-                   c0="#fbf4ff", c1="#d2a6ff", c2="#8200c8", ray="#e8d2ff"),
-    "mint": dict(bg0="#2c6a62", bg1="#0f2a2c", sm1="#1f5a55", sm2="#2a4a6a", sm3="#3fd8a8",
-                 c0="#f2fff8", c1="#a8f5d6", c2="#2f9e83", ray="#c8ffe4"),
+    "violet": {"bg0": "#4b2f73", "bg1": "#1f1436", "sm1": "#6b2a7a", "sm2": "#3a2a8a", "sm3": "#9a4cff",
+               "c0": "#fbf4ff", "c1": "#d2a6ff", "c2": "#8200c8", "ray": "#e8d2ff"},
+    "mint": {"bg0": "#2c6a62", "bg1": "#0f2a2c", "sm1": "#1f5a55", "sm2": "#2a4a6a", "sm3": "#3fd8a8",
+             "c0": "#f2fff8", "c1": "#a8f5d6", "c2": "#2f9e83", "ray": "#c8ffe4"},
 }
 
 
