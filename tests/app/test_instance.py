@@ -69,6 +69,7 @@ def test_missing_config_is_an_error(tmp_path):
         open_instance(str(tmp_path))  # a folder is no config file
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows makes up a home folder for any ~name")
 def test_a_config_whose_tilde_cannot_be_expanded_is_refused():
     with pytest.raises(InstanceError) as exc:
         locate_instance("~nosuchuser-thalamus-test/x")

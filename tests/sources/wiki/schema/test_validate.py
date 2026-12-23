@@ -1,9 +1,9 @@
 import json
-import shutil
 from datetime import date
 
 import pytest
 
+from thalamus.sources.wiki.repo import remove_tree
 from thalamus.sources.wiki.schema import (
     Issue,
     ValidateError,
@@ -154,7 +154,7 @@ def test_without_git_there_are_no_hints(wiki):
     wiki.commit("init")
     wiki.git("mv", "homelab/host.md", "homelab/server.md")
     wiki.commit("rename")
-    shutil.rmtree(wiki.work / ".git")
+    remove_tree(wiki.work / ".git")
     issues = [i for i in validate_repo(wiki.work, today=TODAY) if i.code == "LINK"]
     assert [(i.path, i.fix) for i in issues] == [("homelab/ports.md", None)]
 

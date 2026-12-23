@@ -349,7 +349,7 @@ def test_smoke_prints_resolution_warnings_first(tmp_path, monkeypatch, capsys, c
     spine.write_text("[wikis.x]\n" + REPO.format("x") + "\n[wikis.y]\n" + REPO.format("y"), encoding="utf-8")
     override = '\n[sources.gone]\ntrust = "selected"\n'
     path = write_config(tmp_path, extra=override)
-    path.write_text(f'include = ["{spine}"]\n' + path.read_text())
+    path.write_text(f'include = ["{spine.as_posix()}"]\n' + path.read_text())
     builders = Builders(fail={"x"})
     monkeypatch.setattr(registry, "_builders", lambda: {"wiki": builders.wiki})
     assert main(["--config", str(path), "smoke"]) == 0
@@ -406,7 +406,7 @@ def test_smoke_skips_a_derived_source_whose_tool_is_taken(tmp_path, monkeypatch,
     spine = tmp_path / "spine.toml"
     spine.write_text("[wikis.x]\n" + REPO.format("x"), encoding="utf-8")
     path = write_config(tmp_path)
-    path.write_text(f'include = ["{spine}"]\n' + path.read_text())
+    path.write_text(f'include = ["{spine.as_posix()}"]\n' + path.read_text())
     monkeypatch.setattr(registry, "_builders", lambda: {"wiki": lambda name, section, app: SharedTool(name)})
     assert main(["--config", str(path), "smoke"]) == 0
     captured = capsys.readouterr()

@@ -118,7 +118,7 @@ def test_diff_markdown_without_lock_shows_the_contract():
     assert "No lock file yet" in md
     assert "## recall" in md
     assert '+  "description": "d",' in md
-    assert "Adapter: `src/x`" in md
+    assert f"Adapter: `{Path('src/x')}`" in md
     assert "untrusted upstream data" in md
 
 

@@ -2,6 +2,7 @@ import asyncio
 import logging
 import os
 import shutil
+import sys
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -87,7 +88,7 @@ def test_edit_changes_nothing_but_the_replaced_text(tree):
 
 
 def test_changed_pages_get_updated_today_and_the_client_as_author(tree):
-    host = (tree / "homelab" / "host.md").read_text()
+    host = (tree / "homelab" / "host.md").read_text(encoding="utf-8")
     changes = [
         put("homelab/notes.md", NOTES),
         edit("homelab/ports.md", "TEI embed", "TEI rerank"),
@@ -101,32 +102,32 @@ def test_changed_pages_get_updated_today_and_the_client_as_author(tree):
     ]
     apply_changes(tree, changes, [], max_kb=1, today=DAY, client="laptop")
     for path in ("homelab/notes.md", "homelab/ports.md", "homelab/disks.md", "README.md"):
-        text = (tree / path).read_text()
+        text = (tree / path).read_text(encoding="utf-8")
         assert "\nupdated: 2026-10-14\n" in text and "\nauthor: agent:laptop\n" in text, path
-    assert "status: draft" in (tree / "homelab" / "ports.md").read_text()
-    assert (tree / "homelab" / "server.md").read_text() == host  # moved, not written: still by agent:seed
+    assert "status: draft" in (tree / "homelab" / "ports.md").read_text(encoding="utf-8")
+    assert (tree / "homelab" / "server.md").read_text(encoding="utf-8") == host  # moved, not written: still by agent:seed
 
 
 def test_new_pages_are_signed_by_the_client(tree):
     changes = [put("homelab/plain.md", "# Plain\n"), put("homelab/signed.md", page("Signed", author="tc"))]
     apply_changes(tree, changes, [], max_kb=1, today=DAY, client="laptop")
-    assert (tree / "homelab" / "plain.md").read_text() == "---\nauthor: agent:laptop\nupdated: 2026-10-14\n---\n# Plain\n"
-    signed = (tree / "homelab" / "signed.md").read_text()  # an agent cannot sign as a human
+    assert (tree / "homelab" / "plain.md").read_text(encoding="utf-8") == "---\nauthor: agent:laptop\nupdated: 2026-10-14\n---\n# Plain\n"
+    signed = (tree / "homelab" / "signed.md").read_text(encoding="utf-8")  # an agent cannot sign as a human
     assert signed.startswith("---\nauthor: agent:laptop\nupdated: 2026-10-14\n---\n# Signed")
 
 
 def test_agents_change_the_pages_of_other_agents(tree):
     (tree / "homelab" / "theirs.md").write_text(page("Theirs", "- **Key**: value\n", author="agent:other"))
     apply_changes(tree, [edit("homelab/theirs.md", "value", "new value")], [], max_kb=1, today=DAY, client="laptop")
-    text = (tree / "homelab" / "theirs.md").read_text()
+    text = (tree / "homelab" / "theirs.md").read_text(encoding="utf-8")
     assert text == page("Theirs", "- **Key**: new value\n", author="agent:laptop").replace("2026-10-01", "2026-10-14")
 
 
 def test_pages_the_changes_leave_as_they_were_keep_their_date_and_author(tree):
-    host = (tree / "homelab" / "host.md").read_text()
+    host = (tree / "homelab" / "host.md").read_text(encoding="utf-8")
     changes = [put("homelab/host.md", host), edit("homelab/host.md", "M4", "M4")]
     apply_changes(tree, changes, [], max_kb=1, today=DAY, client="laptop")
-    assert (tree / "homelab" / "host.md").read_text() == host
+    assert (tree / "homelab" / "host.md").read_text(encoding="utf-8") == host
 
 
 FOREIGN = {
@@ -187,7 +188,7 @@ def test_spines_fixed_files_are_closed_in_a_wiki_with_topic_pages(tree, change):
 
 def test_without_topic_pages_the_fixed_names_are_ordinary_pages(tree):
     apply_changes(tree, [put("INDEX.md", NOTES), edit("README.md", "Wiki", "Notes")], [], max_kb=1, client="laptop")
-    assert "agent:laptop" in (tree / "INDEX.md").read_text() and "# Notes" in (tree / "README.md").read_text()
+    assert "agent:laptop" in (tree / "INDEX.md").read_text(encoding="utf-8") and "# Notes" in (tree / "README.md").read_text(encoding="utf-8")
 
 
 SIGNED_AS = {
@@ -201,11 +202,11 @@ SIGNED_AS = {
 @pytest.mark.parametrize("text", SIGNED_AS.values(), ids=SIGNED_AS.keys())
 @pytest.mark.parametrize("path", ["homelab/new.md", "homelab/host.md"], ids=["new", "existing"])
 def test_agents_cannot_sign_a_page_as_someone_else(tree, text, path):
-    host = (tree / "homelab" / "host.md").read_text()
+    host = (tree / "homelab" / "host.md").read_text(encoding="utf-8")
     with pytest.raises(SourceError, match=f"^{path}: the page would not read as an agent page"):
         apply_changes(tree, [put("homelab/notes.md", NOTES), put(path, text)], [], max_kb=1, client="laptop")
-    assert "agent:laptop" not in (tree / "homelab" / "notes.md").read_text()  # no page got stamped
-    assert path == "homelab/new.md" or (tree / "homelab" / "host.md").read_text() != host  # put, then refused
+    assert "agent:laptop" not in (tree / "homelab" / "notes.md").read_text(encoding="utf-8")  # no page got stamped
+    assert path == "homelab/new.md" or (tree / "homelab" / "host.md").read_text(encoding="utf-8") != host  # put, then refused
 
 
 def test_an_edit_cannot_add_a_second_author(tree):
@@ -218,13 +219,16 @@ def test_an_edit_cannot_add_an_indented_author(tree):
     second = edit("homelab/host.md", "updated: 2026-10-01\n", "updated: 2026-10-01\nnote: |\n  author: spine\n")
     with pytest.raises(SourceError, match="^homelab/host.md: the page would not read as an agent page"):
         apply_changes(tree, [put("homelab/notes.md", NOTES), second], [], max_kb=1, client="laptop")
-    assert "agent:laptop" not in (tree / "homelab" / "notes.md").read_text()  # no page got stamped
+    assert "agent:laptop" not in (tree / "homelab" / "notes.md").read_text(encoding="utf-8")  # no page got stamped
 
 
 def test_a_page_created_in_the_change_set_is_the_agents_own(tree):
     changes = [put("homelab/new.md", NOTES), edit("homelab/new.md", "2 TB", "4 TB"), move("homelab/new.md", "x.md")]
     apply_changes(tree, changes, [], max_kb=1, today=DAY, client="laptop")
-    assert "4 TB" in (tree / "x.md").read_text()
+    assert "4 TB" in (tree / "x.md").read_text(encoding="utf-8")
+
+
+needs_symlinks = pytest.mark.skipif(sys.platform == "win32", reason="the fixture wiki has no symlinks there")
 
 
 @pytest.mark.parametrize(
@@ -240,10 +244,10 @@ def test_a_page_created_in_the_change_set_is_the_agents_own(tree):
         (edit("homelab/host.md", "M4", "M4 " + "x" * 2000), "larger than 1 KB"),
         (put("skill/new.md", NOTES), "ignore globs"),
         (move("homelab/host.md", "skill/host.md"), "ignore globs"),
-        (put("linked/new.md", NOTES), "symlink"),
-        (edit("linked/host.md", "M4", "M5"), "symlink"),
-        (put("escape.md", NOTES), "symlink"),  # the page itself is a symlink leaving the repo
-        (edit("escape.md", "Secret", "x"), "symlink"),
+        pytest.param(put("linked/new.md", NOTES), "symlink", marks=needs_symlinks),
+        pytest.param(edit("linked/host.md", "M4", "M5"), "symlink", marks=needs_symlinks),
+        pytest.param(put("escape.md", NOTES), "symlink", marks=needs_symlinks),  # the page itself is a symlink leaving the repo
+        pytest.param(edit("escape.md", "Secret", "x"), "symlink", marks=needs_symlinks),
         (edit("homelab/host.md/x.md", "a", "b"), "no such page"),  # below a file
         (put("../x.md", NOTES), "invalid page path"),  # apply_changes guards the root itself
         (put("/ a.md", NOTES), "invalid page path"),  # not in normalized form: page_path would turn it into "a.md"

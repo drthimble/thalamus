@@ -17,6 +17,8 @@ from thalamus.sources.wiki.page import parse_page
 from thalamus.sources.wiki.repo import GIT_BASE_ARGS, git_env
 from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
 
+SYMLINKS = sys.platform != "win32"  # git there checks a symlink out as a small text file
+
 IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
 
 PAGES = {
@@ -73,7 +75,7 @@ class Remote:
         for path, text in files.items():
             target = self.work / path
             target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_text(text, encoding="utf-8")
+            target.write_text(text, encoding="utf-8", newline="\n")
 
     def commit(
         self, message: str, files: dict[str, str] | None = None, when: str | None = None, delete: Iterable[str] = ()
@@ -134,7 +136,8 @@ def _remote_template(tmp_path_factory) -> Path:
     then old-name.md -> kitchen/new-name.md."""
     root = tmp_path_factory.mktemp("remote-template")
     r = _new_remote(root)
-    (r.work / "escape.md").symlink_to(r.outside)
+    if SYMLINKS:
+        (r.work / "escape.md").symlink_to(r.outside)
     r.commit("initial pages", PAGES)
     r.rename("old-name.md", "kitchen/new-name.md")
     return root
@@ -183,8 +186,9 @@ def _v2_template(tmp_path_factory) -> Path:
     and `escape.md` -> a file outside the repo."""
     root = tmp_path_factory.mktemp("v2-template")
     r = _new_remote(root)
-    (r.work / "linked").symlink_to("homelab")
-    (r.work / "escape.md").symlink_to(r.outside)
+    if SYMLINKS:
+        (r.work / "linked").symlink_to("homelab")
+        (r.work / "escape.md").symlink_to(r.outside)
     r.commit("v2 wiki", V2_PAGES)
     return root
 

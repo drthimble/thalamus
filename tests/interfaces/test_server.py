@@ -34,7 +34,7 @@ def server(sources, log_path, **config):
 
 
 def log_lines(log_path):
-    return [json.loads(line) for line in log_path.read_text().splitlines()]
+    return [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
 
 
 class FailingSource(FakeSource):
@@ -84,7 +84,7 @@ async def test_calls_are_logged(log_path):
         mcp, auth="tok-hermes"
     ) as client:
         await client.call_tool("alpha_echo", {"text": "hello"})
-    entry = json.loads(log_path.read_text().splitlines()[-1])
+    entry = json.loads(log_path.read_text(encoding="utf-8").splitlines()[-1])
     assert (entry["user"], entry["token"]) == ("hermes", "hermes")  # a TOML client: one token, named like it
     assert (entry["tool"], entry["source"]) == ("alpha_echo", "alpha")
     assert entry["args"] == {"text": "hello"}
@@ -92,7 +92,7 @@ async def test_calls_are_logged(log_path):
     assert entry["items"] == 1
     fields = {"ts", "user", "token", "tool", "source", "args", "outcome", "ms", "items", "warnings", "stale"}
     assert set(entry) == fields
-    assert "tok-hermes" not in log_path.read_text()
+    assert "tok-hermes" not in log_path.read_text(encoding="utf-8")
 
 
 async def test_long_arguments_are_shortened_in_the_call_log(log_path):
@@ -101,7 +101,7 @@ async def test_long_arguments_are_shortened_in_the_call_log(log_path):
     ) as client:
         result = await client.call_tool("alpha_echo", {"text": "x" * 500})
     assert result.structured_content["items"][0]["content"] == "x" * 500  # the handler gets everything
-    entry = json.loads(log_path.read_text().splitlines()[-1])
+    entry = json.loads(log_path.read_text(encoding="utf-8").splitlines()[-1])
     assert entry["args"] == {"text": "x" * 200 + "…(+300)"}
 
 
@@ -112,7 +112,7 @@ async def test_call_log_without_switch_has_no_user_data(log_path):
     assert (entry["tool"], entry["source"], entry["outcome"]) == ("alpha_echo", "alpha", "ok")
     assert isinstance(entry["ms"], int)
     assert not {"user", "token", "args"} & set(entry)
-    assert "q_secret" not in log_path.read_text()
+    assert "q_secret" not in log_path.read_text(encoding="utf-8")
 
 
 async def test_call_log_with_switch_keeps_user_and_args(log_path):
@@ -144,7 +144,7 @@ async def test_switch_off_applies_to_next_call(tmp_path, log_path):
     first, second = log_lines(log_path)
     assert (first["user"], first["args"]) == ("hermes", {"text": "first"})
     assert not {"user", "token", "args"} & set(second)
-    assert "second" not in log_path.read_text()
+    assert "second" not in log_path.read_text(encoding="utf-8")
 
 
 class RaisingSource(FakeSource):
@@ -195,7 +195,7 @@ async def test_source_error_message_not_logged_without_switch(log_path):
     [entry] = log_lines(log_path)
     assert (entry["outcome"], entry["error"]) == ("error", "SourceError")
     assert "message" not in entry
-    assert "q_secret" not in log_path.read_text()
+    assert "q_secret" not in log_path.read_text(encoding="utf-8")
 
 
 async def test_job_line_without_switch_has_no_user(log_path):
@@ -213,7 +213,7 @@ async def test_job_line_without_switch_has_no_user(log_path):
     assert (end["tool"], end["source"], end["items"]) == ("alpha_whoami", "alpha", 1)
     assert set(end) == {"ts", "tool", "source", "job", "outcome", "ms", "items", "warnings", "stale"}
     assert not any({"user", "token", "args"} & set(line) for line in log_lines(log_path))
-    assert "q_secret" not in log_path.read_text()
+    assert "q_secret" not in log_path.read_text(encoding="utf-8")
 
 
 def test_shorten_cuts_long_strings_at_any_depth_and_in_keys():
@@ -241,7 +241,7 @@ async def test_source_error_becomes_tool_error_and_is_logged(log_path):
         result = await client.call_tool("alpha_boom", {"text": "x"}, raise_on_error=False)
     assert result.is_error
     assert "upstream down" in result.content[0].text
-    entry = json.loads(log_path.read_text().splitlines()[-1])
+    entry = json.loads(log_path.read_text(encoding="utf-8").splitlines()[-1])
     assert entry["outcome"] == "error"
     assert entry["error"] == "SourceError"
 
@@ -356,7 +356,7 @@ async def test_unexpected_errors_are_masked(log_path):
         result = await client.call_tool("alpha_bug", {"text": "x"}, raise_on_error=False)
     assert result.is_error
     assert result.content[0].text == "Error calling tool 'alpha_bug'"  # FastMCP's masked text
-    entry = json.loads(log_path.read_text().splitlines()[-1])
+    entry = json.loads(log_path.read_text(encoding="utf-8").splitlines()[-1])
     assert entry["error"] == "RuntimeError"
 
 
@@ -448,7 +448,7 @@ async def test_memory_search_all_returns_hits_of_mixed_trust(log_path):
         ("a", "curated"),
     ]
     assert '<source name="memory_search_all" as_of=' in result.content[0].text
-    entry = json.loads(log_path.read_text().splitlines()[-1])
+    entry = json.loads(log_path.read_text(encoding="utf-8").splitlines()[-1])
     assert (entry["tool"], entry["outcome"], entry["items"]) == ("memory_search_all", "ok", 2)
     assert entry["source"] is None  # any readable source will do
 

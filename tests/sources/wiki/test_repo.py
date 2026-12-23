@@ -127,7 +127,7 @@ async def test_token_arrives_as_basic_header_and_no_credential_helper_runs(http_
     repo.mkdir()
     await git.run("init", "--quiet", cwd=repo)
     with (repo / ".git" / "config").open("a") as config:  # repo-local: only `credential.helper=` can neutralize it
-        config.write(f"[credential]\n\thelper = !touch {marker}\n")
+        config.write(f"[credential]\n\thelper = !touch {marker.as_posix()}\n")
     with pytest.raises(GitError) as exc:
         await git.run("ls-remote", url, cwd=repo)
     assert str(exc.value) == "git ls-remote failed (exit 128)"
@@ -180,9 +180,9 @@ async def test_timeout_kills_git_and_its_http_helper(tmp_path):
         assert str(exc.value) == "git ls-remote timed out"
         conn, _ = listener.accept()  # the connection of git-remote-http
         conn.settimeout(5)
-        while conn.recv(4096):  # EOF only once the helper is gone too
-            pass
-        conn.close()
+        with conn, contextlib.suppress(ConnectionResetError):  # Windows resets it instead of an EOF
+            while conn.recv(4096):  # EOF only once the helper is gone too
+                pass
     finally:
         listener.close()
 

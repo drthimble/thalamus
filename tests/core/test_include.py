@@ -1,4 +1,5 @@
 import re
+import sys
 from pathlib import Path
 
 import pytest
@@ -106,14 +107,17 @@ def test_include_and_non_table_blocks(tmp_path):
 
 
 def test_token_file_absolute_and_home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    for name in ("HOME", "USERPROFILE"):  # the second is Windows' name for it
+        monkeypatch.setenv(name, str(tmp_path / "home"))
+    absolute = tmp_path / "abs" / "k"
     p = write(tmp_path, '[hindsight.a]\nurl="http://h:1"\ntoken_file="k"\n'
                         '[hindsight.b]\nurl="http://h:1"\ntoken_file="~/k"\n'
-                        '[hindsight.c]\nurl="http://h:1"\ntoken_file="/abs/k"\n')
+                        f'[hindsight.c]\nurl="http://h:1"\ntoken_file="{absolute.as_posix()}"\n')
     tokens = {name: c["token_file"] for name, c in read_included(p).connections["hindsight"].items()}
-    assert tokens == {"a": str(tmp_path / "k"), "b": str(tmp_path / "home" / "k"), "c": "/abs/k"}
+    assert tokens == {"a": str(tmp_path / "k"), "b": str(tmp_path / "home" / "k"), "c": str(absolute)}
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows makes up a home folder for any ~name")
 def test_unexpandable_token_file_drops_the_block(tmp_path):
     p = write(tmp_path, '[hindsight.h]\nurl="http://h:1"\ntoken_file="~nosuchuser_kp/k"\n'
                         '[hindsight.ok]\nurl="http://h:1"\n')
