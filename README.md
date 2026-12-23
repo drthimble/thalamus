@@ -42,6 +42,7 @@ start and stop Thalamus.
 ## Install
 
 - **Users:** install [Dr.Thimble](https://github.com/drthimble/drthimble); it brings Thalamus along.
+- **From PyPI:** `uv tool install drthimble-thalamus` (PyPI's `thalamus` is another project).
 - **From source:** with [uv](https://docs.astral.sh/uv/), pinned to the committed `uv.lock`
   (Python 3.14 or later, git on `PATH`):
 

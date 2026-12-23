@@ -13,7 +13,7 @@ Works with Spine 2.1.x: wiki format `base = 2`.
   with a message to bring it to `base = 2`. Spine 2.1 rewrites the wikis it keeps; a wiki kept
   by hand needs its `wiki-schema.toml` changed.
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-23)
 
 The first public release. Works with Spine 2.0.x: wiki format `base = 1`, the connection blocks
 `[wikis.*]` and `[hindsight.*]` of the `spine.toml` it includes.
