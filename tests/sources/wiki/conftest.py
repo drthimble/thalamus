@@ -220,8 +220,9 @@ def _agent_template(tmp_path_factory) -> Path:
     """The v2 wiki as an agent wiki: `_meta/wiki.toml` allows agents, and every page is by `agent:seed`."""
     root = tmp_path_factory.mktemp("agent-template")
     r = _new_remote(root)
-    (r.work / "linked").symlink_to("homelab")
-    (r.work / "escape.md").symlink_to(r.outside)
+    if SYMLINKS:
+        (r.work / "linked").symlink_to("homelab")
+        (r.work / "escape.md").symlink_to(r.outside)
     r.commit("agent wiki", AGENT_PAGES)
     return root
 
