@@ -34,8 +34,8 @@ jobs:
         run: |
           awk -v release="${TAG#v}" '
             /^## / { inside = ($2 == release); if (inside && /unreleased/) exit 1; next }
-            inside { print }' CHANGELOG.md > notes.md
-          grep -q . notes.md
+            inside { print }' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md"
       - name: README links that work outside the repository (PyPI)
         run: |
           perl -pi -e '
@@ -53,7 +53,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: notes
-          path: notes.md
+          path: ${{ runner.temp }}/notes.md
 
   pypi:
     needs: build

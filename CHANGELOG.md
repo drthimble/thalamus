@@ -20,7 +20,16 @@ Works with Spine 2.1.x: wiki format `base = 2`.
   Spine's file can be written this way too, if its connection has a token.
 - Gone: the key `mode` of a wiki source (now an error), `<wiki>_propose` and its pull requests,
   `managed_by` and the page types of `wiki-schema.toml`.
-- On Windows a page path with a backslash or a drive is refused: it led out of the wiki's clone.
+
+## 2.0.1 (2026-12-23)
+
+A security fix for Windows. Works with Spine 2.0.x, as 2.0.0 does.
+
+- On Windows, the wiki write tools took a page path with a backslash or a drive (`..\..\x.md`),
+  which leads out of the wiki's clone: a client with the right to write to a wiki in `mode`
+  `pr_only` or `direct_write` could create, change, move or delete `.md` files outside it. Such paths
+  are refused now, on every system. macOS and Linux were not affected, nor were wikis that are only
+  read (the default).
 
 ## 2.0.0 (2026-12-23)
 

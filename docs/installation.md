@@ -160,7 +160,7 @@ docker exec thalamus env THALAMUS_DATA_DIR=/tmp/thalamus-smoke thalamus smoke
 
 ## Windows
 
-Built, not yet tried there; the tests run on macOS only. Prerequisite: Git for Windows (`git` on `PATH`).
+The tests run on Linux, macOS and Windows. Prerequisite: Git for Windows (`git` on `PATH`).
 `uv tool install .` in a checkout fetches Python 3.14 itself and installs `thalamus`. Built for Windows: the instance
 folder `%LOCALAPPDATA%\thalamus` (not the roaming `%APPDATA%`, which may lie on a network share, where SQLite's WAL
 mode fails), the instance lock with `msvcrt`, live changes by the same time-and-size check, and a PowerShell
