@@ -38,7 +38,7 @@ def test_defaults_are_spines(tmp_path):
         ('maintainer = "tc"\naccepts = [[1]]\n', "accepts must be"),
         ('maintainer = "tc"\naccepts = [{x = 1}]\n', "accepts must be"),
         ('maintainer = "tc"\naccepts = "chats"\n', "accepts must be"),
-        ('maintainer = "tc"\nunknown = "x"\n', "unknown key unknown"),
+        ('maintainer = "tc"\nunknown = "x"\n', "unknown key unknown; valid: accepts, agents, maintainer, pages$"),
         ("maintainer = [\n", "not valid TOML"),
     ],
 )

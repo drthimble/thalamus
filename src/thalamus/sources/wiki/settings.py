@@ -60,7 +60,7 @@ def read_settings(root: Path) -> WikiSettings:
         raise SettingsError(f"is not valid TOML ({exc})") from None
     unknown = sorted(set(data) - KEYS)
     if unknown:
-        raise SettingsError(f"unknown key {', '.join(unknown)}")
+        raise SettingsError(f"unknown key {', '.join(unknown)}; valid: {', '.join(sorted(KEYS))}")
     if "maintainer" not in data:
         raise SettingsError("maintainer is missing")
     problem = _name_problem(data["maintainer"])
