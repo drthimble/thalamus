@@ -11,7 +11,7 @@ The endpoint is `/mcp`, and only Thalamus holds the upstream tokens. A result ca
 Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
 headless as a server, also in a container (`thalamus serve`).
 
-![Thalamus' app: its overview with the sources, problems, calls and access](docs/images/thalamus-overview.png)
+![A tour of Thalamus' app: the sources with their trust levels, a user's rights, and a token that connects Claude Code](docs/images/thalamus-tour.gif)
 
 - **Where it came from.** My agents needed my memories, with rights set clearly: one token per
   agent, each allowed only what it needs, and never the central token of Hindsight or LightRAG in
@@ -41,6 +41,17 @@ Spine's `spine.toml`, and each of its wikis and banks becomes a source. Agents m
 pages in a wiki that allows it (every wiki names its maintainer in `_meta/wiki.toml`); Spine's
 topic pages rank their sources person > chat > agent and list where they disagree. Spine can
 start and stop Thalamus.
+
+## What you need besides
+
+These are programs of their own and not included. You run them yourself or use a hosted one, and
+enter the address. Each is optional; with git alone Thalamus serves your wikis.
+
+| | For | Without it |
+|---|---|---|
+| **[Hindsight](https://github.com/hindsightai/hindsight)**, a memory server | the memory banks | you use the wikis alone |
+| **LightRAG** | document collections | you leave that source out |
+| **An embedding server and a reranker** | the wiki search by meaning, and `memory_search_all`, one search across all sources | the wiki search matches words only, and `memory_search_all` is off |
 
 ## Install
 
