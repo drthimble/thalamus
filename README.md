@@ -120,6 +120,9 @@ uv run pytest
 uvx ruff check
 ```
 
+The tests run on Linux and Windows on every push that changes code, and on macOS on the
+maintainer's own Mac before every release.
+
 `main` holds the releases, work happens on `develop`. What changed in each release is in
 [CHANGELOG.md](CHANGELOG.md).
 

@@ -1,6 +1,6 @@
-# Tests, ruff and gitleaks on every push to a branch other than main. main only ever moves to a
-# commit of develop, which is tested there; its check marks belong to the commit and show on main
-# as well. Forgejo's push mirror is the only writer of this repository.
+# gitleaks and the documentation's own tests on every push to a branch other than main, also when
+# only documentation changes; all tests are in tests.yml. Forgejo's push mirror is the only writer
+# of this repository.
 name: CI
 
 on:
@@ -22,13 +22,8 @@ env:
   UV_PYTHON_PREFERENCE: only-managed
 
 jobs:
-  test:
-    name: tests (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  docs:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
@@ -36,18 +31,8 @@ jobs:
           version: "0.14.0"  # the uv the installers fetch
       - name: Install the locked versions
         run: uv sync --locked
-      - name: Tests
-        run: uv run --locked pytest -q
-
-  lint:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951  # v10.4.2
-        with:
-          version: "0.14.0"
-      - name: ruff
-        run: uvx ruff check
+      - name: The documentation's own tests
+        run: uv run --locked pytest -q tests/test_docs.py
 
   secrets:
     runs-on: ubuntu-latest
