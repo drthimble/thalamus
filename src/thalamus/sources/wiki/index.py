@@ -33,8 +33,9 @@ def fts_query(text: str) -> str:
 class SectionIndex:
     """In-memory and rebuilt per HEAD (milliseconds for a few hundred pages). Ids index `sections`."""
 
-    def __init__(self, pages: dict[str, Page]):
+    def __init__(self, pages: dict[str, Page], spine: bool):
         self.pages = pages
+        self.spine = spine  # pages.spine_files at this HEAD: pages read outside the index take their author by it
         self.sections: list[tuple[Page, Section]] = [(page, s) for page in pages.values() for s in page.sections]
         # Queried from the event loop only. check_same_thread=False for __del__: the cyclic garbage collector may
         # run in a worker thread (asyncio.to_thread) and close a replaced index there.

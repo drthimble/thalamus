@@ -31,19 +31,22 @@ from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY, clone_url, f
 from thalamus.core.envelope import Trust
 from thalamus.core.include import Included, IncludeError, read_included
 from thalamus.core.messages import message
-from thalamus.core.routing import NEWER_WINS
+from thalamus.core.routing import NEWER_WINS, PAGE_AUTHORS, STALE_AFTER
 
 WIKI_PURPOSE = (
-    "Wiki {name}, maintained by Spine: LLM summaries of the user's AI chats, organized by topic, "
-    "plus the chat files. {description} Conversational: a summary can be wrong or dated, and `updated` is the date "
-    "of the newest source chat, not of a review. On conflict, curated sources win. " + NEWER_WINS
+    "Wiki {name}, kept with Spine: summaries of the user's AI chats, plus pages people and agents write there. "
+    "{description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
 )
 HINDSIGHT_PURPOSE = (
     "Hindsight memory bank {bank}, filled by Spine from the user's AI chats: past decisions, "
-    "discussions, experience. Experience, not current truth: cross-check hard facts in a curated source. "
+    "discussions, experience. Experience, not current truth: cross-check hard facts on a person's pages in a "
+    "curated wiki. "
     "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis. " + NEWER_WINS
 )
-_DERIVED_TRUST = "conversational"
+# A wiki from Spine's file mixes human, topic and chat pages: curated is only the upper bound (no cap), each page is
+# delivered with its own trust by author (sources/wiki/authors.py). A bank holds only what Spine took from chats.
+_DERIVED_WIKI_TRUST = "curated"
+_DERIVED_BANK_TRUST = "conversational"
 _TOKEN = ("token_env", "token_file")
 # Keys of a section that the connection provides; a source setting one itself would be silently overridden.
 _FROM_CONNECTION = {"wikis": {"repo_url", "branch", "page_url", "forge"}, "hindsight": {"url"}, "lightrag": {"url"}}
@@ -137,7 +140,7 @@ def _derived(included: Sequence[Included], connections: Connections, warn: list[
                     warn.append(f"{inc.path}: [wikis.{name}] passed over: another included source is named {name!r}")
                 continue
             purpose = _wiki_purpose(name, connection.description)
-            derived[name] = (name, {"wiki": name, "trust": _DERIVED_TRUST, "purpose": purpose}, inc.path)
+            derived[name] = (name, {"wiki": name, "trust": _DERIVED_WIKI_TRUST, "purpose": purpose}, inc.path)
         for bank in inc.banks:
             if (bank.hindsight, bank.bank) in pairs:
                 continue  # one source per bank (Bank.name: the bank's, else the first sink's naming it)
@@ -149,7 +152,7 @@ def _derived(included: Sequence[Included], connections: Connections, warn: list[
                 warn.append(f"{where} passed over: no connection [hindsight.{bank.hindsight}]")
             else:
                 purpose = HINDSIGHT_PURPOSE.format(bank=bank.bank, name=bank.name)
-                raw = {"hindsight": bank.hindsight, "bank": bank.bank, "trust": _DERIVED_TRUST, "purpose": purpose}
+                raw = {"hindsight": bank.hindsight, "bank": bank.bank, "trust": _DERIVED_BANK_TRUST, "purpose": purpose}
                 derived[bank.name] = (bank.name, raw, inc.path)
     return list(derived.values())
 

@@ -1,5 +1,5 @@
-"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list, <name>_check, <name>_history and, with a write
-mode, <name>_propose or <name>_write. Tool texts live here."""
+"""Facade tools of one wiki: <name>_search, <name>_read, <name>_list, <name>_check, <name>_history and, with a token,
+<name>_write. Tool texts live here."""
 
 from __future__ import annotations
 
@@ -11,15 +11,17 @@ from urllib.parse import quote
 
 from pydantic import Field
 
+from thalamus.core.access import within_grant
 from thalamus.core.capability import Capability
 from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.core.source import SourceError
+from thalamus.sources.wiki.authors import delivered, effective_trust
 from thalamus.sources.wiki.check import WikiCheck
-from thalamus.sources.wiki.config import WRITE_TOOLS, WikiConfig, fix_hint
+from thalamus.sources.wiki.config import WikiConfig, fix_hint
 from thalamus.sources.wiki.history import Entry, Version, WikiHistory, local_time, parse_when, spend
 from thalamus.sources.wiki.index import SectionIndex
-from thalamus.sources.wiki.page import Page, parse_page
-from thalamus.sources.wiki.pages import has_hidden_characters, page_path
+from thalamus.sources.wiki.page import Page
+from thalamus.sources.wiki.pages import has_hidden_characters, page_path, parse_authored
 from thalamus.sources.wiki.repo import CLONE_TIMEOUT, FETCH_TIMEOUT, WikiMirror, follow_rename, last_name
 from thalamus.sources.wiki.schema import MAX_REPORT, SCHEMA_FILE, SEVERITIES, issue_lines
 from thalamus.sources.wiki.search import hybrid_search, snippet
@@ -27,8 +29,9 @@ from thalamus.sources.wiki.semantic import Semantic
 from thalamus.sources.wiki.write import MAX_LINE, Change, WikiWriter
 
 SYNC_FAILED = "wiki sync failed; serving the last good state"
+HIDDEN = "{path} is not readable at your max_trust"  # a page whose trust is beyond the caller's limit
 SEARCH_ALL_LIMIT = 10  # memory_search_all (spec §11a): hits like the default of <wiki>_search
-# A first write clones; then fetch, ls-remote, push, the pull request and a fetch after a rejected push.
+# A first write clones; then fetch, push and a fetch after a rejected push, with room to spare.
 WRITE_TIMEOUT = CLONE_TIMEOUT + 6 * FETCH_TIMEOUT
 CHANGES_HELP = (
     "`changes` is applied in order; each item is one of: {op: 'put', path, content} creates or replaces a whole "
@@ -37,15 +40,15 @@ CHANGES_HELP = (
 )
 
 
-LIST_FIELDS = ("status", "sources", "description")  # front matter fields <name>_list shows after type and updated
+LIST_FIELDS = ("status", "sources", "description")  # front matter fields <name>_list shows after author and updated
 MAX_DESCRIPTION = 200  # characters of a description in <name>_list
 
 
 def list_meta(page: Page) -> dict[str, str]:
-    """The meta of a page in <name>_list: type, updated, status, sources and description when set to a text or a
+    """The meta of a page in <name>_list: author, updated, status, sources and description when set to a text or a
     number, all as strings (lists, tables and true/false are left out); a long description is cut to MAX_DESCRIPTION
     characters."""
-    values: dict[str, Any] = {"type": page.type, "updated": page.updated}
+    values: dict[str, Any] = {"author": page.author, "updated": page.updated}
     values |= {key: page.frontmatter.get(key) for key in LIST_FIELDS}
     shown = {key: value for key, value in values.items() if isinstance(value, (str, int, float))}
     meta = {key: " ".join(str(value).split()) for key, value in shown.items() if not isinstance(value, bool)}
@@ -55,13 +58,10 @@ def list_meta(page: Page) -> dict[str, str]:
     return meta
 
 
-def _scalars(frontmatter: dict[str, Any]) -> dict[str, Any]:
-    return {k: v for k, v in frontmatter.items() if isinstance(v, (str, int, float, bool))}
-
-
-def _trust(page: Page) -> dict[str, Any]:
-    """Item trust fields: a draft page is downgraded to unverified, any other keeps the source trust."""
-    return {"trust": Trust.UNVERIFIED, "trust_reason": "draft"} if page.status == "draft" else {}
+def _read_meta(page: Page) -> dict[str, Any]:
+    """The meta of a page in <name>_read: its scalar front matter fields, author, updated and facts."""
+    scalars = {k: v for k, v in page.frontmatter.items() if isinstance(v, (str, int, float, bool))}
+    return {**scalars, "author": page.author, "updated": page.updated, "facts": page.facts}
 
 
 def _history_args(
@@ -99,7 +99,7 @@ class WikiTools:
         self.check = check  # its notice joins search, read and list answers of a HEAD with errors
         self.semantic = semantic
         self.history_reader = WikiHistory(mirror, config.ignore)
-        self.writer = writer  # set exactly when the config has a write mode
+        self.writer = writer  # set exactly when the config has a token
 
     def _url(self, path: str) -> str:
         return f"{self.config.page_url.rstrip('/')}/{quote(path)}"
@@ -108,9 +108,8 @@ class WikiTools:
         stale = self.mirror.error is not None
         warnings = ([Notice("sync_failed", SYNC_FAILED)] if stale else []) + (notices or [])
         as_of = self.mirror.last_sync or datetime.now(UTC)
-        return Envelope(
-            source=self.name, trust=self.config.trust, items=items, warnings=warnings, stale=stale, as_of=as_of
-        )
+        # no trust of the wiki's: each page carries its own (authors.delivered), a report or a commit none
+        return Envelope(source=self.name, trust=None, items=items, warnings=warnings, stale=stale, as_of=as_of)
 
     def _item(
         self, page: Page, content: str, meta: dict[str, Any], head: str | None = None, url: bool = True
@@ -122,8 +121,13 @@ class WikiTools:
             content=content,
             url=self._url(page.path) if url else None,
             meta={k: v for k, v in meta.items() if v not in (None, "", {})},
-            **_trust(page),
+            **delivered(self.config.trust, page),
         )
+
+    def _readable(self, page: Page) -> bool:
+        """Whether the running call may see `page`: its effective trust (the wiki's, downgraded by the page) is within
+        the caller's limit for this wiki. Internal calls see every page."""
+        return within_grant(self.name, effective_trust(self.config.trust, page))
 
     def _file(self, rel: str) -> Path | None:
         """The page file inside the clone; None if missing, unresolvable, or if a symlink leads outside or into .git."""
@@ -141,13 +145,14 @@ class WikiTools:
         """`whole`: each hit with its whole best section instead of a snippet (memory_search_all, spec §11a)."""
         index = await self.refresh()
         head = self.mirror.head  # the HEAD of `index`: refresh() returns it without another await in between
-        hits, notices = await hybrid_search(query, limit, index, self.semantic)  # TEI awaits: a refresh may run
+        # TEI awaits: a refresh may run; pages the caller may not see take no place among the `limit` hits
+        hits, notices = await hybrid_search(query, limit, index, self.semantic, self._readable)
         items = [
             self._item(
                 hit.page,
                 hit.section.text.strip() if whole else snippet(hit.section.text, query),
                 {
-                    "type": hit.page.type,
+                    "author": hit.page.author,
                     "status": hit.page.status if hit.page.status != "stable" else None,
                     "updated": hit.page.updated,
                     "section": hit.section.heading,
@@ -164,34 +169,44 @@ class WikiTools:
     async def read(self, path: str, at: str = "") -> Envelope:
         rel = page_path(path)
         when = parse_when(at, "at") if at.strip() else None
-        await self.refresh()
+        spine = (await self.refresh()).spine  # of `head`, which the history below works on
         if when is None:
             return await self._read_current(rel)
         head = self.mirror.head or ""
         version = await self.history_reader.resolve(head, when)
         if version.commit == head:
             return await self._read_current(rel)
-        return await self._read_at(rel, head, version)
+        return await self._read_at(rel, head, version, spine)
 
     async def _read_current(self, rel: str) -> Envelope:
-        notices = []
-        file = self._file(rel)
-        if file is None:
+        asked, notices = rel, []
+        if self._file(rel) is None:
             target, _ = await self._moved(rel)
             if target is None:
                 raise SourceError(f"page not found: {rel[:200]}")
             notices.append(Notice("moved", f"{rel} → {target}"))
-            rel, file = target, self._file(target)
+            rel = target
+        # The spine rule and the file of one HEAD: no await from this refresh to the read. A pull during an await
+        # above (another call's) must not pair the new file with the old settings, e.g. once `pages` turned true.
+        spine = (await self.refresh()).spine
+        file = self._file(rel)
+        if file is None:  # gone with that pull
+            raise SourceError(f"page not found: {rel[:200]}")
         try:
-            page = parse_page(rel, file.read_text(encoding="utf-8"))
+            page = parse_authored(rel, file.read_text(encoding="utf-8"), spine)
         except (OSError, UnicodeDecodeError):
             raise SourceError(f"page not readable: {rel}") from None
-        meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts}
+        if not self._readable(page):
+            raise SourceError(HIDDEN.format(path=asked))
         notices += self.check.notices(self.mirror.head)
-        return self._envelope([self._item(page, page.text, meta)], notices)  # with front matter: as an edit sees it
+        # the whole text, with front matter: as an edit sees it
+        return self._envelope([self._item(page, page.text, _read_meta(page))], notices)
 
-    async def _read_at(self, rel: str, head: str, version: Version) -> Envelope:
-        """The page `rel` of `head` as it was in `version`, an older commit."""
+    async def _read_at(self, rel: str, head: str, version: Version, spine: bool) -> Envelope:
+        """The page `rel` of `head` as it was in `version`, an older commit; its author assumed by `spine`, the settings
+        of `head` (a fixed file without `author` in an old commit counts as Spine's if `pages = true` now, whatever the
+        settings said then). Text and rule come from git objects, never the working tree: a pull meanwhile does not
+        mix them."""
         history = self.history_reader
         commit = version.commit
         stamp = local_time(version.date)
@@ -211,7 +226,9 @@ class WikiTools:
         text = await history.page_at(commit, name)
         if text is None:  # name_at saw a page there
             raise SourceError(f"page not readable: {name}")
-        page = parse_page(name, text)
+        page = parse_authored(name, text, spine)
+        if not self._readable(page):  # by its `author` then, a fixed file without one by today's settings
+            raise SourceError(HIDDEN.format(path=rel))
         notices = [Notice("moved", f"{rel} → {name} (at {commit[:10]})")] if name != rel else []
         if gone and target is None:
             state = f"the page no longer exists (last at {last})" if last else "the page no longer exists at this path"
@@ -221,7 +238,7 @@ class WikiTools:
             state = f"the current page is at {target} and {verdict}" if target else f"the current page {verdict}"
         what = f"version of {stamp} (commit {commit[:10]}), not the current page; {state}"
         notices.append(Notice("historical", what))
-        meta = {**_scalars(page.frontmatter), "updated": page.updated, "facts": page.facts, "version_date": stamp}
+        meta = {**_read_meta(page), "version_date": stamp}
         return self._envelope([self._item(page, page.text, meta, commit, url=False)], notices)
 
     async def _moved(self, rel: str) -> tuple[str | None, str | None]:
@@ -232,9 +249,14 @@ class WikiTools:
         return target, None if target else last_name(rel, renames)
 
     async def history(self, path: str, text: str, since: str, until: str, limit: int) -> Envelope:
-        """The changes of a page, or the commits that added or removed a text, newest first (spec §5, §6)."""
+        """The changes of a page, or the commits that added or removed a text, newest first (spec §5, §6). Entries
+        that show a page the caller may not see are left out (`_entry_readable`); the history of such a page is
+        refused.
+        They are left out after git's `limit`: a limited client may get fewer entries than `limit` (or none) while the
+        warning 'more' still pages on."""
         rel, needle, first, last = _history_args(path, text, since, until)
-        await self.refresh()
+        asked = rel
+        index = await self.refresh()
         head = self.mirror.head or ""
         if isinstance(last, str):  # the log takes the full id of a commit on the main line
             last = (await self.history_reader.resolve(head, last)).commit
@@ -246,12 +268,20 @@ class WikiTools:
             if target is not None:
                 notices.append(Notice("moved", f"{rel} → {target}"))
                 rel = target
+        if rel is not None and (page := index.pages.get(rel)) is not None and not self._readable(page):
+            raise SourceError(HIDDEN.format(path=asked))
         if needle:
             log = await self.history_reader.text_log(head, needle, rel, first, last, limit)
         else:
             log = await self.history_reader.page_log(head, rel or "", first, last, limit)
-        spent = spend(log.entries)
-        items = [self._history_item(entry, newer) for entry, newer in zip(spent, [None, *spent], strict=False)]
+        # `newer` stays the entry before in the whole log: until its commit, limit=1 returns exactly this entry
+        kept = [
+            (entry, newer)
+            for entry, newer in zip(log.entries, [None, *log.entries], strict=False)
+            if await self._entry_readable(index, entry)
+        ]
+        spent = spend([entry for entry, _ in kept])
+        items = [self._history_item(entry, newer) for entry, (_, newer) in zip(spent, kept, strict=True)]
         if log.more:
             notices.append(Notice("more", f"more entries: call again with until={log.entries[-1].commit[:10]}"))
         if log.created_again is not None:
@@ -267,8 +297,43 @@ class WikiTools:
             notices.append(Notice("nothing_found", what))
         return self._envelope(items, notices)
 
+    async def _entry_readable(self, index: SectionIndex, entry: Entry) -> bool:
+        """Whether the caller may see every page whose diff `entry` shows: each path is judged as it is now (if it
+        exists) and as the entry's versions have it (`_readable_then`); either one hides the entry."""
+        if within_grant(self.name, Trust.EXTERNAL):  # sees every page: no git call needed
+            return True
+        for path in entry.shown:
+            now = index.pages.get(path)
+            if now is not None and not self._readable(now):
+                return False
+            if not await self._readable_then(entry.commit, path, index.spine):
+                return False
+        return True
+
+    async def _readable_then(self, commit: str, path: str, spine: bool) -> bool:
+        """Whether the caller may see the page `path` both in `commit` and in its first parent, where it exists: a diff
+        shows both sides (a page a human adopted from Spine shows Spine's text as removed lines; a page deleted and
+        later created again under its path is judged by its own versions). False if neither has it, or if one is no
+        UTF-8 text (its author is unknown)."""
+        found = False
+        for version in (commit, f"{commit}^"):
+            try:
+                blob = await self.history_reader.blob_id(version, path)
+            except SourceError:  # a root commit has no parent
+                continue
+            if blob is None:
+                continue
+            try:
+                text = await self.history_reader.blob_text(blob, path)
+            except SourceError:
+                return False
+            if not self._readable(parse_authored(path, text, spine)):
+                return False
+            found = True
+        return found
+
     def _history_item(self, entry: Entry, newer: Entry | None) -> Item:
-        """`newer`: the entry before this one in the answer; until its commit, limit=1 returns exactly this entry."""
+        """`newer`: the entry before this one in the log; until its commit, limit=1 returns exactly this entry."""
         n, short = self.name, entry.commit[:10]
         if entry.omitted:
             bounds = f"until={newer.commit[:10]} and limit=1" if newer else "limit=1"
@@ -290,15 +355,26 @@ class WikiTools:
             meta={k: v for k, v in meta.items() if v},
         )
 
-    async def list_pages(self, prefix: str, type: str = "") -> Envelope:
-        """`type`: only pages of this type (front matter `type`, case-insensitive); empty: all."""
+    async def list_pages(self, prefix: str, author: str = "") -> Envelope:
+        """`author`: only pages of exactly this author (trimmed, case-sensitive), or of every author starting with it
+        when it ends with a colon ("agent:", "spine:"); empty: all."""
         index = await self.refresh()
         start = prefix.strip().lstrip("/")
-        wanted = type.strip().casefold()
+        wanted = author.strip()
+
+        def chosen(page: Page) -> bool:
+            if not self._readable(page):
+                return False
+            if not wanted:
+                return True
+            if wanted.endswith(":"):
+                return (page.author or "").startswith(wanted)
+            return page.author == wanted
+
         items = [
-            Item(ref=path, title=page.title, content="", meta=list_meta(page), **_trust(page))
+            Item(ref=path, title=page.title, content="", meta=list_meta(page), **delivered(self.config.trust, page))
             for path, page in sorted(index.pages.items())
-            if path.startswith(start) and (not wanted or (page.type or "").casefold() == wanted)
+            if path.startswith(start) and chosen(page)
         ]
         return self._envelope(items, self.check.notices(self.mirror.head))
 
@@ -309,13 +385,16 @@ class WikiTools:
         if result is None:  # refresh() has raised already if there is no HEAD
             raise SourceError(f"{self.name} is unavailable (no successful sync yet)")
         head = result.head[:10]
-        if result.problem:
-            raise SourceError(f"the wiki check could not run: {result.problem}")
-        if not result.schema:
+        if result.problem:  # with the findings that did not need the schema (SETTINGS)
+            lines = [f"the wiki check could not run: {result.problem}", *issue_lines(result.issues, bullet="- ")]
+            raise SourceError("\n".join(lines))
+        if not result.schema and not result.issues:
             content = f"This wiki has no {SCHEMA_FILE}: there is nothing to check."
             return self._envelope([Item(ref=head, title="Wiki check", content=content, meta={"commit": head})])
         counts = {"errors": result.count("error"), "warnings": result.count("warning"), "hints": result.count("info")}
         headline = f"Wiki check at {head}: " + ", ".join(f"{count} {name}" for name, count in counts.items()) + "."
+        if not result.schema:  # only the settings are checked
+            headline += f" This wiki has no {SCHEMA_FILE}, so its pages are not checked."
         ordered = sorted(result.issues, key=lambda issue: SEVERITIES[issue.severity])  # stable: path order kept
         content = "\n".join([headline, *issue_lines(ordered, bullet="- ")])
         return self._envelope([Item(ref=head, title="Wiki check", content=content, meta={"commit": head, **counts})])
@@ -330,8 +409,8 @@ class WikiTools:
         async def read(path: str, at: str = "") -> Envelope:
             return await self.read(path, at)
 
-        async def list_pages(prefix: str = "", type: str = "") -> Envelope:
-            return await self.list_pages(prefix, type)
+        async def list_pages(prefix: str = "", author: str = "") -> Envelope:
+            return await self.list_pages(prefix, author)
 
         async def check() -> Envelope:
             return await self.report()
@@ -347,13 +426,13 @@ class WikiTools:
 
         how = "lexical (trigram, finds parts of words)" + (" and semantic, reranked" if tei else "")
         entry = f"Overview first: read the wiki's INDEX.md or README.md with {n}_read, if it has one. "
-        fix = f"Findings: {fix_hint(n, self.config.mode)}."
+        fix = f"Findings: {fix_hint(n)}."
         tools = [
             Capability(
                 f"{n}_search",
                 entry
                 + f"Search the wiki pages ({how}). Returns one hit per page: path, title, the best-matching "
-                f"section as snippet, URL, and type/status/updated when known. Read the full page with {n}_read.",
+                f"section as snippet, URL, and author/status/updated when known. Read the full page with {n}_read.",
                 f"{n}:read",
                 search,
                 timeout=FETCH_TIMEOUT + (2 * tei.query_timeout if tei else 0) + 5,
@@ -373,17 +452,19 @@ class WikiTools:
             Capability(
                 f"{n}_list",
                 entry
-                + "Compact list of all pages: path, title and, when the page has them, type, updated, status, "
+                + "Compact list of all pages: path, title and, when the page has them, author, updated, status, "
                 "sources (number of source chats) and description. Optionally only below a path prefix such as "
-                "'garden/' and only of one `type` such as 'topic'. Use it to see which pages exist and how recent "
-                f"they are; to find content use {n}_search.",
+                "'garden/' and only by one `author`: a person's name, 'spine' (topic pages), or a prefix ending in "
+                "':' such as 'spine:' (chat files) or 'agent:' (agent pages). Use it to see which pages exist and how "
+                f"recent they are; to find content use {n}_search.",
                 f"{n}:read",
                 list_pages,
                 timeout=FETCH_TIMEOUT + 5,
             ),
             Capability(
                 f"{n}_check",
-                "Check the whole wiki with its validator against its wiki-schema.toml: all errors, warnings and hints "
+                "Check the whole wiki with its validator against its wiki-schema.toml, and its _meta/wiki.toml "
+                "(SETTINGS): all errors, warnings and hints "
                 f"at the current commit, errors first, at most {MAX_REPORT} findings, then '… and N more'. "
                 f"While the wiki has errors, answers of {n}_search, {n}_read and {n}_list carry the warning "
                 f"'wiki_issues'. {fix}",
@@ -414,30 +495,20 @@ class WikiTools:
 
     def _write_capability(self) -> Capability:
         n, writer = self.name, self.writer
-        tool = f"{n}_{WRITE_TOOLS[self.config.mode]}"
-        rules = (
-            f"Read the pages first ({n}_read) and pass meta.commit of that read as `base`: the call fails if a touched "
-            "page changed since. Pages need front matter like the existing pages of the same folder (see SCHEMA.md if "
-            "present). `updated` is set to today's date on every page whose text the call changes: leave it as it is. "
-            "The wiki validator runs before anything is pushed and reports all findings in one answer. "
-            f"At most {self.config.max_changes} changes per call and {self.config.max_page_kb} KB per written page; "
-            f"the title or commit message is one line of at most {MAX_LINE} characters. "
-            "A timeout does not stop a write: it finishes in the background, so read the pages before calling again "
-            "(for a proposal, calling again opens another pull request; ask the user)."
+        text = (
+            "Write directly to the wiki: one commit per call, no review. Agents write agent pages only: create new "
+            "pages, or change, move and delete pages whose `author` starts with 'agent:'; touching any other page (a "
+            "person's, or Spine's) refuses the whole call, and so does every call while the wiki's _meta/wiki.toml "
+            "lacks a valid maintainer or agents = true: tell the user then. On every page whose text a put or edit "
+            "changes, `author` becomes agent:<you> and `updated` today: leave both as they are. "
+            + CHANGES_HELP
+            + f"Read the pages first ({n}_read) and pass that read's meta.commit as `base`: the call fails if a "
+            "touched page changed since. Front matter like the wiki's other agent pages (see SCHEMA.md if present). "
+            "The wiki validator runs before the push and reports all findings at once. `message`: the commit message, "
+            f"one line of at most {MAX_LINE} characters. At most {self.config.max_changes} changes per call, "
+            f"{self.config.max_page_kb} KB per written page. A timeout does not stop a write: it finishes in the "
+            "background, so read the pages before calling again. Returns the commit."
         )
-        if self.config.mode == "pr_only":
-
-            async def propose(
-                title: str,
-                changes: Annotated[list[Change], Field(min_length=1)],
-                description: str = "",
-                base: str = "",
-            ) -> Envelope:
-                return await writer.propose(title, changes, description, base)
-
-            text = "Propose a change as a pull request for human review; nothing changes until a human merges it. "
-            text += CHANGES_HELP + rules + " Returns the pull request URL."
-            return Capability(tool, text, f"{n}:write", propose, timeout=WRITE_TIMEOUT)
 
         async def write(
             message: str,
@@ -446,6 +517,4 @@ class WikiTools:
         ) -> Envelope:
             return await writer.write(message, changes, base)
 
-        text = "Write a change directly to the wiki: one commit, no review. `message` is the commit message. "
-        text += CHANGES_HELP + rules + " Returns the commit."
-        return Capability(tool, text, f"{n}:write", write, timeout=WRITE_TIMEOUT)
+        return Capability(f"{n}_write", text, f"{n}:write", write, timeout=WRITE_TIMEOUT)

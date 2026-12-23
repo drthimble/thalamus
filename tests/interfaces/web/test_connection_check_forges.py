@@ -66,5 +66,5 @@ async def test_a_read_only_token_is_no_fault(forge, git_answers, monkeypatch):
     assert result.ok and result.warnings == []
     assert result.detail == (
         "branch main at 0123456789; forge API not usable with this token (enough for reading; "
-        "a write mode needs the token's write rights there)"
+        "writing agent pages needs the token's write rights there)"
     )

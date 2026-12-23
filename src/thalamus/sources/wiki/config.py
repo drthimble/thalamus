@@ -3,32 +3,33 @@ connection provides (`repo_url`, `branch`, `page_url`, `forge`). `[semantic]` li
 
 from __future__ import annotations
 
-from typing import Any, Literal
+from typing import Any
 
 from pydantic import Field, field_validator, model_validator
 
 from thalamus.core.config import Duration, StrictModel, no_credentials
 from thalamus.core.connections import branch_name
 from thalamus.core.envelope import Trust
+from thalamus.core.routing import PAGE_AUTHORS, STALE_AFTER
 from thalamus.forges import ForgeName
 
-WRITE_TOOLS = {"pr_only": "propose", "direct_write": "write"}  # the write tool <name>_<tool> of each write mode
 # The purpose of a wiki that sets none, by its trust (default_purpose); hand-curated, a wiki's own purpose replaces it.
 CURATED_PURPOSE = (
-    "Authoritative, human-curated current facts. Check here first before stating any hard current fact; on conflict "
-    "with conversational memory this wiki wins. Pages marked draft are incomplete: say so and never fill gaps by "
-    "inventing. `updated` is the date of a page's last review: facts older than a year may be outdated, say so."
+    "Authoritative, human-curated current facts. Check here first before stating any hard current fact. "
+    + PAGE_AUTHORS
+    + " "
+    + STALE_AFTER
 )
 NOTES_PURPOSE = (
-    "Notes written without human review: observations, working notes, intermediate results. Unverified: confirm in "
-    "a curated source or with the user before relying on it."
+    "Notes kept without human review, mostly agent pages (`author: agent:<client>`): observations, working notes, "
+    "intermediate results. Whoever the author, nothing here counts as reviewed: confirm on a person's page in a "
+    "curated wiki or with the user before relying on it."
 )
 
 
-def fix_hint(name: str, mode: str) -> str:
+def fix_hint(name: str) -> str:
     """What an agent does about the findings of the wiki check: fix them with the wiki's write tool or tell the user."""
-    tool = WRITE_TOOLS.get(mode)
-    return f"fix them with {name}_{tool} if you have it, otherwise tell the user" if tool else "tell the user"
+    return f"fix them with {name}_write if you have it (agent pages only), otherwise tell the user"
 
 
 class ForgeConfig(StrictModel):
@@ -56,7 +57,9 @@ class WikiConfig(StrictModel):
     repo_url: str = Field(pattern=r"^(https?|file)://\S+$")  # file:// for tests
     page_url: str = Field(pattern=r"^https?://\S+$")  # page URL = page_url + quoted path
     branch: str = "main"  # from the connection, by its rule
-    token_env: str | None = Field(None, min_length=1)  # optional without mode: a public repo needs no token
+    # Optional: a public repo needs no token. With one the source has a writer and <name>_write; whether agents may
+    # write, the wiki's _meta/wiki.toml says (settings.why_not: valid settings with agents = true).
+    token_env: str | None = Field(None, min_length=1)
     token_file: str | None = Field(None, min_length=1)
     trust: Trust = Trust.CURATED
     pull_ttl: Duration = 300.0
@@ -64,9 +67,7 @@ class WikiConfig(StrictModel):
     # globs (PurePosixPath.full_match, where ** also matches no segment): not indexed, not listed, not writable.
     # Default: a path segment starting with "_" is infrastructure (_template.md, _meta/review.md, a/_Sidebar.md).
     ignore: list[str] = ["**/_*", "**/_*/**"]
-    # Write tools (spec §9.6): pr_only opens pull requests, direct_write commits to `branch` of an agent wiki.
-    mode: Literal["read", "pr_only", "direct_write"] = "read"
-    forge: ForgeConfig  # pr_only opens its pull requests there; for direct_write only `thalamus smoke` uses it
+    forge: ForgeConfig  # only `thalamus smoke` uses it: the rights of the token's user
     max_changes: int = Field(20, ge=1, le=100)  # changes per write call
     max_page_kb: int = Field(100, ge=1, le=1024)  # size of every changed page after the change
 
@@ -88,13 +89,3 @@ class WikiConfig(StrictModel):
         except ValueError:  # the trust's own error follows
             trust = Trust.CURATED
         return {**data, "purpose": cls.default_purpose(trust)}
-
-    @model_validator(mode="after")
-    def _write_mode_rules(self) -> WikiConfig:
-        if self.mode == "read":
-            return self
-        if not (self.token_env or self.token_file):
-            raise ValueError(f"mode {self.mode!r} needs token_env or token_file (a token with write access)")
-        if self.mode == "direct_write" and self.trust.rank < Trust.UNVERIFIED.rank:
-            raise ValueError("mode 'direct_write' needs trust 'unverified' or 'external': nobody reviews the writes")
-        return self

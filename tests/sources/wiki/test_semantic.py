@@ -66,7 +66,7 @@ async def test_a_replaced_index_gets_neither_old_vectors_nor_old_ids(make_semant
     semantic.use(index)
     fake_tei.delay = 0.05
     semantic.kick(60)
-    newer = SectionIndex(index.pages)  # a new HEAD while the fill runs
+    newer = SectionIndex(index.pages, index.spine)  # a new HEAD while the fill runs
     semantic.use(newer)
     await semantic._task
     assert semantic.vectors == {}  # the fill for `index` only filled the cache

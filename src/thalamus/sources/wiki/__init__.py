@@ -1,4 +1,4 @@
-"""Git-backed wikis as sources: hybrid search and reads, plus write tools with a write `mode` (spec §9.6)."""
+"""Git-backed wikis as sources: hybrid search and reads, plus a write tool for agent pages with a token (spec §9.6)."""
 
 from __future__ import annotations
 
@@ -9,25 +9,26 @@ from typing import Any
 
 from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, optional_secret, parse_section
-from thalamus.core.envelope import Envelope
+from thalamus.core.envelope import Envelope, Trust
 from thalamus.core.privacy import detail
 from thalamus.core.semantic import semantic_client
 from thalamus.core.source import SmokeResult, SourceError, SourceStatus, cancel, describe, elapsed_ms
 from thalamus.forges import FORGES, Forge
+from thalamus.sources.wiki.authors import effective_trust
 from thalamus.sources.wiki.capabilities import WikiTools
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.index import SectionIndex
-from thalamus.sources.wiki.pages import is_ignored, load_pages
+from thalamus.sources.wiki.page import Page
+from thalamus.sources.wiki.pages import is_ignored, load_pages, parse_authored, spine_files
 from thalamus.sources.wiki.repo import Git, WikiMirror
+from thalamus.sources.wiki.schema.rules import INDEX_NAMES
 from thalamus.sources.wiki.search import hybrid_search
 from thalamus.sources.wiki.semantic import EmbeddingCache, Semantic
+from thalamus.sources.wiki.settings import why_not
 from thalamus.sources.wiki.write import IDENTITY, WikiWriter
 
 log = logging.getLogger(__name__)
-# At the root, in this order: the full index first. The same files schema.rules.INDEX_NAMES knows as index pages.
-ENTRY_PAGES = ("INDEX.md", "README.md")
-
 MIN_FILL_INTERVAL = 60.0
 
 
@@ -54,7 +55,7 @@ class WikiSource:
         self._started = False
         self._task: asyncio.Task | None = None
         self._warm_error: str | None = None  # why the warm-up failed, until a refresh() works
-        self.check = WikiCheck(name, mirror, config.mode)
+        self.check = WikiCheck(name, mirror)
         self._tools = WikiTools(name, config, mirror, self.refresh, self.check, semantic, writer)
 
     def capabilities(self) -> list[Capability]:
@@ -65,10 +66,30 @@ class WikiSource:
         """The page an agent starts with (the instructions' suggested order): INDEX.md at the wiki's root, else
         README.md there, as of the last loaded index; before that, as of the clone on disk (an earlier run's), so a
         client that connects during the warm-up gets it too. None without either."""
+        page = self._entry()
+        return None if page is None else page.path
+
+    @property
+    def entry_trust(self) -> Trust | None:
+        """The trust `entry_page` is read with (the wiki's, downgraded by the page's author): a client whose max_trust
+        is below it gets no hint to read it. None without an entry page."""
+        page = self._entry()
+        return None if page is None else effective_trust(self.trust, page)
+
+    def _entry(self) -> Page | None:
         if self._index is not None:
-            return next((name for name in ENTRY_PAGES if name in self._index.pages), None)
-        on_disk = (n for n in ENTRY_PAGES if not is_ignored(n, self.config.ignore))
-        return next((n for n in on_disk if (self.mirror.directory / n).is_file()), None)
+            return next((self._index.pages[name] for name in INDEX_NAMES if name in self._index.pages), None)
+        root = self.mirror.directory
+        for name in INDEX_NAMES:
+            file = root / name
+            if is_ignored(name, self.config.ignore) or not file.is_file():
+                continue
+            try:
+                text = file.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                text = ""  # its author unknown: a human's, as everywhere
+            return parse_authored(name, text, spine_files(root))
+        return None
 
     async def search_hits(self, query: str) -> Envelope:
         return await self._tools.search_hits(query)
@@ -80,8 +101,9 @@ class WikiSource:
         if head is None:
             raise SourceError(f"{self.name} is unavailable (no successful sync yet)")
         if self._index is None or head != self._head:
-            pages = load_pages(self.mirror.directory, self.config.ignore)
-            self._index = SectionIndex(pages)
+            spine = spine_files(self.mirror.directory)
+            pages = load_pages(self.mirror.directory, self.config.ignore, spine)
+            self._index = SectionIndex(pages, spine)
             self._head = head
             sections = len(self._index.sections)
             log.info("%s: indexed %d pages (%d sections) at %s", self.name, len(pages), sections, head[:10])
@@ -108,8 +130,9 @@ class WikiSource:
 
     async def status(self) -> SourceStatus:
         """Warming while the warm-up runs; then an error if it failed or the last finished wiki check found errors;
-        else ready. Each with the progress of the background embedding while it is not through. Starts and waits for nothing: a stopped instance must not touch its folder again (a successor may
-        use it), and a page render must not wait for a validator run."""
+        else ready. Each with the progress of the background embedding while it is not through. Starts and waits for
+        nothing: a stopped instance must not touch its folder again (a successor may use it), and a page render must
+        not wait for a validator run."""
         embedding = self.semantic.progress() if self.semantic is not None else None
         if self._task is not None and not self._task.done():
             return SourceStatus("warming", embedding=embedding)
@@ -150,10 +173,10 @@ class WikiSource:
             warnings.append(f"sync failed ({self.mirror.error}); serving the last good state")
         if notices:
             warnings.append("semantic unavailable: TEI or reranker unreachable or failing, search is lexical only")
-        if self.forge is not None:
+        if self.forge is not None:  # the token's rights concern writing only: the reads above decide `ok`
             errors, forge_warnings = await self.forge.check()
-            if errors:
-                return SmokeResult(self.name, False, "forge: " + "; ".join(errors), elapsed_ms(started), warnings)
+            if why_not(self.mirror.directory) is None:  # else no agent writes anyway: a read-only token is fine
+                warnings += [f"forge: {error}; {self.name}_write will fail" for error in errors]
             warnings += [f"forge: {warning}" for warning in forge_warnings]
         check = await self.check.current()
         if check is not None and check.problem:
@@ -176,12 +199,11 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
     semantic = None
     if tei is not None:
         semantic = Semantic(tei, EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite"))
-    forge = None  # only a write mode needs one (pr_only; smoke for direct_write)
-    if config.mode != "read" and config.forge.type in FORGES:
-        forge = FORGES[config.forge.type](config.forge.api_url, token)
-    writer = None
-    if config.mode != "read":  # writes go through a clone of their own, never the read mirror (spec §9.6)
+    forge, writer = None, None
+    if config.token_env or config.token_file:  # a token: a writer; whether agents may write, the wiki says
+        forge = FORGES[config.forge.type](config.forge.api_url, token)  # `thalamus smoke` checks the token's rights
+        # writes go through a clone of their own, never the read mirror (spec §9.6)
         clone_dir, clone_git = data / "wikis" / f"{name}.write", Git(data / "git-home", token, identity=IDENTITY)
         clone = WikiMirror(f"{name} (write)", config.repo_url, config.branch, clone_dir, clone_git, 0.0)
-        writer = WikiWriter(name, config, clone, mirror, forge)
+        writer = WikiWriter(name, config, clone, mirror)
     return WikiSource(name, config, mirror, semantic, writer, forge)

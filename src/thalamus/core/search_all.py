@@ -15,7 +15,7 @@ from typing import Annotated, Protocol, runtime_checkable
 
 from pydantic import Field
 
-from thalamus.core.access import GRANT
+from thalamus.core.access import CALL_MAX_TRUST, GRANT, within_grant
 from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, PositiveDuration, StrictModel, coded_error, parse_section
 from thalamus.core.envelope import Envelope, Item, Notice, Trust
@@ -29,7 +29,6 @@ log = logging.getLogger(__name__)
 
 NAME = "memory"  # tool memory_search_all: no source may carry this name
 TOOL = f"{NAME}_search_all"
-NEEDS_SEMANTIC = "[search_all] needs [semantic] (the common reranker)"
 MIN_QUERY = 3
 MAX_TITLE = 100  # characters of a hit's title put before each of its windows as context
 MIN_WORD = 4  # characters of a query word that counts when a long hit chooses its windows
@@ -125,6 +124,12 @@ def _blank(item: Item) -> bool:
     return not ((item.title or "").strip() or item.content.strip())
 
 
+def _admitted(hit: _Hit) -> bool:
+    """Whether the call sees the hit: its effective trust within the call's `max_trust` (CALL_MAX_TRUST) and its
+    source's limit in the caller's rights (a curated wiki also holds pages of lower trust)."""
+    return within_grant(hit.source, hit.item.trust)
+
+
 def _shown(hit: _Hit, window: int, score: float | None) -> Item:
     last = len(hit.pieces) - 1
     content = ("…" if window else "") + hit.pieces[window] + ("…" if window < last else "")
@@ -167,6 +172,8 @@ class SearchAll:
 
     def _hit(self, name: str, envelope: Envelope, item: Item) -> _Hit:
         trust, reason = envelope.effective(item)
+        if trust is None:  # only what a source's tool says itself has none, and that is no hit
+            raise ValueError(f"{name}: a hit without trust")
         size = self.tei.config.rerank_max_chars
         title = (item.title or "").strip()[: min(MAX_TITLE, size // 4)]
         prefix = f"{title}\n" if title else ""
@@ -178,7 +185,8 @@ class SearchAll:
         self, sources: list[Searchable], query: str
     ) -> tuple[list[list[_Hit]], list[Notice], bool, list[str]]:
         """Fan-out: every source in parallel, at most `timeout`; the rest is cancelled without waiting for it.
-        Returns the hits per answering source, the warnings, `stale` and the log report."""
+        Returns the hits per answering source that the call may see (`_admitted`), the warnings, `stale` and the log
+        report. A source that cuts its hits to a limit leaves out what the call may not see first (CALL_MAX_TRUST)."""
         times: dict[str, int] = {}
 
         async def timed(source: Searchable) -> tuple[Envelope, list[_Hit]]:
@@ -187,7 +195,8 @@ class SearchAll:
             try:
                 envelope = await source.search_hits(query)
                 items = [item for item in envelope.items if not _blank(item)]
-                return envelope, [self._hit(source.name, envelope, item) for item in items]
+                hits = [self._hit(source.name, envelope, item) for item in items]
+                return envelope, [hit for hit in hits if _admitted(hit)]
             finally:
                 times[source.name] = elapsed_ms(started)
 
@@ -252,7 +261,12 @@ class SearchAll:
     async def _search(self, query: str, limit: int, max_trust: int) -> Envelope:
         if len(query.strip()) < MIN_QUERY:
             raise SourceError(f"query too short: at least {MIN_QUERY} characters")
-        groups, warnings, stale, report = await self._ask(self._chosen(max_trust), query)
+        chosen = self._chosen(max_trust)
+        token = CALL_MAX_TRUST.set(max_trust)  # the source tasks inherit it
+        try:
+            groups, warnings, stale, report = await self._ask(chosen, query)
+        finally:
+            CALL_MAX_TRUST.reset(token)
         hits = interleave(groups)[: self.config.rerank_texts]  # the fallback order
         kept = fit([len(hit.pieces) for hit in hits], self.config.rerank_texts)
         words = query_words(query)
@@ -301,7 +315,7 @@ class SearchAll:
             "(when a memory happened or was mentioned), until (when a memory's period ended), mentioned (when a "
             "memory dated by its event was said), indexed (when a document was ingested); text passages have "
             "none. synthesized marks "
-            "summaries an LLM wrote. max_trust (1-5, default 4) leaves out sources of less trustworthy levels; "
+            "summaries an LLM wrote. max_trust (1-5, default 4) leaves out hits of less trustworthy levels; "
             "5 includes external sources. Sources that fail or time out are named in warnings.",
             "",  # no scope: every principal that may read a source gets it, over exactly those sources (§5.5)
             search_all,

@@ -74,9 +74,9 @@ async def _wiki(block: dict[str, Any], token: str | None, banks: list[str]) -> S
         errors, notes = await forge(api_url, token, transport=TRANSPORT).check()
         if errors and errors[0].startswith("forge API not usable"):
             # git took the token: a token that may read the repository but not the API (GitLab's
-            # read_repository) is enough for reading. Only a write mode needs more, which `thalamus smoke` checks.
-            detail += ("; forge API not usable with this token (enough for reading; a write mode needs the token's "
-                       "write rights there)")
+            # read_repository) is enough for reading. Only writing needs more, which `thalamus smoke` checks.
+            detail += ("; forge API not usable with this token (enough for reading; writing agent pages needs the "
+                       "token's write rights there)")
         else:
             detail += "; forge API ok, " + ("read only" if errors else "push allowed")
             detail += ", admin" if notes else ""

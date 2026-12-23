@@ -1,6 +1,8 @@
 import pytest
 
 from thalamus.core.access import (
+    CALL_MAX_TRUST,
+    GRANT,
     Principal,
     Rights,
     SourceInfo,
@@ -8,6 +10,7 @@ from thalamus.core.access import (
     hash_token,
     new_token,
     resolve_rights,
+    within_grant,
 )
 from thalamus.core.config import ClientConfig, ConfigError
 from thalamus.core.envelope import Trust
@@ -65,6 +68,40 @@ def test_no_bundles_grant_nothing():
     g = resolve_rights([], SOURCES)
     assert (g.read, g.write, g.unknown) == (set(), set(), set())
     assert resolve_rights([Rights(read=("@all",))], {}).read == set()
+
+
+def test_limits_take_the_most_generous_bundle_per_source():
+    bundles = [
+        Rights(read=("facts",), max_trust=Trust.CURATED),
+        Rights(read=("@all",), max_trust=Trust.CONVERSATIONAL),
+        Rights(read=("web",)),
+        Rights(write=("agent",)),  # readable only through writing: no limit
+    ]
+    assert resolve_rights(bundles, SOURCES).limits == {"facts": 3, "team": 3, "web": 5, "agent": 5}
+    one = resolve_rights([Rights(read=("facts", "team"), max_trust=Trust.SELECTED)], SOURCES)
+    assert one.limits == {"facts": 2}  # only the sources it makes readable
+
+
+def test_within_grant():
+    assert within_grant("facts", Trust.EXTERNAL)  # an internal call (no GRANT) sees everything
+    token = GRANT.set(resolve_rights([Rights(read=("facts",), max_trust=Trust.CURATED)], SOURCES))
+    try:
+        assert within_grant("facts", Trust.CURATED)
+        assert not within_grant("facts", Trust.SELECTED)
+        assert within_grant("elsewhere", Trust.EXTERNAL)  # no limit known for it
+        call = CALL_MAX_TRUST.set(Trust.SELECTED.rank)  # the call's own limit (memory_search_all) on top
+        try:
+            assert within_grant("elsewhere", Trust.SELECTED) and not within_grant("elsewhere", Trust.CONVERSATIONAL)
+            assert not within_grant("facts", Trust.SELECTED)  # the grant still limits
+        finally:
+            CALL_MAX_TRUST.reset(call)
+    finally:
+        GRANT.reset(token)
+    call = CALL_MAX_TRUST.set(Trust.CURATED.rank)
+    try:
+        assert not within_grant("facts", Trust.SELECTED)  # also in an internal call
+    finally:
+        CALL_MAX_TRUST.reset(call)
 
 
 def test_toml_clients_verify():

@@ -68,7 +68,7 @@ The example is the container's and does not start unchanged. In `thalamus.local.
 
 - `[server]`: `host = "127.0.0.1"`.
 - Connections: replace each `token_file = "/run/secrets/…"` with a variable: `token_env = "FACTS_WIKI_TOKEN"` in
-  `[wikis.facts]` (a Forgejo token with `read:repository`, `write:repository` with a write `mode`), whose `web_url` you
+  `[wikis.facts]` (a Forgejo token with `read:repository`, `write:repository` if agents may write there), whose `web_url` you
   point at your own repository, `token_env = "HINDSIGHT_TOKEN"` in `[hindsight.mini]`, whose `url` you
   set to your Hindsight server (its base address), and `rerank_token_env = "RERANK_TOKEN"` in `[semantic]`. If you keep
   LightRAG, set `url` in `[lightrag.books]` to its local address (e.g. `http://127.0.0.1:20005`) and
@@ -116,7 +116,7 @@ container run -d --init --name thalamus \
 - **`--init`.** `thalamus serve` runs git subprocesses; an init process reaps them (PID 1 would not).
 - **Mounted files.** `/path/to/config/thalamus.toml` (a copy of `thalamus.toml.example` with real hashes and `url`s; it
   keeps `[server] host = "0.0.0.0"` and `port = 8000`), `/path/to/secrets/hindsight_token` (the Hindsight API key),
-  `/path/to/secrets/facts_wiki_token` (Forgejo token: `read:repository`, `write:repository` with a write `mode`),
+  `/path/to/secrets/facts_wiki_token` (Forgejo token: `read:repository`, `write:repository` if agents may write there),
   `/path/to/secrets/reranker_token` (llama-server API key) and `/path/to/secrets/lightrag_token` (LightRAG API key,
   only with a LightRAG source). All must be readable by uid 10001 (`thalamus`, the user the image runs as); secrets
   must be printable ASCII (no BOM, no line break inside). Alternative to the secrets mount: pass a token with

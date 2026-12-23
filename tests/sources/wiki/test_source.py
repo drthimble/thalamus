@@ -7,6 +7,7 @@ from fastmcp.utilities.tests import asgi_client
 from fakes import FakeForge, app, serve
 from thalamus.core.config import ConfigError
 from thalamus.core.drift import HasContract
+from thalamus.core.envelope import Trust
 from thalamus.core.registry import build_source
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.search_all import Searchable
@@ -20,9 +21,8 @@ from thalamus.sources.wiki.write import IDENTITY
 WEB = "https://git.example/tc/facts/src/branch/main/"
 API = "https://git.example/api/v1/repos/tc/facts"
 FORGE = {"type": "forgejo", "api_url": API}
-PR_ONLY = {"mode": "pr_only", "token_env": "KP_TEST_WIKI_TOKEN"}
-DIRECT = {"mode": "direct_write", "trust": "unverified", "token_env": "KP_TEST_WIKI_TOKEN"}
-BROKEN = "---\ntype: fact\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
+TOKEN = {"token_env": "KP_TEST_WIKI_TOKEN"}
+BROKEN = "---\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
 
 
 def section(url, **extra):
@@ -88,37 +88,38 @@ def test_build_resolves_the_server_keys(remote, tmp_path, monkeypatch, name):
     assert "[semantic]" in str(exc.value) and f"{name}_token_env" in str(exc.value)
 
 
-@pytest.mark.parametrize(
-    ("extra", "write_tool"), [({}, None), (PR_ONLY, "facts_wiki_propose"), (DIRECT, "facts_wiki_write")]
-)
-def test_write_tools_follow_the_mode(remote, tmp_path, monkeypatch, extra, write_tool):
+@pytest.mark.parametrize("token", [None, "env", "file"])
+def test_a_token_gives_the_write_tool(remote, tmp_path, monkeypatch, token):
+    """The tool is there with a token at any trust; whether agents may write, the wiki says (_meta/wiki.toml)."""
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
+    secret = tmp_path / "facts_wiki-token"
+    secret.write_text("tok\n")
+    extra = {None: {}, "env": TOKEN, "file": {"token_file": str(secret)}}[token]
     scopes = {cap.name: cap.scope for cap in make_source(remote, tmp_path, **extra).capabilities()}
     expected = {f"facts_wiki_{verb}": "facts_wiki:read" for verb in ("search", "read", "list", "check", "history")}
-    if write_tool:
-        expected[write_tool] = "facts_wiki:write"
+    if token:
+        expected["facts_wiki_write"] = "facts_wiki:write"
     assert scopes == expected
 
 
 def test_build_gives_writes_their_own_clone(remote, tmp_path, monkeypatch):
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
-    source = make_source(remote, tmp_path, **PR_ONLY)
+    source = make_source(remote, tmp_path, **TOKEN)
     clone, data = source.writer.clone, (tmp_path / "data").absolute()
     assert (clone.directory, clone.ttl) == (data / "wikis" / "facts_wiki.write", 0.0)
     assert source.writer.mirror is source.mirror and clone.git is not source.mirror.git
     assert clone.git._env["GIT_CONFIG_VALUE_0"] == auth_header("tok")  # the source's one token
     assert (clone.git._env["GIT_AUTHOR_NAME"], clone.git._env["GIT_COMMITTER_EMAIL"]) == (IDENTITY[0], IDENTITY[1])
     assert "GIT_AUTHOR_NAME" not in source.mirror.git._env
-    assert isinstance(source.forge, ForgejoForge) and source.writer.forge is source.forge
-    assert source.forge.api_url == API
+    assert isinstance(source.forge, ForgejoForge) and source.forge.api_url == API  # for `thalamus smoke` only
     assert make_source(remote, tmp_path).writer is None and make_source(remote, tmp_path).forge is None
 
 
 def test_build_makes_a_gitlab_forge(remote, tmp_path, monkeypatch):
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
     gitlab = {"type": "gitlab", "api_url": "https://git.example/api/v4/projects/tc%2Ffacts"}
-    source = make_source(remote, tmp_path, forge=gitlab, **DIRECT)
-    assert isinstance(source.forge, GitLabForge) and source.writer.forge is source.forge
+    source = make_source(remote, tmp_path, forge=gitlab, **TOKEN)
+    assert isinstance(source.forge, GitLabForge)
 
 
 def test_build_rejects_invalid_sections(remote, tmp_path):
@@ -157,6 +158,19 @@ async def test_entry_page_prefers_index(remote, tmp_path):
     remote.commit("add the index", {"INDEX.md": "# All pages\n\n- [Lavendel](garden/lavendel.md)\n"})
     await source.refresh()
     assert source.entry_page == "INDEX.md"
+
+
+@pytest.mark.parametrize("pages", [True, False])
+async def test_entry_trust_follows_the_author_of_the_entry_page(remote, tmp_path, pages):
+    """Spine's INDEX.md (no author, `pages = true`) is read as unverified, before and after the index is loaded."""
+    settings = f'maintainer = "tc"\npages = {str(pages).lower()}\n'
+    remote.commit("index", {"INDEX.md": "# All pages\n", "_meta/wiki.toml": settings})
+    first = make_source(remote, tmp_path)
+    await first.refresh()
+    expected = Trust.UNVERIFIED if pages else Trust.CURATED
+    assert (first.entry_page, first.entry_trust) == ("INDEX.md", expected)
+    second = make_source(remote, tmp_path)  # the clone on disk, no index yet
+    assert (second.entry_page, second.entry_trust) == ("INDEX.md", expected)
 
 
 async def test_entry_page_from_the_clone_before_the_index_is_loaded(remote, tmp_path):
@@ -266,7 +280,7 @@ async def test_stop_waits_for_the_sync_in_flight(remote, tmp_path):
 
 async def test_stop_waits_for_the_write_clone_and_a_write_in_flight(remote, tmp_path, monkeypatch):
     monkeypatch.setenv("KP_TEST_WIKI_TOKEN", "tok")
-    source = make_source(remote, tmp_path, **DIRECT)
+    source = make_source(remote, tmp_path, **TOKEN)
     writer = source.writer
     syncing = asyncio.create_task(writer.clone.ensure())
     await until_locked(writer.clone._lock)
@@ -344,7 +358,7 @@ async def test_wiki_status_reports_the_check(v2_remote, tmp_path):
     assert await source_status(source) == SourceStatus("ready")  # no check has finished yet
     await source.check._task
     assert await source_status(source) == SourceStatus("error", "check: 1 errors")
-    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 3\n"})
     await source.refresh()
     assert await source_status(source) == SourceStatus("error", "check: 1 errors")  # the last finished result
     await source.check._task
@@ -401,19 +415,26 @@ async def test_smoke_warns_about_validator_errors(v2_remote, tmp_path):
     source = make_source(v2_remote, tmp_path, pull_ttl="0s")
     result = await source.smoke()
     assert result.ok and result.warnings == ["check: 1 errors, 1 warnings; list them with facts_wiki_check"]
-    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 3\n"})
     [warning] = (await source.smoke()).warnings
     assert warning.startswith("check could not run: wiki-schema.toml: ")
 
 
-async def test_smoke_checks_the_forge(remote, tmp_path):
-    built = make_source(remote, tmp_path)
+async def test_smoke_checks_the_forge(agent_remote, tmp_path):
+    built = make_source(agent_remote, tmp_path, pull_ttl="0s")
     admin = WikiSource(built.name, built.config, built.mirror, forge=FakeForge(warnings=("admin rights",)))
     result = await admin.smoke()
     assert result.ok and result.warnings == ["forge: admin rights"]
     no_push = WikiSource(built.name, built.config, built.mirror, forge=FakeForge(errors=("cannot push",)))
-    result = await no_push.smoke()
-    assert not result.ok and result.detail == "forge: cannot push"
+    result = await no_push.smoke()  # a read-only token still serves every read
+    assert result.ok and result.detail.startswith("search ok")
+    assert result.warnings == ["forge: cannot push; facts_wiki_write will fail"]
+    agent_remote.commit("no agents", {"_meta/wiki.toml": 'maintainer = "tc"\nagents = false\n'})
+    result = await no_push.smoke()  # no agent writes: a read-only token is all it needs
+    assert result.ok and result.warnings == []
+    no_push_admin = FakeForge(errors=("cannot push",), warnings=("admin rights",))
+    result = await WikiSource(built.name, built.config, built.mirror, forge=no_push_admin).smoke()
+    assert result.warnings == ["forge: admin rights"]  # an admin token is too much in any wiki
 
 
 async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
@@ -431,7 +452,8 @@ async def test_end_to_end_through_the_mcp_server(remote, tmp_path):
     assert tools["facts_wiki_search"].input_schema["properties"]["limit"]["maximum"] == 50
     assert tools["facts_wiki_search"].description.startswith("Curated facts.")
     assert result.structured_content["items"][0]["ref"] == "kitchen/weizensauerteig.md"
-    assert '<source name="facts_wiki" trust="curated"' in result.content[0].text
+    assert '<source name="facts_wiki" as_of=' in result.content[0].text  # no trust of the wiki: each page has its own
+    assert 'ref="kitchen/weizensauerteig.md"' in result.content[0].text and 'trust="curated">' in result.content[0].text
 
 
 @pytest.mark.usefixtures("utc_tz")
@@ -459,7 +481,7 @@ async def test_history_and_check_through_the_mcp_server(history_remote, tmp_path
     assert [result.is_error for result in refused] == [True, True]
     low, high = (result.content[0].text for result in refused)  # pydantic's error for the schema bound of `limit`
     assert "type=greater_than_equal, input_value=0" in low and "type=less_than_equal, input_value=51" in high
-    content = "This wiki has no wiki-schema.toml: there is nothing to check."
-    assert check.structured_content["items"] == [
-        {"ref": short["H8"], "title": "Wiki check", "content": content, "meta": {"commit": short["H8"]}}
-    ]
+    [item] = check.structured_content["items"]
+    assert (item["ref"], item["title"]) == (short["H8"], "Wiki check")
+    assert "no wiki-schema.toml" in item["content"] and "SETTINGS" in item["content"]  # the history wiki has no settings
+    assert item["meta"] == {"commit": short["H8"], "errors": 1, "warnings": 0, "hints": 0}

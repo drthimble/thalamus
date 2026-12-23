@@ -61,28 +61,31 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 **Forgejo**
 - [ ] Wiki repos private.
 - [ ] Every Forgejo token of Thalamus belongs to a bot user without admin rights that is a collaborator on
-      the wiki repos only (read; write only on wikis with a write `mode`). Forgejo tokens are limited by
+      the wiki repos only (read; write only on wikis where agents write, `agents = true` in `_meta/wiki.toml`). Forgejo tokens are limited by
       category (`read:repository`, `write:repository`), not by repository: the bot's collaborator
       rights draw the line. One token per wiki connection (a source may set its own); one bot per wiki if wikis
       must stay apart. A token of your own account reads all your private repos: replace it.
-- [ ] Every wiki with a write `mode` has a valid `wiki-schema.toml` and `thalamus validate` reports no errors
+- [ ] Every wiki has `_meta/wiki.toml` with a valid `maintainer` (`<wiki>_check` reports `SETTINGS` otherwise);
+      for a wiki Spine does not write, see "A wiki without Spine" in [tools.md](tools.md).
+- [ ] Every wiki with `agents = true` has a valid `wiki-schema.toml` and `thalamus validate` reports no errors
       on it (see "Wiki write tools" in [tools.md](tools.md)).
-- [ ] `main` of the facts wiki (`pr_only`) protected by a branch protection rule: push disabled for the
-      bot, required approvals ≥ 1 (without such a rule the bot, as a collaborator with write access,
-      could merge its own pull requests); later the validator as status check.
-- [ ] `main` of the agent wiki (`direct_write`): push allowed for the bot, no force push, no deletion.
+- [ ] A wiki agents must not write: no token with write rights for Thalamus (read only), or `agents` not set in its
+      `_meta/wiki.toml`. Thalamus keeps agents off every page that is not an agent page, but a bot with write
+      rights could push anything: the repository's rights are the outer line.
+- [ ] `main` of a wiki with `agents = true`: push allowed for the bot, no force push, no deletion.
 **GitLab and GitHub**
 - [ ] The same rules: wiki repos private, one token per wiki connection of a user (or bot) without admin rights.
       GitLab: a project token or a member with the role Developer, with `read_repository` (read) or `api` and
       `write_repository` (write); Maintainer and Owner count as admin. GitHub: a fine-grained token limited to the
-      wiki repository, Contents: Read (read) or Read and write plus Pull requests: Read and write (write); the owner
+      wiki repository, Contents: Read (read) or Read and write (write); the owner
       of a personal repository is always admin, so the warning stays until the agent gets an account of its own.
-- [ ] GitLab with `direct_write`: GitLab protects `main` against Developers by default, while `thalamus smoke`
-      counts Developer as "push allowed" (it sees the role, not the branch protection). Allow Developers to push
-      to the agent wiki's branch, or the first write fails.
+- [ ] GitLab, a wiki with `agents = true`: GitLab protects `main` against Developers by default, while `thalamus
+      smoke` counts Developer as "push allowed" (it sees the role, not the branch protection). Allow Developers to
+      push to that wiki's branch, or the first write fails.
 
-- [ ] `thalamus smoke` on a wiki with a write `mode`: a bot user without write permission on
-      the repository (the API's `permissions.push`, not branch protection) → error, with admin rights → warning. It
+- [ ] `thalamus smoke` on a wiki with a token: a bot user without write permission on the repository (the API's
+      `permissions.push`, not branch protection) → warning "…; <wiki>_write will fail" if the wiki allows agents
+      (`agents = true`; else a read-only token is fine), with admin rights → warning. It
       sees the user's rights, not the token's scope: a token without `write:repository` shows only on the first
       push ("… (write permission or branch protection?)").
 

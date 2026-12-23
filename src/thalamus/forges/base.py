@@ -49,10 +49,6 @@ class Forge(Protocol):
 
     def __init__(self, api_url: str, token: str | None, transport: httpx2.AsyncBaseTransport | None = None): ...
 
-    async def open_pr(self, branch: str, base: str, title: str, body: str) -> str:
-        """Open a pull request from `branch` into `base` and return its web URL; SourceError on failure."""
-        ...
-
     async def check(self) -> tuple[list[str], list[str]]:
         """(errors, warnings) about the rights of the token's user on the repository, for `thalamus smoke`.
         Never raises.

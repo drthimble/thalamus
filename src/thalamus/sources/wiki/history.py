@@ -60,9 +60,9 @@ _CAPITALS = {"ß": "ẞ"}  # a capital that is not `upper()` (ß.upper() is "SS"
 
 
 def _case_forms(char: str) -> list[str]:
-    """The forms a character of a search text matches in: an ASCII character itself (git's `-i` and re.ASCII fold its
-    case), another its one-letter lower and upper case, itself (titlecase ǅ) and a capital of its own (ß, ẞ), never an
-    ASCII letter (dotless ı stays ı)."""
+    """The forms a character of a search text matches in: an ASCII character itself (git's `-i` and re.ASCII fold
+    its case), another its one-letter lower and upper case, itself (titlecase ǅ) and a capital of its own (ß, ẞ),
+    never an ASCII letter (dotless ı stays ı)."""
     if char.isascii():
         return [char]
     forms = (char.lower(), char.upper(), char, _CAPITALS.get(char, ""))
@@ -165,6 +165,7 @@ class Entry:
     pages: list[str]
     diff: list[str]  # per page "=== <label>" and its hunk lines (-U1), cut to ENTRY_LINES over all pages
     omitted: bool = False  # the diff was left out for the answer's budget
+    shown: tuple[str, ...] = ()  # the paths whose diff `diff` holds, as named in this commit
 
 
 class Log(NamedTuple):
@@ -211,8 +212,10 @@ class WikiHistory:
     async def page_at(self, commit: str, path: str) -> str | None:
         """Text of the page `path` in `commit`; None if the path is missing there or no regular file (a symlink)."""
         blob = await self.blob_id(commit, path)
-        if blob is None:
-            return None
+        return None if blob is None else await self.blob_text(blob, path)
+
+    async def blob_text(self, blob: str, path: str) -> str:
+        """Text of the blob `blob` (from blob_id) of the page `path`; SourceError if it is no UTF-8 text."""
         try:
             return (await self._git("cat-file", "blob", blob)).decode("utf-8")
         except UnicodeDecodeError:
@@ -254,7 +257,8 @@ class WikiHistory:
             else:
                 label = f"{new} ({_LABELS.get(status, 'modified')})"
             hunks = await self._hunks(commit, *_paths(status, old, new))
-            entries.append(await self._entry(commit, [label], cut([f"=== {label}", *hunks], ENTRY_LINES, commit)))
+            diff = cut([f"=== {label}", *hunks], ENTRY_LINES, commit)
+            entries.append(await self._entry(commit, [label], diff, _paths(status, old, new)))
         return Log(entries, len(found) > limit, again)
 
     async def text_log(
@@ -337,13 +341,15 @@ class WikiHistory:
     async def _text_entry(self, commit: str, changes: list[tuple[str, str, str]], pattern: re.Pattern[str]) -> Entry:
         """The entry of `commit` for its `changes` (from _text_changes). `pattern` is the text as text_pattern finds
         it."""
-        labels, diff = [], []
+        labels, diff, shown = [], [], []
         for status, old, new in changes[:MAX_PAGES]:  # the pages beyond are only counted
-            kind, hunks = _text_hunks(await self._hunks(commit, *_paths(status, old, new)), pattern)
+            paths = _paths(status, old, new)
+            kind, hunks = _text_hunks(await self._hunks(commit, *paths), pattern)
             labels.append(f"{new} (text {kind})")
             diff += [f"=== {labels[-1]}", *hunks]
+            shown += paths
         rest = [new for _, _, new in changes[MAX_PAGES:]]
-        return await self._entry(commit, cap_pages(labels + rest), cut(diff, ENTRY_LINES, commit))
+        return await self._entry(commit, cap_pages(labels + rest), cut(diff, ENTRY_LINES, commit), tuple(shown))
 
     async def _start(self, head: str, until: date | str | None) -> str | None:
         """Where a log up to `until` starts: `head`, the last version up to the end of the day `until`, or the first
@@ -386,13 +392,14 @@ class WikiHistory:
                 lines.append(line)
         return lines
 
-    async def _entry(self, commit: str, pages: list[str], diff: list[str]) -> Entry:
-        """The entry of `commit` with these pages and diff, plus its date, author, message and merged commits."""
+    async def _entry(self, commit: str, pages: list[str], diff: list[str], shown: tuple[str, ...]) -> Entry:
+        """The entry of `commit` with these pages and diff (of the paths `shown`), plus its date, author, message and
+        merged commits."""
         out = (await self._git("show", "-s", f"--format={_META}", commit)).decode("utf-8", "replace")
         full, stamp, author, parents, subject, client, body = out.split("\x1f", 6)
         merged = await self._merged(full, parents.split())
         when = datetime.fromisoformat(stamp)
-        return Entry(full, when, author, subject, _body(body), client.strip(), merged, pages, diff)
+        return Entry(full, when, author, subject, _body(body), client.strip(), merged, pages, diff, shown=shown)
 
     async def _merged(self, commit: str, parents: list[str]) -> list[str]:
         """What the merge `commit` brings to the first-parent line, newest first, at most MAX_MERGED and then a count of

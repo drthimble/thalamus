@@ -10,7 +10,7 @@ from fake_tei import FakeTei, count_matches
 from fakes import FakeSource, HitSource, app
 from thalamus.core.access import GRANT, Grant
 from thalamus.core.config import ConfigError
-from thalamus.core.envelope import Item, Notice, Trust
+from thalamus.core.envelope import Envelope, Item, Notice, Trust
 from thalamus.core.search_all import (
     DEFAULT_PURPOSE,
     TOOL,
@@ -54,9 +54,11 @@ async def make(reranker):
         await tei.close()
 
 
-async def run(search_all, query="apple tree", client="laptop", **kwargs):
-    """Searches with the rights of `client` in READS (none for an unknown one); `client=None`: no rights at all."""
-    grant = None if client is None else Grant(frozenset(READS.get(client, ())), frozenset(), frozenset())
+async def run(search_all, query="apple tree", client="laptop", limits=None, **kwargs):
+    """Searches with the rights of `client` in READS (none for an unknown one); `client=None`: no rights at all.
+    `limits`: the grant's highest trust rank per source (none: every level)."""
+    reads = dict.fromkeys(READS.get(client, ()), len(Trust))
+    grant = None if client is None else Grant(frozenset(), frozenset(), reads | (limits or {}))
     token = GRANT.set(grant)
     try:
         return await search_all.search(query, **kwargs)
@@ -122,6 +124,40 @@ async def test_max_trust_leaves_out_less_trustworthy_sources(make):
     result = await run(make(alpha, beta), max_trust=2)
     assert beta.queries == []
     assert texts(result) == [("alpha", "match")]
+
+
+async def test_hits_beyond_max_trust_or_the_source_limit_are_left_out(make):
+    """A curated wiki holds pages of lower trust (a topic page, an agent page): its hits are judged one by one."""
+    alpha = HitSource(
+        "alpha",
+        items=[
+            Item(ref="human", content="match"),
+            Item(ref="topic", content="match", trust=Trust.SELECTED, trust_reason="topic page by spine"),
+            Item(ref="agent", content="match", trust=Trust.UNVERIFIED, trust_reason="written by an agent"),
+        ],
+    )
+    beta = HitSource("beta", Trust.CONVERSATIONAL, items=[Item(ref="b", content="match")])
+
+    async def refs(**kwargs):
+        return sorted(i.ref for i in (await run(make(alpha, beta), **kwargs)).items)
+
+    assert await refs() == ["agent", "b", "human", "topic"]
+    assert await refs(max_trust=3) == ["b", "human", "topic"]
+    assert await refs(limits={"alpha": Trust.CURATED.rank, "beta": 5}) == ["b", "human"]
+
+
+async def test_a_wikis_hits_carry_their_own_trust(make):
+    """A wiki's answer has no trust of its own: each page says how far it is trusted."""
+    wiki = HitSource("alpha", items=[Item(ref="topic", content="match", trust=Trust.SELECTED, trust_reason="topic")])
+    wiki.answer_trust = None
+    data = (await run(make(wiki))).to_dict()
+    assert [(i["ref"], i["trust"]["level"], i["trust_reason"]) for i in data["items"]] == [("topic", "selected", "topic")]
+
+
+async def test_a_hit_without_trust_is_refused(make):
+    """Only pages are hits: an item nobody rated must not reach the caller unrated."""
+    with pytest.raises(ValueError, match="alpha: a hit without trust"):
+        make()._hit("alpha", Envelope("alpha", None), Item(ref="report", content="match"))
 
 
 @pytest.mark.parametrize(

@@ -6,7 +6,7 @@ import pytest
 from thalamus.core.config import ConfigError, load_config
 from thalamus.core.include import Bank, Included
 from thalamus.core.resolve import HINDSIGHT_PURPOSE, WIKI_PURPOSE, read_includes, resolve
-from thalamus.core.routing import NEWER_WINS
+from thalamus.core.routing import NEWER_WINS, PAGE_AUTHORS, STALE_AFTER
 
 WIKI = 'web_url="https://g.x/a/{n}"\nforge="forgejo"\n'
 
@@ -35,13 +35,17 @@ def by_name(resolved):
 
 def test_purpose_templates_verbatim():
     assert WIKI_PURPOSE == (
-        "Wiki {name}, maintained by Spine: LLM summaries of the user's AI chats, organized by "
-        "topic, plus the chat files. {description} Conversational: a summary can be wrong or dated, and `updated` "
-        "is the date of the newest source chat, not of a review. On conflict, curated sources win. " + NEWER_WINS
+        "Wiki {name}, kept with Spine: summaries of the user's AI chats, plus pages people and agents write there. "
+        "{description} " + PAGE_AUTHORS + " " + STALE_AFTER + " " + NEWER_WINS
     )
+    assert "`stale_after`" in STALE_AFTER and "a year" not in WIKI_PURPOSE
+    # It heads every tool description of every such wiki. 360, not 320 (ruling P20's escape): the rank must fit beside
+    # chat files, the meaning of `updated` and "drafts:" that a 320 cut lost; the section names live in WIKI_PAGES.
+    assert len(PAGE_AUTHORS + " " + STALE_AFTER) <= 360
     assert HINDSIGHT_PURPOSE == (
         "Hindsight memory bank {bank}, filled by Spine from the user's AI chats: past decisions, "
-        "discussions, experience. Experience, not current truth: cross-check hard facts in a curated source. "
+        "discussions, experience. Experience, not current truth: cross-check hard facts on a person's pages in a "
+        "curated wiki. "
         "Start with {name}_explore; use {name}_recall for specifics and {name}_reflect for analysis. " + NEWER_WINS
     )
 
@@ -53,7 +57,7 @@ def test_derived_wiki(tmp_path):
     spec, = resolved.specs
     assert (spec.name, spec.kind, spec.origin) == ("team", "wiki", tmp_path / "spine.toml")
     assert spec.section == {
-        "trust": "conversational",
+        "trust": "curated",  # an upper bound: Spine's pages downgrade themselves by author
         "purpose": WIKI_PURPOSE.format(name="team", description="Team notes."),
         "repo_url": "https://g.x/a/team.git",
         "branch": "main",
@@ -66,7 +70,7 @@ def test_derived_wiki(tmp_path):
 
 def test_purpose_without_description(tmp_path):
     spec, = resolve(load(tmp_path, ""), [spine(tmp_path, wikis={"team": wiki("team")})]).specs
-    assert "plus the chat files. Conversational: a summary" in spec.section["purpose"]
+    assert "write there. Pages differ by `author`" in spec.section["purpose"]
     assert "{" not in spec.section["purpose"] and "Wiki team," in spec.section["purpose"]
 
 
@@ -188,11 +192,11 @@ def test_own_source_on_included_connection(tmp_path):
 def test_own_wiki_and_lightrag_sections(tmp_path):
     cfg = load(tmp_path, "[wikis.facts]\n" + WIKI.format(n="facts") + 'branch="dev"\ntoken_env="FACTS"\n'
                          "[lightrag.books]\nurl=\"http://l:1\"\ntoken_env=\"LR\"\n"
-                         '[sources.facts_wiki]\nwiki="facts"\ntrust="curated"\npurpose="F."\nmode="pr_only"\n'
+                         '[sources.facts_wiki]\nwiki="facts"\ntrust="curated"\npurpose="F."\n'
                          '[sources.stories]\nlightrag="books"\nworkspace="stories"\npurpose="S."\n')
     specs = by_name(resolve(cfg, []))
     assert specs["facts_wiki"].section == {
-        "trust": "curated", "purpose": "F.", "mode": "pr_only", "repo_url": "https://g.x/a/facts.git",
+        "trust": "curated", "purpose": "F.", "repo_url": "https://g.x/a/facts.git",
         "branch": "dev", "page_url": "https://g.x/a/facts/src/branch/dev/",
         "forge": {"type": "forgejo", "api_url": "https://g.x/api/v1/repos/a/facts"}, "token_env": "FACTS",
     }

@@ -1,15 +1,11 @@
-import json
-
 import httpx2
 import pytest
 
-from thalamus.core.source import SourceError
 from thalamus.forges import FORGES
 from thalamus.forges.gitlab import GitLabForge
 
 API = "https://gitlab.example/api/v4/projects/team%2Fsub%2Fwiki"
 USER = "https://gitlab.example/api/v4/user"
-MR_URL = "https://gitlab.example/team/sub/wiki/-/merge_requests/3"
 TOKEN = "fake-gitlab-token-9x1"
 
 NO_PUSH = ["the token's user cannot push to the repository"]
@@ -34,34 +30,11 @@ def test_gitlab_is_registered():
     assert FORGES["gitlab"] is GitLabForge
 
 
-async def test_gitlab_open_pr_posts_merge_request():
-    f, requests = forge(httpx2.Response(201, json={"iid": 3, "web_url": MR_URL}))
-    assert await f.open_pr("thalamus/laptop/x", "main", "Add x", "Body") == MR_URL
-    request = requests[0]
-    assert (request.method, str(request.url)) == ("POST", API + "/merge_requests")
-    assert json.loads(request.content) == {
-        "source_branch": "thalamus/laptop/x",
-        "target_branch": "main",
-        "title": "Add x",
-        "description": "Body",
-    }
-    assert request.headers["private-token"] == TOKEN
-    assert "authorization" not in request.headers
-
-
-@pytest.mark.parametrize(
-    "response",
-    [
-        httpx2.Response(409, json={"message": ["Another open merge request already exists for secret"]}),
-        httpx2.Response(302, headers={"location": "https://evil.example/steal"}),
-        httpx2.Response(201, json={"iid": 3}),
-    ],
-)
-async def test_gitlab_open_pr_failure_is_source_error(response, caplog):
-    f, requests = forge(response)
-    with pytest.raises(SourceError, match="^opening the pull request failed$"):
-        await f.open_pr("thalamus/laptop/x", "main", "t", "b")
-    assert len(requests) == 1
+async def test_gitlab_check_sends_the_token_and_never_follows_a_redirect(caplog):
+    f, requests = forge(httpx2.Response(302, headers={"location": "https://evil.example/steal"}))
+    assert await f.check() == (unusable("HTTPStatusError"), [])
+    assert len(requests) == 1  # a redirect is not followed: the token never reaches another host
+    assert requests[0].headers["private-token"] == TOKEN and "authorization" not in requests[0].headers
     assert TOKEN not in caplog.text
 
 

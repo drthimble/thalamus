@@ -133,7 +133,7 @@
 {%- endmacro %}
 
 {# The fields of an own source: its connection (own and included ones of its kind), the bank or the
-   workspace, trust, active, a wiki's write mode, the purpose, then "Advanced" (its token there). #}
+   workspace, trust, active, the purpose, then "Advanced" (its token there). #}
 {% macro source_fields(form, page) -%}
 {{ name_field(form, page) }}
     <input type="hidden" name="kind" value="{{ page.kind }}">
@@ -145,8 +145,6 @@
 {{ help_line(form, "workspace", t("sources.edit.source.workspace_help")) }}{% endif %}
 {{ trust_field(form, page) }}
 {{ enabled_field(form, page) }}
-{% if page.kind == "wiki" %}{{ default_select(form, t("sources.edit.source.mode"), "mode", t("sources.edit.source.mode_default"), page.modes, also=fid(form, "mode-help")) }}
-{{ help_line(form, "mode", t("sources.edit.source.mode_help")) }}{% endif %}
 {{ purpose_field(form, t("sources.edit.purpose_help"), page.default_purpose) }}
 {{ advanced(form, page) }}
 {%- endmacro %}

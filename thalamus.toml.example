@@ -14,8 +14,9 @@
 # remove the "# " to use it.
 
 # Spine's file: each of its [wikis.*] and each Hindsight bank of its [sinks.*] becomes a source of its own, named
-# like the wiki or the bank, trust conversational, read only. `~` and paths relative to this
-# file work. A missing or broken included file is a warning, never an error.
+# like the wiki or the bank: trust curated for a wiki (a cap: its pages carry their own trust by author),
+# conversational for a bank; a wiki with a token also gets <wiki>_write. `~` and paths relative to this file work.
+# A missing or broken included file is a warning, never an error.
 # include = ["~/Library/Application Support/spine/spine.toml"]
 
 [server]
@@ -38,7 +39,7 @@ max_jobs = 20           # stored jobs per client; above it the oldest finished j
 web_url = "https://forgejo.example.com/me/facts"
 forge = "forgejo"                              # or "gitlab" or "github"
 branch = "main"
-token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:repository with a write mode); bot user
+token_file = "/run/secrets/facts_wiki_token"   # read:repository (write:repository to write); bot user
 # Optional; used only in the purpose of a source derived from an included wiki of this name:
 # description = "Curated facts: ports, configs, recipes"
 
@@ -65,28 +66,30 @@ token_file = "/run/secrets/lightrag_token"     # LIGHTRAG_API_KEY, sent as X-API
 # in the server instructions. Unset, the kind's default applies (a wiki's by its trust: curated facts, or else
 # unreviewed notes); write your own to name your topics and how your sources relate.
 # `trust` labels every result: curated (1, most trustworthy) > selected > conversational > unverified > external (5).
-# Defaults: hindsight conversational, wiki curated, lightrag selected; a wiki with mode direct_write needs unverified
-# or external. A single result can only be downgraded (a draft wiki page comes back unverified). memory_search_all
-# leaves out external sources unless called with max_trust = 5.
+# Defaults: hindsight conversational, wiki curated, lightrag selected. A single result can only be downgraded: a wiki
+# page carries its own trust by its `author` (a person's page the wiki's trust, a chat file conversational, a topic
+# page by spine, an agent page or a draft unverified), so a wiki's trust is a cap. memory_search_all leaves out
+# external sources unless called with max_trust = 5.
 # A source's own token_file / token_env replaces the connection's. `enabled = false` switches a source off.
 [sources.facts_wiki]
 wiki = "facts"
 purpose = """Authoritative, human-curated current facts: ports, configs, paths, host setups, \
-recipes, plant care. Check here first before stating any hard current fact; on conflict with \
-Hindsight the wiki wins for current facts. Pages marked draft are incomplete: say so and never fill \
-gaps by inventing. `updated` is the date of a page's last review: facts older than a year (plants: \
-two years; recipes do not age) may be outdated, say so."""
+recipes, plant care. Check here first before stating any hard current fact. A person's pages \
+(`author`: a name) are reviewed and win on conflict with Hindsight and any other page for current facts; \
+topic pages (`author: spine`) and agent pages (`author: agent:…`) are not reviewed. Pages marked draft \
+are incomplete: say so and never fill gaps by inventing. `updated` is the date of a page's last \
+review: once that is more than its `stale_after` days ago (without one, a year; `never` does not age), \
+the page may be outdated, say so."""
 trust = "curated"
 pull_ttl = "5m"
 smoke_query = "ports"
 ignore = ["skill/**", "**/_*", "**/_*/**"]    # not indexed, not listed, never written (still readable by path);
                                               # the default is the last two: a path segment starting with "_"
-# Write tools (docs/tools.md: Wiki write tools), off by default, only for wikis of this file. pr_only: agents
-# propose changes as pull requests, you merge; the token then needs write:repository (GitLab: api and
-# write_repository; GitHub: Contents and Pull requests read and write), and clients need the source in
-# `write`. A write mode needs a token; otherwise the file is in error (docs/architecture.md: The live state).
-# The repository needs a valid wiki-schema.toml; without one every write is refused.
-# mode = "pr_only"
+# Write tool (docs/tools.md: Wiki write tools): with a token the source offers facts_wiki_write to clients with the
+# source in `write` (a wiki from an included file too, with its connection's token); the token then needs the right
+# to push. Agents write agent
+# pages only (author agent:<client>), and only if the wiki's _meta/wiki.toml has a valid maintainer and sets agents = true. The repository
+# needs a valid wiki-schema.toml; without one every write is refused.
 # max_changes = 20                             # changes per call
 # max_page_kb = 100                            # size of every page that put or edit writes
 
@@ -121,13 +124,13 @@ followup_budget = "mid"
 prefer_observations = true
 timeout = "90s"
 
-# An agent wiki: agents write directly (one commit per call, no review), so its trust is unverified.
-# Like every wiki with a write mode, its repository needs a wiki-schema.toml. Needs [wikis.agent] above.
+# An agent wiki: agents write agent pages directly (one commit per call, no review), so its trust is unverified (a
+# cap: no page in it counts as more). Its _meta/wiki.toml has a maintainer and sets agents = true, its repository has a wiki-schema.toml.
+# Needs [wikis.agent] above, with a token.
 # [sources.agent_wiki]
 # wiki = "agent"
-# purpose = "Notes agents wrote without human review. Unverified: confirm in facts_wiki or with the user first."
-# trust = "unverified"                          # direct_write needs unverified or external
-# mode = "direct_write"
+# purpose = "Agent pages (author agent:<client>) written without human review. Unverified: confirm in facts_wiki or with the user first."
+# trust = "unverified"
 
 [sources.stories]
 lightrag = "books"
@@ -187,14 +190,15 @@ rerank_texts = 64         # windows (of rerank_max_chars) per common rerank; low
 # --- Clients (thalamus serve only): one section per client, each with exactly one token. ---
 # Create a token with `thalamus token new <client>` and paste the hash here.
 # read: source names, or "@all" (every source, also those to come).
-# write: source names, only own wikis with a write `mode`; writing includes reading.
+# write: source names, only wikis with a token (own ones, or ones from Spine's file whose connection has a token);
+# writing includes reading.
 # max_trust: hides the sources of `read` below this trust ("conversational" = trust 1 to 3).
 # A name no source has (a typo, a source gone) is a warning, never an error: the right works again once it is back.
 [clients.hermes]
 token_sha256 = "replace-with-the-hash-from-thalamus-token-new"
 read = ["hindsight", "facts_wiki"]
 # max_trust = "conversational"
-# With a write mode in [sources.facts_wiki] and the agent wiki above:
+# With a token for [sources.facts_wiki] and the agent wiki above:
 # write = ["facts_wiki", "agent_wiki"]
 
 # Claude Desktop cancels every request after 60 s: give it its own token and a `wait` below that.

@@ -1,4 +1,4 @@
-"""Base rules (base = 1, spec §10.3): one function per code, each returns a list of Issues."""
+"""Base rules (base = 2, spec §10.3): one function per code, each returns a list of Issues."""
 
 from __future__ import annotations
 
@@ -15,9 +15,10 @@ from jsonschema import Draft202012Validator
 from thalamus.forges import FORGES
 from thalamus.sources.wiki.page import FENCE, INLINE_CODE, Page, Section
 from thalamus.sources.wiki.repo import follow_rename
+from thalamus.sources.wiki.schema.templates import TEMPLATES, TemplateRule
 
 if TYPE_CHECKING:  # model imports RULE_CODES from here
-    from thalamus.sources.wiki.schema.model import TypeRule, WikiSchema
+    from thalamus.sources.wiki.schema.model import WikiSchema
 
 Severity = Literal["error", "warning", "info"]
 
@@ -50,6 +51,7 @@ class Repo:
     files: set[str]  # every file and folder path, spelled exactly as on disk (Forgejo is case-sensitive)
     renames: dict[str, str]  # old -> new path from the git history (empty without git)
     indexed: set[str]  # paths linked from an index page (README.md, INDEX.md)
+    templates: dict[str, TemplateRule | None]  # by name, each read once per check; None: no such template
     today: date
 
 
@@ -59,9 +61,8 @@ def section_key(heading: str) -> str:
     return text.rstrip(":").strip().casefold()
 
 
-def _rule(page: Page, repo: Repo) -> TypeRule | None:
-    name = repo.schema.type_for(page.path)
-    return repo.schema.types[name] if name else None
+def _template(page: Page, repo: Repo) -> TemplateRule | None:
+    return repo.templates.get(page.template) if page.template else None
 
 
 def check_fm(page: Page, repo: Repo) -> list[Issue]:
@@ -69,11 +70,10 @@ def check_fm(page: Page, repo: Repo) -> list[Issue]:
         return Issue(code, severity, page.path, 1, message, fix)
 
     if not page.has_frontmatter:
-        return [issue("front matter missing", "start the file with a --- block (type, updated)")]
+        return [issue("front matter missing", "start the file with a --- block (author, updated)")]
     if page.frontmatter_error:
         return [issue(page.frontmatter_error, "fix the YAML between the --- lines")]
-    type_name = repo.schema.type_for(page.path)
-    schema = repo.schema.frontmatter_schema(type_name)
+    schema = repo.schema.frontmatter_schema(page.kind)
     validator = Draft202012Validator(schema, format_checker=Draft202012Validator.FORMAT_CHECKER)
     try:
         errors = sorted(validator.iter_errors(page.frontmatter), key=lambda e: (e.json_path, e.message))
@@ -86,10 +86,7 @@ def check_fm(page: Page, repo: Repo) -> list[Issue]:
             issues.append(issue(message, "check the spelling or remove the field", "FM_UNKNOWN", "warning"))
         else:
             issues.append(issue(message))
-    if type_name and page.type and page.type != type_name:
-        message = f"type {page.type!r} does not match the path (expected {type_name!r})"
-        issues.append(issue(message, f"set type: {type_name}"))
-    return list(dict.fromkeys(issues))  # a type fragment may repeat a base constraint
+    return list(dict.fromkeys(issues))  # a kind's fragment may repeat a base constraint
 
 
 def check_title(page: Page, repo: Repo) -> list[Issue]:
@@ -105,7 +102,7 @@ def check_title(page: Page, repo: Repo) -> list[Issue]:
 
 
 def check_section(page: Page, repo: Repo) -> list[Issue]:
-    rule = _rule(page, repo)
+    rule = _template(page, repo)
     found: dict[str, list[Section]] = {}
     for section in page.sections:
         if section.heading:
@@ -123,7 +120,7 @@ def check_section(page: Page, repo: Repo) -> list[Issue]:
 
 
 def check_keys(page: Page, repo: Repo) -> list[Issue]:
-    rule = _rule(page, repo)
+    rule = _template(page, repo)
     have = {key.casefold() for key in page.facts}
     return [
         Issue("KEYS", "warning", page.path, page.body_line, f"fact '{key}' missing", f"add '- **{key}**: …'")
@@ -132,7 +129,16 @@ def check_keys(page: Page, repo: Repo) -> list[Issue]:
     ]
 
 
-INDEX_NAMES = ("README.md", "INDEX.md")  # INDEX.md: the full index of Spine wikis next to a short README.md
+def check_template(page: Page, repo: Repo) -> list[Issue]:
+    if not page.template or _template(page, repo):
+        return []
+    message = f"template {page.template} not found in {TEMPLATES}/"
+    fix = f"set template to a file name in {TEMPLATES}/ (without .md) or remove it"
+    return [Issue("TEMPLATE", "error", page.path, 1, message, fix)]
+
+
+# INDEX.md: the full index of Spine wikis next to a short README.md; in this order the wiki's entry page (WikiSource)
+INDEX_NAMES = ("INDEX.md", "README.md")
 
 
 def is_index(path: str) -> bool:
@@ -170,13 +176,21 @@ def slugs(page: Page, anchors: str = "forgejo") -> set[str]:
     return result
 
 
+def max_age(page: Page, schema: WikiSchema) -> int | None:
+    """Days after `updated` until the page is due for review: its `stale_after`, else the wiki's max_age_days;
+    None: never (`stale_after: never`)."""
+    if page.stale_after == "never":
+        return None
+    return page.stale_after or schema.max_age_days
+
+
 def overdue(page: Page, schema: WikiSchema, today: date) -> bool:
-    """The FRESH condition: `updated` is older than max_age_days of the page's type (or the default)."""
-    max_age = schema.max_age(schema.type_for(page.path))
-    if not max_age or page.updated is None:
+    """The FRESH condition: `updated` is older than the page's max_age."""
+    days = max_age(page, schema)
+    if not days or page.updated is None:
         return False
     try:
-        return (today - date.fromisoformat(page.updated)).days > max_age
+        return (today - date.fromisoformat(page.updated)).days > days
     except ValueError:  # e.g. 2026-13-01; FM reports it
         return False
 
@@ -216,8 +230,7 @@ def check_index(page: Page, repo: Repo) -> list[Issue]:
 def check_fresh(page: Page, repo: Repo) -> list[Issue]:
     if not overdue(page, repo.schema, repo.today):
         return []
-    max_age = repo.schema.max_age(repo.schema.type_for(page.path))
-    message = f"updated {page.updated} is older than {max_age} days"
+    message = f"updated {page.updated} is older than {max_age(page, repo.schema)} days"
     return [Issue("FRESH", "info", page.path, 1, message, "review the page, then set updated to today")]
 
 
@@ -243,11 +256,11 @@ def check_placeholder(page: Page, repo: Repo) -> list[Issue]:
 
 
 PAGE_RULES = (
-    check_fm, check_title, check_section, check_keys, check_link,
+    check_fm, check_title, check_template, check_section, check_keys, check_link,
     check_index, check_fresh, check_name, check_placeholder,
 )
 INDEX_RULES = (check_title, check_link, check_placeholder)  # README.md and INDEX.md files are index pages
-# every code the rules above emit: what [types.*] skip_rules may name
+# every code the rules above emit: what [kinds.*] skip_rules may name
 RULE_CODES = frozenset({
-    "FM", "FM_UNKNOWN", "TITLE", "SECTION", "KEYS", "LINK", "INDEX", "FRESH", "NAME", "PLACEHOLDER",
+    "FM", "FM_UNKNOWN", "TITLE", "TEMPLATE", "SECTION", "KEYS", "LINK", "INDEX", "FRESH", "NAME", "PLACEHOLDER",
 })

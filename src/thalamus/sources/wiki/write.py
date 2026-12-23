@@ -1,6 +1,6 @@
-"""Write tools of a wiki (spec §9.6): change sets through a write clone of its own, validated before every push.
+"""The write tool of a wiki (spec §9.6): change sets through a write clone of its own, validated before every push.
 
-pr_only pushes a new branch thalamus/<client>/<date>-<slug>-<hex> and opens a pull request on the forge; direct_write
+Agents write agent pages only, and only in a wiki whose _meta/wiki.toml allows it (settings.why_not). A write
 pushes to the configured branch. Never a force push, never a ref deletion; every refspec is built here.
 """
 
@@ -8,12 +8,9 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import re
-import secrets
-import unicodedata
 from collections.abc import Coroutine, Iterable
 from dataclasses import asdict, dataclass
-from datetime import UTC, date, datetime
+from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Any, Literal
 
@@ -23,10 +20,9 @@ from thalamus.core.access import CLIENT
 from thalamus.core.envelope import Envelope, Item
 from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
-from thalamus.forges import Forge
 from thalamus.sources.wiki.config import WikiConfig
-from thalamus.sources.wiki.page import with_updated
-from thalamus.sources.wiki.pages import has_hidden_characters, is_ignored, page_path
+from thalamus.sources.wiki.page import author_lines, parse_page, with_author, with_updated
+from thalamus.sources.wiki.pages import SPINE_FILES, has_hidden_characters, is_ignored, page_path, spine_files
 from thalamus.sources.wiki.repo import COMMIT_ID, GitError, WikiMirror, literal
 from thalamus.sources.wiki.schema import (
     SCHEMA_FILE,
@@ -38,11 +34,11 @@ from thalamus.sources.wiki.schema import (
     validate_repo,
     without_root,
 )
+from thalamus.sources.wiki.settings import why_not
 
 log = logging.getLogger(__name__)
 
-MAX_LINE = 200  # title or commit message: one line
-MAX_DESCRIPTION = 10_000
+MAX_LINE = 200  # commit message: one line
 IDENTITY = ("Thalamus", "thalamus@localhost")  # author and committer of every write (repo.Git)
 PUSH_HINT = "(write permission or branch protection?)"  # the first thing to check when a push is refused
 _FIELDS = {"put": {"content"}, "edit": {"old", "new"}, "move": {"to"}, "delete": set()}
@@ -116,12 +112,6 @@ def _paths(raw: bytes) -> list[str]:
     return sorted(path for path in raw.decode("utf-8", errors="replace").split("\0") if path)
 
 
-def _slug(title: str) -> str:
-    """Branch-safe slug of a title: ASCII, lowercase, kebab-case, at most 40 characters."""
-    text = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode().lower()
-    return re.sub(r"[^a-z0-9]+", "-", text).strip("-")[:40].strip("-") or "change"
-
-
 def _target(root: Path, rel: str, ignore: list[str], where: str) -> Path:
     """The file of `rel` in the clone; SourceError if it leaves the wiki, is excluded from it or passes a symlink."""
     try:
@@ -145,8 +135,8 @@ def _read(file: Path, where: str) -> str:
         return file.read_bytes().decode("utf-8")  # bytes: keep the line endings as they are
     except (FileNotFoundError, IsADirectoryError, NotADirectoryError):
         raise SourceError(f"{where}: no such page") from None
-    except (OSError, UnicodeDecodeError):
-        raise SourceError(f"{where}: the page is not readable as UTF-8 text") from None
+    except OSError:  # no UTF-8 error: _owned refused such a page before
+        raise SourceError(f"{where}: the page is not readable") from None
 
 
 def _write(file: Path, text: str, where: str, max_kb: int) -> None:
@@ -157,9 +147,40 @@ def _write(file: Path, text: str, where: str, max_kb: int) -> None:
     file.write_bytes(data)
 
 
-def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: int, today: date | None = None) -> None:
-    """Apply a change set to the files below root, in order; SourceError names the failing change. Then every page
-    whose text a put or edit changed gets `updated: <today>`: last, so an edit may still quote the old line."""
+def _owned(file: Path, rel: str, where: str) -> None:
+    """SourceError unless the existing page `file` is an agent page. A page that cannot be read counts as a human's."""
+    try:
+        kind = parse_page(rel, file.read_bytes().decode("utf-8")).kind
+    except (OSError, UnicodeDecodeError):
+        kind = "human"
+    if kind != "agent":
+        raise SourceError(
+            f"{where}: {rel[:200]} is not an agent page (a {kind} page): agents change only pages whose author starts "
+            "with 'agent:'; nothing was written, tell the user if it needs a change"
+        )
+
+
+def apply_changes(
+    root: Path, changes: list[Change], ignore: list[str], max_kb: int, today: date | None = None, *, client: str
+) -> None:
+    """Apply a change set to the files below root, in order; SourceError names the failing change. First, before
+    anything is written, every page a change finds (put onto it, edit, delete, either end of a move) must be an agent
+    page. Then every page whose text a put or edit changed gets `author: agent:<client>` and `updated: <today>`: last,
+    so an edit may still quote the old lines; each must then read as an agent page, else SourceError before any of
+    them is stamped. In a wiki with `pages = true` Spine's fixed files are Spine's whether they exist or not: the
+    next sink run would overwrite them."""
+    spine = spine_files(root)
+    for i, change in enumerate(changes):
+        where = f"changes[{i}] ({change.op} {change.path[:200]})"
+        for rel in filter(None, (change.path, change.to)):
+            file = _target(root, rel, ignore, where)
+            if spine and SPINE_FILES.fullmatch(rel):
+                raise SourceError(
+                    f"{where}: {rel} is one of Spine's fixed files in this wiki (pages = true): Spine rewrites it on "
+                    "every run, agents never write it; nothing was written"
+                )
+            if file.is_file():
+                _owned(file, rel, where)
     before: dict[str, bytes | None] = {}  # each page put or edited, by its current path: its bytes before this call
     for i, change in enumerate(changes):
         where = f"changes[{i}] ({change.op} {change.path[:200]})"
@@ -194,34 +215,26 @@ def apply_changes(root: Path, changes: list[Change], ignore: list[str], max_kb: 
         except OSError as exc:  # a file system refusal, e.g. a name over 255 bytes or missing permission
             raise SourceError(f"{where}: cannot apply ({exc.strerror})") from None
     day = (today or date.today()).isoformat()  # the validator's today (FRESH)
+    stamped = {}
     for rel, old in before.items():
-        file = root / rel
-        data = file.read_bytes()  # written by this call: UTF-8
+        data = (root / rel).read_bytes()  # written by this call: UTF-8
         if data != old:
-            _write(file, with_updated(data.decode("utf-8"), day), f"{rel[:200]} (updated)", max_kb)
+            text = with_updated(with_author(data.decode("utf-8"), f"agent:{client}"), day)
+            # a second `author` line wins over the stamped one, and broken YAML reads as a human's page; an indented
+            # one (in a block scalar, say) is no key to YAML but is to Spine, which reads every `key: value` line
+            if author_lines(text) != 1 or parse_page(rel, text).kind != "agent":
+                raise SourceError(
+                    f"{rel[:200]}: the page would not read as an agent page: keep exactly one `author` line and valid "
+                    "YAML in its front matter; nothing was written"
+                )
+            stamped[rel] = text
+    for rel, text in stamped.items():
+        _write(root / rel, text, f"{rel[:200]} (author and updated)", max_kb)
 
 
 def _report(headline: str, issues: list[Issue], changed: set[str]) -> str:
     ordered = sorted(issues, key=lambda issue: issue.severity != "error")  # stable: errors first, path order kept
     return "\n".join([headline, *issue_lines(ordered, changed, "- ")])
-
-
-def _fenced(text: str) -> str:
-    """A Markdown code block the text cannot close."""
-    longest = max((len(run) for run in re.findall(r"`+", text)), default=0)
-    fence = "`" * max(3, longest + 1)
-    return f"{fence}\n{text}\n{fence}"
-
-
-def _pr_body(description: str, user: str, changed: list[str], issues: list[Issue]) -> str:
-    """The facade's facts first, the agent's description last: it cannot hide or fake them."""
-    lines = [f"Proposed by user `{user}` through Thalamus.", "", "Changed pages:"]
-    lines.append(_fenced("\n".join(changed)))  # a path is the agent's text: in a code block it cannot add Markdown
-    if issues:
-        lines += ["", "Validator warnings and hints:", _fenced("\n".join(issue_lines(issues, set(changed))))]
-    if description:
-        lines += ["", "Description by the agent:", "", description]
-    return "\n".join(lines)
 
 
 @dataclass(frozen=True)
@@ -236,12 +249,11 @@ class _Commit:
 class WikiWriter:
     """Applies change sets through its own write clone (never the read mirror), one at a time per wiki."""
 
-    def __init__(self, name: str, config: WikiConfig, clone: WikiMirror, mirror: WikiMirror, forge: Forge | None):
+    def __init__(self, name: str, config: WikiConfig, clone: WikiMirror, mirror: WikiMirror):
         self.name = name
         self.config = config
         self.clone = clone  # TTL 0: every ensure() fetches and resets to origin/<branch>
-        self.mirror = mirror  # the read mirror: made due when behind the write clone, and after a direct write
-        self.forge = forge
+        self.mirror = mirror  # the read mirror: made due when behind the write clone, and after a write
         self._lock = asyncio.Lock()
 
     async def idle(self) -> None:
@@ -251,27 +263,16 @@ class WikiWriter:
             pass
         await self.clone.idle()
 
-    async def propose(self, title: str, changes: list[Change], description: str = "", base: str = "") -> Envelope:
-        """pr_only: the change set as one commit on a new branch plus a pull request into the configured branch."""
-        client = _client()
-        title = _one_line(title, "title")
-        if len(description) > MAX_DESCRIPTION:
-            raise SourceError(f"description is longer than {MAX_DESCRIPTION} characters")
-        if "\0" in description:  # the forge would refuse it after the branch is pushed
-            raise SourceError("description must not contain NUL characters")
-        changes = _normalized(changes, self.config.max_changes)
-        return await self._shielded(self._propose(client, title, description.strip(), changes, _base(base)))
-
     async def write(self, message: str, changes: list[Change], base: str = "") -> Envelope:
-        """direct_write: the change set as one commit pushed to the configured branch."""
+        """The change set as one commit pushed to the configured branch; refused unless the wiki allows agents."""
         client = _client()
         message = _one_line(message, "message")
         changes = _normalized(changes, self.config.max_changes)
         return await self._shielded(self._write(client, message, changes, _base(base)))
 
     async def _shielded(self, work: Coroutine[Any, Any, Envelope]) -> Envelope:
-        """Run one write to its end even if the caller gives up: git killed midway leaves lock files behind, and a
-        branch pushed without its pull request would be lost silently. The outcome then reaches the log only."""
+        """Run one write to its end even if the caller gives up: git killed midway leaves lock files behind. The
+        outcome then reaches the log only."""
         task = asyncio.create_task(self._serial(work))
         try:
             return await asyncio.shield(task)
@@ -296,28 +297,6 @@ class WikiWriter:
         else:
             log.info("%s: a write finished after its caller gave up: %s", self.name, detail(task.result().items[0].ref))
 
-    async def _propose(self, client: str, title: str, description: str, changes: list[Change], base: str) -> Envelope:
-        done = await self._commit(title, client, changes, base)
-        day = datetime.now(UTC).date().isoformat()
-        branch = f"thalamus/{client}/{day}-{_slug(title)}-{secrets.token_hex(2)}"
-        try:
-            if await self._tip(branch):
-                raise SourceError(f"branch {branch} exists already; nothing was written, call again")
-        except GitError as exc:
-            raise SourceError(f"{self.name}: {exc}; nothing was written") from None
-        await self._push_branch(branch, done.sha)
-        log.info("%s: pushed %s (branch %s)", self.name, done.sha[:10], detail(branch))  # if the pull request is lost
-        body = _pr_body(description, client, done.changed, done.issues)
-        try:
-            url = await self.forge.open_pr(branch, self.config.branch, title, body)
-        except SourceError:
-            raise SourceError(
-                f"pushed branch {branch}, but opening the pull request failed: tell the user to open it by hand; "
-                "calling again pushes another branch"
-            ) from None
-        text = f"Opened pull request {url} (branch {branch}); it changes nothing until a human merges it."
-        return self._result(done, url, title, text, branch, url)
-
     async def _write(self, client: str, message: str, changes: list[Change], base: str) -> Envelope:
         done = await self._commit(message, client, changes, base)
         git, root, branch = self.clone.git, self.clone.directory, self.config.branch
@@ -331,7 +310,7 @@ class WikiWriter:
                 raise SourceError(problem) from None
         log.info("%s: pushed %s to %s", self.name, done.sha[:10], detail(branch))
         await self.mirror.invalidate()  # the next read pulls the new commit
-        return self._result(done, done.sha[:10], message, f"Committed {done.sha[:10]} to {branch}.", branch)
+        return self._result(done, message, branch)
 
     async def _commit(self, subject: str, client: str, changes: list[Change], base: str) -> _Commit:
         """Write clone at origin/<branch> plus the change set as one local, validated commit. Pushes nothing."""
@@ -346,10 +325,13 @@ class WikiWriter:
             await self.mirror.invalidate()
         try:
             await git.run("clean", "--quiet", "-f", "-d", "-x", cwd=root)  # leftovers of an aborted write
+            reason = why_not(root)  # as of the branch this write starts from
+            if reason:
+                raise SourceError(f"{self.name} does not allow agents to write ({reason}); nothing was written")
             ignore = self.config.ignore + self._schema(root).ignore
             if base:  # early, with the agent's spelling: a stale `edit` is told so rather than "'old' not found"
                 await self._check_base(base, origin, {p for change in changes for p in (change.path, change.to) if p})
-            apply_changes(root, changes, ignore, self.config.max_page_kb)
+            apply_changes(root, changes, ignore, self.config.max_page_kb, client=client)
             await git.run("add", "--all", cwd=root)
             left_out = _paths(await git.run("ls-files", "--others", "--ignored", "--exclude-standard", "-z", cwd=root))
             if left_out:  # validated in the tree but never committed
@@ -370,14 +352,12 @@ class WikiWriter:
         return _Commit(sha, changed, await self._validate(root, origin, set(changed)))
 
     def _schema(self, root: Path) -> WikiSchema:
-        """The write clone's schema, loaded per write: a pull may have made the wiki Spine's since the last one."""
+        """The write clone's schema, loaded per write: a pull may have changed it since the last one."""
         try:
             schema = load_schema(root / SCHEMA_FILE)
         except ValidateError as exc:
             problem = without_root(str(exc), root)
             raise SourceError(f"{self.name}: cannot write without a valid {SCHEMA_FILE}: {problem}") from None
-        if schema.managed_by:
-            raise SourceError(f"{self.name} is managed by {schema.managed_by}; Thalamus does not write to it")
         return schema
 
     async def _check_base(self, base: str, origin: str, paths: Iterable[str]) -> None:
@@ -402,28 +382,6 @@ class WikiWriter:
             raise SourceError(_report(f"validation failed with {errors} errors; nothing was written", issues, changed))
         return issues
 
-    async def _tip(self, branch: str) -> str:
-        """Commit id of `branch` on the remote, "" if there is none; GitError if the remote does not answer."""
-        out = await self.clone.git.run(
-            "ls-remote", "--heads", "origin", f"refs/heads/{branch}", cwd=self.clone.directory
-        )
-        return out.decode().partition("\t")[0]
-
-    async def _push_branch(self, branch: str, sha: str) -> None:
-        """Push HEAD as the new `branch`. Git may fail although the remote took the push (a timeout): look first."""
-        try:
-            await self.clone.git.run("push", "--quiet", "origin", f"HEAD:refs/heads/{branch}", cwd=self.clone.directory)
-        except GitError as exc:
-            try:
-                tip = await self._tip(branch)
-                if tip == sha:
-                    return
-                problem = "nothing was written" + ("" if tip else f" {PUSH_HINT}")  # no branch: the remote refused
-            except GitError:
-                problem = f"branch {branch} may exist, look before calling again"
-            log.warning("%s: push of %s not confirmed: %s", self.name, sha[:10], detail(f"{branch}: {exc}; {problem}"))
-            raise SourceError(f"{self.name}: {exc}; {problem}") from None
-
     async def _rejected(self, sha: str) -> str | None:
         """Why the push of `sha` to the branch failed, for the agent; None if it landed after all (git timed out
         after the remote took it, or someone pushed on top meanwhile)."""
@@ -440,10 +398,11 @@ class WikiWriter:
             return f"{branch} moved while writing; nothing was written, call again"
         return f"the push to {branch} was rejected {PUSH_HINT}; nothing was written"
 
-    def _result(self, done: _Commit, ref: str, title: str, text: str, branch: str, url: str | None = None) -> Envelope:
+    def _result(self, done: _Commit, message: str, branch: str) -> Envelope:
+        text = f"Committed {done.sha[:10]} to {branch}."
         if done.issues:
             text += "\n" + _report(f"Validator: {len(done.issues)} warnings or hints.", done.issues, set(done.changed))
         issues = [asdict(issue) for issue in done.issues]
         meta = {"branch": branch, "commit": done.sha[:10], "changed": done.changed, "issues": issues}
-        item = Item(ref=ref, content=text, title=title, url=url, meta=meta)
-        return Envelope(source=self.name, trust=self.config.trust, items=[item])
+        item = Item(ref=done.sha[:10], content=text, title=message, meta=meta)
+        return Envelope(source=self.name, trust=None, items=[item])  # a commit is no page: no trust

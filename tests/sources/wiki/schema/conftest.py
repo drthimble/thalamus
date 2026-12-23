@@ -1,42 +1,37 @@
 import pytest
 
 SCHEMA = """
-base = 1
-ignore = ["skill/**", "_*.md"]
-max_age_days = 365
+base = 2
+ignore = ["skill/**", "_*.md", "_templates/**"]
 
 [frontmatter]
 type = "object"
-required = ["type", "updated"]
+required = ["updated"]
 additionalProperties = false
 [frontmatter.properties]
-type = { enum = ["fact", "plant"] }
+author = { type = "string" }
 updated = { type = "string", format = "date" }
 status = { enum = ["draft", "stable"] }
-
-[types.fact]
-paths = ["**"]
-
-[types.plant]
-paths = ["garden/**"]
-sections = ["Facts"]
-keys = ["Lage"]
+template = { type = "string" }
+stale_after = { oneOf = [{ type = "integer", minimum = 1 }, { const = "never" }] }
 """
 
 
-def fm(type_="fact", updated="2026-06-03"):
-    return f"---\ntype: {type_}\nupdated: {updated}\n---\n"
+def fm(updated="2026-06-03", template=None):
+    line = f"template: {template}\n" if template else ""
+    return f"---\nauthor: Ada\nupdated: {updated}\n{line}---\n"
 
 
 PAGES = {
     "wiki-schema.toml": SCHEMA,
     "README.md": "# Wiki\n\n- [Ports](homelab/ports.md)\n- [Garden](garden/README.md)\n",
     "garden/README.md": "# Garden\n\n- [Lavendel](lavendel.md)\n",
-    "garden/lavendel.md": fm("plant") + "# Lavendel\n\n## Facts\n- **Lage**: sonnig\n",
+    "garden/lavendel.md": fm(template="plant") + "# Lavendel\n\n## Facts\n- **Lage**: sonnig\n",
     "homelab/ports.md": fm() + "# Ports\n\nSee [host](host.md).\n",
     "homelab/host.md": fm() + "# Host\n\nTODO\n",
     "skill/SKILL.md": "no title, [broken](nope.md), [host](../homelab/host.md)\n",
     "_template.md": "# <Title>\n",
+    "_templates/plant.md": "---\nstale_after: 730\n---\n# <Pflanze>\n\n## Facts\n- **Lage**: <sonnig>\n",
 }
 
 

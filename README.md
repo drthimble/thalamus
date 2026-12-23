@@ -1,9 +1,12 @@
 # <img src="src/thalamus/interfaces/web/static/thalamus-day.svg" alt="" width="72" align="absmiddle"> Thalamus
 
-One MCP endpoint for the memory of your agents. Thalamus serves `/mcp` in front of Hindsight memory banks, git wikis
-(Forgejo, GitLab or GitHub) and LightRAG collections. Only Thalamus holds the upstream tokens: each client gets a token of its
-own and sees only the sources it may use. Every result is labeled with its source and a trust level, and agents get
-tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search across all of them.
+**One long-term memory for all your AI agents.** Thalamus is a self-hosted MCP server that puts Hindsight memory
+banks, git wikis (Forgejo, GitLab or GitHub) and LightRAG collections behind one endpoint. Claude Desktop, Claude
+Code, Hermes and other MCP clients each get their own token and see only the sources you allow. Every result says
+where it comes from and how far to trust it.
+
+The endpoint is `/mcp`, and only Thalamus holds the upstream tokens. A result carries its source and a trust level
+(a wiki page by its author: a person, Spine or an agent), and agents get tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search across all of them.
 
 Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
 headless as a server, also in a container (`thalamus serve`).
@@ -20,8 +23,8 @@ headless as a server, also in a container (`thalamus serve`).
   together. A bank's `explore` first lets Hindsight reflect on the question, then follows up with
   recalls of the queries it suggests, to dig further than one search would.
 - **Wikis with history.** The wiki tools show a page's `history`, read it as it was at a date or
-  commit (`read` with `at`) and `check` it against the wiki's schema; with write access an agent
-  proposes changes as pull requests.
+  commit (`read` with `at`) and `check` it against the wiki's schema; in a wiki that allows it
+  an agent with write access writes pages of its own, never a person's or Spine's.
 
 ## Spine, Thalamus and Dr.Thimble
 
@@ -34,8 +37,10 @@ without the app. Which wikis and banks to set up:
 [a recommended memory setup](https://github.com/drthimble/drthimble#a-recommended-memory-setup).
 
 Thalamus reads the same connection blocks as Spine (`[wikis.*]`, `[hindsight.*]`): `include`
-Spine's `spine.toml`, and each of its wikis and banks becomes a source. Spine can start and stop
-Thalamus.
+Spine's `spine.toml`, and each of its wikis and banks becomes a source. Agents may write agent
+pages in a wiki that allows it (every wiki names its maintainer in `_meta/wiki.toml`); Spine's
+topic pages rank their sources person > chat > agent and list where they disagree. Spine can
+start and stop Thalamus.
 
 ## Install
 
@@ -115,3 +120,5 @@ me; the design documents behind that work are in `docs/superpowers/`, in German.
 Support is best effort: issues are welcome, but there are no guarantees on response times, and I
 do not take outside contributions for now. To report a security problem, see
 [SECURITY.md](SECURITY.md). Licensed under the [Apache License 2.0](LICENSE).
+
+<!-- mcp-name: io.github.drthimble/thalamus -->

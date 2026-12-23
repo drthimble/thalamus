@@ -146,10 +146,13 @@ async def test_start_builds_and_starts(files, fake, started):
     assert [event for event, _ in fake.events] == ["start", "start"]
     assert stand.specs["team"].origin is not None and stand.specs["alpha"].origin is None
     assert not stand.info["alpha"].writable
-    assert stand.purposes({"alpha"}) == [("alpha", Trust.CURATED, "Alpha.")]
-    assert stand.routes({"alpha"}) == [Route("alpha", Trust.CURATED, "wiki", ("alpha_whoami", "alpha_read"))]
+    assert stand.purposes({"alpha"}) == [("alpha", Trust.CURATED, "Alpha.", "wiki")]
+    assert stand.routes({"alpha"}, {}) == [Route("alpha", Trust.CURATED, "wiki", ("alpha_whoami", "alpha_read"))]
     fake.instances["alpha"][0].entry_page = "INDEX.md"  # read through the guard
-    assert stand.routes({"alpha"})[0].entry == "INDEX.md"
+    assert stand.routes({"alpha"}, {})[0].entry == "INDEX.md"
+    fake.instances["alpha"][0].entry_trust = Trust.SELECTED  # e.g. Spine's INDEX.md
+    assert stand.routes({"alpha"}, {"alpha": Trust.SELECTED.rank})[0].entry == "INDEX.md"
+    assert stand.routes({"alpha"}, {"alpha": Trust.CURATED.rank})[0].entry is None  # max_trust cannot read it
     assert stand.specs["team"].origin == files[1] and stand.included[files[1]].path == files[1]
     assert stand.warnings == () and live.notices == []
     assert live.access.verify("tok-hermes").user == "hermes"
@@ -422,7 +425,7 @@ async def test_search_all_across_a_swap_ends_before_the_old_instance_stops(files
 
     monkeypatch.setattr(search_all.tei, "rerank", rerank)
     old_instance, = fake.instances["team"]
-    GRANT.set(Grant(read=frozenset({"alpha", "team"}), write=frozenset(), unknown=frozenset()))
+    GRANT.set(Grant(write=frozenset(), unknown=frozenset(), limits=dict.fromkeys(("alpha", "team"), len(Trust))))
     searching = asyncio.create_task(search_all.search("hold team"))
     await old_instance.entered.wait()
     files[1].write_text(wiki_block("team", branch="dev"), encoding="utf-8")

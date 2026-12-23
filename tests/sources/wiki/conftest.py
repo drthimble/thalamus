@@ -22,25 +22,26 @@ SYMLINKS = sys.platform != "win32"  # git there checks a symlink out as a small 
 IDENTITY = ("-c", "user.name=Test", "-c", "user.email=test@example.invalid")
 
 PAGES = {
-    "README.md": "# Facts\n\n> Last updated: 2026-01-01\n\n**Purpose:** Index.\n\n- [Ports](homelab/ports.md)\n",
+    "_meta/wiki.toml": 'maintainer = "tc"\n',
+    "README.md": "---\nupdated: 2026-01-01\n---\n# Facts\n\n**Purpose:** Index.\n\n- [Ports](homelab/ports.md)\n",
     "homelab/ports.md": (
-        "# Ports used on the Mini\n\n> Last updated: 2026-09-01\n\n**Purpose:** Port registry.\n\n"
+        "---\nupdated: 2026-09-01\n---\n# Ports used on the Mini\n\n**Purpose:** Port registry.\n\n"
         "## Assigned Ports\n- **30008**: TEI embed\n- **30009**: TEI rerank\n"
     ),
     "homelab/network.md": "# Network\n\n## Reverse proxy\nnginx terminates TLS for all services.\n",
     "garden/apfelbaum-goldparmäne.md": (
-        "# Apfelbaum Goldparmäne\n\n> Last updated: 2026-06-03\n\n"
+        "---\nupdated: 2026-06-03\n---\n# Apfelbaum Goldparmäne\n\n"
         "## Facts\n- **Lage**: sonnig\n\n## Schnitt\nApfelbaum schneiden im späten Winter.\n"
     ),
     "garden/lavendel.md": (
-        "---\ntype: plant\nupdated: 2026-06-03\ntags: [garten, staude]\nowner: tc\n---\n# Lavendel\n\n"
+        "---\nauthor: tc\nupdated: 2026-06-03\ntags: [garten, staude]\nowner: tc\n---\n# Lavendel\n\n"
         "**Purpose:** Pflege.\n\n## Facts\n- **Lage**: sonnig\n- **Boden**: mager\n"
     ),
     "kitchen/weizensauerteig.md": (
         "# Weizensauerteig\n\n## Zutaten:\n- 100 g Mehl\n\n## Zubereitung:\nSauerteig ansetzen.\n"
     ),
     "drafts/idea.md": (
-        "---\ntype: fact\nupdated: 2026-10-01\nstatus: draft\n---\n# Idea\n\n## Notes\nHalf-finished thought.\n"
+        "---\nauthor: tc\nupdated: 2026-10-01\nstatus: draft\n---\n# Idea\n\n## Notes\nHalf-finished thought.\n"
     ),
     "_template.md": "# Template\n\n## Facts\n- **Key**: Value\n",
     "old-name.md": "# Renamed page\n\n## Body\nThis page moves.\n",
@@ -148,27 +149,26 @@ def remote(tmp_path, _remote_template) -> Remote:
 
 
 V2_SCHEMA = """
-base = 1
+base = 2
 ignore = ["skill/**", "**/_*.md", "SCHEMA.md"]
+max_age_days = 36500  # 100 years: the checks run against today, the pages stay fresh
 
 [frontmatter]
 type = "object"
-required = ["type", "updated"]
+required = ["updated"]
 additionalProperties = false
 [frontmatter.properties]
-type = { enum = ["fact"] }
+author = { type = "string" }
 updated = { type = "string", format = "date" }
-
-[types.fact]
-paths = ["**"]
 """
 
 
 def v2_page(title: str, body: str = "") -> str:
-    return f"---\ntype: fact\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
+    return f"---\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
 
 
 V2_PAGES = {
+    "_meta/wiki.toml": 'maintainer = "tc"\n',
     "wiki-schema.toml": V2_SCHEMA,
     "SCHEMA.md": "# Schema\n\nHow pages look.\n",
     "README.md": "# Wiki\n\n- [Ports](homelab/ports.md)\n- [Host](homelab/host.md)\n",
@@ -198,10 +198,44 @@ def v2_remote(tmp_path, _v2_template) -> Remote:
     return _copy_remote(_v2_template, tmp_path)
 
 
+# _meta/wiki.toml of a wiki agents may write; no Spine sink, so no topic pages and README.md is no fixed file of Spine's
+AGENTS_ALLOWED = 'maintainer = "tc"\npages = false\nagents = true\n'
+
+
+def agent_page(title: str, body: str = "", author: str = "agent:seed") -> str:
+    return f"---\nauthor: {author}\nupdated: 2026-10-01\n---\n# {title}\n\n{body}"
+
+
+AGENT_PAGES = {
+    **V2_PAGES,
+    "_meta/wiki.toml": AGENTS_ALLOWED,
+    "README.md": agent_page("Wiki", "- [Ports](homelab/ports.md)\n- [Host](homelab/host.md)\n"),
+    "homelab/ports.md": agent_page("Ports", "## Assigned\n- **30008**: TEI embed\n\nRuns on the [host](host.md).\n"),
+    "homelab/host.md": agent_page("Host", "## Facts\n- **CPU**: M4\n"),
+}
+
+
+@pytest.fixture(scope="module")
+def _agent_template(tmp_path_factory) -> Path:
+    """The v2 wiki as an agent wiki: `_meta/wiki.toml` allows agents, and every page is by `agent:seed`."""
+    root = tmp_path_factory.mktemp("agent-template")
+    r = _new_remote(root)
+    if SYMLINKS:
+        (r.work / "linked").symlink_to("homelab")
+        (r.work / "escape.md").symlink_to(r.outside)
+    r.commit("agent wiki", AGENT_PAGES)
+    return root
+
+
+@pytest.fixture
+def agent_remote(tmp_path, _agent_template) -> Remote:
+    return _copy_remote(_agent_template, tmp_path)
+
+
 def guide(line: str, status: str = "stable", extra: str = "") -> str:
     """A page long enough that git still sees a rename when one line changes with it (more than 50% similar)."""
     steps = "".join(f"- step {i}: keep the config in git\n" for i in range(1, 11))
-    return f"---\ntype: fact\nupdated: 2026-11-01\nstatus: {status}\n---\n# Guide\n\n## Setup\n{line}\n{steps}{extra}"
+    return f"---\nupdated: 2026-11-01\nstatus: {status}\n---\n# Guide\n\n## Setup\n{line}\n{steps}{extra}"
 
 
 @pytest.fixture(scope="module")
@@ -322,7 +356,7 @@ def utc_tz():
 @pytest.fixture
 def index() -> SectionIndex:
     """SectionIndex over PAGES (without the template), no git involved."""
-    return SectionIndex({p: parse_page(p, t) for p, t in PAGES.items() if not p.startswith("_")})
+    return SectionIndex({p: parse_page(p, t) for p, t in PAGES.items() if not p.startswith("_")}, spine=False)
 
 
 @pytest.fixture

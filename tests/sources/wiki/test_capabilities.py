@@ -1,20 +1,26 @@
 import sys
+from contextlib import contextmanager
 
+import httpx2
 import pytest
 
+from thalamus.core.access import GRANT, Grant
 from thalamus.core.envelope import Trust
+from thalamus.core.search_all import SearchAll, SearchAllConfig
+from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
+from thalamus.sources.wiki import WikiSource
 from thalamus.sources.wiki.capabilities import WikiTools, list_meta, page_path
 from thalamus.sources.wiki.check import WikiCheck
 from thalamus.sources.wiki.config import WikiConfig
 from thalamus.sources.wiki.index import SectionIndex
 from thalamus.sources.wiki.page import parse_page
-from thalamus.sources.wiki.pages import load_pages
+from thalamus.sources.wiki.pages import load_pages, spine_files
 from thalamus.sources.wiki.repo import Git, WikiMirror
 
 WEB = "https://git.example/tc/facts/src/branch/main/"
 FORGE = {"type": "forgejo", "api_url": "https://git.example/api/v1/repos/tc/facts"}
-BROKEN = "---\ntype: fact\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
+BROKEN = "---\nupdated: 2026-10-01\n---\n# Broken\n\nSee [nothing](nope.md).\n"  # LINK error, INDEX warning
 
 
 def make_tools(remote, tmp_path, semantic=None, **overrides):
@@ -24,13 +30,14 @@ def make_tools(remote, tmp_path, semantic=None, **overrides):
 
     async def refresh():  # what WikiSource.refresh does, minus caching and the background fill
         await mirror.ensure()
-        index = SectionIndex(load_pages(mirror.directory, config.ignore))
+        spine = spine_files(mirror.directory)
+        index = SectionIndex(load_pages(mirror.directory, config.ignore, spine), spine)
         if semantic is not None:
             semantic.use(index)
             await semantic.fill(index)
         return index
 
-    return WikiTools("facts_wiki", config, mirror, refresh, WikiCheck("facts_wiki", mirror, config.mode), semantic)
+    return WikiTools("facts_wiki", config, mirror, refresh, WikiCheck("facts_wiki", mirror), semantic)
 
 
 @pytest.fixture
@@ -45,8 +52,9 @@ async def test_search_returns_one_item_per_page(tools):
     assert item.title == "Apfelbaum Goldparmäne"
     assert item.url == WEB + "garden/apfelbaum-goldparm%C3%A4ne.md"
     assert (item.meta["updated"], item.meta["commit"]) == ("2026-06-03", tools.mirror.head[:10])
-    assert "type" not in item.meta and "status" not in item.meta  # v1 page: no front matter
-    assert (env.source, env.trust, env.stale, env.warnings) == ("facts_wiki", Trust.CURATED, False, [])
+    assert "author" not in item.meta and "status" not in item.meta  # no author or status in its front matter
+    assert (env.source, env.stale, env.warnings) == ("facts_wiki", False, [])
+    assert (env.trust, item.trust, item.trust_reason) == (None, Trust.CURATED, None)  # the page says it, not the wiki
     assert env.as_of == tools.mirror.last_sync
 
 
@@ -79,16 +87,16 @@ async def test_drafts_are_downgraded(tools):
         assert item["trust_reason"] == "draft"
     for env in (searched, read):
         assert env.items[0].meta["status"] == "draft"
-    assert [i.trust for i in (await tools.list_pages("garden/")).items] == [None, None]
+    assert [i.trust for i in (await tools.list_pages("garden/")).items] == [Trust.CURATED, Trust.CURATED]
 
 
 async def test_read_v2_page(tools):
     env = await tools.read("garden/lavendel.md")
     item = env.items[0]
-    assert item.content.startswith("---\ntype: plant\nupdated: 2026-06-03\ntags: [garten, staude]\n")  # as written
+    assert item.content.startswith("---\nauthor: tc\nupdated: 2026-06-03\ntags: [garten, staude]\n")  # as written
     assert "\n---\n# Lavendel\n" in item.content
     assert item.meta == {
-        "type": "plant",
+        "author": "tc",
         "updated": "2026-06-03",
         "owner": "tc",
         "facts": {"Lage": "sonnig", "Boden": "mager"},
@@ -104,12 +112,12 @@ async def test_page_links_on_gitlab(remote, tmp_path):
     assert item.url == gitlab + "garden/apfelbaum-goldparm%C3%A4ne.md"
 
 
-async def test_read_v1_page_and_absolute_path(tools):
+async def test_read_page_by_absolute_path(tools):
     item = (await tools.read("/garden/apfelbaum-goldparmäne.md")).items[0]
     assert item.ref == "garden/apfelbaum-goldparmäne.md"
     assert item.meta["updated"] == "2026-06-03"
     assert item.meta["facts"] == {"Lage": "sonnig"}
-    assert "type" not in item.meta
+    assert "author" not in item.meta
 
 
 async def test_ignored_pages_can_still_be_read(tools):
@@ -210,26 +218,322 @@ async def test_list_pages(tools):
     ]
     garden = (await tools.list_pages("/garden/")).items
     assert [(i.ref, i.title, i.meta, i.content) for i in garden] == [
-        ("garden/apfelbaum-goldparmäne.md", "Apfelbaum Goldparmäne", {"updated": "2026-06-03"}, ""),  # v1 date line
-        ("garden/lavendel.md", "Lavendel", {"type": "plant", "updated": "2026-06-03"}, ""),
+        ("garden/apfelbaum-goldparmäne.md", "Apfelbaum Goldparmäne", {"updated": "2026-06-03"}, ""),
+        ("garden/lavendel.md", "Lavendel", {"author": "tc", "updated": "2026-06-03"}, ""),
     ]
     drafts = (await tools.list_pages("drafts/")).items
-    assert drafts[0].meta == {"type": "fact", "updated": "2026-10-01", "status": "draft"}
+    assert drafts[0].meta == {"author": "tc", "updated": "2026-10-01", "status": "draft"}
 
 
-async def test_list_pages_type_filter(tools):
-    assert [i.ref for i in (await tools.list_pages("", type="plant")).items] == ["garden/lavendel.md"]
-    assert [i.ref for i in (await tools.list_pages("homelab/", type="plant")).items] == []
-    assert [i.ref for i in (await tools.list_pages("", type=" Plant ")).items] == ["garden/lavendel.md"]
+AUTHORED = {
+    "topics/garten.md": "---\nauthor: spine\nupdated: 2026-11-01\n---\n# Garten\n\n## Beete\nHochbeet Südseite.\n",
+    "chats/2026-11-01-beet.md": (
+        "---\nauthor: spine:tc\nupdated: 2026-11-01\n---\n# Beet\n\n## Chat\nHochbeet geplant.\n"
+    ),
+    "agents/notiz.md": "---\nauthor: agent:claude\nupdated: 2026-11-02\n---\n# Notiz\n\n## Note\nHochbeet gemessen.\n",
+    "people/spine.md": "---\nauthor: Spine\nupdated: 2026-11-03\n---\n# Spine\n\n## Me\nEin Mensch namens Spine.\n",
+}
+
+
+@pytest.fixture
+def authored(remote, tmp_path):
+    """The fixture wiki plus a topic page, a chat file and an agent page, and a person called Spine."""
+    remote.commit("pages by author", AUTHORED)
+    return make_tools(remote, tmp_path)
+
+
+async def test_list_pages_author_filter(authored):
+    async def refs(prefix="", author=""):
+        return [i.ref for i in (await authored.list_pages(prefix, author=author)).items]
+
+    # the fixture's README.md has no author: one of Spine's fixed files in a wiki with topic pages
+    assert await refs(author="spine") == ["README.md", "topics/garten.md"]
+    assert await refs(author=" spine ") == ["README.md", "topics/garten.md"]
+    assert await refs(author="spine:") == ["chats/2026-11-01-beet.md"]
+    assert await refs(author="spine:tc") == ["chats/2026-11-01-beet.md"]
+    assert await refs(author="agent:") == ["agents/notiz.md"]
+    assert await refs(author="tc") == ["drafts/idea.md", "garden/lavendel.md"]
+    assert await refs("garden/", author="tc") == ["garden/lavendel.md"]
+    assert await refs(author="Spine") == ["people/spine.md"]  # exact: a person called Spine is no topic page
+    assert await refs(author="spi") == []  # a prefix only with a trailing colon
+    listed = {i.ref: i for i in (await authored.list_pages("", author="")).items}
+    assert listed["topics/garten.md"].meta["author"] == "spine"
+
+
+async def test_trust_by_author(authored):
+    """A curated wiki: human pages are curated, Spine's and agents' pages are downgraded with a reason."""
+    expected = {
+        "garden/lavendel.md": (Trust.CURATED, None),
+        "people/spine.md": (Trust.CURATED, None),
+        "topics/garten.md": (Trust.UNVERIFIED, "topic page by spine"),
+        "chats/2026-11-01-beet.md": (Trust.CONVERSATIONAL, "written by spine"),
+        "agents/notiz.md": (Trust.UNVERIFIED, "written by an agent"),
+    }
+    listed = {i.ref: (i.trust, i.trust_reason) for i in (await authored.list_pages("")).items}
+    assert {ref: listed[ref] for ref in expected} == expected
+    for ref, trust in expected.items():
+        assert ((item := (await authored.read(ref)).items[0]).trust, item.trust_reason) == trust
+    env = await authored.search("Hochbeet", 10)
+    hits = {i.ref: i for i in env.items}
+    assert set(hits) == {"topics/garten.md", "chats/2026-11-01-beet.md", "agents/notiz.md"}
+    chat = env.to_dict()["items"][[i.ref for i in env.items].index("chats/2026-11-01-beet.md")]
+    assert chat["trust"] == {"level": "conversational", "rank": 3} and chat["trust_reason"] == "written by spine"
+    assert hits["chats/2026-11-01-beet.md"].meta["author"] == "spine:tc"
+    whole = {i.ref: (i.trust, i.trust_reason) for i in (await authored.search_hits("Hochbeet")).items}
+    assert whole["topics/garten.md"] == (Trust.UNVERIFIED, "topic page by spine")
+
+
+async def test_page_trust_never_upgrades(remote, tmp_path):
+    """In a wiki configured below curated, a human page gets the wiki's trust and a chat file cannot climb above it."""
+    remote.commit("pages by author", AUTHORED)
+    tools = make_tools(remote, tmp_path, trust="unverified")
+    env = await tools.list_pages("")
+    shown = {i.ref: (i.trust, i.trust_reason) for i in env.items}
+    assert env.trust is None
+    assert shown["garden/lavendel.md"] == (Trust.UNVERIFIED, None)
+    assert shown["chats/2026-11-01-beet.md"] == (Trust.UNVERIFIED, None)
+    assert shown["topics/garten.md"] == (Trust.UNVERIFIED, "topic page by spine")
+    assert shown["agents/notiz.md"] == (Trust.UNVERIFIED, "written by an agent")
+
+
+async def test_what_the_tool_says_itself_carries_no_trust(authored):
+    """A check report and a commit of the history are no page: nothing of the wiki's trust rubs off on them."""
+    for env in (await authored.report(), await authored.history("", "Hochbeet", "", "", 10)):
+        assert env.trust is None and env.items
+        assert [env.effective(item) for item in env.items] == [(None, None)] * len(env.items)
+
+
+SPINE_FILES = {
+    "INDEX.md": "# Index\n\n- [Ports](homelab/ports.md)\n",
+    "README.md": "---\nauthor: tcgoellnitz\nupdated: 2026-12-01\n---\n# Facts\n\n- [Ports](homelab/ports.md)\n",
+    "kitchen/README.md": "# Kitchen\n\n- [Sauerteig](weizensauerteig.md)\n",
+}
+
+
+@pytest.mark.parametrize("pages", [True, False])
+async def test_spine_files_are_spines_in_a_wiki_with_topic_pages(remote, tmp_path, pages):
+    """`INDEX.md` without a head is Spine's topic page where `_meta/wiki.toml` says `pages = true`: unverified in every
+    tool, and listed by author spine; with `pages = false` it keeps the wiki's trust. A root `README.md` with an author
+    is that person's; `kitchen/README.md` is never Spine's."""
+    settings = f'maintainer = "tc"\npages = {str(pages).lower()}\n'
+    remote.commit("spine files", {**SPINE_FILES, "_meta/wiki.toml": settings})
+    tools = make_tools(remote, tmp_path)
+    human = (Trust.CURATED, None)
+    spines = (Trust.UNVERIFIED, "topic page by spine") if pages else human
+    expected = {"INDEX.md": spines, "README.md": human, "kitchen/README.md": human}
+    listed = {i.ref: (i.trust, i.trust_reason) for i in (await tools.list_pages("")).items}
+    assert {ref: listed[ref] for ref in expected} == expected
+    for ref, trust in expected.items():
+        assert ((item := (await tools.read(ref)).items[0]).trust, item.trust_reason) == trust
+    assert (await tools.read("INDEX.md")).items[0].meta.get("author") == ("spine" if pages else None)  # as list shows
+    assert [i.ref for i in (await tools.list_pages("", author="spine")).items] == (["INDEX.md"] if pages else [])
+    assert [i.ref for i in (await tools.list_pages("", author="tcgoellnitz")).items] == ["README.md"]
+    with max_trust(Trust.CURATED):
+        assert ("INDEX.md" in {i.ref for i in (await tools.list_pages("")).items}) is not pages
+
+
+@contextmanager
+def max_trust(trust):
+    """Calls as a client that may read facts_wiki up to `trust`."""
+    token = GRANT.set(Grant(frozenset(), frozenset(), {"facts_wiki": trust.rank}))
+    try:
+        yield
+    finally:
+        GRANT.reset(token)
+
+
+async def test_a_read_takes_the_spine_rule_of_the_head_it_reads(remote, tmp_path, monkeypatch):
+    """Another call pulls while a read awaits (here: following a rename) and the pull turns `pages` true: the fixed
+    file is judged by the settings of the HEAD it is read at, so a client capped at curated gets no Spine INDEX.md."""
+    index = "# Index\n\n- [Ports](homelab/ports.md)\n"
+    remote.commit("no topic pages", {"_meta/wiki.toml": 'maintainer = "tc"\npages = false\n', "old-index.md": index})
+    remote.rename("old-index.md", "INDEX.md")
+    tools = make_tools(remote, tmp_path, pull_ttl="0s")
+    with max_trust(Trust.CURATED):
+        assert (await tools.read("old-index.md")).items[0].ref == "INDEX.md"  # a human's page while pages = false
+    moved = tools._moved
+
+    async def pulled_meanwhile(rel):
+        found = await moved(rel)
+        remote.commit("topic pages", {"_meta/wiki.toml": 'maintainer = "tc"\n'})
+        await tools.refresh()
+        return found
+
+    monkeypatch.setattr(tools, "_moved", pulled_meanwhile)
+    with max_trust(Trust.CURATED), pytest.raises(SourceError, match="^old-index.md is not readable at your max_trust"):
+        await tools.read("old-index.md")
+
+
+HUMAN_BED = "---\nauthor: tc\nupdated: 2026-11-04\n---\n# Hochbeet\n\n## Maße\nDas Hochbeet ist 2 m lang.\n"
+
+
+async def test_max_trust_filters_pages(authored, remote):
+    """A client limited to curated sees a curated wiki's human pages only: not Spine's, agents' or draft pages, in no
+    tool; a direct read says why. Internal calls (no GRANT) see every page."""
+    first = remote.commit("pages by author, again", {"topics/garten.md": AUTHORED["topics/garten.md"] + "Mehr.\n"})
+    remote.commit("a human page", {"garden/hochbeet.md": HUMAN_BED})
+    hidden = ["agents/notiz.md", "chats/2026-11-01-beet.md", "drafts/idea.md", "topics/garten.md", "README.md"]
+    everything = {i.ref for i in (await authored.list_pages("")).items}
+    with max_trust(Trust.CURATED):
+        listed = {i.ref for i in (await authored.list_pages("")).items}
+        assert listed == everything - set(hidden) and "garden/hochbeet.md" in listed
+        assert [i.ref for i in (await authored.search("Hochbeet", 1)).items] == ["garden/hochbeet.md"]
+        assert [i.ref for i in (await authored.search_hits("Hochbeet")).items] == ["garden/hochbeet.md"]
+        assert (await authored.read("garden/hochbeet.md")).items[0].ref == "garden/hochbeet.md"
+        for path in hidden:
+            with pytest.raises(SourceError) as exc:
+                await authored.read(path)
+            assert str(exc.value) == f"{path} is not readable at your max_trust"
+        with pytest.raises(SourceError) as exc:
+            await authored.read("topics/garten.md", at=first[:10])  # an older version: judged as it was then
+        assert str(exc.value) == "topics/garten.md is not readable at your max_trust"
+    with max_trust(Trust.CONVERSATIONAL):  # the chat files, but not what Spine made of them
+        assert {i.ref for i in (await authored.list_pages("")).items} == everything - set(hidden) | {hidden[1]}
+        with pytest.raises(SourceError, match="topics/garten.md is not readable at your max_trust"):
+            await authored.read("topics/garten.md")
+    with max_trust(Trust.UNVERIFIED):
+        assert (await authored.read("topics/garten.md")).items[0].trust == Trust.UNVERIFIED
+        assert {i.ref for i in (await authored.list_pages("")).items} == everything
+    assert {i.ref for i in (await authored.search("Hochbeet", 10)).items} >= {"topics/garten.md", "garden/hochbeet.md"}
+    assert (await authored.read("chats/2026-11-01-beet.md")).items[0].trust == Trust.CONVERSATIONAL
+
+
+async def test_max_trust_filters_the_history(authored, remote):
+    """History entries that show a hidden page are left out: a page that exists is judged as it is now, a deleted
+    one as it was in the entry; the history of a hidden page is refused like a read."""
+    human = remote.commit("a human page", {"garden/hochbeet.md": HUMAN_BED})
+    remote.commit("drop the chat file", delete=["chats/2026-11-01-beet.md"])
+    everything = [i.title for i in (await authored.history("", "Hochbeet", "", "", 10)).items]
+    assert everything == ["drop the chat file", "a human page", "pages by author"]
+    with max_trust(Trust.CURATED):
+        env = await authored.history("", "Hochbeet", "", "", 10)
+        assert [(i.ref, i.title) for i in env.items] == [(human[:10], "a human page")]
+        assert (await authored.history("chats/2026-11-01-beet.md", "", "", "", 10)).items == []
+        assert [i.title for i in (await authored.history("garden/hochbeet.md", "", "", "", 10)).items] == [
+            "a human page"
+        ]
+        with pytest.raises(SourceError) as exc:
+            await authored.history("topics/garten.md", "", "", "", 10)
+        assert str(exc.value) == "topics/garten.md is not readable at your max_trust"
+
+
+async def test_history_of_a_limited_client_reaches_the_root_commit(authored, remote):
+    """An entry of the first commit has no parent to judge: its own version decides (a human page here)."""
+    root = remote.git("rev-list", "--max-parents=0", "HEAD").strip()
+    with max_trust(Trust.CURATED):
+        env = await authored.history("", "mager", "", "", 10)  # only garden/lavendel.md, by tc, says so
+    assert [i.ref for i in env.items] == [root[:10]]
+
+
+async def test_history_hides_a_version_that_is_not_utf8(authored, remote):
+    """A version that is no UTF-8 text has no known author: a limited client gets no entry that shows it."""
+    (remote.work / "notes").mkdir(exist_ok=True)
+    (remote.work / "notes" / "latin.md").write_bytes("# Kohlrabi\n\nKohlrabi gro\xdf.\n".encode("latin-1"))
+    latin = remote.commit("a latin-1 page")
+    assert [i.ref for i in (await authored.history("", "Kohlrabi", "", "", 10)).items] == [latin[:10]]
+    with max_trust(Trust.CURATED):
+        assert (await authored.history("", "Kohlrabi", "", "", 10)).items == []
+
+
+CHATS = 12  # more than a wiki's hits in memory_search_all (SEARCH_ALL_LIMIT)
+
+
+@pytest.mark.parametrize(
+    ("query", "chat", "human"),
+    [
+        # lexical: the chat files repeat the word, the human page has it once in a long section
+        ("Hochbeet", "Hochbeet Hochbeet Hochbeet.", "Hochbeet. " + "Erde und Kompost, Mulch darauf. " * 20),
+        # semantic: no lexical match; every chat file is nearer to the query vector than the human page
+        ("bread", "Teig kneten.", "Teig kneten hinter dem nginx."),
+    ],
+    ids=["lexical", "semantic"],
+)
+async def test_search_all_max_trust_reaches_the_wiki_before_its_cut(
+    remote, tmp_path, make_semantic, fake_tei, query, chat, human
+):
+    """memory_search_all(max_trust=curated): the call's limit leaves out Spine's pages before the wiki cuts to its
+    hits, so a human page behind more than SEARCH_ALL_LIMIT chat hits is still found."""
+    chats = {f"chats/2026-11-{k + 1:02d}-c.md": by("spine:tc", chat) for k in range(CHATS)}
+    remote.commit("chats and a human page", {**chats, "garden/hochbeet.md": by("tc", human)})
+    tools = make_tools(remote, tmp_path, semantic=make_semantic())
+    source = WikiSource(tools.name, tools.config, tools.mirror, tools.semantic)
+    await source.semantic.fill(await source.refresh())  # a started source fills in the background
+    unlimited = [i.ref for i in (await source.search_hits(query)).items]
+    assert "garden/hochbeet.md" not in unlimited  # crowded out without the limit
+    urls = {"embed_url": "http://tei/v1/embeddings", "rerank_url": "http://rerank/v1/rerank"}
+    tei = TeiClient(SemanticConfig(**urls), transport=httpx2.MockTransport(fake_tei.handler))
+    search_all = SearchAll(SearchAllConfig(purpose="All."), [source], tei)
+    token = GRANT.set(Grant(frozenset(), frozenset(), {"facts_wiki": len(Trust)}))
+    try:
+        result = await search_all.search(query, max_trust=Trust.CURATED.rank)
+    finally:
+        GRANT.reset(token)
+        await tei.close()
+    refs = [i.ref for i in result.items]
+    assert "garden/hochbeet.md" in refs and not any(ref.startswith("chats/") for ref in refs)
+
+
+async def test_history_of_a_limited_client_looks_up_each_blob_once(authored, remote, monkeypatch):
+    """`_readable_then` reads the text of the blob it found, without a second `git ls-tree` per version."""
+    human = remote.commit("a human page", {"garden/hochbeet.md": HUMAN_BED})
+    index = await authored.refresh()
+    reader = authored.history_reader
+    looked_up = []
+    blob_id = reader.blob_id
+
+    async def counted(commit, path):
+        looked_up.append(commit)
+        return await blob_id(commit, path)
+
+    monkeypatch.setattr(reader, "blob_id", counted)
+    with max_trust(Trust.CURATED):
+        assert await authored._readable_then(human, "garden/hochbeet.md", index.spine)
+    assert looked_up == [human, f"{human}^"]  # the page in the commit, none in its parent
+
+
+def by(author, text):
+    return f"---\nauthor: {author}\nupdated: 2026-11-05\n---\n# P\n\n## Text\n{text}\n"
+
+
+async def test_history_judges_each_version_by_its_own_author(authored, remote):
+    """A human adopts a Spine page: the entries that show Spine's text (also as removed lines) stay hidden, like
+    `read` of those versions; the human's own later edit is shown."""
+    remote.commit("spine writes", {"notes/p.md": by("spine", "Geheimtext eins")})
+    spine = remote.commit("spine edits", {"notes/p.md": by("spine", "Geheimtext zwei")})
+    remote.commit("adopted", {"notes/p.md": by("tc", "Menschentext eins")})
+    remote.commit("human edits", {"notes/p.md": by("tc", "Menschentext zwei")})
+    titles = ["human edits", "adopted", "spine edits", "spine writes"]
+    assert [i.title for i in (await authored.history("notes/p.md", "", "", "", 10)).items] == titles
+    with max_trust(Trust.CURATED):
+        assert [i.title for i in (await authored.history("notes/p.md", "", "", "", 10)).items] == ["human edits"]
+        assert (await authored.history("", "Geheimtext", "", "", 10)).items == []
+        with pytest.raises(SourceError):
+            await authored.read("notes/p.md", at=spine[:10])
+
+
+async def test_history_of_an_earlier_page_with_the_same_path(authored, remote):
+    """A hidden page deleted, then a human page under its path: following `earlier_page` shows nothing of the old
+    page to a limited client."""
+    remote.commit("spine writes", {"notes/q.md": by("spine", "Altgeheimnis")})
+    remote.commit("spine page gone", delete=["notes/q.md"])
+    again = remote.commit("human page", {"notes/q.md": by("tc", "Neuer Text")})
+    earlier = await authored.history("notes/q.md", "", "", again[:10], 10)
+    assert [i.title for i in earlier.items] == ["spine page gone", "spine writes"]
+    with max_trust(Trust.CURATED):
+        env = await authored.history("notes/q.md", "", "", "", 10)
+        assert [i.title for i in env.items] == ["human page"]
+        assert [w.code for w in env.warnings] == ["earlier_page"]
+        assert (await authored.history("notes/q.md", "", "", again[:10], 10)).items == []
+        assert (await authored.history("", "Altgeheimnis", "", "", 10)).items == []
 
 
 def test_list_meta_strings_and_truncation():
-    head = f"type: topic\nupdated: 2026-11-19\nstatus: active\nsources: 28\ndescription: {'x ' * 150}\n"
+    head = f"author: spine\nupdated: 2026-11-19\nstatus: active\nsources: 28\ndescription: {'x ' * 150}\n"
     meta = list_meta(parse_page("a.md", f"---\n{head}---\n# A\n"))
-    assert meta["type"] == "topic" and meta["updated"] == "2026-11-19"
+    assert meta["author"] == "spine" and meta["updated"] == "2026-11-19"
     assert meta["status"] == "active" and meta["sources"] == "28"
     assert len(meta["description"]) == 200 and meta["description"].endswith("…")
-    assert list(meta) == ["type", "updated", "status", "sources", "description"]
+    assert list(meta) == ["author", "updated", "status", "sources", "description"]
 
 
 def test_list_meta_shows_only_text_numbers_and_dates():
@@ -264,9 +568,8 @@ async def test_semantic_notice_only_with_tei(remote, tmp_path, make_semantic, fa
 
 
 async def test_check_lists_every_issue_errors_first(v2_remote, tmp_path):
-    schema = "max_age_days = 36500\n" + (v2_remote.work / "wiki-schema.toml").read_text()  # 100 years: date-proof
-    old = "---\ntype: fact\nupdated: 1900-01-01\n---\n# Old\n"  # FRESH hint, INDEX warning
-    v2_remote.commit("findings", {"wiki-schema.toml": schema, "broken.md": BROKEN, "homelab/old.md": old})
+    old = "---\nupdated: 1900-01-01\n---\n# Old\n"  # FRESH hint (older than the fixture's 100 years), INDEX warning
+    v2_remote.commit("findings", {"broken.md": BROKEN, "homelab/old.md": old})
     tools = make_tools(v2_remote, tmp_path)
     env = await tools.report()
     [item] = env.items
@@ -274,7 +577,7 @@ async def test_check_lists_every_issue_errors_first(v2_remote, tmp_path):
     headline, *lines = item.content.splitlines()
     assert headline == f"Wiki check at {head}: 1 errors, 2 warnings, 1 hints."
     assert [line.split()[1:4] for line in lines] == [
-        ["error", "LINK", "broken.md:7:"],
+        ["error", "LINK", "broken.md:6:"],
         ["warning", "INDEX", "broken.md:1:"],
         ["warning", "INDEX", "homelab/old.md:1:"],
         ["info", "FRESH", "homelab/old.md:1:"],
@@ -285,7 +588,7 @@ async def test_check_lists_every_issue_errors_first(v2_remote, tmp_path):
 
 
 async def test_check_without_a_usable_schema(v2_remote, tmp_path):
-    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 2\n"})
+    v2_remote.commit("break the schema", {"wiki-schema.toml": "base = 3\n"})
     with pytest.raises(SourceError) as exc:
         await make_tools(v2_remote, tmp_path / "broken").report()
     assert str(exc.value).startswith("the wiki check could not run: wiki-schema.toml: ")
@@ -293,6 +596,22 @@ async def test_check_without_a_usable_schema(v2_remote, tmp_path):
     v2_remote.commit("drop the schema")
     item = (await make_tools(v2_remote, tmp_path / "none").report()).items[0]
     assert "nothing to check" in item.content
+
+
+async def test_check_with_an_invalid_schema_still_reports_missing_settings(v2_remote, tmp_path):
+    v2_remote.commit("break both", {"wiki-schema.toml": "base = 3\n"}, delete=["_meta/wiki.toml"])
+    with pytest.raises(SourceError) as exc:
+        await make_tools(v2_remote, tmp_path).report()
+    lines = str(exc.value).splitlines()  # the schema's reason may take several lines
+    assert lines[0].startswith("the wiki check could not run: wiki-schema.toml: ")
+    assert lines[-1].startswith("- error SETTINGS _meta/wiki.toml:1: _meta/wiki.toml: missing")
+
+
+async def test_check_without_schema_still_reports_missing_settings(v2_remote, tmp_path):
+    v2_remote.commit("bare", delete=["wiki-schema.toml", "_meta/wiki.toml"])
+    item = (await make_tools(v2_remote, tmp_path).report()).items[0]
+    assert "1 errors" in item.content and "SETTINGS" in item.content and "_meta/wiki.toml" in item.content
+    assert item.meta["errors"] == 1
 
 
 def test_page_path_normalizes():

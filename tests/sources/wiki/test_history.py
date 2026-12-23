@@ -37,7 +37,7 @@ async def fresh_history(remote, tmp_path) -> tuple[WikiHistory, str]:
 
 def host(name: str, ram: str, extra: str = "") -> str:
     """Host pages alike enough for git to see a copy of one in another."""
-    front = "---\ntype: fact\nupdated: 2026-10-01\n---\n"
+    front = "---\nupdated: 2026-10-01\n---\n"
     return f"{front}# Host {name}\n\n## Facts\n- **CPU**: M4\n- **RAM**: {ram}\n{extra}"
 
 
@@ -207,7 +207,7 @@ async def test_page_log_ends_where_the_page_begins(history_remote, tmp_path):
     copied = "homelab/b.md (copied from homelab/a.md)"
     assert [(e.commit, e.pages) for e in entries] == [(b2, ["homelab/b.md (modified)"]), (b1, [copied])] and not more
     assert again is None  # a copy is no earlier page of this name
-    assert entries[1].diff[:3] == [f"=== {copied}", "@@ -0,0 +1,9 @@", "+---"]
+    assert entries[1].diff[:3] == [f"=== {copied}", "@@ -0,0 +1,8 @@", "+---"]
     first, more, _ = await hist.page_log(head, "homelab/b.md", None, None, 1)
     assert [e.commit for e in first] == [b2] and more
     rest, more, _ = await hist.page_log(head, "homelab/b.md", None, b2, 1)

@@ -87,7 +87,7 @@ async def test_create_connection_and_source(make_web, login, post):
     form = fold_of((await client.get("/sources")).text, "new-source-wiki")
     assert '<option value="team2"' in form and 'name="adv.pull_ttl"' in form
     source = {"new": "1", "kind": "wiki", "name": "team2_wiki", "connection": "team2", "purpose": "Team wiki."}
-    r = await post(client, "/sources/source/new", {**source, "trust": "", "enabled": "true", "mode": "read"})
+    r = await post(client, "/sources/source/new", {**source, "trust": "", "enabled": "true"})
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-team2_wiki#source-team2_wiki"
     doc = _doc(state)
     team2 = {"web_url": "https://g.x/a/team2", "forge": "forgejo"}
@@ -113,8 +113,9 @@ async def test_source_purpose_default(make_web, login, post):
     state, client, _ = await _open(make_web, login, toml=TOML + '\n[lightrag.books]\nurl = "http://rag:9621"\n')
     page = (await client.get("/sources")).text
     assert f'placeholder="{escape(CURATED_PURPOSE)}"' in fold_of(page, "new-source-wiki")  # the default trust's
+    assert 'name="mode"' not in fold_of(page, "new-source-wiki")  # no write modes: the wiki says who writes
     assert f'placeholder="{escape(LIGHTRAG_PURPOSE)}"' in fold_of(page, "new-source-lightrag")
-    base = {"connection": "w", "trust": "unverified", "enabled": "true", "mode": "read"}
+    base = {"connection": "w", "trust": "unverified", "enabled": "true"}
     r = await post(client, "/sources/source/facts_wiki", {**base, "purpose": ""})  # empty: the default
     assert r.status_code == 303 and "purpose" not in _doc(state)["sources"]["facts_wiki"]
     form = fold_of((await client.get("/sources")).text, "source-facts_wiki")
@@ -225,13 +226,13 @@ async def test_override_included_source(make_web, login, post):
     state, client, path = await _open(make_web, login, toml=WITH_SPINE, files={"spine.toml": SPINE})
     spine = (path.parent / "spine.toml").read_bytes()
     default = state.live.current.sources["team"].purpose
-    assert "as included: conversational" in fold_of((await client.get("/sources")).text, "source-team")
-    data = {"trust": "curated", "purpose": default, "enabled": "true", "token_mode": "none"}
+    assert "as included: curated" in fold_of((await client.get("/sources")).text, "source-team")
+    data = {"trust": "conversational", "purpose": default, "enabled": "true", "token_mode": "none"}
     r = await post(client, "/sources/override/team", data)
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-team#source-team"
-    assert _doc(state)["sources"]["team"] == {"trust": "curated"}  # the default purpose is left out
+    assert _doc(state)["sources"]["team"] == {"trust": "conversational"}  # the default purpose is left out
     assert (path.parent / "spine.toml").read_bytes() == spine
-    assert state.live.current.sources["team"].trust is Trust.CURATED
+    assert state.live.current.sources["team"].trust is Trust.CONVERSATIONAL
 
 
 async def test_disable_and_reenable_included_source(make_web, login, post):
@@ -247,7 +248,7 @@ async def test_disable_and_reenable_included_source(make_web, login, post):
 
 
 async def test_delete_override_returns_to_the_included_source(make_web, login, post):
-    toml = WITH_SPINE + '\n[sources.team]\ntrust = "curated"\nenabled = false\n'
+    toml = WITH_SPINE + '\n[sources.team]\ntrust = "conversational"\nenabled = false\n'
     state, client, path = await _open(make_web, login, toml=toml, files={"spine.toml": SPINE})
     spine = (path.parent / "spine.toml").read_bytes()
     assert "team" not in state.live.current.sources
@@ -256,7 +257,7 @@ async def test_delete_override_returns_to_the_included_source(make_web, login, p
     r = await post(client, "/sources/override/team/delete")
     assert r.status_code == 303 and r.headers["location"] == "/sources?saved=1&open=source-team#source-team"
     assert "team" not in _doc(state)["sources"] and (path.parent / "spine.toml").read_bytes() == spine
-    assert state.live.current.sources["team"].trust is Trust.CONVERSATIONAL  # the included trust again
+    assert state.live.current.sources["team"].trust is Trust.CURATED  # the included trust again
     form = fold_of((await client.get("/sources")).text, "source-team")
     assert "/sources/override/team/delete" not in form  # nothing left to delete
 
@@ -332,9 +333,9 @@ async def test_save_that_fails_reload_shows_last_error(make_web, login, post, mo
 
     builders = {"wiki": build, "hindsight": build, "lightrag": build}
     state, client, path = await _open(make_web, login, builders=builders)
-    data = {"connection": "w", "purpose": "Facts.", "trust": "", "enabled": "true", "mode": "pr_only"}
+    data = {"connection": "w", "purpose": "Facts.", "trust": "", "enabled": "true"}
     r = await post(client, "/sources/source/facts_wiki", {**data, "token_mode": "env", "token_env": "UNSET_VAR"})
-    assert r.status_code == 303 and _doc(state)["sources"]["facts_wiki"]["mode"] == "pr_only"
+    assert r.status_code == 303 and _doc(state)["sources"]["facts_wiki"]["token_env"] == "UNSET_VAR"
     assert state.live.last_error and "UNSET_VAR" in state.live.last_error
     page = (await client.get(r.headers["location"])).text
     assert "Saved, but not applied" in page and "UNSET_VAR" in page
@@ -371,7 +372,7 @@ async def test_override_shows_inherited_purpose_as_placeholder(make_web, login, 
     form = fold_of((await client.get("/sources")).text, "source-team")
     empty_field = f'placeholder="{escape(inherited)}" aria-describedby="source-team-purpose-help"></textarea>'
     assert empty_field in form
-    assert "as included: conversational" in form
+    assert "as included: curated" in form
     r = await post(client, "/sources/override/team", {"trust": "", "purpose": "", "enabled": "", "token_mode": "none"})
     assert r.status_code == 303 and "team" not in _doc(state)["sources"]
 
@@ -391,13 +392,13 @@ async def test_override_enabled_inherit_option(make_web, login, post):
     form = fold_of((await client.get("/sources")).text, "source-team")
     select = '<select name="enabled" aria-describedby="source-team-enabled-help">'
     assert select + '<option value="" selected>as included: yes</option>' in form
-    data = {"trust": "curated", "purpose": "", "token_mode": "none"}
+    data = {"trust": "conversational", "purpose": "", "token_mode": "none"}
     r = await post(client, "/sources/override/team", {**data, "enabled": ""})
-    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated"}
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "conversational"}
     r = await post(client, "/sources/override/team", {**data, "enabled": "true"})
-    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated"}  # true is the default
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "conversational"}  # true: the default
     r = await post(client, "/sources/override/team", {**data, "enabled": "false"})
-    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "curated", "enabled": False}
+    assert r.status_code == 303 and _doc(state)["sources"]["team"] == {"trust": "conversational", "enabled": False}
     form = fold_of((await client.get("/sources")).text, "source-team")
     assert '<option value="false" selected>' in form
 
@@ -433,7 +434,7 @@ FORM_HELP = {  # a form's tab and anchor -> the core fields that have a help lin
     ("/sources/connections", "new-connection-wikis"): ["web_url", "forge", "branch", "description"],
     ("/sources/connections", "new-connection-hindsight"): ["url"],
     ("/sources/connections", "new-connection-lightrag"): ["url"],
-    ("/sources", "new-source-wiki"): ["connection", "trust", "enabled", "mode", "purpose"],
+    ("/sources", "new-source-wiki"): ["connection", "trust", "enabled", "purpose"],
     ("/sources", "new-source-hindsight"): ["connection", "bank", "trust", "enabled", "purpose"],
     ("/sources", "new-source-lightrag"): ["connection", "workspace", "trust", "enabled", "purpose"],
     ("/sources", "source-team"): ["trust", "enabled", "purpose"],
