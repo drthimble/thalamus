@@ -120,3 +120,5 @@ me; the design documents behind that work are in `docs/superpowers/`, in German.
 Support is best effort: issues are welcome, but there are no guarantees on response times, and I
 do not take outside contributions for now. To report a security problem, see
 [SECURITY.md](SECURITY.md). Licensed under the [Apache License 2.0](LICENSE).
+
+<!-- mcp-name: io.github.drthimble/thalamus -->
