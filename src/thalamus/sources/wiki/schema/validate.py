@@ -142,4 +142,4 @@ def format_json(issues: list[Issue]) -> str:
 
 def without_root(text: str, root: Path) -> str:
     """An error text for agents without the clone's absolute path: the host's layout is not theirs to know."""
-    return text.replace(f"{root}/", "").replace(str(root), "the repository")
+    return text.replace(f"{root}{os.sep}", "").replace(f"{root}/", "").replace(str(root), "the repository")

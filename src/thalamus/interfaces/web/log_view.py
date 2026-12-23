@@ -53,10 +53,10 @@ class _Event:
 
 
 def _call_time(entry: Mapping[str, Any]) -> datetime | None:
-    """The call's UTC `ts` in local time; None if it is missing or unreadable."""
+    """The call's UTC `ts` in local time; None if it is missing or unreadable, or a time without a local one."""
     try:
         return datetime.fromisoformat(entry["ts"]).astimezone()
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):  # OSError: how Windows refuses an edge time
         return None
 
 

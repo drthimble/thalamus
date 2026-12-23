@@ -79,7 +79,7 @@ def local_time(moment: datetime | str, seconds: bool = False) -> str:
     time such as 0001-01-01T00:00:00 from a corrupt log line), as it is."""
     try:
         local = (datetime.fromisoformat(moment) if isinstance(moment, str) else moment).astimezone()
-    except (ValueError, OverflowError):
+    except (ValueError, OverflowError, OSError):  # OSError: how Windows refuses such a time
         return str(moment)
     # The catalog directly, as Spine's filters: t() has no list; the catalog tests guarantee the keys.
     texts = catalog(_language.get())
