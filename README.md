@@ -20,8 +20,8 @@ headless as a server, also in a container (`thalamus serve`).
   together. A bank's `explore` first lets Hindsight reflect on the question, then follows up with
   recalls of the queries it suggests, to dig further than one search would.
 - **Wikis with history.** The wiki tools show a page's `history`, read it as it was at a date or
-  commit (`read` with `at`) and `check` it against the wiki's schema; with write access an agent
-  proposes changes as pull requests.
+  commit (`read` with `at`) and `check` it against the wiki's schema; in a wiki that allows it
+  an agent with write access writes pages of its own, never a person's or Spine's.
 
 ## Spine, Thalamus and Dr.Thimble
 

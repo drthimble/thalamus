@@ -53,7 +53,7 @@ page (`_template.md`, `_meta/review.md` that Spine writes, a forge's `_Sidebar.m
 since agents need the schema to search and to write. A set `ignore` replaces the default: keep `"**/_*", "**/_*/**"`
 in your own list. With them, `_…` paths of an agent wiki are neither listed nor writable. A page path (`read` and the
 write tools, `pages.page_path`)
-is a `.md` file inside the wiki: no `..`, no `.git` in any letter case (on a case-insensitive file system `.Git` is the
+is a `.md` file inside the wiki: no `..`, no backslash, no drive (`C:`), no `.git` in any letter case (on a case-insensitive file system `.Git` is the
 repository's own directory), no control or format characters (Unicode Cc, Cf, Cs, Zl, Zp); `./`, `//` and a
 leading `/` are normalized away.
 

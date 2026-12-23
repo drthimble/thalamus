@@ -164,7 +164,7 @@ already exist on a changed page or on a page linking to it block a write as well
 `changes` is a list of `put` (whole page), `edit` (`old` → `new`; `old` must occur exactly once,
 overlapping matches count), `move` and `delete`; at most `max_changes` (20) per call, every page that
 `put` or `edit` writes at most `max_page_kb` (100 KB). Page paths follow the rules of `read`: a `.md`
-file inside the wiki, no `..`, no `.git` in any letter case, no control or format characters; `./`, `//`
+file inside the wiki, no `..`, no backslash, no drive (`C:`), no `.git` in any letter case, no control or format characters; `./`, `//`
 and a leading `/` are normalized away. Paths matching `ignore` (the source's or the `wiki-schema.toml`'s
 globs, which are case-sensitive) or the repository's `.gitignore` are never written, nor is
 `wiki-schema.toml`. After the commit the globs are checked once more against git's spelling of the
