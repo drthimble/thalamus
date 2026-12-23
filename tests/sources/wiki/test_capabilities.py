@@ -301,6 +301,13 @@ def test_page_path_normalizes():
     assert page_path("garden/a b c.md") == "garden/a b c.md"  # other spaces are ordinary text
 
 
+@pytest.mark.parametrize("path", ["..\\..\\x.md", "garden\\x.md", "C:/Users/x/a.md", "garden/D:/a.md", "c:a.md"])
+def test_page_path_refuses_what_leaves_the_wiki_on_windows(path):
+    """Windows takes a backslash as a separator and a drive as another root: refused on every system."""
+    with pytest.raises(SourceError, match="invalid page path"):
+        page_path(path)
+
+
 def test_capabilities(remote, tmp_path, make_semantic):
     plain = {c.name: c for c in make_tools(remote, tmp_path).capabilities()}
     assert list(plain) == [

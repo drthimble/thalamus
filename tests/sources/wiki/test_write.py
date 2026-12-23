@@ -118,6 +118,7 @@ needs_symlinks = pytest.mark.skipif(sys.platform == "win32", reason="the fixture
         pytest.param(edit("escape.md", "Secret", "x"), "symlink", marks=needs_symlinks),
         (edit("homelab/host.md/x.md", "a", "b"), "no such page"),  # below a file
         (put("../x.md", NOTES), "invalid page path"),  # apply_changes guards the root itself
+        (put("..\\..\\x.md", NOTES), "invalid page path"),  # on Windows a backslash is a separator
         (put("/ a.md", NOTES), "invalid page path"),  # not in normalized form: page_path would turn it into "a.md"
         (put("homelab/" + "x" * 300 + ".md", NOTES), "cannot apply"),  # a name over 255 bytes: OSError, not SourceError
     ],

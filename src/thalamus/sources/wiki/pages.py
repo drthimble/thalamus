@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import unicodedata
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 
 from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
@@ -26,10 +26,11 @@ def page_path(path: str) -> str:
 
     No hidden characters (a path is shown in pull request bodies and lines of text: no control or bidi characters
     that spoof a name), and no `.git` in any case: on a case-insensitive file system `.Git` is the repository's own
-    directory."""
+    directory. No backslash and no drive (`C:`), on any system: on Windows they lead out of the wiki."""
     text = path.strip().lstrip("/")
     rel = PurePosixPath(text)
-    unsafe = has_hidden_characters(text) or ".." in rel.parts  # NUL included
+    unsafe = has_hidden_characters(text) or ".." in rel.parts or "\\" in text  # NUL included
+    unsafe = unsafe or any(PureWindowsPath(part).drive for part in rel.parts)
     if unsafe or any(part.casefold() == ".git" for part in rel.parts) or rel.suffix != ".md":
         raise SourceError(f"invalid page path: {path[:200]!r} (expected a .md path inside the wiki)")
     return rel.as_posix()
