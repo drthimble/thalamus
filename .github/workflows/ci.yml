@@ -17,6 +17,10 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# uv's own Python, as the installers use it, not the one of the machine.
+env:
+  UV_PYTHON_PREFERENCE: only-managed
+
 jobs:
   test:
     name: tests (${{ matrix.os }})
