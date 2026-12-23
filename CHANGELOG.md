@@ -4,7 +4,7 @@ What changed in each release of Thalamus. A release counts major.feature.bugfix 
 apart from Spine's (see [Versions](https://github.com/drthimble/drthimble/blob/main/docs/versions.md)
 in Dr.Thimble's docs); each entry says which Spine it works with.
 
-## 2.0.0 (unreleased)
+## 2.0.0 (2026-12-23)
 
 The first public release. Works with Spine 2.0.x: wiki format `base = 1`, the connection blocks
 `[wikis.*]` and `[hindsight.*]` of the `spine.toml` it includes.

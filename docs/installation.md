@@ -1,6 +1,6 @@
 # Installation
 
-Three ways: Dr.Thimble for users, from source with uv for developers, and the container for a server. Thalamus
+Four ways: Dr.Thimble for users, from PyPI with uv, from source with uv for developers, and the container for a server. Thalamus
 needs Python 3.14 or later and git (the wikis are git repositories).
 
 ## Dr.Thimble
@@ -13,8 +13,15 @@ Dr.Thimble makes no shortcut for Thalamus and does not start it. Thalamus runs w
 with Spine** is on (Spine's settings page **Data & instance**), or by hand: `thalamus app --include <spine.toml>`
 once, then `thalamus app`. Then connect your clients on the page Access ([the app](app.md)).
 
-Thalamus is not on PyPI. Its package is called `drthimble-thalamus`, as PyPI's `thalamus` is a
-different project; the command and the import name stay `thalamus`.
+## From PyPI with uv
+
+```bash
+uv tool install drthimble-thalamus
+thalamus app
+```
+
+The package is called `drthimble-thalamus`, as PyPI's `thalamus` is a different project; the command is `thalamus`. uv
+takes the newest versions of the packages Thalamus needs, Dr.Thimble the ones it was tested with.
 
 ## From source with uv
 
