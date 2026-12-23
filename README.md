@@ -42,6 +42,17 @@ pages in a wiki that allows it (every wiki names its maintainer in `_meta/wiki.t
 topic pages rank their sources person > chat > agent and list where they disagree. Spine can
 start and stop Thalamus.
 
+## What you need besides
+
+These are programs of their own and not included. You run them yourself or use a hosted one, and
+enter the address. Each is optional; with git alone Thalamus serves your wikis.
+
+| | For | Without it |
+|---|---|---|
+| **[Hindsight](https://github.com/hindsightai/hindsight)**, a memory server | the memory banks | you use the wikis alone |
+| **LightRAG** | document collections | you leave that source out |
+| **An embedding server and a reranker** | the wiki search by meaning, and `memory_search_all`, one search across all sources | the wiki search matches words only, and `memory_search_all` is off |
+
 ## Install
 
 - **Users:** install [Dr.Thimble](https://github.com/drthimble/drthimble); it brings Thalamus along.
