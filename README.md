@@ -1,9 +1,12 @@
 # <img src="src/thalamus/interfaces/web/static/thalamus-day.svg" alt="" width="72" align="absmiddle"> Thalamus
 
-One MCP endpoint for the memory of your agents. Thalamus serves `/mcp` in front of Hindsight memory banks, git wikis
-(Forgejo, GitLab or GitHub) and LightRAG collections. Only Thalamus holds the upstream tokens: each client gets a token of its
-own and sees only the sources it may use. Every result is labeled with its source and a trust level (a wiki page
-by its author: a person, Spine or an agent), and agents get tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search across all of them.
+**One long-term memory for all your AI agents.** Thalamus is a self-hosted MCP server that puts Hindsight memory
+banks, git wikis (Forgejo, GitLab or GitHub) and LightRAG collections behind one endpoint. Claude Desktop, Claude
+Code, Hermes and other MCP clients each get their own token and see only the sources you allow. Every result says
+where it comes from and how far to trust it.
+
+The endpoint is `/mcp`, and only Thalamus holds the upstream tokens. A result carries its source and a trust level
+(a wiki page by its author: a person, Spine or an agent), and agents get tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search across all of them.
 
 Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
 headless as a server, also in a container (`thalamus serve`).
