@@ -11,7 +11,9 @@ The endpoint is `/mcp`, and only Thalamus holds the upstream tokens. A result ca
 Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
 headless as a server, also in a container (`thalamus serve`).
 
-![A tour of Thalamus' app: the sources with their trust levels, a user's rights, and a token that connects Claude Code](docs/images/thalamus-tour.gif)
+[![A tour of Thalamus' app: the sources with their trust levels, a user's rights, and a token that connects Claude Code](docs/images/thalamus-tour.gif)](docs/thalamus-tour.md)
+
+Too fast? [The same tour, step by step](docs/thalamus-tour.md).
 
 - **Where it came from.** My agents needed my memories, with rights set clearly: one token per
   agent, each allowed only what it needs, and never the central token of Hindsight or LightRAG in
