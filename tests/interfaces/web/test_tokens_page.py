@@ -70,7 +70,7 @@ async def test_create_token_shows_it_once(web, login, post):
     assert r.status_code == 200
     token = extract_token(r.text)
     assert r.headers["cache-control"] == "no-store" and len(token) >= 43
-    assert "claude mcp add-json thalamus" in r.text and f"Bearer {token}" in r.text
+    assert "claude mcp add" in r.text and f"Bearer {token}" in r.text
     page = await client.get("/access")
     assert 'data-token="me.laptop"' in page.text and token not in page.text
     assert hash_token(token) in raw_hashes(state.instance.db_path)

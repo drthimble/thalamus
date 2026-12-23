@@ -1,0 +1,3 @@
+# Text files keep LF everywhere: Git for Windows would check them out with CRLF, and the wheel and
+# the files shared with Spine must be the same bytes on every system.
+* text=auto eol=lf

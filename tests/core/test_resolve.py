@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -222,6 +223,7 @@ def test_own_relative_token_files_are_absolute(tmp_path):
     assert specs["team"].section["token_file"] == str(tmp_path / "secrets" / "team")
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows makes up a home folder for any ~name")
 @pytest.mark.parametrize(
     "text,needle",
     [

@@ -200,7 +200,8 @@ async def test_removed_source_is_stopped_and_noticed(files, fake, started, caplo
 
 
 def test_notice_reads_in_english():
-    assert str(Notice("team", Path("/x/spine.toml"), ("a", "b"))) == "team removed (/x/spine.toml), granted to a, b"
+    file = Path("/x/spine.toml")
+    assert str(Notice("team", file, ("a", "b"))) == f"team removed ({file}), granted to a, b"
     assert str(Notice("alpha", None, ())) == "alpha removed (own file)"
 
 

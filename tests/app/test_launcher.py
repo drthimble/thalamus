@@ -8,6 +8,7 @@ import os
 import re
 import signal
 import socket
+import tomllib
 
 import httpx2
 import pytest
@@ -226,7 +227,7 @@ def test_include_added_on_start(tmp_path, capsys):
         assert main(str(config), str(spine), browser=False) == 2
     err = capsys.readouterr().err
     assert err == f"thalamus app: port {port} is taken; change [server] port in {config}\n"
-    assert str(spine) in config.read_text()
+    assert tomllib.loads(config.read_text(encoding="utf-8"))["include"] == [str(spine)]
     assert (tmp_path / "logs" / "thalamus.log").read_text().count("is taken") == 1
 
 

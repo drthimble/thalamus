@@ -70,8 +70,8 @@ async def test_upstream_error_text_not_logged_without_switch(hindsight_server, o
 async def test_unreachable_upstream_raises_source_error(caplog):
     caplog.set_level(logging.INFO)
     with pytest.raises(SourceError) as exc:
-        unreachable = HindsightUpstream("http://127.0.0.1:9/mcp", "UPSTREAM-SECRET", 2.0)
-        await unreachable.call("recall", {"query": "q"}, timeout=2.0)
+        unreachable = HindsightUpstream("http://127.0.0.1:9/mcp", "UPSTREAM-SECRET", 15.0)
+        await unreachable.call("recall", {"query": "q"}, timeout=15.0)  # Windows retries a refused port for 2 s
     assert str(exc.value) == "hindsight recall call failed (RuntimeError)"  # the exception type, not its text
     assert "recall call failed" in caplog.text
     assert "UPSTREAM-SECRET" not in caplog.text

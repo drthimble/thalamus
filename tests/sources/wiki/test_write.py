@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 import shutil
+import sys
 import tempfile
 from datetime import date
 from pathlib import Path
@@ -69,7 +70,7 @@ DAY = date(2026, 10, 14)
 
 
 def test_changed_pages_get_updated_today(tree):
-    host = (tree / "homelab" / "host.md").read_text()
+    host = (tree / "homelab" / "host.md").read_text(encoding="utf-8")
     changes = [
         put("homelab/notes.md", NOTES),
         edit("homelab/ports.md", "TEI embed", "TEI rerank"),
@@ -84,15 +85,18 @@ def test_changed_pages_get_updated_today(tree):
     apply_changes(tree, changes, [], max_kb=1, today=DAY)
     for path in ("homelab/notes.md", "homelab/ports.md", "homelab/disks.md"):
         assert "\nupdated: 2026-10-14\n" in (tree / path).read_text(), path
-    assert "status: draft" in (tree / "homelab" / "ports.md").read_text()
-    assert (tree / "homelab" / "server.md").read_text() == host
-    assert "[Server]" in (tree / "README.md").read_text()  # no front matter: left as it is, the validator decides
+    assert "status: draft" in (tree / "homelab" / "ports.md").read_text(encoding="utf-8")
+    assert (tree / "homelab" / "server.md").read_text(encoding="utf-8") == host
+    assert "[Server]" in (tree / "README.md").read_text(encoding="utf-8")  # no front matter: left as it is, the validator decides
 
 
 def test_pages_the_changes_leave_as_they_were_keep_their_date(tree):
-    host = (tree / "homelab" / "host.md").read_text()
+    host = (tree / "homelab" / "host.md").read_text(encoding="utf-8")
     apply_changes(tree, [put("homelab/host.md", host), edit("homelab/host.md", "M4", "M4")], [], max_kb=1, today=DAY)
-    assert (tree / "homelab" / "host.md").read_text() == host
+    assert (tree / "homelab" / "host.md").read_text(encoding="utf-8") == host
+
+
+needs_symlinks = pytest.mark.skipif(sys.platform == "win32", reason="the fixture wiki has no symlinks there")
 
 
 @pytest.mark.parametrize(
@@ -108,10 +112,10 @@ def test_pages_the_changes_leave_as_they_were_keep_their_date(tree):
         (edit("homelab/host.md", "M4", "M4 " + "x" * 2000), "larger than 1 KB"),
         (put("skill/new.md", NOTES), "ignore globs"),
         (move("homelab/host.md", "skill/host.md"), "ignore globs"),
-        (put("linked/new.md", NOTES), "symlink"),
-        (edit("linked/host.md", "M4", "M5"), "symlink"),
-        (put("escape.md", NOTES), "symlink"),  # the page itself is a symlink leaving the repo
-        (edit("escape.md", "Secret", "x"), "symlink"),
+        pytest.param(put("linked/new.md", NOTES), "symlink", marks=needs_symlinks),
+        pytest.param(edit("linked/host.md", "M4", "M5"), "symlink", marks=needs_symlinks),
+        pytest.param(put("escape.md", NOTES), "symlink", marks=needs_symlinks),  # the page itself is a symlink leaving the repo
+        pytest.param(edit("escape.md", "Secret", "x"), "symlink", marks=needs_symlinks),
         (edit("homelab/host.md/x.md", "a", "b"), "no such page"),  # below a file
         (put("../x.md", NOTES), "invalid page path"),  # apply_changes guards the root itself
         (put("/ a.md", NOTES), "invalid page path"),  # not in normalized form: page_path would turn it into "a.md"

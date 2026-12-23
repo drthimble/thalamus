@@ -117,10 +117,11 @@ def test_build_sources_skips_derived_ones_with_a_warning(tmp_path, caplog):
     with caplog.at_level(logging.WARNING):
         sources, warnings = build_sources(specs, app(tmp_path, search_all={"purpose": "p"}), {"wiki": build})
     assert list(sources) == ["a"]
+    file = Path("/s.toml")
     assert warnings == [
-        "/s.toml: source 'x' skipped: RuntimeError",
-        "/s.toml: source 'y' skipped: tool 'a_echo' is offered by 'a'",
-        "/s.toml: source 'memory' skipped: memory_search_all takes that name",
+        f"{file}: source 'x' skipped: RuntimeError",
+        f"{file}: source 'y' skipped: tool 'a_echo' is offered by 'a'",
+        f"{file}: source 'memory' skipped: memory_search_all takes that name",
     ]
     assert "building source x failed: RuntimeError" in caplog.text  # the class; its text only with log_queries
     assert "might hold a value" not in caplog.text

@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -85,8 +86,10 @@ def test_top_level_v2(tmp_path):
 
 
 def test_include_paths_absolute_and_home(tmp_path, monkeypatch):
-    monkeypatch.setenv("HOME", str(tmp_path / "home"))
-    cfg = load(tmp_path, f'include = ["~/spine.toml", "{tmp_path / "abs.toml"}", "sub/s.toml"]\n')
+    for name in ("HOME", "USERPROFILE"):  # the second is Windows' name for it
+        monkeypatch.setenv(name, str(tmp_path / "home"))
+    absolute = (tmp_path / "abs.toml").as_posix()  # no backslashes: TOML reads them as escapes
+    cfg = load(tmp_path, f'include = ["~/spine.toml", "{absolute}", "sub/s.toml"]\n')
     assert cfg.include == (
         (tmp_path / "home" / "spine.toml").resolve(),
         (tmp_path / "abs.toml").resolve(),
@@ -94,6 +97,7 @@ def test_include_paths_absolute_and_home(tmp_path, monkeypatch):
     )
 
 
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows makes up a home folder for any ~name")
 def test_unexpandable_include_is_an_error(tmp_path):
     with pytest.raises(ConfigError, match="include: cannot expand ~") as exc:
         load(tmp_path, 'include = ["~nosuchuser_kp/spine.toml"]\n')
