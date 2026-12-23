@@ -12,6 +12,15 @@ Works with Spine 2.1.x: wiki format `base = 2`.
   `author` line of each page). Thalamus reads only `base = 2`: a wiki in `base = 1` is refused
   with a message to bring it to `base = 2`. Spine 2.1 rewrites the wikis it keeps; a wiki kept
   by hand needs its `wiki-schema.toml` changed.
+- Every wiki page carries its own trust, by its `author`: a person's page the wiki's trust, a
+  chat file `conversational`, a topic page or an agent page `unverified`. A client's `max_trust`
+  hides pages, not whole wikis.
+- Agents write pages of their own with `<wiki>_write`, in a wiki whose `_meta/wiki.toml` names a
+  maintainer and sets `agents = true`; they cannot change a person's or Spine's page. A wiki from
+  Spine's file can be written this way too, if its connection has a token.
+- Gone: the key `mode` of a wiki source (now an error), `<wiki>_propose` and its pull requests,
+  `managed_by` and the page types of `wiki-schema.toml`.
+- On Windows a page path with a backslash or a drive is refused: it led out of the wiki's clone.
 
 ## 2.0.0 (2026-12-23)
 
