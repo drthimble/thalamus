@@ -4,6 +4,16 @@ What changed in each release of Thalamus. A release counts major.feature.bugfix 
 apart from Spine's (see [Versions](https://github.com/drthimble/drthimble/blob/main/docs/versions.md)
 in Dr.Thimble's docs); each entry says which Spine it works with.
 
+## 2.0.1 (2026-12-23)
+
+A security fix for Windows. Works with Spine 2.0.x, as 2.0.0 does.
+
+- On Windows, the wiki write tools took a page path with a backslash or a drive (`..\..\x.md`),
+  which leads out of the wiki's clone: a client with the right to write to a wiki in `mode`
+  `pr_only` or `direct_write` could create, change, move or delete `.md` files outside it. Such paths
+  are refused now, on every system. macOS and Linux were not affected, nor were wikis that are only
+  read (the default).
+
 ## 2.0.0 (2026-12-23)
 
 The first public release. Works with Spine 2.0.x: wiki format `base = 1`, the connection blocks
