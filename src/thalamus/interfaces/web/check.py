@@ -1,6 +1,6 @@
-""""Check" (spec §3.7): a source's smoke test, a probe of a connection (connection_check) or of `[semantic]`, run in the app on its live state, as
-Spine's check buttons; the panel under the page's head (_check.html) shows its result and the log lines of the check
-itself.
+""""Check" (spec §3.7): a source's smoke test, a probe of a connection (connection_check) or of `[semantic]`, run in
+the app on its live state, as Spine's check buttons; the panel under the page's head (_check.html) shows its result and
+the log lines of the check itself.
 
 A check sends only fixed probe texts, nothing of a user, so its task marks its context (privacy.begin_check): its
 foreign texts (an upstream's error) reach the panel and the app's log in full, even with `[server] log_queries` off.

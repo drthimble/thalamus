@@ -2,7 +2,8 @@
 Tiles: the sources by state and the last switch, the problems of the last 24 hours, the calls today and yesterday
 (read as the page Log reads them, log.read_logs and log.tiles) and who is set up (users, groups, tokens); above them
 the live state's warnings. The card Server: where the app listens and who reaches it, "restart needed" as on Sources,
-and whether queries are logged; a client gets its address with its token on Access, so the card only leads there. The page only reads.
+and whether queries are logged; a client gets its address with its token on Access, so the card only leads there. The
+page only reads.
 
 The card "Companion apps", only while the config includes a spine.toml (as the sidebar's item "Spine"): its row loads
 on its own (GET /overview/companions, htmx), so the page never waits for `spine-app --url`. The row says whether Spine

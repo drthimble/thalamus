@@ -37,7 +37,8 @@ def orientation_schema(max_queries: int) -> dict[str, Any]:
         "properties": {
             "summary": {
                 "type": "string",
-                "description": "Brief overview of what memory holds on this; name relevant projects, tags and documents.",
+                "description": "Brief overview of what memory holds on this; name relevant projects, tags and "
+                "documents.",
             },
             "queries": {
                 "type": "array",
@@ -244,10 +245,11 @@ class HindsightTools:
             ),
             Capability(
                 f"{n}_reflect",
-                "Reasoned synthesis across all memories (LLM, slow). Use for analysis or 'what should I ...' questions, typically "
-                f"after {n}_explore. budget low is quicker, mid considers more memories. The answer is synthesized, not a stored fact."
-                f" sources=true adds the memories the answer is based on, as items after it; mental-model items are synthesized "
-                f"overviews, and their ref is not a page_id for {n}_pages_read.",
+                "Reasoned synthesis across all memories (LLM, slow). Use for analysis or 'what should I ...' "
+                f"questions, typically after {n}_explore. budget low is quicker, mid considers more memories. "
+                "The answer is synthesized, not a stored fact. sources=true adds the memories the answer is based "
+                "on, as items after it; mental-model items are synthesized overviews, and their ref is not a "
+                f"page_id for {n}_pages_read.",
                 f"{n}:read",
                 reflect,
                 timeout=cfg.reflect_timeout + 5,

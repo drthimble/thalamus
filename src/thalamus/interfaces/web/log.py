@@ -1,5 +1,6 @@
-"""The page "Log" (GET /log): the problems of the last 24 hours bundled (log_view.problems) and the amount of calls of the last 7 days (log_view.amount). The page reads the
-call log (calls.jsonl, with .1) and the app log (logs/thalamus.log, with .1) on every request, in a thread.
+"""The page "Log" (GET /log): the problems of the last 24 hours bundled (log_view.problems) and the amount of
+calls of the last 7 days (log_view.amount). The page reads the call log (calls.jsonl, with .1) and the app log
+(logs/thalamus.log, with .1) on every request, in a thread.
 
 Only with [server] log_queries the card "Calls" lists the latest tool calls (GET /log?user=&tool=&outcome=), newest
 first: filters choose a user, a tool and an outcome among those of the entries read; the table shows at most MAX_ROWS

@@ -449,7 +449,8 @@ async def save_connection(request: Request) -> Response:
             raise Refused("sources.edit.errors.gone")
         set_table(doc, [kind, name], values | _token(form, current or {}, kind, name, pending))
 
-    return await _save(request, change, pending, f"/sources/connections?saved=1&open=connection-{kind}-{name}#connection-{kind}-{name}", refused)
+    target = f"/sources/connections?saved=1&open=connection-{kind}-{name}#connection-{kind}-{name}"
+    return await _save(request, change, pending, target, refused)
 
 
 def _derived_users(stand: Stand, kind: str, name: str) -> list[str]:
@@ -478,7 +479,8 @@ async def delete_connection(request: Request) -> Response:
             raise Refused("sources.edit.errors.connection_used", names=", ".join(users))
         remove_table(doc, [kind, name])
 
-    return await _save(request, change, _Pending(), f"/sources/connections?saved=1&open=new-connection-{kind}#connections-{kind}", refused)
+    target = f"/sources/connections?saved=1&open=new-connection-{kind}#connections-{kind}"
+    return await _save(request, change, _Pending(), target, refused)
 
 
 # --- own sources ---
