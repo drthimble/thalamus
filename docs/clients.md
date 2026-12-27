@@ -54,9 +54,9 @@ Hermes Agent: one command, for its app and for the terminal. It does not hold th
 hermes mcp add thalamus --url http://127.0.0.1:<port>/mcp
 ```
 
-- **Hermes Desktop, or Hermes in the browser** (`hermes webapp`): under Capabilities → Connectors choose "Add your
-  own" (or under Connections "Add MCP server"). Paste the command into the top field, which fills in name, type and
-  URL. Set Auth to "Bearer token", enter the token and save.
+- **Hermes Desktop, or Hermes in the browser** (`hermes webapp`): under Capabilities → Connectors choose "Add MCP
+  server" ("Add your own" in some views) and paste the command into the top field. The type must be "Streamable HTTP":
+  only then is there a field for the token. Set Auth to "Bearer token", enter the token and save.
 - **Terminal**: run the command on the computer Hermes runs on and enter the token when Hermes asks for it.
 
 Hermes itself calls the address, not your browser. If Hermes runs on a server or in a container, `127.0.0.1` is that

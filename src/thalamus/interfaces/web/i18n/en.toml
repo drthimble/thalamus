@@ -370,7 +370,7 @@ desktop_path_other = "Add the block to ~/.config/Claude/claude_desktop_config.js
 desktop_quit = "Quit Claude Desktop first, then edit the file: Claude Desktop writes it anew when it quits."
 desktop_node = "Needs Node.js: npx fetches mcp-remote, which connects Claude Desktop to Thalamus."
 other = "The client speaks MCP over HTTP (streamable HTTP) and sends the header with every request."
-hermes_app = "In Hermes Desktop or Hermes in the browser: under Capabilities → Connectors choose “Add your own” (or under Connections “Add MCP server”), paste the command into the top field, set Auth to “Bearer token”, enter the token from above and save."
+hermes_app = "In Hermes Desktop or Hermes in the browser: under Capabilities → Connectors choose “Add MCP server” and paste the command into the top field. The type must be “Streamable HTTP”, only then is there a field for the token: set Auth to “Bearer token”, enter the token from above and save."
 hermes_terminal = "In the terminal: run the command on the computer Hermes runs on, and enter the token from above when Hermes asks for it."
 hermes_address = "Hermes itself calls the address, not your browser: if Hermes runs on another computer or in a container, use the address under which it reaches Thalamus from there instead of 127.0.0.1."
 other_computer = "Thalamus listens on every address ([server] host = \"0.0.0.0\"): on another computer or in a container, put this computer's address (e.g. its IP in the LAN) in place of 127.0.0.1. public_host under Sources → Search & server → Server puts it into the snippets."
