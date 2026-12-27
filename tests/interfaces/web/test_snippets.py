@@ -6,7 +6,7 @@ import json
 import pytest
 
 from thalamus.interfaces.web.i18n import catalog
-from thalamus.interfaces.web.snippets import DEFAULT_WAIT, KINDS, hermes_env_name, snippets
+from thalamus.interfaces.web.snippets import DEFAULT_WAIT, KINDS, snippets
 
 
 def test_claude_code_snippet_posix():
@@ -77,32 +77,15 @@ def test_defaults_and_texts():
                 assert s.label in texts and all(note in texts for note in s.notes)
 
 
-def test_hermes_snippet_block_and_env():
-    config, env = snippets("hermes", name="thalamus", port=8700, token="tok")
-    assert config.text == (
-        "mcp_servers:\n  thalamus:\n    url: http://127.0.0.1:8700/mcp\n    headers:\n"
-        "      Authorization: Bearer ${MCP_THALAMUS_API_KEY}\n    timeout: 300\n"
-        "    connect_timeout: 30\n    enabled: true"
-    )
-    assert env.text == "MCP_THALAMUS_API_KEY=tok" and "tok" not in config.text
-    assert config.notes == ("tokens.notes.hermes_config", "tokens.notes.hermes_reload", "tokens.notes.hermes_container")
-    assert env.notes == ("tokens.notes.hermes_env",)
+def test_hermes_snippet():
+    (s,) = snippets("hermes", name="thalamus", port=8700, token="tok")
+    assert s.text == "hermes mcp add thalamus --url http://127.0.0.1:8700/mcp"  # Hermes asks for the token
+    assert s.notes == ("tokens.notes.hermes_app", "tokens.notes.hermes_terminal", "tokens.notes.hermes_address")
 
 
 def test_hermes_snippet_quotes_an_odd_server_name():
-    config, _ = snippets("hermes", name="my proxy", port=8700, token="tok")
-    assert '  "my proxy":\n' in config.text and "${MCP_MY_PROXY_API_KEY}" in config.text
-
-
-@pytest.mark.parametrize("name", ["true", "No", "null", "on", "123", "1e3", "-1"])
-def test_hermes_snippet_quotes_a_name_yaml_reads_as_no_string(name):
-    config, _ = snippets("hermes", name=name, port=8700, token="tok")
-    assert f'  "{name}":\n' in config.text
-
-
-def test_hermes_env_name():
-    assert hermes_env_name("thalamus") == "MCP_THALAMUS_API_KEY"
-    assert hermes_env_name("my-memory") == "MCP_MY_MEMORY_API_KEY"
+    (s,) = snippets("hermes", name="my proxy", port=8700, token="tok")
+    assert s.text.startswith("hermes mcp add 'my proxy' --url ")
 
 
 def test_kinds_and_default_waits():

@@ -10,6 +10,9 @@ in Dr.Thimble's docs); each entry says which Spine it works with.
   `thalamus`.
 - The first start of the app creates its key only once it holds the instance's lock: of two first
   starts at once, only one makes a key.
+- "Connect Hermes Agent" on the page Access shows one command, `hermes mcp add …`, for Hermes Desktop,
+  Hermes in the browser and the terminal, instead of a block for `config.yaml` and a line for `.env`.
+  A Hermes that is connected already needs no change.
 - `docs/installation.md` is called `docs/install.md`.
 
 ## 2.1.0 (2026-12-23)

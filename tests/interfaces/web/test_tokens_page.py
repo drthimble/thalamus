@@ -152,7 +152,8 @@ async def test_created_token_on_top_once(web, login, post):
     r = await post(client, "/access/new", {"kind": "hermes", "user": "me", "name": "hermes"})
     assert r.status_code == 200 and r.headers["cache-control"] == "no-store"
     token = extract_token(r.text)
-    assert f"MCP_THALAMUS_API_KEY={token}" in r.text and "${MCP_THALAMUS_API_KEY}" in r.text
+    assert "hermes mcp add thalamus --url http://" in r.text
+    assert r.text.count(token) == 1  # beside the command, not in it
     assert r.text.index(token) < r.text.index('data-token="me.hermes"')  # the token above the list
 
 

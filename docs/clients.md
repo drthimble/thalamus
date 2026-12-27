@@ -48,10 +48,24 @@ call after 60 s, so a slower one returns a job ticket.
 }
 ```
 
-Hermes Agent: a block for `~/.hermes/config.yaml` (into its `mcp_servers` if it has one) and a line for
-`~/.hermes/.env` that holds the token (`MCP_<SERVER NAME>_API_KEY`); `/reload-mcp` in a running session loads it. Hermes
-waits 300 s per call, so the token has no `wait`. In a container, Hermes needs the address under which it reaches
-Thalamus instead of `127.0.0.1`.
+Hermes Agent: one command, for its app and for the terminal. It does not hold the token; Hermes asks for it.
+
+```bash
+hermes mcp add thalamus --url http://127.0.0.1:<port>/mcp
+```
+
+- **Hermes Desktop, or Hermes in the browser** (`hermes webapp`): under Capabilities → Connectors choose "Add your
+  own" (or under Connections "Add MCP server"). Paste the command into the top field, which fills in name, type and
+  URL. Set Auth to "Bearer token", enter the token and save.
+- **Terminal**: run the command on the computer Hermes runs on and enter the token when Hermes asks for it.
+
+Hermes itself calls the address, not your browser. If Hermes runs on a server or in a container, `127.0.0.1` is that
+server or container: use the address under which it reaches Thalamus. Hermes waits 300 s per call by default, so the
+token has no `wait`.
+
+Hermes keeps the server in `~/.hermes/config.yaml` and the token in `~/.hermes/.env`, as `MCP_<SERVER NAME>_API_KEY`.
+For a new token, change that line: `hermes mcp add` keeps a token it finds there. To set Hermes up by file, write
+both yourself; `/reload mcp` loads them into a running session:
 
 ```yaml
 mcp_servers:
@@ -59,9 +73,6 @@ mcp_servers:
     url: http://127.0.0.1:<port>/mcp
     headers:
       Authorization: Bearer ${MCP_THALAMUS_API_KEY}
-    timeout: 300
-    connect_timeout: 30
-    enabled: true
 ```
 
 Other client: URL `http://127.0.0.1:<port>/mcp` (streamable HTTP) and the header `Authorization: Bearer <token>`.
@@ -74,8 +85,8 @@ printf 'Token: '; read -rs THALAMUS_TOKEN; echo
 claude mcp add-json thalamus "{\"type\":\"http\",\"url\":\"http://127.0.0.1:8000/mcp\",\"headers\":{\"Authorization\":\"Bearer $THALAMUS_TOKEN\"},\"timeout\":600000}"
 ```
 
-Hermes takes the block above with the address it reaches Thalamus under; its timeout of 300 s covers explore's
-worst case of 150 s.
+Hermes takes the command above with the address it reaches Thalamus under; its default timeout of 300 s covers
+explore's worst case of 150 s.
 
 Clients name the tools after the server: `mcp__thalamus__facts_wiki_search` (`[server] name`, default `thalamus`).
 
@@ -91,8 +102,8 @@ source's `<name>_ask` about 40 s. How each client copes:
   Thalamus; the model fetches the result with `fetch_result(job=…)`, or you ask later for "result k7m2qx".
   `fetch_result()` without a code lists the token's jobs. Only a token with `wait` sees `fetch_result`, and only its
   own jobs.
-- **Claude Code** and **Hermes** need no `wait`: their snippets set a long per-server timeout (the Windows command
-  sets none, so a long call may end early there).
+- **Claude Code** and **Hermes** need no `wait`: Claude Code's snippet sets a long per-server timeout (the Windows
+  command sets none, so a long call may end early there), and Hermes waits 300 s by default.
 
 Job limits in `[server]` (defaults): `job_ttl = "1h"` (a finished result stays fetchable this long),
 `max_running_jobs = 3` (calls running at once per token with `wait`, including those still inside `wait`; further

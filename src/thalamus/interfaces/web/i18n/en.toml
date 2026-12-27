@@ -345,7 +345,7 @@ no_users = "There is no user yet: add one on the page Users & groups."
 [tokens.new.help]
 claude_code = "Makes a token for Claude Code and shows it once, with the command that connects Claude Code."
 claude_desktop = "Makes a token for Claude Desktop and shows it once, with the block for its configuration file. Claude Desktop gives up on a call after 60 seconds: by default a slower call returns a job ticket after 40 seconds."
-hermes = "Makes a token for Hermes Agent and shows it once, with the block for its config.yaml and the line for its .env."
+hermes = "Makes a token for Hermes Agent and shows it once, with the command that connects Hermes, in its app or in the terminal."
 other = "Makes a token for another client and shows it once, with the address and header it connects with."
 
 # The answer to the form: the token, shown only now, and the snippets.
@@ -359,8 +359,6 @@ command = "Command"
 powershell = "Command (PowerShell)"
 desktop = "Block for claude_desktop_config.json"
 other = "Address and header"
-hermes_config = "Block for ~/.hermes/config.yaml"
-hermes_env = "Line for ~/.hermes/.env"
 
 # The notes below a snippet.
 [tokens.notes]
@@ -372,10 +370,9 @@ desktop_path_other = "Add the block to ~/.config/Claude/claude_desktop_config.js
 desktop_quit = "Quit Claude Desktop first, then edit the file: Claude Desktop writes it anew when it quits."
 desktop_node = "Needs Node.js: npx fetches mcp-remote, which connects Claude Desktop to Thalamus."
 other = "The client speaks MCP over HTTP (streamable HTTP) and sends the header with every request."
-hermes_config = "Add it to ~/.hermes/config.yaml (into its mcp_servers if it has one already)."
-hermes_reload = "In a running Hermes session /reload-mcp loads the servers anew."
-hermes_container = "If Hermes runs in a container, use the address under which the container reaches Thalamus instead of 127.0.0.1."
-hermes_env = "Add it to ~/.hermes/.env: Hermes puts the token from there into the header."
+hermes_app = "In Hermes Desktop or Hermes in the browser: under Capabilities → Connectors choose “Add your own” (or under Connections “Add MCP server”), paste the command into the top field, set Auth to “Bearer token”, enter the token from above and save."
+hermes_terminal = "In the terminal: run the command on the computer Hermes runs on, and enter the token from above when Hermes asks for it."
+hermes_address = "Hermes itself calls the address, not your browser: if Hermes runs on another computer or in a container, use the address under which it reaches Thalamus from there instead of 127.0.0.1."
 other_computer = "Thalamus listens on every address ([server] host = \"0.0.0.0\"): on another computer or in a container, put this computer's address (e.g. its IP in the LAN) in place of 127.0.0.1. public_host under Sources → Search & server → Server puts it into the snippets."
 
 # Why a token was not made; none repeats a value.

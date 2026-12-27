@@ -345,7 +345,7 @@ no_users = "Es gibt noch keinen Nutzer: Lege einen auf der Seite Nutzer & Gruppe
 [tokens.new.help]
 claude_code = "Erzeugt ein Token für Claude Code und zeigt es einmal, mit dem Befehl, der Claude Code anbindet."
 claude_desktop = "Erzeugt ein Token für Claude Desktop und zeigt es einmal, mit dem Block für dessen Konfigurationsdatei. Claude Desktop bricht einen Aufruf nach 60 Sekunden ab: Als Vorgabe gibt ein langsamerer Aufruf nach 40 Sekunden ein Job-Ticket zurück."
-hermes = "Erzeugt ein Token für Hermes Agent und zeigt es einmal, mit dem Block für dessen config.yaml und der Zeile für dessen .env."
+hermes = "Erzeugt ein Token für Hermes Agent und zeigt es einmal, mit dem Befehl, der Hermes anbindet, in dessen App oder im Terminal."
 other = "Erzeugt ein Token für einen anderen Client und zeigt es einmal, mit der Adresse und dem Header, mit denen er sich verbindet."
 
 # Die Antwort auf das Formular: das Token, nur jetzt gezeigt, und die Schnipsel.
@@ -359,8 +359,6 @@ command = "Befehl"
 powershell = "Befehl (PowerShell)"
 desktop = "Block für claude_desktop_config.json"
 other = "Adresse und Header"
-hermes_config = "Block für ~/.hermes/config.yaml"
-hermes_env = "Zeile für ~/.hermes/.env"
 
 # Die Hinweise unter einem Schnipsel.
 [tokens.notes]
@@ -372,10 +370,9 @@ desktop_path_other = "Den Block in ~/.config/Claude/claude_desktop_config.json e
 desktop_quit = "Claude Desktop erst beenden, dann die Datei bearbeiten: Claude Desktop schreibt sie beim Beenden neu."
 desktop_node = "Braucht Node.js: npx holt mcp-remote, das Claude Desktop mit Thalamus verbindet."
 other = "Der Client spricht MCP über HTTP (Streamable HTTP) und sendet den Header mit jeder Anfrage."
-hermes_config = "In ~/.hermes/config.yaml einfügen (unter mcp_servers, falls es das schon gibt)."
-hermes_reload = "In einer laufenden Hermes-Sitzung lädt /reload-mcp die Server neu."
-hermes_container = "Läuft Hermes in einem Container, steht statt 127.0.0.1 die Adresse, unter der der Container Thalamus erreicht."
-hermes_env = "In ~/.hermes/.env einfügen: Hermes setzt das Token von dort in den Header ein."
+hermes_app = "In Hermes Desktop oder Hermes im Browser: unter Fähigkeiten → Konnektoren „Eigenen hinzufügen“ wählen (oder unter Verbindungen „MCP-Server hinzufügen“), den Befehl in das oberste Feld einfügen, bei Authentifizierung „Bearer-Token“ wählen, das Token von oben eintragen und speichern."
+hermes_terminal = "Im Terminal: den Befehl auf dem Rechner ausführen, auf dem Hermes läuft, und das Token von oben eingeben, wenn Hermes danach fragt."
+hermes_address = "Hermes selbst ruft die Adresse auf, nicht dein Browser: Läuft Hermes auf einem anderen Rechner oder in einem Container, steht statt 127.0.0.1 die Adresse, unter der es Thalamus von dort erreicht."
 other_computer = "Thalamus lauscht auf allen Adressen ([server] host = \"0.0.0.0\"): auf einem anderen Rechner oder in einem Container steht statt 127.0.0.1 die Adresse dieses Rechners (z. B. seine IP im LAN). Unter Quellen → Suche & Server → Server setzt public_host sie in die Snippets ein."
 
 # Warum ein Token nicht erzeugt wurde; keine Meldung wiederholt einen Wert.
