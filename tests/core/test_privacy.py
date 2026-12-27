@@ -9,8 +9,8 @@ LEVELS = {"debug", "info", "warning", "error", "exception", "critical"}
 
 # Log calls the scan below reports although their text is Thalamus' own: (file below src/thalamus, piece of the call).
 ALLOWED = [
-    # A ConfigError names the problem of the admin's own file, never a value from it (test_stand: "bogus" stays out).
-    ("core/stand.py", "config %s: %s; keeping the last good state"),
+    # A ConfigError names the problem of the admin's own file, never a value from it (test_live: "bogus" stays out).
+    ("core/live.py", "config %s: %s; keeping the last good state"),
     ("experimental/systemone_proxy/__init__.py", "%s ignored: %s"),  # the same: a ConfigError of its section
     # A GitError's message is generic by design ("git fetch failed (exit 128)"); git's stderr goes through detail().
     ("sources/wiki/repo.py", "wiki sync failed: %s"),

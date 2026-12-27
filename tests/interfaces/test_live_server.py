@@ -11,16 +11,16 @@ from fastmcp.utilities.tests import asgi_client, asgi_server
 
 from fake_tei import FakeTei, count_matches
 from fakes import HitSource, WhoAmISource
-from thalamus.core import stand as stand_module
+from thalamus.core import live as live_module
 from thalamus.core.access import Principal, Rights, TomlClients, hash_token
 from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Item, Notice, Trust
+from thalamus.core.live import Live, rights_warnings
 from thalamus.core.observability import CallLog
 from thalamus.core.search_all import SearchAll, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
-from thalamus.core.stand import Live, rights_warnings
 from thalamus.interfaces.mcp.server import build_server
 
 WAIT = 0.1  # `wait` of the client desktop: a held call gets a ticket
@@ -220,7 +220,7 @@ async def test_job_survives_swap(config, running, built):
 
 async def test_cancelled_direct_call_ends_only_its_request(config, running, built, monkeypatch):
     """At the drain deadline the guard cancels the task running the handler: the call fails, the session goes on."""
-    monkeypatch.setattr(stand_module, "_deadline", lambda source: 0.1)
+    monkeypatch.setattr(live_module, "_deadline", lambda source: 0.1)
     live, mcp = await running(config({"alpha": "Alpha.", "beta": "Beta."}))
     old = built.last("alpha")
     async with asgi_client(mcp, auth="tok-laptop") as client:
@@ -238,7 +238,7 @@ async def test_cancelled_direct_call_ends_only_its_request(config, running, buil
 
 
 async def test_job_cancelled_by_its_guard_says_so_on_fetch(config, running, built, monkeypatch):
-    monkeypatch.setattr(stand_module, "_deadline", lambda source: 0.1)
+    monkeypatch.setattr(live_module, "_deadline", lambda source: 0.1)
     live, mcp = await running(config({"alpha": "Alpha."}))
     old = built.last("alpha")
     async with asgi_client(mcp, auth="tok-desktop") as client:

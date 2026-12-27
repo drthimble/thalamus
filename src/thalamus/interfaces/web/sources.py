@@ -19,9 +19,9 @@ from typing import Any, Literal
 from thalamus.core.config import ENV_NAME, AppConfig, source_kind
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY, WikiConnection
 from thalamus.core.envelope import Trust
+from thalamus.core.live import Live, Stand
 from thalamus.core.resolve import SourceSpec
 from thalamus.core.source import SourceStatus, source_status
-from thalamus.core.stand import Live, Stand
 from thalamus.forges import FORGES
 from thalamus.interfaces.web.fields import flatten
 

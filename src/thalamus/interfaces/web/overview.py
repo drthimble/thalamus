@@ -26,9 +26,9 @@ from starlette.routing import Route
 
 from thalamus.app.instance import LOG_NAME
 from thalamus.core.config import ServerConfig
+from thalamus.core.live import rights_warnings
 from thalamus.core.privacy import exc_info
 from thalamus.core.source import source_status
-from thalamus.core.stand import rights_warnings
 from thalamus.core.userdb import UserDb
 from thalamus.interfaces.web import spine
 from thalamus.interfaces.web.log import read_logs, tiles

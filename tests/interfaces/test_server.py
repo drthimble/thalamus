@@ -11,12 +11,12 @@ from fakes import SERVED, FakeSource, HitSource, WhoAmISource, clients, serve
 from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Envelope, Item, Trust
+from thalamus.core.live import Live
 from thalamus.core.observability import CallLog
 from thalamus.core.routing import WIKI_PAGES
 from thalamus.core.search_all import SearchAll, SearchAllConfig
 from thalamus.core.semantic import SemanticConfig, TeiClient
 from thalamus.core.source import SourceError
-from thalamus.core.stand import Live
 from thalamus.interfaces.mcp.server import (
     MAX_LOGGED_CHARS,
     _shorten,
@@ -346,7 +346,7 @@ async def test_a_failed_stop_is_logged_and_the_other_sources_still_stop(log_path
     async with server([bad, good], log_path, log_queries=on) as mcp, asgi_client(mcp, auth="tok-hermes") as client:
         await client.list_tools()
     assert good.stopped  # the shutdown went on after alpha's stop failed, and did not raise
-    [record] = [r for r in caplog.records if r.name == "thalamus.core.stand"]
+    [record] = [r for r in caplog.records if r.name == "thalamus.core.live"]
     assert (record.levelname, record.getMessage()) == ("WARNING", "stopping source alpha failed: RuntimeError")
     assert (str(record.exc_info[1]) if record.exc_info else None) == ("cannot stop" if on else None)
 

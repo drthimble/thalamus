@@ -40,9 +40,9 @@ from thalamus.core.config import ConfigError, source_kind, valid_name
 from thalamus.core.config_edit import ConfigEditor, probe_config, remove_table, set_table, write_secret
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
 from thalamus.core.envelope import Trust
+from thalamus.core.live import Stand
 from thalamus.core.registry import source_models
 from thalamus.core.resolve import SourceSpec, resolve
-from thalamus.core.stand import Stand
 from thalamus.forges import FORGES
 from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated

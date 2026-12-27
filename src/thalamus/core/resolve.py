@@ -61,7 +61,7 @@ class SourceSpec:
     section: dict[str, Any]  # the effective flat settings, input of the builder; `enabled` is gone
     origin: Path | None  # the included file the source derives from; None = the own file
     # Over kind and section: a source whose fingerprint is unchanged needs no rebuild. A token file's content is
-    # not in it: core/stand.py compares the file's stamp.
+    # not in it: core/live.py compares the file's stamp.
     fingerprint: str
 
 

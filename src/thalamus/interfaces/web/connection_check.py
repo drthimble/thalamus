@@ -22,8 +22,8 @@ import httpx2
 
 from thalamus.core.config import ConfigError, optional_secret
 from thalamus.core.connections import CONNECTION_KINDS, clone_url, forge_urls, hindsight_mcp_url
+from thalamus.core.live import Stand
 from thalamus.core.source import SmokeResult, describe, elapsed_ms, smoke_lines
-from thalamus.core.stand import Stand
 from thalamus.forges import FORGES
 from thalamus.sources.hindsight.upstream import HindsightUpstream
 from thalamus.sources.lightrag.upstream import LightRagUpstream

@@ -16,8 +16,8 @@ import pytest
 from fakes import FakeSource
 from thalamus.app.instance import open_instance
 from thalamus.core.config import ServerConfig
+from thalamus.core.live import Live
 from thalamus.core.observability import CallLog
-from thalamus.core.stand import Live
 from thalamus.core.userdb import DbAccess, UserDb
 from thalamus.interfaces.mcp.server import build_server
 from thalamus.interfaces.web import create_app, render

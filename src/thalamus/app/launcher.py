@@ -400,8 +400,8 @@ async def run_app(
     server stopped before it served. OSError: the call log has no place or app.json cannot be written."""
     import uvicorn
 
+    from thalamus.core.live import Live
     from thalamus.core.observability import CallLog
-    from thalamus.core.stand import Live
     from thalamus.core.userdb import DbAccess, UserDb
     from thalamus.interfaces.mcp.server import build_server
     from thalamus.interfaces.web import create_app

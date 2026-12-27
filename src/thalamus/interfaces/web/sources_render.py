@@ -23,7 +23,7 @@ from thalamus.app.launcher import APP_HOSTS
 from thalamus.core import lan
 from thalamus.core.config import ServerConfig
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
-from thalamus.core.stand import rights_warnings
+from thalamus.core.live import rights_warnings
 from thalamus.interfaces.web.forms import Form
 from thalamus.interfaces.web.language import current_language
 from thalamus.interfaces.web.render import core_text, render

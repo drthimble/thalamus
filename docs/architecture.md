@@ -53,7 +53,7 @@ agents read: it heads every tool description of the source and is its line in th
 
 ## The live state
 
-The loaded config with its built and started sources is the **live state** (`core/stand.py`). It never changes in
+The loaded config with its built and started sources is the **live state** (`core/live.py`). It never changes in
 place: a change makes a new one.
 
 Every 2 s Thalamus compares the modification time, size, inode and change time of its own file, of every included
@@ -112,7 +112,7 @@ running jobs and forgets results. Which client needs `wait`, and the limits: [cl
 | Folder | What |
 |---|---|
 | `src/thalamus/cli.py` | the command `thalamus` and its subcommands |
-| `src/thalamus/core/` | config (`config.py`, `connections.py`, `include.py`, `resolve.py`), the live state (`stand.py`, `guard.py`), rights and tokens (`access.py`, `userdb.py`), the result envelope, the call log, drift checks, `memory_search_all` |
+| `src/thalamus/core/` | config (`config.py`, `connections.py`, `include.py`, `resolve.py`), the live state (`live.py`, `guard.py`), rights and tokens (`access.py`, `userdb.py`), the result envelope, the call log, drift checks, `memory_search_all` |
 | `src/thalamus/sources/<kind>/` | one folder per kind: `wiki`, `hindsight`, `lightrag`, each with a README |
 | `src/thalamus/interfaces/mcp/` | the MCP side (FastMCP): tools, rights and instructions per request, time limits, jobs |
 | `src/thalamus/interfaces/web/` | the pages of `thalamus app` (Starlette, Jinja, htmx), with the catalogs `i18n/en.toml` and `i18n/de.toml` |

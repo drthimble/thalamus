@@ -24,10 +24,10 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from thalamus.core.config import AppConfig, ConfigError
+from thalamus.core.live import Live
 from thalamus.core.privacy import begin_check, end_check, in_check
 from thalamus.core.semantic import TeiClient, semantic_client
 from thalamus.core.source import SmokeResult, describe, elapsed_ms, smoke_lines
-from thalamus.core.stand import Live
 from thalamus.interfaces.web.connection_check import find_connection, run_connection
 from thalamus.interfaces.web.language import local_target
 from thalamus.interfaces.web.render import render

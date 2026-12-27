@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from starlette.requests import Request
 
 from thalamus.app.instance import Instance
-from thalamus.core.stand import Live
+from thalamus.core.live import Live
 from thalamus.core.userdb import UserDb
 
 if TYPE_CHECKING:

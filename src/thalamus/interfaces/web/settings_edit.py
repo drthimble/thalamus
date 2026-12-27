@@ -30,9 +30,9 @@ from starlette.routing import Route
 from thalamus.app.launcher import APP_HOSTS
 from thalamus.core.config import ServerConfig
 from thalamus.core.config_edit import remove_table, set_table
+from thalamus.core.live import Stand
 from thalamus.core.search_all import SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
-from thalamus.core.stand import Stand
 from thalamus.interfaces.web.fields import REQUIRED, FormField, read_form, section_fields
 from thalamus.interfaces.web.forms import Form, Refusal, Refused
 from thalamus.interfaces.web.language import current_language

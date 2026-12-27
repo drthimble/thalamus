@@ -15,11 +15,11 @@ from thalamus.core import privacy
 from thalamus.core.access import TomlClients, new_token
 from thalamus.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
 from thalamus.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
+from thalamus.core.live import Live
 from thalamus.core.observability import CallLog
 from thalamus.core.registry import SourceBuilder, build_sources
 from thalamus.core.resolve import read_includes, resolve
 from thalamus.core.source import SmokeResult, Source, describe, smoke_lines, smoke_status
-from thalamus.core.stand import Live
 
 log = logging.getLogger(__name__)
 
