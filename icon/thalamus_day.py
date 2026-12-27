@@ -8,7 +8,7 @@ Mint (default) or violet (405 nm), like the night logo, but more saturated so th
 white.
 
 Sister icons, drawn by the same rules: Spine (spine/icon/spine_day.py), Dr.Thimble
-(drthimble/icon/drthimble_day.py) and Colliculus (drthimble/icon/colliculus/colliculus_day.py).
+(drthimble/icon/drthimble_day.py) and Colliculus (colliculus/icon/colliculus_day.py).
 
     python3 icon/thalamus_day.py                                    # the app's copy (mint)
     python3 icon/thalamus_day.py thalamus-day-violet.svg violet     # the violet one
