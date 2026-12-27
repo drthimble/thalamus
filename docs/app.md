@@ -59,7 +59,7 @@ a client on Access.
   address there together with its token. The card **Companion apps** shows only while the
   config includes a `spine.toml`, with Spine's row: "**Spine**: collects your chats and writes the wikis and banks".
   The row loads on its own, so the page never waits for Spine: `spine-app --url --config <spine.toml>` (at most 3 s)
-  says whether it runs. **Spine is running.** comes with **Open ↗** (as **Spine** in the sidebar), **Spine is not
+  says whether it runs. **Spine is running.** comes with **Open ↗** (as **Spine ↗** in the sidebar), **Spine is not
   running or does not answer.** with **Start**, which starts Spine as `spine-app --config <spine.toml> --no-browser`,
   detached, its output appended to `logs/spine.log`, and waits until it answers (up to 20 s); meanwhile the row says
   **Spine is starting …** and updates itself every second. A start that fails says so with the last lines it wrote

@@ -62,7 +62,7 @@ async def test_nav_shows_spine_only_with_spine_include(make_web, login):
     assert '<a href="/spine" target="_blank" rel="noreferrer"' in page
     # Spine's logo (copies of its day icon and night logo) instead of a line icon; alt="", the label names it
     link = re.search(r'<a href="/spine"[^>]*>(.*?)</a>', page, re.DOTALL).group(1)
-    assert link == f'{LOGO}<span class="label">Spine</span>'
+    assert link == f'{LOGO}<span class="label">Spine ↗</span>'
 
     state, client = await make_web()
     await login(client, state)
@@ -74,7 +74,7 @@ async def test_nav_names_spine_in_its_title_when_folded(make_web, login, post):
     await login(client, state)
     await post(client, "/sidebar", {"folded": "1", "next": "/sources"})
     page = (await client.get("/sources")).text
-    assert f'<a href="/spine" target="_blank" rel="noreferrer" title="Spine">{LOGO}' in page
+    assert f'<a href="/spine" target="_blank" rel="noreferrer" title="Spine ↗">{LOGO}' in page
 
 
 @fake_program

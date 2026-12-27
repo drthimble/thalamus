@@ -20,7 +20,7 @@ sources = "Sources"
 tokens = "Access"
 users = "Users & groups"
 log = "Log"
-spine = "Spine"
+spine = "Spine ↗"
 
 # The building blocks every page shares (_ui.html).
 [ui]
