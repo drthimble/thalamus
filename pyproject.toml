@@ -50,6 +50,7 @@ Changelog = "https://github.com/drthimble/thalamus/blob/main/CHANGELOG.md"
 
 [project.scripts]
 thalamus = "thalamus.cli:main"
+drthimble-thalamus = "thalamus.cli:main"  # the package's name, so that uvx drthimble-thalamus works
 
 [dependency-groups]
 dev = [

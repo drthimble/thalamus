@@ -4,6 +4,14 @@ What changed in each release of Thalamus. A release counts major.feature.bugfix 
 apart from Spine's (see [Versions](https://github.com/drthimble/drthimble/blob/main/docs/versions.md)
 in Dr.Thimble's docs); each entry says which Spine it works with.
 
+## Unreleased
+
+- `uvx drthimble-thalamus` works: the package has a second command with its own name, beside
+  `thalamus`.
+- The first start of the app creates its key only once it holds the instance's lock: of two first
+  starts at once, only one makes a key.
+- `docs/installation.md` is called `docs/install.md`.
+
 ## 2.1.0 (2026-12-23)
 
 Works with Spine 2.1.x: wiki format `base = 2`.

@@ -90,3 +90,34 @@ jobs:
         run: >
           gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --verify-tag
           --title "Thalamus ${TAG#v}" --notes-file notes.md --prerelease="$PRERELEASE"
+
+  # The entry in the official MCP registry: server.json with the release's version. The registry
+  # takes GitHub's identity token as proof of the namespace and finds "mcp-name" in the README on PyPI.
+  registry:
+    needs: pypi
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write  # the login, no token anywhere
+    env:
+      PUBLISHER: v1.8.28
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6  # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          archive=mcp-publisher_linux_amd64.tar.gz
+          url="https://github.com/modelcontextprotocol/registry/releases/download/$PUBLISHER/$archive"
+          curl -fsSL -o "$archive" "$url"
+          curl -fsSL -o "$archive.sigstore.json" "$url.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/$PUBLISHER" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com "$archive"
+          tar xzf "$archive" mcp-publisher
+      - name: The release's version in server.json
+        run: |
+          jq --arg v "${TAG#v}" '.version = $v | .packages[].version = $v' server.json > server.new
+          mv server.new server.json
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish --skip-existing
