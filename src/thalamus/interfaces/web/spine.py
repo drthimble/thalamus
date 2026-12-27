@@ -1,6 +1,6 @@
-"""The sidebar's item "Spine" (GET /spine), the counterpart of Spine's "Thalamus" (spine_app/thalamus.py and GET
-/thalamus in Spine): shown only while the config includes a spine.toml; a click asks the running Spine
-app for its start URL and sends the browser there.
+"""The sidebar's item "Spine" (GET /spine), the counterpart of Spine's "Thalamus" (spine_app/companions.py and its
+route of a companion app in Spine): shown only while the config includes a spine.toml; a click asks the running
+Spine app for its start URL and sends the browser there.
 
 The contract is the call of Spine's CLI: `spine-app --url --config <spine.toml>` prints the start URL of the running
 app with exit 0, exits 1 without output when none runs, and creates no files. The overview's card "Companion apps"
@@ -10,7 +10,7 @@ session or process group of its own, its output appended to logs/spine.log of Th
 Thalamus never ends Spine, and never stops it: Spine is the base the wikis and banks come from (plan 21).
 Thalamus never reads Spine's secret.
 The start URL carries Spine's key: it goes only into the redirect's location, never into a log or a page."""
-# Counterpart: Spine's spine_app/thalamus.py.
+# Counterpart: Spine's spine_app/companions.py.
 # The same pattern, adapted to each side: a change to what both share goes to both.
 
 from __future__ import annotations
@@ -145,11 +145,11 @@ def tail(log_path: Path, offset: int) -> str:
 
 
 def _spawn_detached(argv: list[str], log: BinaryIO) -> subprocess.Popen:
-    """Start `argv` as a child that outlives Thalamus, its output into `log`: a session of its own (POSIX), or a process
-    group of its own with a console that has no window (Windows), as Spine starts Thalamus (spine_app/thalamus.py): not
-    DETACHED_PROCESS, since spine-app.exe is uv's console launcher, whose python child would get a console window of
-    its own, whose closing ends Spine. On Windows it also breaks away from Thalamus' job; a job that allows no breakaway
-    refuses that, and Spine starts within the job, which the log warns about."""
+    """Start `argv` as a child that outlives Thalamus, its output into `log`: a session of its own (POSIX), or a
+    process group of its own with a console that has no window (Windows), as Spine starts Thalamus
+    (spine_app/companions.py): not DETACHED_PROCESS, since spine-app.exe is uv's console launcher, whose python child
+    would get a console window of its own, whose closing ends Spine. On Windows it also breaks away from Thalamus'
+    job; a job that allows no breakaway refuses that, and Spine starts within the job, which the log warns about."""
     kwargs: dict = {"stdin": subprocess.DEVNULL, "stdout": log, "stderr": subprocess.STDOUT}
     if sys.platform != "win32":
         return subprocess.Popen(argv, start_new_session=True, **kwargs)
