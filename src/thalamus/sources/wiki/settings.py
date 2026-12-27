@@ -13,7 +13,7 @@ KEYS = {"maintainer", "accepts", "pages", "agents"}
 ACCEPTS = {"chats", "facts"}
 
 
-class SettingsError(ValueError):
+class WikiSettingsError(ValueError):
     """The settings file is missing or invalid; the message starts with `_meta/wiki.toml:`."""
 
     def __init__(self, reason: str):
@@ -44,34 +44,34 @@ def _name_problem(name: object) -> str | None:
 
 
 def read_settings(root: Path) -> WikiSettings:
-    """The settings of the wiki below root; SettingsError if there are none or they are invalid."""
+    """The settings of the wiki below root; WikiSettingsError if there are none or they are invalid."""
     file = root / SETTINGS_FILE
     if file.parent.is_symlink() or file.is_symlink():
-        raise SettingsError("is a symlink")
+        raise WikiSettingsError("is a symlink")
     if not file.is_file():
-        raise SettingsError("missing; every wiki needs one with a maintainer")
+        raise WikiSettingsError("missing; every wiki needs one with a maintainer")
     try:
         data = tomllib.loads(file.read_bytes().decode("utf-8"))
     except OSError:
-        raise SettingsError("cannot be read") from None
+        raise WikiSettingsError("cannot be read") from None
     except UnicodeDecodeError:
-        raise SettingsError("is not UTF-8") from None
+        raise WikiSettingsError("is not UTF-8") from None
     except tomllib.TOMLDecodeError as exc:
-        raise SettingsError(f"is not valid TOML ({exc})") from None
+        raise WikiSettingsError(f"is not valid TOML ({exc})") from None
     unknown = sorted(set(data) - KEYS)
     if unknown:
-        raise SettingsError(f"unknown key {', '.join(unknown)}; valid: {', '.join(sorted(KEYS))}")
+        raise WikiSettingsError(f"unknown key {', '.join(unknown)}; valid: {', '.join(sorted(KEYS))}")
     if "maintainer" not in data:
-        raise SettingsError("maintainer is missing")
+        raise WikiSettingsError("maintainer is missing")
     problem = _name_problem(data["maintainer"])
     if problem:
-        raise SettingsError(problem)
+        raise WikiSettingsError(problem)
     accepts = data.get("accepts", ["chats"])
     if not isinstance(accepts, list) or not all(isinstance(a, str) and a in ACCEPTS for a in accepts):
-        raise SettingsError("accepts must be a list of 'chats' and 'facts'")
+        raise WikiSettingsError("accepts must be a list of 'chats' and 'facts'")
     for key, default in (("pages", True), ("agents", False)):
         if not isinstance(data.get(key, default), bool):
-            raise SettingsError(f"{key} must be true or false")
+            raise WikiSettingsError(f"{key} must be true or false")
     return WikiSettings(data.get("pages", True), data.get("agents", False))
 
 
@@ -79,6 +79,6 @@ def why_not(root: Path) -> str | None:
     """Why agents may not write in the wiki below root, else None."""
     try:
         settings = read_settings(root)
-    except SettingsError as exc:
+    except WikiSettingsError as exc:
         return str(exc)
     return None if settings.agents else f"{SETTINGS_FILE}: agents is not true"

@@ -43,8 +43,8 @@ from thalamus.app.instance import (
     try_lock,
 )
 from thalamus.core.config import ConfigError, load_config
+from thalamus.core.config_edit import add_include
 from thalamus.core.registry import SourceBuilder
-from thalamus.core.toml_edit import add_include
 
 HOST = "127.0.0.1"  # where the app is asked (health, quit, its URL) and where its pages answer
 # `[server] host` values the app may listen on: loopback only, or every address, so that clients on other computers
@@ -404,8 +404,8 @@ async def run_app(
     from thalamus.core.stand import Live
     from thalamus.core.userdb import DbAccess, UserDb
     from thalamus.interfaces.mcp.server import build_server
-    from thalamus.interfaces.web import build_app
-    from thalamus.interfaces.web.state import WebState
+    from thalamus.interfaces.web import create_app
+    from thalamus.interfaces.web.state import AppState
 
     address, port = sock.getsockname()[:2]
     db = UserDb(instance.db_path)
@@ -430,7 +430,7 @@ async def run_app(
             def shutdown() -> None:  # POST /quit, once its page has gone out
                 server.should_exit = True
 
-            state = WebState(
+            state = AppState(
                 instance=instance,
                 secret=secret,
                 token=secrets.token_urlsafe(32),
@@ -443,7 +443,7 @@ async def run_app(
             )
             # No access log: the start URL carries the secret. No websockets: the app has no route for them.
             config = uvicorn.Config(
-                build_app(state, mcp_app),
+                create_app(state, mcp_app),
                 log_config=None,
                 lifespan="on",
                 access_log=False,

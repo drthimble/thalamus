@@ -31,7 +31,7 @@ from starlette.routing import Route
 
 from thalamus.core.config import AppConfig
 from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 
 SPINE_TOML = "spine.toml"
 URL_TIMEOUT = 3.0  # seconds `spine-app --url` may take
@@ -167,7 +167,7 @@ def _no_window() -> dict:
 async def page(request: Request) -> Response:
     """The running Spine app's start URL, asked once (at most URL_TIMEOUT, in a thread: the loop serves /mcp); a page
     saying Spine is not installed or not running otherwise; 404 without an included spine.toml."""
-    config = spine_config(web_state(request).live.current.config)
+    config = spine_config(app_state(request).live.current.config)
     if config is None:
         raise HTTPException(404)
     exe = find_spine_app()

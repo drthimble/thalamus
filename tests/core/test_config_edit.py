@@ -6,7 +6,7 @@ import pytest
 import tomlkit
 
 from thalamus.core.config import ConfigError, load_config
-from thalamus.core.toml_edit import ConfigEditor, add_include, probe_config, remove_table, set_table, write_secret
+from thalamus.core.config_edit import ConfigEditor, add_include, probe_config, remove_table, set_table, write_secret
 
 HINDSIGHT = '[hindsight.mini]\nurl = "http://h:1"\n'
 

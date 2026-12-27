@@ -34,9 +34,9 @@ from thalamus.interfaces.web import spine
 from thalamus.interfaces.web.log import read_logs, tiles
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.sources_render import needs_restart
-from thalamus.interfaces.web.state import WebState, web_state
+from thalamus.interfaces.web.state import AppState, app_state
 
-logger = logging.getLogger(__name__)
+log = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -51,7 +51,7 @@ class Server:
     queries: bool
 
 
-def server_card(state: WebState, server: ServerConfig) -> Server:
+def server_card(state: AppState, server: ServerConfig) -> Server:
     """The card Server of the app on `state` with the file's `server`."""
     return Server(
         listen=f"{state.address}:{state.port}",
@@ -76,7 +76,7 @@ def access(db: UserDb) -> Access:
 
 
 async def page(request: Request) -> Response:
-    state = web_state(request)
+    state = app_state(request)
     live = state.live
     stand = live.current  # one state for the whole page
     now = datetime.now().astimezone()
@@ -102,7 +102,7 @@ async def page(request: Request) -> Response:
 
 def _spine_config(request: Request):
     """The included spine.toml of the live config; 404 without one (no card)."""
-    config = spine.spine_config(web_state(request).live.current.config)
+    config = spine.spine_config(app_state(request).live.current.config)
     if config is None:
         raise HTTPException(404)
     return config
@@ -112,7 +112,7 @@ async def companions(request: Request) -> Response:
     """The card's row of Spine (_companions.html), in one of its states (`row`): not_installed, starting, running,
     failed (`reason`: what the last start wrote, "" for nothing) or not_running."""
     config = _spine_config(request)
-    task = web_state(request).spine_start
+    task = app_state(request).spine_start
     exe = spine.find_spine_app()
     reason = None
     if exe is None:
@@ -132,7 +132,7 @@ async def start_spine(request: Request) -> Response:
     """"Start": spine.start in a thread unless a start runs already (a double click, a second tab), then back to the
     overview, whose row says "starting" until it has ended. Without spine-app nothing starts; the row says why."""
     config = _spine_config(request)
-    state = web_state(request)
+    state = app_state(request)
     exe = spine.find_spine_app()
     if exe is not None and (state.spine_start is None or state.spine_start.done()):
         loop = asyncio.get_running_loop()
@@ -151,7 +151,7 @@ def _run_start(loop: asyncio.AbstractEventLoop, done: asyncio.Future, exe: Path,
     try:
         result = spine.start(exe, config, log_path)
     except Exception as exc:
-        logger.error("cannot start Spine: %s", type(exc).__name__, exc_info=exc_info(exc))
+        log.error("cannot start Spine: %s", type(exc).__name__, exc_info=exc_info(exc))
         result = f"{type(exc).__name__}: {exc}"
     try:
         loop.call_soon_threadsafe(_settle, done, result)

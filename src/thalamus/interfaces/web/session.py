@@ -12,7 +12,7 @@ from starlette.routing import Route
 from thalamus.app.instance import HEALTH_NONCE, health_proof
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.security import cookie_name, matches
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 
 COOKIE_MAX_AGE = 31_536_000  # a year: it outlives a restart of the browser, not of the app
 HOME = "/overview"  # where the start and / lead
@@ -20,7 +20,7 @@ HOME = "/overview"  # where the start and / lead
 
 async def start(request: Request) -> Response:
     # The cookie gets the value of this start of the app (the state's token) when the key is the app's secret.
-    state = web_state(request)
+    state = app_state(request)
     if not matches(request.query_params.get("key"), state.secret):
         return render(request, "forbidden.html", status=403, reason="key")
     # 303 to the first page: the address bar no longer shows the key.
@@ -39,7 +39,7 @@ async def start(request: Request) -> Response:
 async def health(request: Request) -> JSONResponse:
     # The launcher's challenge: with a nonce the answer carries the proof of the secret (never the secret itself),
     # so the launcher hands the start URL only to this app.
-    state = web_state(request)
+    state = app_state(request)
     answer = {"app": "thalamus", "instance": state.instance.instance_id}
     nonce = request.query_params.get("nonce", "")
     if HEALTH_NONCE.fullmatch(nonce):
@@ -49,7 +49,7 @@ async def health(request: Request) -> JSONResponse:
 
 async def quit_app(request: Request) -> Response:
     response = render(request, "bye.html")
-    response.background = BackgroundTask(web_state(request).shutdown)  # after the page has gone out, not before
+    response.background = BackgroundTask(app_state(request).shutdown)  # after the page has gone out, not before
     return response
 
 

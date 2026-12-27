@@ -29,7 +29,7 @@ from thalamus.core.messages import messages_of
 from thalamus.interfaces.web.i18n import DEFAULT_LANGUAGE, LANGUAGE_NAMES, MissingKey, catalog
 from thalamus.interfaces.web.language import current_language
 from thalamus.interfaces.web.sidebar import is_folded
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 
 log = logging.getLogger(__name__)
 
@@ -147,7 +147,7 @@ def render(
     from thalamus.interfaces.web.spine import spine_config  # spine renders its page with this module: import late
 
     lang = current_language(request)
-    spine_nav = spine_config(web_state(request).live.current.config) is not None
+    spine_nav = spine_config(app_state(request).live.current.config) is not None
     values = {
         "lang": lang,
         "here": _here(request),

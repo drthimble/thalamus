@@ -45,7 +45,7 @@ from thalamus.core.envelope import Trust
 from thalamus.core.userdb import DbError, Group, User, UserDb
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
 from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 from thalamus.interfaces.web.tokens import token_rows
 
 What = Literal["user", "group"]
@@ -305,7 +305,7 @@ def _q(request: Request) -> str:
 
 def _page(request: Request, tab: Tab) -> Response:
     """The tab `tab`: its table, the filter `q` on Users."""
-    state = web_state(request)
+    state = app_state(request)
     db, info = state.db, state.live.current.info
     q = _q(request)
     return render(
@@ -338,7 +338,7 @@ def _back(what: What, q: str) -> str:
 def _entry_page(request: Request, inputs: Inputs, refusal: Refusal | None = None, q: str = "") -> Response:
     """The page of a user or group (or of a new one) with its form; refused, with status 400, the inputs, the message
     and the filter `q` it was sent with."""
-    state = web_state(request)
+    state = app_state(request)
     card = entry_card(state.db, state.live.current.info, inputs)
     refusal = translated(request, refusal)
     if refusal is not None:
@@ -373,12 +373,12 @@ async def new_group(request: Request) -> Response:
 
 
 async def user_page(request: Request) -> Response:
-    inputs = _found(entry_inputs(web_state(request).db, "user", request.path_params["name"]))
+    inputs = _found(entry_inputs(app_state(request).db, "user", request.path_params["name"]))
     return _entry_page(request, inputs, q=_q(request))
 
 
 async def group_page(request: Request) -> Response:
-    inputs = _found(entry_inputs(web_state(request).db, "group", request.path_params["name"]))
+    inputs = _found(entry_inputs(app_state(request).db, "group", request.path_params["name"]))
     return _entry_page(request, inputs, q=_q(request))
 
 
@@ -416,7 +416,7 @@ async def _save(request: Request, inputs: Inputs, exists: Callable[[str], bool],
     """Check the name, then `save` (which may raise Refused or DbError) unless the form "New …" names a taken one;
     303 back to the entry's row on its tab (the filter `q` kept), or the form's page refused. A post for an entry
     that is gone shows a refusal in the form "New …"."""
-    state = web_state(request)
+    state = app_state(request)
     q = (await request.form()).get("q")
     q = q if isinstance(q, str) else ""
     draft = replace(inputs, new=inputs.new or not exists(inputs.name))
@@ -436,7 +436,7 @@ async def _save(request: Request, inputs: Inputs, exists: Callable[[str], bool],
 
 
 async def save_user(request: Request) -> Response:
-    db = web_state(request).db
+    db = app_state(request).db
     inputs = await _inputs(request, "user")
 
     def save() -> None:
@@ -447,7 +447,7 @@ async def save_user(request: Request) -> Response:
 
 
 async def save_group(request: Request) -> Response:
-    db = web_state(request).db
+    db = app_state(request).db
     inputs = await _inputs(request, "group")
 
     def save() -> None:
@@ -458,7 +458,7 @@ async def save_group(request: Request) -> Response:
 
 async def confirm_delete_user(request: Request) -> Response:
     """What deleting the user costs: its tokens by name, which lose access at once."""
-    db = web_state(request).db
+    db = app_state(request).db
     name = _found(entry_inputs(db, "user", request.path_params["name"])).name
     tokens = [row for row in db.tokens() if row.user == name]
     return render(
@@ -468,7 +468,7 @@ async def confirm_delete_user(request: Request) -> Response:
 
 async def confirm_delete_group(request: Request) -> Response:
     """What deleting the group costs: per member what it reads and writes no longer."""
-    state = web_state(request)
+    state = app_state(request)
     name = _found(entry_inputs(state.db, "group", request.path_params["name"])).name
     losses = group_losses(state.db, state.live.current.info, name)
     return render(request, "users_delete.html", nav="users", what="group", name=name, tokens=[], losses=losses, q="")
@@ -476,7 +476,7 @@ async def confirm_delete_group(request: Request) -> Response:
 
 async def delete_user(request: Request) -> Response:
     """The user goes with its tokens: a client that uses one is refused from its next request."""
-    state = web_state(request)
+    state = app_state(request)
     async with state.edit_lock:
         state.db.delete_user(request.path_params["name"])
     return RedirectResponse("/users?deleted=1", status_code=303)
@@ -484,7 +484,7 @@ async def delete_user(request: Request) -> Response:
 
 async def delete_group(request: Request) -> Response:
     """Its users stay, without its rights."""
-    state = web_state(request)
+    state = app_state(request)
     async with state.edit_lock:
         state.db.delete_group(request.path_params["name"])
     return RedirectResponse("/users/groups?deleted=1", status_code=303)

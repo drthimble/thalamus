@@ -32,7 +32,7 @@ from thalamus.core.observability import read_all
 from thalamus.core.source import SourceStatus
 from thalamus.interfaces.web.log_view import Amount, Problem, amount, problems, read_app_log
 from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 
 READ = 500  # entries read from the log; the filters offer their values
 MAX_ROWS = 200  # rows shown of those that match
@@ -174,7 +174,7 @@ def tiles(statuses: list[SourceStatus], switched_at: datetime, logs: Logs) -> Ti
 
 
 async def page(request: Request) -> Response:
-    state = web_state(request)
+    state = app_state(request)
     queries = state.live.current.config.server.log_queries
     now = datetime.now().astimezone()
     logs = await asyncio.to_thread(read_logs, state.call_log, state.instance.logs_dir / LOG_NAME, now, queries)
@@ -194,9 +194,9 @@ async def page(request: Request) -> Response:
 
 async def rows(request: Request) -> Response:
     """The table's rows alone, for htmx's "Refresh"; only with [server] log_queries."""
-    if not web_state(request).live.current.config.server.log_queries:
+    if not app_state(request).live.current.config.server.log_queries:
         raise HTTPException(404)
-    calls, unreadable = await asyncio.to_thread(read_calls, web_state(request).call_log)  # off the loop of /mcp
+    calls, unreadable = await asyncio.to_thread(read_calls, app_state(request).call_log)  # off the loop of /mcp
     view = log_view(calls, dict(request.query_params), unreadable)
     return render(request, "_log_rows.html", view=view, outcomes=OUTCOMES)
 

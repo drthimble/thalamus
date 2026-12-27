@@ -14,7 +14,7 @@ from starlette.routing import Route
 
 from thalamus.app.instance import Instance
 from thalamus.interfaces.web.i18n import LANGUAGES, pick_language
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 
 COOKIE_MAX_AGE = 31_536_000  # a year: the choice outlives restarts of the browser and the app
 
@@ -27,7 +27,7 @@ def language_cookie(instance: Instance) -> str:
 
 def current_language(request: Request) -> str:
     """The language of `request`."""
-    cookie = request.cookies.get(language_cookie(web_state(request).instance))
+    cookie = request.cookies.get(language_cookie(app_state(request).instance))
     return pick_language(cookie, request.headers.get("Accept-Language"))
 
 
@@ -52,7 +52,7 @@ async def switch(request: Request) -> RedirectResponse:
         raise HTTPException(400)
     response = RedirectResponse(local_target(str(form.get("next", "/"))), status_code=303)
     response.set_cookie(
-        language_cookie(web_state(request).instance),
+        language_cookie(app_state(request).instance),
         lang,
         max_age=COOKIE_MAX_AGE,
         path="/",

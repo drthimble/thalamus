@@ -6,7 +6,7 @@ the health check, quitting), `language` (the switcher), `sidebar` (folding it), 
 `sources_page` (the tabs of the page Sources; `sources` holds its data, `sources_render` renders it), `tokens`, `users`, `log` and `spine` (the sidebar's
 link to Spine's app); `sources_edit` holds the forms of the page Sources, `settings_edit`
 those of its `[semantic]` and `[search_all]`, `check` their "Check" buttons. Their routes are plain functions that
-read what the app shares from its WebState (`state`); `render` renders a template with the texts of the request's
+read what the app shares from its AppState (`state`); `render` renders a template with the texts of the request's
 language, `security` holds the guard, `fields` the generated fields of a form ("Advanced", `[semantic]`,
 `[search_all]`)."""
 
@@ -32,14 +32,14 @@ from thalamus.interfaces.web import (
     users,
 )
 from thalamus.interfaces.web.security import WebGuard
-from thalamus.interfaces.web.state import WebState
+from thalamus.interfaces.web.state import AppState
 
 PAGE_MODULES = (
     session, language, sidebar, overview, sources_page, sources_edit, settings_edit, check, tokens, users, log, spine
 )
 
 
-def build_app(state: WebState, mcp_app: Starlette | None = None) -> Starlette:
+def create_app(state: AppState, mcp_app: Starlette | None = None) -> Starlette:
     """The app of the pages on `state`, behind WebGuard; with `mcp_app` (FastMCP's http_app(path="/mcp")) mounted
     last, so /mcp reaches it, and its lifespan as the app's. The app logs no request URL, since the start URL
     carries the secret: it adds no logging of its own."""

@@ -23,7 +23,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from thalamus.app.instance import Instance
 from thalamus.experimental.systemone_proxy import PATH as SYSTEMONE_PATH
 from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.state import WebState
+from thalamus.interfaces.web.state import AppState
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})  # they never change anything
 OPEN_PATHS = frozenset({"/start", "/health"})  # and everything below /static/
@@ -68,7 +68,7 @@ class WebGuard:
     no HTTP request is refused (a websocket closed with 1008). The guard is plain ASGI, not BaseHTTPMiddleware, which
     would buffer the streams of /mcp."""
 
-    def __init__(self, app: ASGIApp, *, state: WebState) -> None:
+    def __init__(self, app: ASGIApp, *, state: AppState) -> None:
         self.app = app
         self.state = state
 

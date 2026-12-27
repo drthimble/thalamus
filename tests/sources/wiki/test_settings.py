@@ -1,7 +1,7 @@
 import pytest
 
 from thalamus.sources.wiki.check import settings_issue
-from thalamus.sources.wiki.settings import SettingsError, WikiSettings, read_settings, why_not
+from thalamus.sources.wiki.settings import WikiSettings, WikiSettingsError, read_settings, why_not
 
 
 def settings(root, text):
@@ -45,7 +45,7 @@ def test_defaults_are_spines(tmp_path):
 def test_invalid_settings_are_refused(tmp_path, text, message):
     if text is not None:
         settings(tmp_path, text)
-    with pytest.raises(SettingsError, match=message) as exc:
+    with pytest.raises(WikiSettingsError, match=message) as exc:
         read_settings(tmp_path)
     assert str(exc.value).startswith("_meta/wiki.toml:")
     assert why_not(tmp_path)
@@ -71,7 +71,7 @@ def test_anything_but_agents_true_keeps_agents_out(tmp_path, text):
 def test_not_utf8_is_refused(tmp_path):
     (tmp_path / "_meta").mkdir()
     (tmp_path / "_meta" / "wiki.toml").write_bytes(b'maintainer = "tc"\n# \xff\n')
-    with pytest.raises(SettingsError, match="not UTF-8"):
+    with pytest.raises(WikiSettingsError, match="not UTF-8"):
         read_settings(tmp_path)
 
 
@@ -86,12 +86,12 @@ def test_a_symlink_is_refused(tmp_path, linked):
         (root / "_meta" / "wiki.toml").symlink_to(elsewhere / "_meta" / "wiki.toml")
     else:
         (root / "_meta").symlink_to(elsewhere / "_meta")
-    with pytest.raises(SettingsError, match="symlink"):
+    with pytest.raises(WikiSettingsError, match="symlink"):
         read_settings(root)
     assert why_not(root)
 
 
 def test_a_folder_in_place_of_the_file_is_refused(tmp_path):
     (tmp_path / "_meta" / "wiki.toml").mkdir(parents=True)
-    with pytest.raises(SettingsError):
+    with pytest.raises(WikiSettingsError):
         read_settings(tmp_path)

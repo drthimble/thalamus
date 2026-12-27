@@ -12,7 +12,7 @@ from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.authors import SPINE
 from thalamus.sources.wiki.page import Page, parse_page
-from thalamus.sources.wiki.settings import SettingsError, read_settings
+from thalamus.sources.wiki.settings import WikiSettingsError, read_settings
 
 log = logging.getLogger(__name__)
 
@@ -53,7 +53,7 @@ def spine_files(root: Path) -> bool:
     `pages = true`."""
     try:
         return read_settings(root).pages
-    except SettingsError:
+    except WikiSettingsError:
         return False
 
 
