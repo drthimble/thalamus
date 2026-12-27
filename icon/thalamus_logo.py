@@ -6,8 +6,8 @@ gates what passes, as the proxy does for memory sources. Sister icon of Spine's
 grain, vignette and mint or 405 nm violet glow.
 
 Painterly instead of exact: the gyri are seeded meandering brush strokes (dark
-furrow plus offset highlight), edges are displaced, the whole art is softened
-like an upscaled 64 px texture.
+furrow plus offset highlight), edges are displaced. No blur over the whole art:
+Safari draws it far too strong at the size of an icon.
 
     python3 icon/thalamus_logo.py src/thalamus/interfaces/web/static/thalamus-logo.svg
     python3 icon/thalamus_logo.py thalamus-logo-violet.svg violet
@@ -120,7 +120,6 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 <filter id="drop" x="-20%" y="-20%" width="140%" height="140%">
 <feDropShadow dx="1" dy="1.5" stdDeviation="1.2" flood-color="#000" flood-opacity="0.85"/>
 </filter>
-<filter id="soft"><feGaussianBlur stdDeviation="0.3"/></filter>
 <filter id="grain" x="0" y="0" width="100%" height="100%">
 <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11"/>
 <feColorMatrix type="saturate" values="0"/>
@@ -130,7 +129,6 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
 </defs>
 <rect width="64" height="64" fill="#000"/>
 <g clip-path="url(#ic)">
-<g filter="url(#soft)">
 <rect x="2" y="2" width="60" height="60" fill="url(#bg)"/>
 <g filter="url(#haze)" opacity="0.6">
   <ellipse cx="18" cy="52" rx="14" ry="6" fill="{sm1}"/>
@@ -162,7 +160,7 @@ TEMPLATE = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width=
   <ellipse cx="33.3" cy="33" rx="2.4" ry="3.3" transform="rotate(-20 33.3 33)"/>
   <ellipse cx="36.9" cy="33" rx="2.4" ry="3.3" transform="rotate(20 36.9 33)"/>
 </g>
-</g>
+
 
 <rect x="2" y="2" width="60" height="60" fill="url(#vig)"/>
 <rect x="2" y="2" width="60" height="60" filter="url(#grain)" opacity="0.3" style="mix-blend-mode:overlay"/>

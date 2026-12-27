@@ -124,7 +124,7 @@ Thalamus and Colliculus together) rely on, so a change here needs a change there
 `thalamus app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
 `--quit`; the instance folder above, which the installers name; `spine-app --url --config` and
 `spine-app --config … --no-browser` (exit 0 also when Spine runs already); the connection blocks `[wikis.*]` and
-`[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; the shared files below `interfaces/web/` (`static/base.css`, `static/htmx.min.js`, the two favicons,
+`[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; the shared files below `interfaces/web/` (`static/base.css`, `static/htmx.min.js`, the icons of both apps, day and night,
 `templates/locked.html` and `templates/bye.html`), byte-identical with Spine's; and both tools in the same uv tool bin folder: a start from the bundle or the Start menu
 has no PATH with that folder, so Spine finds `thalamus`, and Thalamus finds `spine-app`, next to its own program
 first. Dr.Thimble lists its whole contract in

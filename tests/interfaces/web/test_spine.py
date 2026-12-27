@@ -25,7 +25,8 @@ purpose = "Facts."
 SPINE = '[wikis.team]\nweb_url = "https://g.x/a/team"\nforge = "forgejo"\n'
 WITH_SPINE = 'include = ["spine.toml"]\n\n' + TOML
 START = "http://127.0.0.1:47117/start?key=k"
-LOGO = '<img class="app-logo" src="/static/spine-favicon.svg" alt="">'
+LOGO = ('<picture><source srcset="/static/spine-logo.svg" media="(prefers-color-scheme: dark)">'
+        '<img class="app-logo" src="/static/spine-day.svg" alt=""></picture>')
 # The fake spine-app is a script with a shebang line, which Windows does not run.
 fake_program = pytest.mark.skipif(sys.platform == "win32", reason="the fake spine-app needs a shebang line")
 
@@ -59,7 +60,7 @@ async def test_nav_shows_spine_only_with_spine_include(make_web, login):
     await login(client, state)
     page = (await client.get("/sources")).text
     assert '<a href="/spine" target="_blank" rel="noreferrer"' in page
-    # Spine's logo (the copy of its favicon, day or night itself) instead of a line icon; alt="", the label names it
+    # Spine's logo (copies of its day icon and night logo) instead of a line icon; alt="", the label names it
     link = re.search(r'<a href="/spine"[^>]*>(.*?)</a>', page, re.DOTALL).group(1)
     assert link == f'{LOGO}<span class="label">Spine</span>'
 
