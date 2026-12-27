@@ -28,14 +28,16 @@ Too fast? [The same tour, step by step](docs/thalamus-tour.md).
   commit (`read` with `at`) and `check` it against the wiki's schema; in a wiki that allows it
   an agent with write access writes pages of its own, never a person's or Spine's.
 
-## Spine, Thalamus and Dr.Thimble
+## Spine, Thalamus, Colliculus and Dr.Thimble
 
 [Spine](https://github.com/drthimble/spine) collects your chats with AI tools and writes them
 into Hindsight banks and git wikis; [Thalamus](https://github.com/drthimble/thalamus) is the MCP
 server that lets your agents read them, with a token and rights per agent;
-[Dr.Thimble](https://github.com/drthimble/drthimble) installs both together. Each runs on its own
-as well: Spine without Thalamus, Thalamus alone (also in a container), Spine's core as a CLI
-without the app. Which wikis and banks to set up:
+[Colliculus](https://github.com/drthimble/colliculus) finds the questions in them that are worth
+talking about, and your agent asks you; [Dr.Thimble](https://github.com/drthimble/drthimble)
+installs all three together. Spine and Thalamus run on their own as well: Spine without Thalamus,
+Thalamus alone (also in a container), Spine's core as a CLI without the app. Which wikis and banks
+to set up:
 [a recommended memory setup](https://github.com/drthimble/drthimble#a-recommended-memory-setup).
 
 Thalamus reads the same connection blocks as Spine (`[wikis.*]`, `[hindsight.*]`): `include`
@@ -130,7 +132,7 @@ maintainer's own Mac before every release.
 
 ## About this project
 
-Thalamus, Spine and Dr.Thimble are a private project by Dr. Thimo-Christian Göllnitz.
+Thalamus, Spine, Colliculus and Dr.Thimble are a private project by Dr. Thimo-Christian Göllnitz.
 Most of the code was written by AI coding agents (Claude Code), steered, reviewed and tested by
 me; the design documents behind that work are in `docs/superpowers/`, in German.
 Support is best effort: issues are welcome, but there are no guarantees on response times, and I

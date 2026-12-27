@@ -119,8 +119,8 @@ Thalamus' row on Spine's card "Companion apps" starts Thalamus with
 `thalamus app --include <spine.toml> --no-browser`, opens the output of `thalamus app --url` in a tab (exit 0 means
 running) and stops it with `thalamus app --quit`. Spine never reads or writes `thalamus.toml`.
 
-What Spine and [Dr.Thimble](https://github.com/drthimble/drthimble) (the package that installs Spine and
-Thalamus together) rely on, so a change here needs a change there: the project and command name `thalamus`;
+What Spine and [Dr.Thimble](https://github.com/drthimble/drthimble) (the package that installs Spine,
+Thalamus and Colliculus together) rely on, so a change here needs a change there: the project and command name `thalamus`;
 `thalamus app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
 `--quit`; the instance folder above, which the installers name; `spine-app --url --config` and
 `spine-app --config … --no-browser` (exit 0 also when Spine runs already); the connection blocks `[wikis.*]` and
