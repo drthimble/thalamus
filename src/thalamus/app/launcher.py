@@ -1,12 +1,14 @@
-"""The start of the app (`thalamus app`), modelled on Spine's spine_app/launcher.py: it opens the instance, hands over
-to an app of the same instance that already runs (or waits for its turn while another start of the instance comes up
-or goes down), or takes the instance's lock, binds the port of `[server] port` on 127.0.0.1 (or on
-every address with `[server] host = "0.0.0.0"`, see APP_HOSTS) and serves the pages and
-FastMCP's /mcp there with uvicorn, opening the browser on the start URL; the app runs until its page "Quit" or
-`thalamus app --quit` (which asks it over HTTP, as the page does) quits it, or until Ctrl-C or SIGTERM.
+"""The start of the app (`thalamus app`): it opens the instance, hands over to an app of the same instance that already
+runs (or waits for its turn while another start of the instance comes up or goes down), or takes the instance's lock,
+binds the port of `[server] port` on 127.0.0.1 (or on every address with `[server] host = "0.0.0.0"`, see APP_HOSTS)
+and serves the pages and FastMCP's /mcp there with uvicorn, opening the browser on the start URL; the app runs until
+its page "Quit" or `thalamus app --quit` (which asks it over HTTP, as the page does) quits it, or until Ctrl-C or
+SIGTERM.
 
 Unlike Spine there is no choice of port: the clients know it, so a taken port is a start error (bind_port). uvicorn,
 the web layer and the MCP server are imported within run_app: --quit, --url and handing over need none of them."""
+# Counterpart: Spine's spine_app/launcher.py.
+# The same pattern, adapted to each side: a change to what both share goes to both.
 
 from __future__ import annotations
 

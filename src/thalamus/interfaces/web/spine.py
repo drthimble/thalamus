@@ -7,9 +7,11 @@ app with exit 0, exits 1 without output when none runs, and creates no files. Th
 (overview.py) also starts Spine: `spine-app --config <spine.toml> --no-browser` serves Spine's app and blocks while it
 runs; when one runs already, it starts no second one, opens nothing and ends with 0. Thalamus starts it detached (a
 session or process group of its own, its output appended to logs/spine.log of Thalamus' instance), so quitting
-Thalamus never ends Spine, and never stops it: Spine is the base the wikis and banks come from (plan 21). The
-counterpart of Spine's spine_app/thalamus.py, which starts Thalamus so. Thalamus never reads Spine's secret.
+Thalamus never ends Spine, and never stops it: Spine is the base the wikis and banks come from (plan 21).
+Thalamus never reads Spine's secret.
 The start URL carries Spine's key: it goes only into the redirect's location, never into a log or a page."""
+# Counterpart: Spine's spine_app/thalamus.py.
+# The same pattern, adapted to each side: a change to what both share goes to both.
 
 from __future__ import annotations
 
