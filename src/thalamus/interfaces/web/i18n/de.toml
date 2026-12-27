@@ -19,7 +19,7 @@ sources = "Quellen"
 tokens = "Zugänge"
 users = "Nutzer & Gruppen"
 log = "Log"
-spine = "Spine"
+spine = "Spine ↗"
 
 # Die Bausteine, die alle Seiten teilen (_ui.html).
 [ui]
