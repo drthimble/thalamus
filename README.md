@@ -70,7 +70,7 @@ enter the address. Each is optional; with git alone Thalamus serves your wikis.
 
 - **Server:** the `Dockerfile` builds an image that runs `thalamus serve`.
 
-Details: [docs/installation.md](docs/installation.md).
+Details: [docs/install.md](docs/install.md).
 
 ## Quick start
 
@@ -99,7 +99,7 @@ Options and exit codes: [docs/operations.md](docs/operations.md).
 
 - [docs/architecture.md](docs/architecture.md): the two modes, connections and sources, trust, the live state, rights,
   jobs, module map and glossary.
-- [docs/installation.md](docs/installation.md): Dr.Thimble, from source with uv, `thalamus serve`, the container,
+- [docs/install.md](docs/install.md): Dr.Thimble, from source with uv, `thalamus serve`, the container,
   Windows.
 - [docs/configuration.md](docs/configuration.md): the config file and included files; every key is explained in
   [thalamus.toml.example](thalamus.toml.example).
