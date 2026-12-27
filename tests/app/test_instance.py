@@ -2,7 +2,6 @@
 instance."""
 
 import os
-import secrets
 import stat
 
 import pytest
@@ -18,6 +17,7 @@ from thalamus.app.instance import (
     load_or_create_secret,
     locate_instance,
     open_instance,
+    read_secret,
     try_lock,
 )
 from thalamus.core.config import load_config
@@ -103,19 +103,25 @@ def test_secrets_dir_and_secret_are_private(tmp_path):
     assert [p.name for p in inst.secrets_dir.iterdir()] == ["app.secret"]  # no draft left
 
 
-def test_a_secret_created_meanwhile_counts(tmp_path, monkeypatch):
-    # Two first starts at once: both miss app.secret, the other one links its secret first. This start takes the
-    # other's secret instead of failing or overwriting it.
+def test_read_secret_creates_none(tmp_path):
+    # What a start without the lock reads, and --quit and --url: a missing secret is None, and nothing is created.
+    inst = open_instance(None, home=tmp_path)
+    assert read_secret(inst) is None
+    assert list(inst.secrets_dir.iterdir()) == []
+    secret = load_or_create_secret(inst)
+    assert read_secret(inst) == secret
+    assert [p.name for p in inst.secrets_dir.iterdir()] == ["app.secret"]  # no draft left
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a symlink needs a privilege on Windows")
+def test_a_dangling_symlink_as_the_secret_file_is_refused(tmp_path):
+    # It reads as missing, yet blocks the link into place, and it is never overwritten.
     inst = open_instance(None, home=tmp_path)
     path = inst.secrets_dir / "app.secret"
-    real = secrets.token_urlsafe
-
-    def the_other_start_was_quicker(nbytes):
-        path.write_text("theirs\n", encoding="utf-8")
-        return real(nbytes)
-
-    monkeypatch.setattr(secrets, "token_urlsafe", the_other_start_was_quicker)
-    assert load_or_create_secret(inst) == "theirs"
+    path.symlink_to(tmp_path / "gone")
+    with pytest.raises(InstanceError, match="app.secret cannot be read, yet it is there"):
+        load_or_create_secret(inst)
+    assert path.is_symlink() and not (tmp_path / "gone").exists()
     assert [p.name for p in inst.secrets_dir.iterdir()] == ["app.secret"]
 
 

@@ -42,6 +42,7 @@ from thalamus.app.instance import (
     load_or_create_secret,
     locate_instance,
     open_instance,
+    read_secret,
     try_lock,
 )
 from thalamus.core.config import ConfigError, load_config
@@ -81,9 +82,10 @@ def main(
     …`), the port is taken, another start holds the lock and does not answer within START_TIMEOUT, or --quit does not
     see the app end within QUIT_TIMEOUT. --quit and --url create nothing, not even the instance folder.
 
-    The lock is held from before the port is bound until the server has stopped and the sources are closed: two
-    starts at once make one server, the other hands over to it. --include enters its path into the own file before
-    that (add_include), so a running app picks it up as well."""
+    The lock is held from before the secret is created (on the first start; later ones read it) and the port is bound
+    until the server has stopped and the sources are closed: two starts at once make one server and one secret, the
+    other hands over to it. --include enters its path into the own file before that (add_include), so a running app
+    picks it up as well."""
     if quit:
         return _quit(config)
     if url:
@@ -101,10 +103,6 @@ def main(
 
 
 def _start(instance: Instance, include: str | None, *, browser: bool) -> int:
-    try:
-        secret = load_or_create_secret(instance)
-    except (InstanceError, OSError) as exc:
-        return _fail(f"thalamus app: {exc}", logged=True)
     if include is not None:
         try:
             if add_include(instance.config_path, Path(include)):
@@ -116,8 +114,8 @@ def _start(instance: Instance, include: str | None, *, browser: bool) -> int:
 
     timeout = START_TIMEOUT  # read now, so that a test can lower it
     try:
-        lock, running = wait_for_turn(instance, secret, timeout=timeout)
-    except OSError as exc:  # an app.lock that cannot be opened
+        lock, running, secret = wait_for_turn(instance, timeout=timeout)
+    except (InstanceError, OSError) as exc:  # a broken secret, an app.lock that cannot be opened
         return _fail(f"thalamus app: {exc}", logged=True)
     if running is not None:
         if browser:
@@ -131,6 +129,10 @@ def _start(instance: Instance, include: str | None, *, browser: bool) -> int:
             logged=True,
         )
     with lock:
+        try:
+            secret = load_or_create_secret(instance)
+        except (InstanceError, OSError) as exc:
+            return _fail(f"thalamus app: {exc}", logged=True)
         return _serve_locked(instance, secret, browser=browser)
 
 
@@ -189,19 +191,15 @@ def _fail(line: str, *, logged: bool = False) -> int:
     return 2
 
 
-def _has_secret(instance: Instance) -> bool:
-    # A running app has created it: without it no app of the instance runs, and load_or_create_secret would create it.
-    return instance.secret_path.exists()
-
-
 def _quit(config: str | None) -> int:
     """thalamus app --quit: stop the app of the instance of `config` (stop_running), creating nothing."""
     timeout = QUIT_TIMEOUT  # read now, so that a test can lower it
     try:
         instance = locate_instance(config)
         outcome = "not running"
-        if instance.app_lock.exists() and _has_secret(instance):
-            outcome = stop_running(instance, load_or_create_secret(instance), timeout=timeout)
+        secret = read_secret(instance) if _may_run(instance) else None
+        if secret is not None:
+            outcome = stop_running(instance, secret, timeout=timeout)
     except (InstanceError, OSError) as exc:
         return _fail(f"thalamus app: {exc}")
     if outcome == "timeout":
@@ -215,7 +213,7 @@ def _url(config: str | None) -> int:
     the Spine card opens it in a tab), creating nothing; exit code 1 when none runs."""
     try:
         instance = locate_instance(config)
-        secret = load_or_create_secret(instance) if _has_secret(instance) else None
+        secret = read_secret(instance) if _may_run(instance) else None
         port = find_running(instance, secret) if secret is not None else None
     except (InstanceError, OSError) as exc:
         return _fail(f"thalamus app: {exc}")
@@ -226,24 +224,33 @@ def _url(config: str | None) -> int:
     return 0
 
 
+def _may_run(instance: Instance) -> bool:
+    """Whether an app of `instance` may run: a running app has created both its app.lock and its secret. Without
+    either none runs, and try_lock would create the lock (read_secret, which --quit and --url use, creates nothing)."""
+    return instance.app_lock.exists() and instance.secret_path.exists()
+
+
 def wait_for_turn(
-    instance: Instance, secret: str, *, timeout: float = START_TIMEOUT, interval: float = 0.2
-) -> tuple[InstanceLock | None, int | None]:
-    """Wait until this start may run the app of `instance`, for up to `timeout` seconds. Each round asks find_running
-    first, then try_lock, then sleeps `interval`: (None, port) once an app of the instance answers on port, (lock,
-    None) once the lock is this start's, (None, None) when neither happened in time. The order covers both ways
-    another start ends its turn: it comes up (it answers) or goes down (it releases the lock). An app.lock that cannot
-    be opened is an OSError (try_lock)."""
+    instance: Instance, *, timeout: float = START_TIMEOUT, interval: float = 0.2
+) -> tuple[InstanceLock | None, int | None, str | None]:
+    """Wait until this start may run the app of `instance`, for up to `timeout` seconds. Each round reads the secret
+    (read_secret) and, when there is one, asks find_running, then tries try_lock, then sleeps `interval`: (None, port,
+    secret) once an app of the instance answers on port, (lock, None, secret or None) once the lock is this start's
+    (the holder creates a missing secret: load_or_create_secret), (None, None, …) when neither happened in time.
+    Without a secret no app runs yet: the start that holds the lock has not made it. The order covers both ways
+    another start ends its turn: it comes up (it answers) or goes down (it releases the lock). A secret file
+    read_secret refuses is an InstanceError, an app.lock that cannot be opened an OSError (try_lock)."""
     deadline = time.monotonic() + timeout
     while True:
-        port = find_running(instance, secret)
+        secret = read_secret(instance)
+        port = find_running(instance, secret) if secret is not None else None
         if port is not None:
-            return None, port
+            return None, port, secret
         lock = try_lock(instance)
         if lock is not None:
-            return lock, None
+            return lock, None, secret
         if time.monotonic() >= deadline:
-            return None, None
+            return None, None, secret
         time.sleep(interval)
 
 
@@ -309,8 +316,9 @@ def _request_quit(port: int, secret: str, *, timeout: float = 5.0) -> None:
 
 
 def bind_port(port: int, host: str = HOST) -> socket.socket:
-    """A socket listening on `host`:`port` (127.0.0.1, or 0.0.0.0 for every address; see APP_HOSTS). The connect probe comes first: on macOS a bind with SO_REUSEADDR on
-    127.0.0.1 succeeds beside a program listening on all addresses on the same port. The bind uses SO_REUSEADDR on
+    """A socket listening on `host`:`port` (127.0.0.1, or 0.0.0.0 for every address; see
+    APP_HOSTS). The connect probe comes first: on macOS a bind with SO_REUSEADDR on 127.0.0.1 succeeds beside a program
+    listening on all addresses on the same port. The bind uses SO_REUSEADDR on
     POSIX only (on Windows it would bind over a listening port): a port that only holds closed connections of an app
     that just quit (TIME_WAIT) counts as free, so a quick restart keeps its port. A port that accepts connections or
     is in use is PortTaken; there is no other port to fall back on, the clients know this one."""
