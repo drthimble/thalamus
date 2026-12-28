@@ -107,6 +107,8 @@ class WikiSource:
                 raise SourceError(f"{self.name} is unavailable (no successful sync yet)")
             if self._building is None or self._building.done():
                 self._building = asyncio.create_task(self._rebuild())
+                # Read a failure also if every caller gave up, else asyncio logs it; the next call tries again.
+                self._building.add_done_callback(lambda task: task.cancelled() or task.exception())
             # All callers wait for the one build, and it is not theirs to cancel: the worker thread cannot be stopped,
             # and its index is good for the next call.
             await asyncio.shield(self._building)

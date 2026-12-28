@@ -1,6 +1,8 @@
 import asyncio
+import gc
 import shutil
 import threading
+from unittest.mock import Mock
 
 import pytest
 from fastmcp.utilities.tests import asgi_client
@@ -225,6 +227,22 @@ async def test_a_failed_build_keeps_the_old_index_and_is_tried_again(remote, tmp
             await source.refresh()
     assert source._index is old and source.entry_page == "README.md"
     assert "INDEX.md" in (await source.refresh()).pages
+
+
+async def test_a_build_that_fails_after_its_caller_gave_up_is_no_unhandled_error(remote, tmp_path, monkeypatch):
+    unhandled = []
+    asyncio.get_running_loop().set_exception_handler(lambda _, context: unhandled.append(context["message"]))
+    source = make_source(remote, tmp_path)
+    held = HeldBuild(monkeypatch)
+    monkeypatch.setattr(wiki, "SectionIndex", Mock(side_effect=OSError("disk")))
+    caller = asyncio.create_task(source.refresh())
+    await held.inside()
+    await cancel(caller)
+    held.release.set()
+    await asyncio.wait([source._building])
+    source._building = None  # asyncio reports an unread exception once the task is collected
+    gc.collect()
+    assert unhandled == []
 
 
 async def test_stop_waits_for_the_build(remote, tmp_path, monkeypatch):
