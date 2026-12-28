@@ -638,6 +638,14 @@ ok = "passed"
 warn = "passed with warnings"
 fail = "failed"
 
+# The other companion app: its row in the card Companion apps, and the page of its link in the
+# sidebar when it cannot be opened. Only Spine starts it.
+[companion]
+purpose = "questions worth talking about"
+not_installed = "{name} is not installed."
+running = "{name} is running."
+not_running = "{name} is not running or does not answer. You start it in Spine."
+
 # The page of the sidebar's item "Spine" when it cannot open Spine (spine.html).
 [spine]
 title = "Spine"

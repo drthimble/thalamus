@@ -9,7 +9,8 @@ The card "Companion apps", only while the config includes a spine.toml (as the s
 on its own (GET /overview/companions, htmx), so the page never waits for `spine-app --url`. The row says whether Spine
 is installed, running (with "Open ↗", GET /spine), not running (with "Start"), starting (it loads itself again every
 second) or did not start (why, and "Start" again). "Start" (POST /overview/spine/start) runs spine.start in a daemon
-thread, one at a time; there is no "Stop": Spine is the base (plan 21)."""
+thread, one at a time; there is no "Stop": Spine is the base (plan 21).
+A second row, Colliculus', is the module companion's."""
 
 from __future__ import annotations
 

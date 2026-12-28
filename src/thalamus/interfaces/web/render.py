@@ -1,7 +1,8 @@
 """The templates and texts of a page: one Jinja environment over the package's templates/, and render(), which gives
 a template what every page needs (Spine's context processors): t(), the request's language (`lang`, for <html
 lang>), where the switchers return to (`here`), whether the sidebar is folded (`folded`), the languages by their own
-names (`language_names`), whether the sidebar shows "Spine" (`spine_nav`: the config includes a spine.toml), the
+names (`language_names`), whether the sidebar shows "Spine" (`spine_nav`: the config includes a spine.toml)
+and Colliculus (`companion_nav`: its switch is on there; `companion` names it), the
 page the navigation marks (`nav`, None unless the route names one) and the release the sidebar names
 (`version_release`: _release()). The filter `local_time` writes a moment as Spine's does ("26 November 2026, 21:03",
 format.time, in the page's language), `since` the start of a state ("not reachable since …", "3× since …"),
@@ -26,10 +27,11 @@ from starlette.responses import HTMLResponse
 
 import thalamus
 from thalamus.core.messages import messages_of
+from thalamus.interfaces.web.companion import switched_on
 from thalamus.interfaces.web.i18n import DEFAULT_LANGUAGE, LANGUAGE_NAMES, MissingKey, catalog
 from thalamus.interfaces.web.language import current_language
+from thalamus.interfaces.web.names import COMPANION
 from thalamus.interfaces.web.sidebar import is_folded
-from thalamus.interfaces.web.state import app_state
 
 log = logging.getLogger(__name__)
 
@@ -123,6 +125,7 @@ env.filters["long_date"] = long_date
 env.filters["code_spans"] = code_spans
 env.filters["since"] = since
 env.globals["language_names"] = LANGUAGE_NAMES
+env.globals["companion"] = COMPANION
 
 
 def _here(request: Request) -> str:
@@ -144,15 +147,16 @@ def render(
     request: Request, template: str, *, status: int = 200, headers: Mapping[str, str] | None = None, **context
 ) -> HTMLResponse:
     """`template` rendered for `request` with `context`, as an HTML response with `status` and `headers`."""
-    from thalamus.interfaces.web.spine import spine_config  # spine renders its page with this module: import late
+    from thalamus.interfaces.web.spine import included  # spine renders its page with this module: import late
 
     lang = current_language(request)
-    spine_nav = spine_config(app_state(request).live.current.config) is not None
+    spine_toml = included(request)
     values = {
         "lang": lang,
         "here": _here(request),
         "folded": is_folded(request),
-        "spine_nav": spine_nav,
+        "spine_nav": spine_toml is not None,
+        "companion_nav": switched_on(spine_toml),
         "nav": None,
         "version_release": _release(),
         **context,

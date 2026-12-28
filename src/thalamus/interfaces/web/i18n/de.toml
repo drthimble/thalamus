@@ -640,6 +640,14 @@ ok = "bestanden"
 warn = "bestanden mit Warnungen"
 fail = "fehlgeschlagen"
 
+# Die andere Begleit-App: ihre Zeile in der Karte Begleit-Apps und die Seite ihres Links in der
+# Seitenleiste, wenn sie sich nicht öffnen lässt. Nur Spine startet sie.
+[companion]
+purpose = "Fragen, über die es sich zu sprechen lohnt"
+not_installed = "{name} ist nicht installiert."
+running = "{name} läuft."
+not_running = "{name} läuft nicht oder antwortet nicht. Starten kannst du es in Spine."
+
 # Die Seite des Menüpunkts „Spine“, wenn er Spine nicht öffnen kann (spine.html).
 [spine]
 title = "Spine"

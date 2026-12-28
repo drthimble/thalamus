@@ -9,7 +9,7 @@
   <div class="grow">
     <div class="t"><b>Spine</b>: {{ t("overview.companions.spine") }}</div>
     {% set key = "overview.companions.state." ~ row %}
-    <div class="d{% if row == 'failed' %} err{% endif %}">{{ t(key) }}</div>
+    <div class="d list{% if row == 'failed' %} err{% endif %}">{{ t(key) }}</div>
     {% if row == "failed" %}{% if reason %}<pre class="tail">{{ reason }}</pre>{% else %}<div class="d">{{ t("overview.companions.no_output") }}</div>{% endif %}{% endif %}
   </div>
   {% if row == "running" %}<a class="btn plain small" href="/spine" target="_blank" rel="noreferrer">{{ t("overview.companions.open") }}</a>

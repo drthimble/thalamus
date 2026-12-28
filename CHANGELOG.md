@@ -20,6 +20,8 @@ Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
   are still missing, and an embedding that failed starts again by itself instead of with the next search.
 - The link to Spine in the sidebar reads **Spine ↗**, since it opens a new tab, and its icon follows dark
   mode in Safari. Thalamus' night logo is sharp in Safari.
+- The sidebar and the card **Companion apps** link to Colliculus while **Start Colliculus with Spine** is on
+  in Spine; the card says whether it runs. The links to the other apps stand apart from Thalamus' pages.
 - With `[server] host = "0.0.0.0"` the app's pages refuse a request from another computer also when
   it claims to be sent to `127.0.0.1`. `/mcp` is as before.
 - Saving a new key or a new source puts it above the comment of the next section of `thalamus.toml`, no

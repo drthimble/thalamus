@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from thalamus.interfaces.web import spine
+from thalamus.interfaces.web import companion, spine
 
 TOML = """\
 [server]
@@ -147,11 +147,11 @@ def test_find_spine_app_prefers_own_folder(tmp_path, monkeypatch):
     ],
 )
 def test_local_url_refuses(url):
-    assert not spine.local_url(url)
+    assert not companion.local_url(url)
 
 
 def test_local_url_takes_the_start_url():
-    assert spine.local_url(START)
+    assert companion.local_url(START)
 
 
 @fake_program

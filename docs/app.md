@@ -73,7 +73,9 @@ a client on Access.
   to `logs/spine.log` ("no output, see logs/spine.log" when it wrote none) and offers **Start** again. Without
   `spine-app` the row says Spine is not installed. A second click while a start runs starts nothing; one while Spine
   runs already is harmless (Spine starts no second app and ends with 0). There is no **Stop**: Spine is the base the
-  wikis and banks come from, and quitting Thalamus never ends it.
+  wikis and banks come from, and quitting Thalamus never ends it. A second row shows Colliculus while its switch
+  is on in that `spine.toml` (`[app] colliculus`, **Start Colliculus with Spine**): whether it runs
+  (`colli app --url`, at most 3 s), with **Open ↗** when it does. Thalamus neither starts nor stops it; Spine does.
 - **Sources**: three tabs. **Sources** lists the own and included sources, one row each with chips for state
   (ready, warming up, error, "not reachable since …"; a wiki embedding for the search by meaning shows "embedding
   done/total" until it is through), trust, token and the like, with purpose, warnings, notices
@@ -112,6 +114,8 @@ a client on Access.
 - **Spine** (only while the config includes a `spine.toml`): opens the running Spine app in a new tab, through
   `spine-app --url --config <spine.toml>` (a Spine version with `--url` is needed); if Spine is not installed or not
   running, a page says so.
+- **Colliculus** (only while its switch is on in the included `spine.toml`; without the file, or while it cannot be
+  read, there is no link): the same, through `colli app --url`.
 
 The pages follow the system's light or dark mode. Their texts are in the catalogs
 `src/thalamus/interfaces/web/i18n/en.toml` and `de.toml`.
@@ -120,7 +124,8 @@ The pages follow the system's light or dark mode. Their texts are in the catalog
 
 Thalamus' card "Companion apps" (Overview) starts Spine with `spine-app --config <spine.toml> --no-browser`
 (detached, output in `logs/spine.log` of Thalamus' instance) and asks it with `spine-app --url --config <spine.toml>`;
-it never calls `spine-app --quit`. Thalamus never reads or writes `spine.toml` beyond including it.
+it never calls `spine-app --quit`. Beyond including `spine.toml`, Thalamus reads only the switch `[app] colliculus`
+there, for its link to Colliculus, and never writes the file.
 
 Thalamus' row on Spine's card "Companion apps" starts Thalamus with
 `thalamus app --include <spine.toml> --no-browser`, opens the output of `thalamus app --url` in a tab (exit 0 means
@@ -134,7 +139,8 @@ Thalamus and Colliculus together) rely on, so a change here needs a change there
 `[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; the shared files, byte-identical in the apps that have them (below `interfaces/web/` `static/base.css`,
 `static/htmx.min.js`, the icons of the apps, day and night, `templates/locked.html` and `templates/bye.html`; `instance.py`
 and `running.py` below `app/`, `core/toml_file.py`; with Colliculus alone also `security.py`, `session.py`, `language.py`,
-`sidebar.py`, `i18n/__init__.py` and `templates/forbidden.html` below `interfaces/web/`); and both tools in the same uv tool bin folder: a start from the bundle or the Start menu
+`sidebar.py`, `companion.py`, `i18n/__init__.py` and `templates/` `forbidden.html`, `companion.html` and
+`_companion.html` below `interfaces/web/`); and both tools in the same uv tool bin folder: a start from the bundle or the Start menu
 has no PATH with that folder, so Spine finds `thalamus`, and Thalamus finds `spine-app`, next to its own program
 first. Dr.Thimble lists its whole contract in
 [docs/contract.md](https://github.com/drthimble/drthimble/blob/main/docs/contract.md).

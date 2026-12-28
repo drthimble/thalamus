@@ -1,0 +1,11 @@
+{# The page of the sidebar's link to the other companion app (web.companion) when it cannot be
+   opened: one sentence why (`state`: not_installed or not_running). It never shows the start URL.
+   The same file in Thalamus and Colliculus. #}
+{% extends "base.html" %}
+{% from "_ui.html" import page_head, note %}
+{% block title %}{{ companion.title }}{% endblock %}
+{% block head %}{{ page_head(companion.title) }}{% endblock %}
+{% block main %}
+{% set key = "companion." ~ state %}
+{{ note("warn", text=t(key, name=companion.title)) }}
+{% endblock %}

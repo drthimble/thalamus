@@ -52,6 +52,7 @@
 {% if companions %}
 {% call card(t("overview.companions.title"), card="companions") %}
   <div class="row" hx-get="/overview/companions" hx-trigger="load" hx-swap="outerHTML"><div class="d">…</div></div>
+  {% if companion_nav %}<div class="row" hx-get="/overview/{{ companion.key }}" hx-trigger="load" hx-swap="outerHTML"><div class="d">…</div></div>{% endif %}
 {% endcall %}
 {% endif %}
 </div>

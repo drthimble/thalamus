@@ -1,0 +1,13 @@
+{# The row of the other companion app on the overview's card Companion apps (web.companion): its name
+   and purpose, one sentence by `state` (not_installed, running or not_running) and, running, "Open ↗"
+   (GET /<key> in a new tab). No button starts or stops it: Spine does. The same file in Thalamus and
+   Colliculus. #}
+<div class="row" data-companion="{{ companion.key }}" data-state="{{ state }}">
+  <picture><source srcset="/static/{{ companion.key }}-logo.svg" media="(prefers-color-scheme: dark)"><img class="app-logo" src="/static/{{ companion.key }}-day.svg" alt=""></picture>
+  <div class="grow">
+    <div class="t"><b>{{ companion.title }}</b>: {{ t("companion.purpose") }}</div>
+    {% set key = "companion." ~ state %}
+    <div class="d list">{{ t(key, name=companion.title) }}</div>
+  </div>
+  {% if state == "running" %}<a class="btn plain small" href="/{{ companion.key }}" target="_blank" rel="noreferrer">{{ t("overview.companions.open") }}</a>{% endif %}
+</div>
