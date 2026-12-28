@@ -15,9 +15,9 @@ One program and one TOML file, two ways to run them:
 | | `thalamus app` | `thalamus serve` |
 |---|---|---|
 | For | anyone, locally; started by hand or from Spine's card "Companion apps" | headless runs: development, the container |
-| Pages | four, in the browser ([the app](app.md)) | none |
+| Pages | five, in the browser ([the app](app.md)) | none |
 | Users and tokens | users, groups and tokens in `thalamus.db` of the instance; `[clients.*]` is passed over unread (the Server card on Sources names them) | `[clients.*]` in the TOML, one token per client; no database |
-| Address | `[server] host`: `127.0.0.1` (default) or `0.0.0.0` (`/mcp` from other computers and containers too); the pages answer only on `127.0.0.1` | `[server] host` (default `127.0.0.1`; `0.0.0.0` in the container) |
+| Address | `[server] host`: `127.0.0.1` (default) or `0.0.0.0` (`/mcp` from other computers and containers too); the pages answer only on `127.0.0.1` and only to this computer | `[server] host` (default `127.0.0.1`; `0.0.0.0` in the container) |
 | Port | `[server] port`: default `8000`, the `thalamus.toml` the app creates sets `8700` | `[server] port`, default `8000` |
 | Config | `thalamus.toml` in the instance folder, or `--config PATH` | `--config PATH`, else `$THALAMUS_CONFIG`, else `./thalamus.toml` |
 | Data (clones, caches, call log) | `data/` in the instance folder | `$THALAMUS_DATA_DIR`, default `./data` |
@@ -116,7 +116,7 @@ running jobs and forgets results. Which client needs `wait`, and the limits: [cl
 | `src/thalamus/sources/<kind>/` | one folder per kind: `wiki`, `hindsight`, `lightrag`, each with a README |
 | `src/thalamus/interfaces/mcp/` | the MCP side (FastMCP): tools, rights and instructions per request, time limits, jobs |
 | `src/thalamus/interfaces/web/` | the pages of `thalamus app` (Starlette, Jinja, htmx), with the catalogs `i18n/en.toml` and `i18n/de.toml` |
-| `src/thalamus/app/` | the start of `thalamus app`: the instance folder, its lock, handing over to a running app |
+| `src/thalamus/app/` | the start of `thalamus app`: the instance folder, its lock, handing over to a running app; `instance.py` and `running.py` are the same files in Spine and Colliculus, `names.py` holds what is Thalamus' own in them |
 
 ## Glossary
 

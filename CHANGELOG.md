@@ -6,15 +6,17 @@ in Dr.Thimble's docs); each entry says which Spine it works with.
 
 ## Unreleased
 
+Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
+
 - `uvx drthimble-thalamus app` starts the app without installing it: the package has a second
   command with its own name, beside `thalamus`.
-- The first start of the app creates its key only once it holds the instance's lock: of two first
-  starts at once, only one makes a key.
 - "Connect Hermes Agent" on the page Access shows one command, `hermes mcp add …`, for Hermes Desktop,
   Hermes in the browser and the terminal, instead of a block for `config.yaml` and a line for `.env`.
   A Hermes that is connected already needs no change.
 - A new commit in a large wiki no longer stops the whole server while its pages are indexed: only
   calls to that wiki wait.
+- The link to Spine in the sidebar reads **Spine ↗**, since it opens a new tab, and its icon follows dark
+  mode in Safari. Thalamus' night logo is sharp in Safari.
 - With `[server] host = "0.0.0.0"` the app's pages refuse a request from another computer also when
   it claims to be sent to `127.0.0.1`. `/mcp` is as before.
 - Saving a new key or a new source puts it above the comment of the next section of `thalamus.toml`, no

@@ -15,7 +15,8 @@ and tokens live in the instance's database, so a client gets its token on a page
   picks it up too).
 - `--no-browser`: starts without opening the browser.
 - `--quit`: stops the running app and waits until it has stopped (up to 15 s).
-- `--url`: prints the start URL of the running app. `--quit` and `--url` create nothing.
+- `--url`: prints the start URL of the running app. `--quit` and `--url` create nothing. When an app runs whose key
+  `secrets/app.secret` is gone, neither can reach it: exit 2; quit it on its page.
 
 "Quit" in the sidebar stops Thalamus, the pages and `/mcp`. The browser opens a start URL with a key; a tab without
 it shows "Locked": run `thalamus app` again.
@@ -44,8 +45,9 @@ Without `--config` the instance folder is `~/Library/Application Support/thalamu
 `thalamus.toml` (created on the first start with `[server] port = 8700`; the pages edit it and keep your comments),
 `thalamus.db` (users, groups, token hashes), `secrets/` (mode 0700: the app's secret and upstream tokens pasted on
 the pages), `data/` (wiki clones, caches, the call log `data/logs/calls.jsonl`) and `logs/` (`thalamus.log`).
-What the app creates there only your own user account can read (macOS, Linux). In a folder you chose with `--config`,
-what is there already keeps its rights.
+What the app creates there only your own user account can read (macOS, Linux). In the folder of your user, each start
+also takes the rights of others from the database, `secrets/`, `data/` and `logs/`; in a folder you chose with
+`--config`, what is there already keeps its rights.
 
 Whenever the database has no user, the start creates one named after your OS account (`me` if that name breaks the
 name rule) who reads `@all`.
@@ -129,8 +131,10 @@ Thalamus and Colliculus together) rely on, so a change here needs a change there
 `thalamus app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
 `--quit`; the instance folder above, which the installers name; `spine-app --url --config` and
 `spine-app --config … --no-browser` (exit 0 also when Spine runs already); the connection blocks `[wikis.*]` and
-`[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; the shared files below `interfaces/web/` (`static/base.css`, `static/htmx.min.js`, the icons of both apps, day and night,
-`templates/locked.html` and `templates/bye.html`), byte-identical with Spine's; and both tools in the same uv tool bin folder: a start from the bundle or the Start menu
+`[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; the shared files, byte-identical in the apps that have them (below `interfaces/web/` `static/base.css`,
+`static/htmx.min.js`, the icons of the apps, day and night, `templates/locked.html` and `templates/bye.html`; `instance.py`
+and `running.py` below `app/`, `core/toml_file.py`; with Colliculus alone also `security.py`, `session.py`, `language.py`,
+`sidebar.py`, `i18n/__init__.py` and `templates/forbidden.html` below `interfaces/web/`); and both tools in the same uv tool bin folder: a start from the bundle or the Start menu
 has no PATH with that folder, so Spine finds `thalamus`, and Thalamus finds `spine-app`, next to its own program
 first. Dr.Thimble lists its whole contract in
 [docs/contract.md](https://github.com/drthimble/drthimble/blob/main/docs/contract.md).
