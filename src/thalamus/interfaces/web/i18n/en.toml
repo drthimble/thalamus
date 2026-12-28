@@ -652,6 +652,7 @@ text = "Thalamus can only be used through its own pages. Open it with thalamus a
 
 [forbidden.reasons]
 host = "It was sent to another host name, not to the address of Thalamus."
+remote = "It came from another computer. There only /mcp can be used, not the pages of the app."
 origin = "It did not come from a page of the app. Another website may not use Thalamus; nothing was changed."
 key = "The key in the address does not match this start of Thalamus."
 

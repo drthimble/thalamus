@@ -51,8 +51,8 @@ from thalamus.core.registry import SourceBuilder
 
 HOST = "127.0.0.1"  # where the app is asked (health, quit, its URL) and where its pages answer
 # `[server] host` values the app may listen on: loopback only, or every address, so that clients on other computers
-# and in containers reach /mcp. The pages answer only under 127.0.0.1 or localhost either way (WebGuard checks the
-# Host header). A single other address is refused: the launcher, Spine and the pages need 127.0.0.1.
+# and in containers reach /mcp. The pages answer only this computer, under 127.0.0.1 or localhost, either way (WebGuard
+# checks it). A single other address is refused: the launcher, Spine and the pages need 127.0.0.1.
 APP_HOSTS = {"127.0.0.1": "127.0.0.1", "localhost": "127.0.0.1", "0.0.0.0": "0.0.0.0"}
 LOG_MAX_BYTES = 1_000_000
 LOG_BACKUPS = 3

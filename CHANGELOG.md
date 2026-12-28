@@ -15,6 +15,8 @@ in Dr.Thimble's docs); each entry says which Spine it works with.
   A Hermes that is connected already needs no change.
 - A new commit in a large wiki no longer stops the whole server while its pages are indexed: only
   calls to that wiki wait.
+- With `[server] host = "0.0.0.0"` the app's pages refuse a request from another computer also when
+  it claims to be sent to `127.0.0.1`. `/mcp` is as before.
 - `docs/installation.md` is called `docs/install.md`.
 
 ## 2.1.0 (2026-12-23)

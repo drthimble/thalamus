@@ -1,6 +1,7 @@
 """The guards of a web app on 127.0.0.1, as in Spine's spine_app/web/security.py. Any web page in the same browser
 can send requests to it, and on a machine with several users anyone can reach 127.0.0.1. So every request must name
-the app's own host (against DNS rebinding), every changing request must come from the app's own pages (against forms
+the app's own host (against DNS rebinding) and come from this computer (with `[server] host = "0.0.0.0"` others reach
+the port), every changing request must come from the app's own pages (against forms
 of foreign pages), and every request but the start, the health check and the static files must carry the instance's
 cookie with the value of this start of the app, which only the start URL with the app's secret sets (against other
 users and forged requests outside a browser). And no answer may be shown in a frame: a page on another port of
@@ -13,6 +14,7 @@ experimental System One proxy (SYSTEMONE_PATH, a route of the MCP app), which ch
 from __future__ import annotations
 
 import hmac
+from ipaddress import ip_address
 
 from starlette.datastructures import MutableHeaders
 from starlette.requests import Request
@@ -52,8 +54,9 @@ def matches(value: str | None, secret: str) -> bool:
 class WebGuard:
     """Check every request of the pages before its route, in this order:
 
-    1. Its Host is one of allowed_hosts(state.port), else 403. The port is read per request: a server started on
-       port 0 learns its port only after the app exists and then sets state.port.
+    1. Its Host is one of allowed_hosts(state.port) and its client's address a loopback one, else 403. The port is
+       read per request: a server started on port 0 learns its port only after the app exists and then sets
+       state.port.
     2. A method other than GET, HEAD and OPTIONS comes from the app's own pages, else 403: its Origin is the app's
        origin, or, without an Origin, its Referer lies below it.
     3. Outside the start, the health check and the static files the instance's cookie holds state.token, the value
@@ -61,7 +64,7 @@ class WebGuard:
        `thalamus app`. A request of htmx (HX-Request: a tab of an earlier start) gets HX-Refresh as well: htmx swaps
        no 401, so the tab loads anew and shows that page.
 
-    A 403 says why ("host" or "origin") on the page forbidden.html. Every response, a refusal as well, carries
+    A 403 says why ("host", "remote" or "origin") on the page forbidden.html. Every response, a refusal as well, carries
     NO_FRAMING: no page may show the app in a frame.
 
     /mcp and everything below it pass untouched, and so do SYSTEMONE_PATH and the lifespan; any other scope that is
@@ -109,6 +112,8 @@ class WebGuard:
         host = request.headers.get("host", "")
         if host not in allowed_hosts(self.state.port):
             return render(request, "forbidden.html", status=403, reason="host")
+        if not _from_this_computer(request):
+            return render(request, "forbidden.html", status=403, reason="remote")
         if request.method not in SAFE_METHODS and not _from_own_page(request, host):
             return render(request, "forbidden.html", status=403, reason="origin")
         path = request.url.path
@@ -117,6 +122,13 @@ class WebGuard:
             headers = {"HX-Refresh": "true"} if "HX-Request" in request.headers else None
             return render(request, "locked.html", status=401, headers=headers)
         return None
+
+
+def _from_this_computer(request: Request) -> bool:
+    try:
+        return request.client is not None and ip_address(request.client.host).is_loopback
+    except ValueError:  # no IP address
+        return False
 
 
 def _from_own_page(request: Request, host: str) -> bool:
