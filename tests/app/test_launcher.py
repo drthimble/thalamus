@@ -253,6 +253,19 @@ async def test_run_app_end_to_end(tmp_path):
     assert await asyncio.to_thread(stop_running, instance, secret) == "not running"
 
 
+async def test_forwarded_headers_do_not_name_the_client(tmp_path, monkeypatch):
+    """The pages look at the connection's address: a header could name another one, with FORWARDED_ALLOW_IPS=* also
+    from another computer. A reverse proxy on this computer counts as this computer."""
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
+    instance, secret, port, task = await started(tmp_path)
+    try:
+        async with httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}") as web:
+            r = await web.get("/health", headers={"X-Forwarded-For": "192.168.1.7"})
+        assert r.status_code == 200
+    finally:
+        await stopped(instance, secret, task)
+
+
 async def test_stop_running_stops_a_locked_app(tmp_path):
     instance, secret, port, task = await started(tmp_path)
     lock = instance_module.try_lock(instance)

@@ -452,12 +452,14 @@ async def run_app(
                 address=address,
             )
             # No access log: the start URL carries the secret. No websockets: the app has no route for them.
+            # No proxy headers: WebGuard needs the connection's own address, not one a header claims.
             config = uvicorn.Config(
                 create_app(state, mcp_app),
                 log_config=None,
                 lifespan="on",
                 access_log=False,
                 ws="none",
+                proxy_headers=False,
                 timeout_graceful_shutdown=GRACEFUL_SHUTDOWN,
             )
             server = uvicorn.Server(config)

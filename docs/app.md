@@ -25,7 +25,8 @@ it shows "Locked": run `thalamus app` again.
 The app listens on `[server] host` of its `thalamus.toml`: `127.0.0.1` (the default, this computer only) or
 `0.0.0.0` (every address, so that clients on other computers and in containers reach `/mcp`). The pages answer only
 under `127.0.0.1` or `localhost` and only to this computer either way: a request under another address or from
-another computer gets 403. `/mcp` needs a token anyway.
+another computer gets 403. What a reverse proxy on this computer passes on counts as from this computer
+(`X-Forwarded-For` is ignored). `/mcp` needs a token anyway.
 Another value of `host` stops the start with exit 2; the launcher, Spine and the pages need `127.0.0.1`. It is set
 on the Server card (Sources → Search & server) or in the file and takes effect at the next start; until then the
 card shows "restart needed". The snippets on Access name `[server] public_host` (e.g. `myhost.local` or the LAN
