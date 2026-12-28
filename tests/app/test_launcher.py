@@ -203,6 +203,20 @@ def test_a_start_beside_an_app_whose_secret_is_gone_says_so_soon(tmp_path, monke
     assert not instance.secret_path.exists()
 
 
+def test_a_database_that_cannot_be_written_is_a_message(tmp_path, capsys):
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    path = config_file(tmp_path, port=port)
+    instance = open_instance(str(path))
+    UserDb(instance.db_path).close()
+    instance.db_path.chmod(0o400)
+    try:
+        assert main(str(path), None, browser=False) == 2
+    finally:
+        instance.db_path.chmod(0o600)
+    assert capsys.readouterr().err.startswith(f"thalamus app: {instance.db_path}: ")
+
+
 def test_main_creates_the_secret_only_with_the_lock(tmp_path, monkeypatch, capsys):
     # The first start of an instance whose lock another start holds creates no secret: the holder does, once.
     path = config_file(tmp_path)
