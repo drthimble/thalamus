@@ -54,7 +54,7 @@ since agents need the schema to search and to write. A set `ignore` replaces the
 in your own list. With them, `_…` paths of an agent wiki are neither listed nor writable. A page path (`read` and the
 write tools, `pages.page_path`)
 is a `.md` file inside the wiki: no `..`, no backslash, no drive (`C:`), no `.git` in any letter case (on a case-insensitive file system `.Git` is the
-repository's own directory), no control or format characters (Unicode Cc, Cf, Cs, Zl, Zp); `./`, `//` and a
+repository's own directory) nor in a spelling Windows may take for it (`.git.`, `git~1`), no control or format characters (Unicode Cc, Cf, Cs, Zl, Zp); `./`, `//` and a
 leading `/` are normalized away.
 
 ## Sync

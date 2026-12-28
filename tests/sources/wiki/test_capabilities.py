@@ -620,6 +620,20 @@ def test_page_path_normalizes():
     assert page_path("garden/a b c.md") == "garden/a b c.md"  # other spaces are ordinary text
 
 
+@pytest.mark.parametrize(
+    "path", [".git./x.md", "a/.git /x.md", ".Git. ./x.md", "GIT~1/x.md", ".git::$INDEX_ALLOCATION/x.md"]
+)
+def test_page_path_refuses_what_is_the_git_folder_on_windows(path):
+    """Windows drops dots and spaces at the end, knows a short name and streams: refused on every system."""
+    with pytest.raises(SourceError, match="invalid page path"):
+        page_path(path)
+
+
+@pytest.mark.parametrize("path", [".github/x.md", "git/x.md", "Dr. No./x.md", "legit~1/x.md", ".git.md", "git~1.md"])
+def test_page_path_takes_names_like_the_git_folder(path):
+    assert page_path(path) == path
+
+
 @pytest.mark.parametrize("path", ["..\\..\\x.md", "garden\\x.md", "C:/Users/x/a.md", "garden/D:/a.md", "c:a.md"])
 def test_page_path_refuses_what_leaves_the_wiki_on_windows(path):
     """Windows takes a backslash as a separator and a drive as another root: refused on every system."""
