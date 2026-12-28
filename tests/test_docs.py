@@ -1,10 +1,14 @@
-"""Docs guard: no V1 (or later replaced) terms in the docs, and the README names every command of the CLI."""
+"""Docs guard: no V1 (or later replaced) terms in the docs, the README names every command of the CLI, and the entry in
+the MCP registry (server.json) fits the package."""
 
+import json
 import re
+import tomllib
 from pathlib import Path
 
 import pytest
 
+from thalamus.app.instance import MINIMAL_CONFIG
 from thalamus.cli import main
 
 ROOT = Path(__file__).parents[1]
@@ -56,3 +60,21 @@ def test_readme_names_every_command(commands):
     missing = [command for command in commands if f"thalamus {command}" not in readme]
     assert not missing, "README.md does not name: " + ", ".join(f"thalamus {c}" for c in missing)
 
+
+
+def test_registry_entry_fits_the_package(commands):
+    """The registry reads the entry only once the release is on PyPI, and the marker from that release's README: a
+    mistake would cost another release."""
+    entry = json.loads((ROOT / "server.json").read_text(encoding="utf-8"))
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    [package] = entry["packages"]
+    assert f"<!-- mcp-name: {entry['name']} -->" in (ROOT / "README.md").read_text(encoding="utf-8")
+    assert len(entry["description"]) <= 100  # the registry's limit
+    assert package["identifier"] == project["name"]
+    versions = {entry["version"], package["version"]}
+    assert versions == {project["version"]}, "raise the version in server.json with the one in pyproject.toml"
+    assert package["runtimeHint"] == "uvx" and project["name"] in project["scripts"]  # uvx runs the package's name
+    [argument] = package["packageArguments"]
+    assert argument["value"] in commands
+    port = tomllib.loads(MINIMAL_CONFIG)["server"]["port"]
+    assert package["transport"]["url"] == f"http://127.0.0.1:{port}/mcp"

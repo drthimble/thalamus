@@ -3,7 +3,7 @@
   "name": "io.github.drthimble/thalamus",
   "title": "Thalamus",
   "description": "One long-term memory for your AI agents: Hindsight, git wikis and LightRAG, with rights per agent",
-  "version": "2.1.1",
+  "version": "2.1.0",
   "websiteUrl": "https://github.com/drthimble/thalamus#readme",
   "repository": {
     "url": "https://github.com/drthimble/thalamus",
@@ -13,7 +13,7 @@
     {
       "registryType": "pypi",
       "identifier": "drthimble-thalamus",
-      "version": "2.1.1",
+      "version": "2.1.0",
       "runtimeHint": "uvx",
       "packageArguments": [
         {
