@@ -21,6 +21,10 @@ in Dr.Thimble's docs); each entry says which Spine it works with.
   longer below it.
 - `thalamus app --quit` and `--url` no longer say that Thalamus is not running when it runs and only its
   key `secrets/app.secret` was deleted: they end with exit code 2 and say so.
+- What the app creates is readable by your own user account alone: the instance folder, `data/`, `logs/`
+  and the database. In an instance folder from before, `secrets/`, `data/`, `logs/` and the database lose
+  the rights of others at the next start; a folder you chose with `--config` keeps its own. Nothing
+  changes on Windows.
 - `docs/installation.md` is called `docs/install.md`.
 
 ## 2.1.0 (2026-12-23)

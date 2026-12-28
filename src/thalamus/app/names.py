@@ -8,6 +8,7 @@ DIR_NAME = "thalamus"  # the instance folder's name below the user's data folder
 CONFIG_NAME = "thalamus.toml"
 LOG_NAME = "thalamus.log"  # the app log in logs/: the launcher writes it, the page Log reads it
 FOLDERS = ("logs", "data")  # what an instance has besides secrets/
+PRIVATE = ("thalamus.db*",)  # what else no other user of the computer may read
 COMMAND = "thalamus app"
 APP_NAME = "thalamus"  # in its messages and in the answer of GET /health
 NOT_FOUND = "config file not found: "

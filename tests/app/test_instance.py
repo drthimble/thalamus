@@ -157,3 +157,32 @@ def test_health_proof_depends_on_secret():
     assert health_proof("a", nonce) != health_proof("b", nonce)
     assert health_proof("a", nonce) == health_proof("a", nonce)
     assert health_proof("a", nonce) != health_proof("a", "1" * 32)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
+def test_what_the_app_creates_is_the_users_alone(tmp_path):
+    inst = open_instance(None, home=tmp_path / "home")
+    chosen = tmp_path / "chosen"
+    chosen.mkdir(mode=0o755)
+    (chosen / "thalamus.toml").write_text("", encoding="utf-8")
+    other = open_instance(str(chosen / "thalamus.toml"))
+    folders = [inst.home, *(p for i in (inst, other) for p in i.home.iterdir() if p.is_dir())]
+    assert {stat.S_IMODE(p.stat().st_mode) for p in folders} == {0o700}
+    assert stat.S_IMODE(chosen.stat().st_mode) == 0o755  # the user's own folder
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
+def test_an_instance_of_an_earlier_version_is_made_private(tmp_path):
+    """What is the app's own; a wiki in the folder may be shared on purpose, and the folder of --config is the
+    user's."""
+    for home, config in ((tmp_path / "home", None), (tmp_path / "chosen", "thalamus.toml")):
+        for folder in ("secrets", "logs", "wikis"):
+            (home / folder).mkdir(parents=True)
+        for file in ("thalamus.toml", "thalamus.db", "thalamus.db-wal"):
+            (home / file).write_text("", encoding="utf-8")
+        for path in (home, *home.iterdir()):
+            path.chmod(0o755 if path.is_dir() else 0o644)
+        open_instance(None if config is None else str(home / config), home=home if config is None else None)
+        private = {p.name for p in home.iterdir() if stat.S_IMODE(p.stat().st_mode) & 0o077 == 0} - {"data"}
+        expected = {"secrets", "logs", "thalamus.db", "thalamus.db-wal"} if config is None else set()
+        assert private == expected and stat.S_IMODE(home.stat().st_mode) == 0o755
