@@ -168,8 +168,8 @@ class WikiSource:
 
     async def stop(self) -> None:
         """Cancel the background work, then wait for what is not the caller's to cancel (syncs and writes run to their
-        end, see WikiMirror.ensure, and so does an index build): a successor may start in the same folder right
-        after."""
+        end, see WikiMirror.ensure, and so does a running index build): a successor may start in the same folder right
+        after. A call still under way may start a build later; it only reads the folder."""
         self._started = False
         await cancel(self._task)
         self._task = None
@@ -178,9 +178,7 @@ class WikiSource:
             await self.semantic.stop()
         if self.writer is not None:  # first: a write may make the read mirror due, never sync it
             await self.writer.idle()
-        if self._building is not None:
-            await asyncio.wait([self._building])
-        await self.mirror.idle()
+        await self.mirror.idle()  # a running index build holds the mirror's lock as well
 
     async def smoke(self) -> SmokeResult:
         started = time.perf_counter()

@@ -255,7 +255,7 @@ async def test_stop_waits_for_the_build(remote, tmp_path, monkeypatch):
     assert not stopping.done()
     held.release.set()
     await stopping
-    assert source._building.done() and not source.mirror._lock.locked()
+    assert not source.mirror._lock.locked()
 
 
 async def test_entry_page_before_first_sync_is_none(remote, tmp_path):
