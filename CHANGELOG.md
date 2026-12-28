@@ -22,7 +22,8 @@ Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
 - Saving a new key or a new source puts it above the comment of the next section of `thalamus.toml`, no
   longer below it, and removing a source or connection leaves that comment there.
 - `thalamus app --quit` and `--url` no longer say that Thalamus is not running when it runs and only its
-  key `secrets/app.secret` was deleted: they end with exit code 2 and say so.
+  key `secrets/app.secret` was deleted: they end with exit code 2 and say so. A second start says so
+  as well, after three seconds.
 - What the app creates is readable by your own user account alone: the instance folder, `data/`, `logs/`
   and the database. In an instance folder from before, `secrets/`, `data/`, `logs/` and the database lose
   the rights of others at the next start; a folder you chose with `--config` keeps its own. Nothing
