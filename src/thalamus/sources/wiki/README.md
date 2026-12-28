@@ -204,8 +204,8 @@ them as `meta.facts`; the keys of a page's template warn (`KEYS`, case ignored) 
 `validate_repo` over the whole wiki (only after `start()`; `<name>_check` and `thalamus smoke` run it on demand). The
 run holds the mirror's lock (`WikiMirror.examine`, a worker thread) and reads the HEAD under it: no sync resets
 the working tree midway, and the result belongs to exactly that HEAD. Search, read and list calls whose mirror is
-not due never touch the lock; a due sync and `invalidate()` (around a write) wait at most one run (measured: 41 ms
-for 74 pages, 0.94 s for 3,700). A result counts only for its own HEAD: until the run for a new HEAD is done no
+not due and whose index is of the current HEAD never touch the lock; a due sync and `invalidate()` (around a write)
+wait at most one run (measured: 41 ms for 74 pages, 0.94 s for 3,700). A result counts only for its own HEAD: until the run for a new HEAD is done no
 answer carries the notice. Hints (`FRESH`) are as of the run: a wiki without new commits keeps the hints of its
 last run.
 

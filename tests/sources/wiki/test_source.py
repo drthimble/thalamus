@@ -1,5 +1,6 @@
 import asyncio
 import shutil
+import threading
 
 import pytest
 from fastmcp.utilities.tests import asgi_client
@@ -14,6 +15,7 @@ from thalamus.core.search_all import Searchable
 from thalamus.core.source import Source, SourceError, SourceStatus, cancel, source_status
 from thalamus.forges.forgejo import ForgejoForge
 from thalamus.forges.gitlab import GitLabForge
+from thalamus.sources import wiki
 from thalamus.sources.wiki import WikiSource, build
 from thalamus.sources.wiki.repo import auth_header
 from thalamus.sources.wiki.write import IDENTITY
@@ -145,6 +147,97 @@ async def test_refresh_rebuilds_only_on_a_new_head(remote, tmp_path):
     assert second is not first
     assert "homelab/dns.md" in second.pages
     assert (await source.capabilities()[0].handler(query="unbound")).items[0].ref == "homelab/dns.md"
+
+
+class HeldBuild:
+    """Holds `load_pages` of the index build until `release`; `count` builds so far. A build on the event loop would
+    keep the test from ever releasing it: then it fails after 5 s."""
+
+    def __init__(self, monkeypatch):
+        self.count, self._load = 0, wiki.load_pages
+        self._inside, self.release = threading.Event(), threading.Event()
+        monkeypatch.setattr(wiki, "load_pages", self._held)
+
+    def _held(self, *args):
+        self.count += 1
+        self._inside.set()
+        assert self.release.wait(5), "the event loop stood still during the build"
+        return self._load(*args)
+
+    async def inside(self) -> None:
+        assert await asyncio.to_thread(self._inside.wait, 5)
+
+
+async def test_a_build_leaves_the_event_loop_free_and_serves_all_callers(remote, tmp_path, monkeypatch):
+    source = make_source(remote, tmp_path)
+    held = HeldBuild(monkeypatch)
+    callers = [asyncio.create_task(source.refresh()) for _ in range(2)]
+    await held.inside()  # the loop runs on: it gets here and releases the build
+    late = asyncio.create_task(source.refresh())
+    await asyncio.sleep(0)
+    assert not any(task.done() for task in (*callers, late))
+    held.release.set()
+    first, second, third = await asyncio.gather(*callers, late)
+    assert first is second is third and held.count == 1
+
+
+async def test_a_caller_giving_up_does_not_stop_the_build(remote, tmp_path, monkeypatch):
+    source = make_source(remote, tmp_path)
+    held = HeldBuild(monkeypatch)
+    caller = asyncio.create_task(source.refresh())
+    await held.inside()
+    await cancel(caller)
+    assert caller.cancelled() and source.mirror._lock.locked()  # no sync may touch the files the build still reads
+    held.release.set()
+    assert "README.md" in (await source.refresh()).pages and held.count == 1
+
+
+async def test_index_and_head_stay_a_pair_when_a_pull_comes_during_a_build(remote, tmp_path, monkeypatch):
+    source = make_source(remote, tmp_path, pull_ttl="0s")
+    held = HeldBuild(monkeypatch)
+
+    async def pair():
+        index = await source.refresh()
+        return "homelab/dns.md" in index.pages, source.mirror.head
+
+    first = asyncio.create_task(pair())
+    await held.inside()
+    old = source.mirror.head
+    new = remote.commit("add a page", {"homelab/dns.md": "# DNS\n\n## Resolver\nunbound\n"})
+    second = asyncio.create_task(pair())  # its pull waits for the build
+    await asyncio.sleep(0)
+    held.release.set()
+    assert await second == (True, new)
+    assert await first in [(False, old), (True, new)]
+
+
+async def test_a_failed_build_keeps_the_old_index_and_is_tried_again(remote, tmp_path, monkeypatch):
+    source = make_source(remote, tmp_path, pull_ttl="0s")
+    old = await source.refresh()
+    remote.commit("add the index", {"INDEX.md": "# All pages\n"})
+
+    def broken(*args):
+        raise OSError("disk")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(wiki, "load_pages", broken)
+        with pytest.raises(OSError, match="disk"):
+            await source.refresh()
+    assert source._index is old and source.entry_page == "README.md"
+    assert "INDEX.md" in (await source.refresh()).pages
+
+
+async def test_stop_waits_for_the_build(remote, tmp_path, monkeypatch):
+    source = make_source(remote, tmp_path)
+    held = HeldBuild(monkeypatch)
+    await source.start()
+    await held.inside()
+    stopping = asyncio.create_task(source.stop())
+    await asyncio.sleep(0.05)
+    assert not stopping.done()
+    held.release.set()
+    await stopping
+    assert source._building.done() and not source.mirror._lock.locked()
 
 
 async def test_entry_page_before_first_sync_is_none(remote, tmp_path):

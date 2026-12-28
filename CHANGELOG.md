@@ -13,6 +13,8 @@ in Dr.Thimble's docs); each entry says which Spine it works with.
 - "Connect Hermes Agent" on the page Access shows one command, `hermes mcp add …`, for Hermes Desktop,
   Hermes in the browser and the terminal, instead of a block for `config.yaml` and a line for `.env`.
   A Hermes that is connected already needs no change.
+- A new commit in a large wiki no longer stops the whole server while its pages are indexed: only
+  calls to that wiki wait.
 - `docs/installation.md` is called `docs/install.md`.
 
 ## 2.1.0 (2026-12-23)
