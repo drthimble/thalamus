@@ -7,7 +7,6 @@ from __future__ import annotations
 import json
 import os
 import secrets
-import stat
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
 from typing import Any
@@ -24,6 +23,7 @@ from thalamus.core.registry import source_models
 from thalamus.core.resolve import resolve
 from thalamus.core.search_all import SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
+from thalamus.core.toml_file import add_table, read_document, set_keys, write_document
 
 _TABLES = (Container, Table, InlineTable, OutOfOrderTableProxy)
 WRAP = 100  # a `purpose` longer than this is written as a """ block, its lines at most about this long
@@ -113,7 +113,7 @@ def _put(draft: Path, path: Path) -> None:
 
 def _read(path: Path) -> tomlkit.TOMLDocument:
     try:
-        return tomlkit.parse(path.read_bytes().decode("utf-8"))
+        return read_document(path)
     except FileNotFoundError:
         raise coded_error(message("config.not_found", path=path)) from None
     except UnicodeDecodeError:
@@ -122,19 +122,6 @@ def _read(path: Path) -> tomlkit.TOMLDocument:
         raise coded_error(message("config.unreadable", path=path, why=exc.strerror or type(exc).__name__)) from None
     except TOMLKitError as exc:
         raise coded_error(message("config.invalid_toml", path=path, why=exc)) from None
-
-
-def _write(path: Path, doc: tomlkit.TOMLDocument, probe: Callable[[Path], None] | None = None) -> None:
-    """`doc` onto `path`, keeping the file's mode; `probe` checks the draft first, a failure leaves `path` as it
-    was."""
-    draft = _draft(path, tomlkit.dumps(doc).encode("utf-8"), stat.S_IMODE(path.stat().st_mode))
-    if probe is not None:
-        try:
-            probe(draft)
-        except BaseException:
-            draft.unlink(missing_ok=True)
-            raise
-    _put(draft, path)
 
 
 class ConfigEditor:
@@ -149,7 +136,7 @@ class ConfigEditor:
         """Apply `change` to the file; a ConfigError of `change` or of the probe leaves the file unchanged."""
         doc = _read(self.path)
         change(doc)
-        _write(self.path, doc, self._probe)
+        write_document(self.path, doc, self._probe)
 
 
 def _same(item: Any, value: Any) -> bool:
@@ -164,11 +151,11 @@ def _sync(table: Any, values: Mapping[str, Any]) -> None:
     for key, value in values.items():
         if isinstance(value, Mapping):
             if key not in table or not isinstance(table[key], _TABLES):
-                table[key] = tomlkit.table()
+                set_keys(table, {key: tomlkit.table()})
             _sync(table[key], value)
         elif key not in table or not _same(table[key], value):
             long_purpose = key == "purpose" and isinstance(value, str) and len(value) > WRAP
-            table[key] = multiline(value) if long_purpose else value
+            set_keys(table, {key: multiline(value) if long_purpose else value})
 
 
 def _walk(doc: tomlkit.TOMLDocument, keys: Sequence[str], create: bool) -> Any:
@@ -178,6 +165,8 @@ def _walk(doc: tomlkit.TOMLDocument, keys: Sequence[str], create: bool) -> Any:
         if key not in table:
             if not create:
                 return None
+            if len(keys) == 2:  # [wikis.<name>]
+                return add_table(doc, *keys)
             table[key] = tomlkit.table(is_super_table=depth < len(keys) - 1)
         table = table[key]
         if not isinstance(table, _TABLES):
@@ -216,7 +205,7 @@ def add_include(path: Path, entry: Path) -> bool:
         doc["include"] = [str(target)]
     else:
         current.append(str(target))
-    _write(path, doc)
+    write_document(path, doc)
     return True
 
 

@@ -17,6 +17,8 @@ in Dr.Thimble's docs); each entry says which Spine it works with.
   calls to that wiki wait.
 - With `[server] host = "0.0.0.0"` the app's pages refuse a request from another computer also when
   it claims to be sent to `127.0.0.1`. `/mcp` is as before.
+- Saving a new key or a new source puts it above the comment of the next section of `thalamus.toml`, no
+  longer below it.
 - `docs/installation.md` is called `docs/install.md`.
 
 ## 2.1.0 (2026-12-23)

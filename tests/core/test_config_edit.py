@@ -209,3 +209,37 @@ def test_a_short_purpose_stays_one_line():
     doc = tomlkit.parse("[sources.x]\n")
     set_table(doc, ["sources", "x"], {"purpose": "Facts."})
     assert 'purpose = "Facts."' in tomlkit.dumps(doc)
+
+
+SECTIONS = '[server]\nport = 8700\n\n# my wikis\n[wikis.a]\nurl = "u"\n\n# my servers\n[hindsight.h]\nurl = "h"\n'
+
+
+def test_a_new_key_stands_above_the_comment_of_the_next_table():
+    doc = tomlkit.parse(SECTIONS)
+    set_table(doc, ("server",), {"port": 8700, "host": "0.0.0.0"})
+    assert tomlkit.dumps(doc) == SECTIONS.replace("port = 8700\n", 'port = 8700\nhost = "0.0.0.0"\n')
+
+
+def test_a_new_table_stands_above_the_comment_of_the_next_section():
+    doc = tomlkit.parse(SECTIONS)
+    set_table(doc, ("wikis", "b"), {"url": "v"})
+    assert tomlkit.dumps(doc) == SECTIONS.replace('url = "u"\n', 'url = "u"\n\n[wikis.b]\nurl = "v"\n')
+
+
+def test_a_new_table_behind_one_with_subtables():
+    doc = tomlkit.parse('[sources.a]\nbank = "b"\n[sources.a.explore]\ntimeout = "5s"\n\n# end\n[semantic]\nx = 1\n')
+    set_table(doc, ("sources", "b"), {"bank": "c", "recall": {"timeout": "1s"}})
+    text = tomlkit.dumps(doc)
+    assert '[sources.a.explore]\ntimeout = "5s"\n\n[sources.b]\nbank = "c"\n' in text and "# end\n[semantic]\n" in text
+    assert tomlkit.parse(text).unwrap()["sources"]["b"] == {"bank": "c", "recall": {"timeout": "1s"}}
+
+
+@pytest.mark.skipif(os.name == "nt", reason="symlinks need a right there")
+def test_a_linked_file_stays_linked(tmp_path):
+    (tmp_path / "dotfiles").mkdir()
+    real = tmp_path / "dotfiles" / "t.toml"
+    real.write_bytes(b"[server]\r\nport = 8700\r\n")
+    link = tmp_path / "t.toml"
+    link.symlink_to(real)
+    ConfigEditor(link, probe).update(lambda d: set_table(d, ("server",), {"port": 8701}))
+    assert link.is_symlink() and real.read_bytes() == b"[server]\r\nport = 8701\r\n"
