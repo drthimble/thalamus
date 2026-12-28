@@ -28,7 +28,7 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from thalamus.app.instance import LOG_NAME
+from thalamus.app.names import LOG_NAME
 from thalamus.core.observability import read_all
 from thalamus.core.source import SourceStatus
 from thalamus.interfaces.web.log_view import Amount, Problem, amount, problems, read_app_log

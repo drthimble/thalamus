@@ -9,7 +9,6 @@ import pytest
 from thalamus.app.instance import (
     CONFIG_NAME,
     HEALTH_NONCE,
-    MINIMAL_CONFIG,
     Instance,
     InstanceError,
     default_home,
@@ -20,6 +19,7 @@ from thalamus.app.instance import (
     read_secret,
     try_lock,
 )
+from thalamus.app.names import MINIMAL_CONFIG
 from thalamus.core.config import load_config
 
 

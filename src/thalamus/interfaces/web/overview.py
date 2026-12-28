@@ -25,7 +25,7 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
-from thalamus.app.instance import LOG_NAME
+from thalamus.app.names import LOG_NAME
 from thalamus.core.config import ServerConfig
 from thalamus.core.live import rights_warnings
 from thalamus.core.privacy import exc_info

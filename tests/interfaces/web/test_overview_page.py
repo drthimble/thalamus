@@ -10,7 +10,7 @@ from pathlib import Path
 from markupsafe import escape
 
 from fakes import FakeSource
-from thalamus.app.instance import LOG_NAME
+from thalamus.app.names import LOG_NAME
 from thalamus.core.source import SourceStatus
 from thalamus.core.userdb import Group, Rights
 from thalamus.interfaces.web import spine

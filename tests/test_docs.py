@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from thalamus.app.instance import MINIMAL_CONFIG
+from thalamus.app.names import MINIMAL_CONFIG
 from thalamus.cli import main
 
 ROOT = Path(__file__).parents[1]
