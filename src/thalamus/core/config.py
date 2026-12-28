@@ -462,8 +462,8 @@ def _printable(value: str, refused: Message) -> str:
     return value
 
 
-# Counterpart: Spine's read_secret in spine/secret.py.
-# The same pattern, adapted to each side: a change to what both share goes to both.
+# Counterparts: Spine's read_secret in spine/secret.py, Colliculus' _key in colliculus/spine.py.
+# The same pattern, adapted to each side: a change to what they share goes to all.
 def resolve_secret(
     section: Mapping[str, Any],
     key: str,

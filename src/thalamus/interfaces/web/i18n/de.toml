@@ -46,7 +46,7 @@ env = "gesetzt (Umgebungsvariable {name})"
 set = "gesetzt"
 unset = "nicht gesetzt"
 
-# Die vier Seiten; ihre Köpfe.
+# Die Seiten; ihre Köpfe.
 [sources]
 title = "Quellen"
 own_file = "eigene Datei"

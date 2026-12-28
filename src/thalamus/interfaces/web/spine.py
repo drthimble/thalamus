@@ -10,8 +10,8 @@ session or process group of its own, its output appended to logs/spine.log of Th
 Thalamus never ends Spine, and never stops it: Spine is the base the wikis and banks come from (plan 21).
 Thalamus never reads Spine's secret.
 The start URL carries Spine's key: it goes only into the redirect's location, never into a log or a page."""
-# Counterpart: Spine's spine_app/companions.py.
-# The same pattern, adapted to each side: a change to what both share goes to both.
+# Counterparts: Spine's spine_app/companions.py, Colliculus' colliculus_app/web/spine.py.
+# The same pattern, adapted to each side: a change to what they share goes to all.
 
 from __future__ import annotations
 

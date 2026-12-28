@@ -47,7 +47,7 @@ env = "set (environment variable {name})"
 set = "set"
 unset = "not set"
 
-# The four pages; their heads.
+# The pages; their heads.
 [sources]
 title = "Sources"
 own_file = "own file"
