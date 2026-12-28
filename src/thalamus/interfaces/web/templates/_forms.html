@@ -28,13 +28,6 @@
     </label>
 {%- endmacro %}
 
-{# A token: typed in, never shown (no value, never filled in again). #}
-{% macro secret_field(label, name) -%}
-    <label class="field">{{ label }}
-      <input type="password" name="{{ name }}" autocomplete="new-password">
-    </label>
-{%- endmacro %}
-
 {# Whether the token of `entry` is set: `entry.key_env` (the environment variable it comes from)
    or `entry.key_set`. #}
 {% macro secret_state(entry) -%}
