@@ -23,6 +23,8 @@ thalamus app
 The package is called `drthimble-thalamus`, as PyPI's `thalamus` is a different project; the command is `thalamus`. uv
 takes the newest versions of the packages Thalamus needs, Dr.Thimble the ones it was tested with.
 
+To try it without installing it: `uvx drthimble-thalamus app`.
+
 ## From source with uv
 
 In a checkout:
