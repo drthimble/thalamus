@@ -6,8 +6,8 @@ in Dr.Thimble's docs); each entry says which Spine it works with.
 
 ## Unreleased
 
-- `uvx drthimble-thalamus` works: the package has a second command with its own name, beside
-  `thalamus`.
+- `uvx drthimble-thalamus app` starts the app without installing it: the package has a second
+  command with its own name, beside `thalamus`.
 - The first start of the app creates its key only once it holds the instance's lock: of two first
   starts at once, only one makes a key.
 - "Connect Hermes Agent" on the page Access shows one command, `hermes mcp add …`, for Hermes Desktop,
