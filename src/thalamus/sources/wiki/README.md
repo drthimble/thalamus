@@ -205,8 +205,9 @@ them as `meta.facts`; the keys of a page's template warn (`KEYS`, case ignored) 
 run holds the mirror's lock (`WikiMirror.examine`, a worker thread) and reads the HEAD under it: no sync resets
 the working tree midway, and the result belongs to exactly that HEAD. Search, read and list calls whose mirror is
 not due and whose index is of the current HEAD never touch the lock; a due sync and `invalidate()` (around a write)
-wait at most one run (measured: 41 ms for 74 pages, 0.94 s for 3,700). A result counts only for its own HEAD: until the run for a new HEAD is done no
-answer carries the notice. Hints (`FRESH`) are as of the run: a wiki without new commits keeps the hints of its
+wait for what holds it: at most the index build of a new HEAD, which takes the same lock (measured: about 5 s for
+3,700 pages of 7 KB), and the check run after it (41 ms for 74 pages, 0.94 s for 3,700). A result counts only for its
+own HEAD: until the run for a new HEAD is done no answer carries the notice. Hints (`FRESH`) are as of the run: a wiki without new commits keeps the hints of its
 last run.
 
 - Notice `wiki_issues` on search, read and list answers whose HEAD has validator errors: "<E> errors and <W>
