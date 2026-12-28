@@ -135,6 +135,21 @@ def test_quit_not_running_creates_nothing(tmp_path, monkeypatch, capsys):
     assert not home.exists()
 
 
+def test_a_missing_key_is_not_taken_for_an_app_that_does_not_run(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(launcher, "QUIT_TIMEOUT", 0.1)
+    config = config_file(tmp_path)
+    instance = open_instance(str(config))
+    load_or_create_secret(instance)
+    with try_lock(instance):  # as a running app holds it
+        instance.secret_path.unlink()
+        for call in ({"quit": True}, {"url": True}):
+            assert main(str(config), None, **call) == 2
+            out, err = capsys.readouterr()
+            assert out == "" and str(instance.secret_path) in err and err.startswith("thalamus app: ")
+    assert main(str(config), None, quit=True) == 0 and main(str(config), None, url=True) == 1
+    assert not instance.secret_path.exists()
+
+
 def test_wait_for_turn_asks_no_app_before_the_holder_made_the_secret(tmp_path, monkeypatch):
     # The start that holds the lock creates the secret; until then no app of the instance can answer, and a waiting
     # start asks none and creates none.
