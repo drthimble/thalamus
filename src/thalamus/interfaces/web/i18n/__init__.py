@@ -4,11 +4,10 @@ keys and placeholders), read once, and the choice of a browser's language.
 A catalog's TOML tables name its keys (`[base.nav]` `sources = "Sources"` is the key "base.nav.sources"). A text is
 plain text with named placeholders (`{name}`); a key ending in `_html` may carry markup, whose parameters the web
 layer escapes all the same. A plural is a table of the forms `one` and `other`, chosen by t(…, count=n). A list of
-texts (the names of the months) is read with list(). Which
-language a request gets, and what a missing key does there, is the web layer's (language.py, render.py); this
-module needs no request."""
-# Counterpart: Spine's spine_app/i18n/__init__.py.
-# The same pattern, adapted to each side: a change to what both share goes to both.
+texts (the names of the months) is read with list(). Which language a request
+gets, and what a missing key does there, is the web layer's (language.py, render.py); this module needs no request."""
+# The same file, byte for byte, in Thalamus and Colliculus: a change goes to both (Dr.Thimble's build_zip.py compares
+# them). Counterpart: Spine's spine_app/i18n/__init__.py, which has the same code and KeyedText on top.
 
 from __future__ import annotations
 

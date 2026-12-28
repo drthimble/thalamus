@@ -2,8 +2,11 @@
 Accept-Language, else English (i18n.pick_language). As in Spine's spine_app/web/language.py; the texts themselves
 are render.py's.
 
-The choice lives in a cookie of the browser, not in the thalamus.toml: the switcher must work just when the file is
-broken and the pages show its errors. Like every form, the switch passes the guard (security.WebGuard)."""
+The choice lives in a cookie of the browser, not in the config file: the switcher must work just when the file is
+broken and the pages show its errors. Like every form, the switch passes the guard (security.WebGuard).
+
+The same file, byte for byte, in Thalamus and Colliculus: a change goes to both (Dr.Thimble's build_zip.py compares
+them). What is an app's own stands in names.py beside it."""
 
 from __future__ import annotations
 
@@ -12,9 +15,8 @@ from starlette.requests import Request
 from starlette.responses import RedirectResponse
 from starlette.routing import Route
 
-from thalamus.app.instance import Instance
-from thalamus.interfaces.web.i18n import LANGUAGES, pick_language
-from thalamus.interfaces.web.state import app_state
+from .names import APP_NAME, LANGUAGES, Instance, pick_language
+from .state import app_state
 
 COOKIE_MAX_AGE = 31_536_000  # a year: the choice outlives restarts of the browser and the app
 
@@ -22,7 +24,7 @@ COOKIE_MAX_AGE = 31_536_000  # a year: the choice outlives restarts of the brows
 def language_cookie(instance: Instance) -> str:
     """The name of the cookie of the instance's language: per instance, as security.cookie_name, so two instances
     on 127.0.0.1 keep their own."""
-    return f"thalamus_lang_{instance.instance_id}"
+    return f"{APP_NAME}_lang_{instance.instance_id}"
 
 
 def current_language(request: Request) -> str:

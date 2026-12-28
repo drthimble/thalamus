@@ -1,15 +1,17 @@
 """The guards of a web app on 127.0.0.1, as in Spine's spine_app/web/security.py. Any web page in the same browser
 can send requests to it, and on a machine with several users anyone can reach 127.0.0.1. So every request must name
 the app's own host (against DNS rebinding) and come from this computer (with `[server] host = "0.0.0.0"` others reach
-the port), every changing request must come from the app's own pages (against forms
-of foreign pages), and every request but the start, the health check and the static files must carry the instance's
-cookie with the value of this start of the app, which only the start URL with the app's secret sets (against other
-users and forged requests outside a browser). And no answer may be shown in a frame: a page on another port of
-127.0.0.1 is the same site for the browser (SameSite ignores ports) and could otherwise frame the app and trick
-clicks into it.
+the port), every changing request must come from the app's own pages (against forms of foreign pages), and every
+request but the start, the health check and the static files must carry the instance's cookie with the value of this
+start of the app, which only the start URL with the app's secret sets (against other users and forged requests outside
+a browser). And no answer may be shown in a frame: a page on another port of 127.0.0.1 is the same site for the
+browser (SameSite ignores ports) and could otherwise frame the app and trick clicks into it.
 
-/mcp is none of this: its clients are no browsers, they send a bearer token, which FastMCP checks. Nor is the
-experimental System One proxy (SYSTEMONE_PATH, a route of the MCP app), which checks its own bearer token."""
+/mcp is none of this: its clients are no browsers, they send a bearer token, which FastMCP checks. Nor is any other
+path in PASSED (names.py): its route checks a token of its own.
+
+The same file, byte for byte, in Thalamus and Colliculus: a change goes to both (Dr.Thimble's build_zip.py compares
+them). What is an app's own stands in names.py beside it."""
 
 from __future__ import annotations
 
@@ -22,10 +24,9 @@ from starlette.responses import PlainTextResponse, Response
 from starlette.status import WS_1008_POLICY_VIOLATION
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from thalamus.app.instance import Instance
-from thalamus.experimental.systemone_proxy import PATH as SYSTEMONE_PATH
-from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.state import AppState
+from .names import APP_NAME, PASSED, Instance
+from .render import render
+from .state import AppState
 
 SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})  # they never change anything
 OPEN_PATHS = frozenset({"/start", "/health"})  # and everything below /static/
@@ -36,7 +37,7 @@ MCP_PATH = "/mcp"
 def cookie_name(instance: Instance) -> str:
     """The name of the instance's cookie. A browser keeps cookies apart by host, not by port, so two instances on
     127.0.0.1 need two names to neither overwrite nor accept each other's."""
-    return f"thalamus_{instance.instance_id}"
+    return f"{APP_NAME}_{instance.instance_id}"
 
 
 def allowed_hosts(port: int) -> frozenset[str]:
@@ -60,16 +61,16 @@ class WebGuard:
     2. A method other than GET, HEAD and OPTIONS comes from the app's own pages, else 403: its Origin is the app's
        origin, or, without an Origin, its Referer lies below it.
     3. Outside the start, the health check and the static files the instance's cookie holds state.token, the value
-       of this start of the app (never the app's secret), else 401 with the page that asks to open the app through
-       `thalamus app`. A request of htmx (HX-Request: a tab of an earlier start) gets HX-Refresh as well: htmx swaps
-       no 401, so the tab loads anew and shows that page.
+       of this start of the app (never the app's secret), else 401 with the page that asks to open the app through its
+       command. A request of htmx (HX-Request: a tab of an earlier start) gets HX-Refresh as well: htmx swaps no 401,
+       so the tab loads anew and shows that page.
 
     A 403 says why ("host", "remote" or "origin") on the page forbidden.html. Every response, a refusal as well, carries
     NO_FRAMING: no page may show the app in a frame.
 
-    /mcp and everything below it pass untouched, and so do SYSTEMONE_PATH and the lifespan; any other scope that is
-    no HTTP request is refused (a websocket closed with 1008). The guard is plain ASGI, not BaseHTTPMiddleware, which
-    would buffer the streams of /mcp."""
+    /mcp and everything below it pass untouched, and so do PASSED and the lifespan; any other scope that is no HTTP
+    request is refused (a websocket closed with 1008). The guard is plain ASGI, not BaseHTTPMiddleware, which would
+    buffer the streams of /mcp."""
 
     def __init__(self, app: ASGIApp, *, state: AppState) -> None:
         self.app = app
@@ -77,7 +78,7 @@ class WebGuard:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         path = scope.get("path", "")
-        if scope["type"] == "lifespan" or path in (MCP_PATH, SYSTEMONE_PATH) or path.startswith(MCP_PATH + "/"):
+        if scope["type"] == "lifespan" or path == MCP_PATH or path in PASSED or path.startswith(MCP_PATH + "/"):
             await self.app(scope, receive, send)
             return
         if scope["type"] != "http":  # a websocket (the pages have none) or a scope the guard does not know
