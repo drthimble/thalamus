@@ -93,8 +93,10 @@ jobs:
 
   # The entry in the official MCP registry: server.json with the release's version. The registry
   # takes GitHub's identity token as proof of the namespace and finds "mcp-name" in the README on PyPI.
+  # No pre-release (the condition of PRERELEASE above): the entry is what everybody gets.
   registry:
     needs: pypi
+    if: ${{ !(contains(github.ref_name, 'a') || contains(github.ref_name, 'b') || contains(github.ref_name, 'rc')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
