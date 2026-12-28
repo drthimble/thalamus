@@ -27,7 +27,7 @@ async def make_tei(fake_tei):
 
 def test_semantic_defaults():
     cfg = SemanticConfig(embed_url="http://tei:30008/v1/embeddings", rerank_url="http://tei:30009/v1/rerank")
-    assert (cfg.batch_size, cfg.max_concurrent, cfg.rerank_candidates, cfg.rerank_max_chars) == (32, 2, 20, 1000)
+    assert (cfg.batch_size, cfg.max_concurrent, cfg.rerank_candidates, cfg.rerank_max_chars) == (8, 2, 20, 1000)
     assert (cfg.query_timeout, cfg.index_timeout, cfg.embed_max_chars) == (10.0, 120.0, 8000)
     assert cfg.rerank_token_env is None and cfg.rerank_token_file is None and cfg.rerank_model is None
     assert cfg.embed_token_env is None and cfg.embed_token_file is None and cfg.embed_model is None
@@ -70,7 +70,7 @@ async def test_embed_batches_and_concurrency(make_tei, fake_tei):
 
 
 async def test_rerank_aligns_scores_across_batches(make_tei, fake_tei):
-    tei = make_tei()
+    tei = make_tei(batch_size=32)
     texts = ["something else"] * 35 + ["Apfelbaum schneiden"] + ["something else"] * 4  # relevant one: 2nd batch
     scores = await tei.rerank("apple tree pruning", texts, timeout=5)
     assert sorted(n for _, n in fake_tei.requests) == [8, 32]

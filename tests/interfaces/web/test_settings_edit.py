@@ -51,7 +51,7 @@ async def test_semantic_form_creates_section(make_web, login, post):
     assert 'name="adv.embed_url"' in form and 'required' in form.split('name="adv.embed_url"')[1][:180]
     assert 'name="embed_token_mode"' in form and 'name="adv.embed_token_env"' not in form
     assert "/settings/semantic/delete" not in form  # nothing to remove yet
-    r = await post(client, "/settings/semantic", {**FORM, "adv.batch_size": "32", "adv.query_timeout": "10s"})
+    r = await post(client, "/settings/semantic", {**FORM, "adv.batch_size": "8", "adv.query_timeout": "10s"})
     assert r.status_code == 303 and r.headers["location"] == "/sources/search?saved=1&open=settings-semantic#settings-semantic"
     assert _doc(path)["semantic"] == {"embed_url": EMBED, "rerank_url": RERANK}  # the defaults stay out
     assert state.live.current.config.semantic == {"embed_url": EMBED, "rerank_url": RERANK}

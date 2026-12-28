@@ -708,7 +708,7 @@ embed_max_chars = "Jeder Text wird vor dem Embedding darauf gekürzt: Über die 
 rerank_url = "Der volle Endpunkt, an den so gepostet wird, wie er dasteht: llama-server oder LiteLLM `.../v1/rerank`, Cohere-/Jina-API."
 rerank_model = "Geht als `model` in jeder Rerank-Anfrage mit: LiteLLM/vLLM leiten danach weiter; leer für einen llama-server mit einem Modell."
 rerank_token_env = "API-Schlüssel des Rerankers (llama-server --api-key); geht als Bearer nur an rerank_url, nie an embed_url."
-batch_size = "= max_client_batch_size von TEI; der Reranker bekommt dieselben Stücke."
+batch_size = "Texte je Anfrage, an den Embedding-Server und an den Reranker. Höchstens max_client_batch_size von TEI (32). Eine schnelle GPU schafft mit mehr vielleicht mehr; ein langsamer Server läuft mit zu vielen in index_timeout."
 max_concurrent = "Gleichzeitige Anfragen je Endpunkt für die ganze App (alle Wikis und memory_search_all zusammen); wartende Suchanfragen kommen vor der Einbettung im Hintergrund dran."
 query_timeout = "Jede Embed- und Rerank-Anfrage einer Wiki-Suche."
 index_timeout = "Jede Embed-Anfrage (ein Stück von batch_size Texten), während ein Wiki seinen Index füllt; die Wartezeit auf einen freien Platz zählt nicht mit."

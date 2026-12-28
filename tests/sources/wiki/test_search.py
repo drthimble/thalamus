@@ -43,7 +43,7 @@ async def test_keep_leaves_out_pages_before_the_limit(make_semantic, index, fake
 
 
 async def test_cross_language_hit(make_semantic, index, fake_tei):
-    semantic = await filled(make_semantic, index)
+    semantic = await filled(make_semantic, index, batch_size=32)
     hits, notices = await hybrid_search("apple tree pruning", 10, index, semantic)
     assert paths(hits)[0] == "garden/apfelbaum-goldparmäne.md"
     assert hits[0].section.heading == "Schnitt"
@@ -87,7 +87,7 @@ async def test_rerank_texts_are_cut_to_rerank_max_chars(make_semantic, index, fa
 
 
 async def test_the_query_sent_to_tei_is_cut_to_rerank_max_chars(make_semantic, index, fake_tei):
-    semantic = await filled(make_semantic, index, rerank_max_chars=50)
+    semantic = await filled(make_semantic, index, rerank_max_chars=50, batch_size=32)
     fake_tei.bodies.clear()
     _, notices = await hybrid_search("sonnig " * 100, 10, index, semantic)
     embedded = [body["input"][0] for body in fake_tei.bodies if "input" in body]

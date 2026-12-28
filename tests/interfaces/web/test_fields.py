@@ -144,8 +144,8 @@ def test_section_fields_cover_semantic_and_search_all():
 
 
 def test_read_form_required_and_float():
-    values, errors = read_form(section_fields(SemanticConfig, TOKEN_KEYS, "semantic"), {"adv.batch_size": "8"})
-    assert values == {"batch_size": 8} and errors == {"embed_url": REQUIRED, "rerank_url": REQUIRED}
+    values, errors = read_form(section_fields(SemanticConfig, TOKEN_KEYS, "semantic"), {"adv.batch_size": "16"})
+    assert values == {"batch_size": 16} and errors == {"embed_url": REQUIRED, "rerank_url": REQUIRED}
     fields = section_fields(SearchAllConfig, set(), "search_all")
     values, errors = read_form(fields, {"adv.source_min_score": "0.25"})
     assert values == {"source_min_score": 0.25} and errors == {}  # purpose left empty: the default applies

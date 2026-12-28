@@ -40,7 +40,9 @@ class SemanticConfig(StrictModel):
     rerank_model: str | None = Field(None, min_length=1)
     rerank_token_env: str | None = Field(None, min_length=1)
     rerank_token_file: str | None = Field(None, min_length=1)
-    batch_size: int = Field(32, ge=1, le=256)
+    # A server pads the short texts of a batch to its longest one: with 32, a slow one overran index_timeout on batches
+    # with one long section, on every attempt.
+    batch_size: int = Field(8, ge=1, le=256)
     max_concurrent: int = Field(2, ge=1, le=16)
     query_timeout: PositiveDuration = 10.0
     index_timeout: PositiveDuration = 120.0

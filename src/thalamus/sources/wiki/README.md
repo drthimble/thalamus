@@ -106,8 +106,10 @@ leading `/` are normalized away.
   `embed_url` only. Vectors are cached in
   `$THALAMUS_DATA_DIR/wikis/<name>.embeddings.sqlite` (key = model + text, so only changed sections are
   embedded again). One background task fills them after a new HEAD, in chunks of
-  `batch_size × max_concurrent`, each chunk cached at once (`index_timeout` per chunk); a search
-  never waits for it.
+  `batch_size × max_concurrent`, each chunk cached at once (`index_timeout` per request); a search
+  never waits for it and uses the vectors that are there. A fill that fails starts again by itself,
+  after `pull_ttl` (at least a minute), and more rarely, down to once an hour, while no attempt gets
+  further.
 - A search takes the FTS top `rerank_candidates/2` pages (their best section) plus the vector top
   `rerank_candidates/2` sections, cuts query and candidate texts to `rerank_max_chars` and lets the
   reranker order them; the best section per page is kept. The reranker is llama-server (llama.cpp)

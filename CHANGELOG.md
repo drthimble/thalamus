@@ -15,6 +15,9 @@ Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
   A Hermes that is connected already needs no change.
 - A new commit in a large wiki no longer stops the whole server while its pages are indexed: only
   calls to that wiki wait.
+- The wiki search by meaning copes with a slow embedding server: `[semantic] batch_size` is 8 by default
+  (was 32; the reranker gets the same batches), a search uses the sections that are embedded while others
+  are still missing, and an embedding that failed starts again by itself instead of with the next search.
 - The link to Spine in the sidebar reads **Spine ↗**, since it opens a new tab, and its icon follows dark
   mode in Safari. Thalamus' night logo is sharp in Safari.
 - With `[server] host = "0.0.0.0"` the app's pages refuse a request from another computer also when
