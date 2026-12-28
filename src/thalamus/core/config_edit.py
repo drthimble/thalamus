@@ -25,7 +25,7 @@ from thalamus.core.registry import source_models
 from thalamus.core.resolve import resolve
 from thalamus.core.search_all import SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
-from thalamus.core.toml_file import add_table, read_document, set_keys, write_document
+from thalamus.core.toml_file import add_table, keep_comments, read_document, set_keys, write_document
 
 _TABLES = (Container, Table, InlineTable, OutOfOrderTableProxy)
 WRAP = 100  # a `purpose` longer than this is written as a """ block, its lines at most about this long
@@ -185,9 +185,10 @@ def set_table(doc: tomlkit.TOMLDocument, keys: Sequence[str], values: Mapping[st
 
 
 def remove_table(doc: tomlkit.TOMLDocument, keys: Sequence[str]) -> None:
-    """Remove the table at `keys`; a missing one is fine."""
+    """Remove the table at `keys`; a missing one is fine. The comment of the next section stays."""
     parent = _walk(doc, keys[:-1], create=False)
     if parent is not None and keys[-1] in parent:
+        keep_comments(doc, parent[keys[-1]])
         del parent[keys[-1]]
 
 

@@ -20,7 +20,7 @@ Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
 - With `[server] host = "0.0.0.0"` the app's pages refuse a request from another computer also when
   it claims to be sent to `127.0.0.1`. `/mcp` is as before.
 - Saving a new key or a new source puts it above the comment of the next section of `thalamus.toml`, no
-  longer below it.
+  longer below it, and removing a source or connection leaves that comment there.
 - `thalamus app --quit` and `--url` no longer say that Thalamus is not running when it runs and only its
   key `secrets/app.secret` was deleted: they end with exit code 2 and say so.
 - What the app creates is readable by your own user account alone: the instance folder, `data/`, `logs/`

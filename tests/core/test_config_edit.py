@@ -1,6 +1,7 @@
 import os
 import stat
 import tomllib
+from pathlib import Path
 
 import pytest
 import tomlkit
@@ -73,6 +74,51 @@ def test_remove_table(tmp_path):
     config = load_config(p, clients=False)
     assert config.connections["hindsight"] == {} and "x" in config.connections["lightrag"]
     assert "# top" in p.read_text()
+
+
+EXAMPLE = (Path(__file__).parents[2] / "thalamus.toml.example").read_text(encoding="utf-8")
+HEADERS = [line.strip("[]\n") for line in EXAMPLE.splitlines(keepends=True) if line.startswith("[")]
+
+
+@pytest.mark.parametrize("name", HEADERS)
+def test_removing_a_table_leaves_the_comments_of_the_next_one(name):
+    doc = tomlkit.parse(EXAMPLE)
+    remove_table(doc, name.split("."))
+    text = tomlkit.dumps(doc)
+    # Every whole-line comment is still there, but those between the table's own keys and of tables below it.
+    start = EXAMPLE.index(f"\n[{name}]\n") + 1
+    follow = [EXAMPLE.index(f"\n[{n}]\n") + 1 for n in HEADERS if not f"{n}.".startswith(f"{name}.")]
+    end = min((at for at in follow if at > start), default=len(EXAMPLE))
+    section = EXAMPLE[start:end].splitlines()
+    last_key = max(at for at, line in enumerate(section) if line and line[0] not in "# ")
+    kept = EXAMPLE[:start].splitlines() + section[last_key + 1 :] + EXAMPLE[end:].splitlines()
+    comments = [line for line in kept if line.startswith("#")]
+    assert [line for line in text.splitlines() if line.startswith("#")] == comments
+    left = tomllib.loads(EXAMPLE)
+    where = left
+    *parents, last = name.split(".")
+    for parent in parents:
+        where = where[parent]
+    del where[last]
+    found = tomllib.loads(text)
+    assert {k: v for k, v in found.items() if v} == {k: v for k, v in left.items() if v}
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        # the first table: its comment goes above the next one
+        ("top = 1\n[wikis.a]\nx = 1\n\n# b\n[wikis.b]\ny = 2\n", "top = 1\n\n# b\n[wikis.b]\ny = 2\n"),
+        # the only one, with a table commented out behind it
+        ("top = 1\n[wikis.a]\nx = 1\n\n# [wikis.b]\n# y = 2\n", "top = 1\n\n# [wikis.b]\n# y = 2\n"),
+        # nothing but a blank line behind it: no second one is left
+        ("[wikis.z]\nz = 0\n\n[wikis.a]\nx = 1\n\n[wikis.b]\ny = 2\n", "[wikis.z]\nz = 0\n\n[wikis.b]\ny = 2\n"),
+    ],
+)
+def test_removing_a_table_where_little_stands_around_it(before, after):
+    doc = tomlkit.parse(before)
+    remove_table(doc, ("wikis", "a"))
+    assert tomlkit.dumps(doc) == after
 
 
 def test_probe_failure_writes_nothing(tmp_path):
