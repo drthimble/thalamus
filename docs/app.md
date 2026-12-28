@@ -45,9 +45,9 @@ Without `--config` the instance folder is `~/Library/Application Support/thalamu
 `thalamus.toml` (created on the first start with `[server] port = 8700`; the pages edit it and keep your comments),
 `thalamus.db` (users, groups, token hashes), `secrets/` (mode 0700: the app's secret and upstream tokens pasted on
 the pages), `data/` (wiki clones, caches, the call log `data/logs/calls.jsonl`) and `logs/` (`thalamus.log`).
-What the app creates there only your own user account can read (macOS, Linux). In the folder of your user, each start
-also takes the rights of others from the database, `secrets/`, `data/` and `logs/`; in a folder you chose with
-`--config`, what is there already keeps its rights.
+The folder of your user, `secrets/`, `data/`, `logs/` and the database are created so that only your own user account can
+read them (macOS, Linux). In that folder each start also takes the rights of others from the database, `secrets/`,
+`data/` and `logs/`; in a folder you chose with `--config`, what is there already keeps its rights.
 
 Whenever the database has no user, the start creates one named after your OS account (`me` if that name breaks the
 name rule) who reads `@all`.
