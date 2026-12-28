@@ -4,11 +4,10 @@
    arguments.) #}
 
 {# The head of a page: its title (h2); above it the crumbs, a list of (text, address or none)
-   joined by " · "; below it the second title (data-sub). A caller fills the tools on the right
-   (a button, a command). #}
-{% macro page_head(title, crumbs=(), sub=none) -%}
+   joined by " · ". A caller fills the tools on the right (a button, a command). #}
+{% macro page_head(title, crumbs=()) -%}
 <div class="top">
-  <div>{% if crumbs %}<div class="eyebrow">{% for text, href in crumbs %}{% if not loop.first %} · {% endif %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</div>{% endif %}<h2>{{ title }}</h2>{% if sub %}<div class="sub" data-sub>{{ sub }}</div>{% endif %}</div>
+  <div>{% if crumbs %}<div class="eyebrow">{% for text, href in crumbs %}{% if not loop.first %} · {% endif %}{% if href %}<a href="{{ href }}">{{ text }}</a>{% else %}{{ text }}{% endif %}{% endfor %}</div>{% endif %}<h2>{{ title }}</h2></div>
   {%- if caller %}
   <div class="tools">{{ caller() }}</div>
   {%- endif %}
@@ -20,8 +19,8 @@
    screen reader says it at once (role="alert"): why the action just asked for did not happen,
    not a warning that stands on the page anyway. `inset` within a card; `id` lets a field name it
    (aria-describedby). #}
-{% macro note(kind="info", title=none, text=none, inset=false, id=none, cls="", alert=false) -%}
-<div class="note{% if kind != 'info' %} {{ kind }}{% endif %}{% if inset %} inset{% endif %}{% if cls %} {{ cls }}{% endif %}" data-note="{{ kind }}"{% if alert %} role="alert"{% elif kind == "ok" %} role="status"{% endif %}{% if id %} id="{{ id }}"{% endif %}>
+{% macro note(kind="info", title=none, text=none, inset=false, id=none, alert=false) -%}
+<div class="note{% if kind != 'info' %} {{ kind }}{% endif %}{% if inset %} inset{% endif %}" data-note="{{ kind }}"{% if alert %} role="alert"{% elif kind == "ok" %} role="status"{% endif %}{% if id %} id="{{ id }}"{% endif %}>
   {%- if title %}<div class="t">{{ title }}</div>{% endif %}
   {%- if text %}<p>{{ text }}</p>{% endif %}
   {%- if caller %}{{ caller() }}{% endif -%}
@@ -53,20 +52,18 @@
 </section>
 {%- endmacro %}
 
-{# A card that folds (details.fold, no JavaScript): its head shows the title and, open or
-   closed, either one line of `state` (data-state; hidden while open) or `chips`. `id` and
-   `card` go on the card, `details_id` on the fold. #}
-{% macro fold(title, open=false, id=none, card=none, state=none, chips=(), details_id=none) -%}
-<section class="card"{% if id %} id="{{ id }}"{% endif %}{% if card %} data-card="{{ card }}"{% endif %}><details class="fold"{% if details_id %} id="{{ details_id }}"{% endif %}{% if open %} open{% endif %}>
-  <summary class="card-h"><h3>{{ title }}</h3>{% if state is not none %}<span class="state" data-state>{{ state }}</span>{% else %}<span>{% for chip in chips %}<span class="chip" data-chip>{{ chip }}</span>{% endfor %}</span>{% endif %}</summary>
+{# A card that folds (details.fold, no JavaScript): its head shows the title and one
+   line of `state` (data-state; hidden while open). `id` and `card` go on the card. #}
+{% macro fold(title, open, id, card, state) -%}
+<section class="card" id="{{ id }}" data-card="{{ card }}"><details class="fold"{% if open %} open{% endif %}>
+  <summary class="card-h"><h3>{{ title }}</h3><span class="state" data-state>{{ state }}</span></summary>
 {{ caller() }}
 </details></section>
 {%- endmacro %}
 
-{# The rest of a help block, folded under `label` (details.more, no JavaScript); `help` names it
-   as a help block of its own (data-help), for one that is all folded. #}
-{% macro more(label=t("ui.more"), help=none) -%}
-<details class="more"{% if help %} data-help="{{ help }}"{% endif %}><summary>{{ label }}</summary>
+{# The rest of a help block, folded under "More" (details.more, no JavaScript). #}
+{% macro more() -%}
+<details class="more"><summary>{{ t("ui.more") }}</summary>
 {{ caller() }}
 </details>
 {%- endmacro %}
@@ -74,8 +71,8 @@
 {# "Copy": app.js copies the text of the element with the id `target`, says "Copied" for a moment
    and then "Copy" again: both texts from the button (data-copied-label, data-copy-label), as the
    script holds none. #}
-{% macro copy_button(target, small=true) -%}
-<button class="btn plain{% if small %} small{% endif %}" type="button" data-copy="{{ target }}" data-copy-label="{{ t('ui.copy') }}" data-copied-label="{{ t('ui.copied') }}">{{ t("ui.copy") }}</button>
+{% macro copy_button(target) -%}
+<button class="btn plain small" type="button" data-copy="{{ target }}" data-copy-label="{{ t('ui.copy') }}" data-copied-label="{{ t('ui.copied') }}">{{ t("ui.copy") }}</button>
 {%- endmacro %}
 
 {# "Check" (web.check): runs the check of `action` (a POST), which returns to `back`, the page
