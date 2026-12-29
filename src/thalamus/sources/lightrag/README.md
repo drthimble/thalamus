@@ -28,10 +28,10 @@ key (`X-API-Key`) goes to `url` only, no client header goes upstream. `workspace
 
 ## Upgrading LightRAG deliberately
 
-1. `thalamus upstream diff <name>` shows what changed in the three pinned operations against `contract.lock.json`
+1. `thal upstream diff <name>` shows what changed in the three pinned operations against `contract.lock.json`
    (request and response schemas from `/openapi.json`, `$ref`s resolved).
 2. Adapt `capabilities.py` (and `USED_BY` if dependencies change), run `uv run pytest`.
-3. `thalamus upstream accept <name>`, then commit the lock file together with the adapter change.
+3. `thal upstream accept <name>`, then commit the lock file together with the adapter change.
 
 All LightRAG instances share the lock: fine as long as they run the same LightRAG version. A changed or
 missing operation adds an `upstream_drift` notice to every result of the source; no tool is hidden.

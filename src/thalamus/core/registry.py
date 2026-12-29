@@ -54,7 +54,7 @@ def build_sources(
     reuse: Callable[[SourceSpec], Source | None] | None = None,
 ) -> tuple[dict[str, Source], list[str]]:
     """The sources that serve `specs` (name -> source, own ones first, then derived ones in spec order) and the
-    warnings about the others; `thalamus serve` and `thalamus smoke` pick the same ones. Each is built, not started,
+    warnings about the others; `thal serve` and `thal smoke` pick the same ones. Each is built, not started,
     unless `reuse` hands back an earlier instance for its spec. An own source that cannot be built, or whose tool is
     taken, is a ConfigError (an own builder's other errors pass through); a derived one is skipped with a warning,
     also when `[search_all]` is set and it is named like that tool's prefix (an own one: build_search_all refuses

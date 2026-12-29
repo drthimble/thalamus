@@ -58,7 +58,7 @@ async def test_a_changed_request_schema_adds_the_drift_notice(fake_lightrag, tmp
         (
             "upstream_drift",
             "Upstream tools changed (POST /query, POST /query/data): facade update due – "
-            "thalamus upstream diff stories",
+            "thal upstream diff stories",
         )
     ]
 
@@ -68,7 +68,7 @@ async def test_smoke_counts_documents_searches_naive_and_warns_without_lock(fake
     result = await source.smoke()
     assert result.ok
     assert result.detail == "2 documents, search ok (2 results)"  # naive: the passages, no graph
-    assert result.warnings == ["no contract lock – run `thalamus upstream accept stories`"]
+    assert result.warnings == ["no contract lock – run `thal upstream accept stories`"]
     assert fake_lightrag.bodies[-1]["mode"] == "naive"
     assert fake_lightrag.bodies[-1]["query"] == "Glass Tower"
     write_lock(source.lock_path, await source.contract())

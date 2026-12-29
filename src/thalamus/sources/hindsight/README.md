@@ -13,16 +13,16 @@ Read-only adapter for a bank-scoped Hindsight MCP endpoint: each source names it
 | `<name>_pages_search` | search_pages | ranked pages with snippet (synthesized), question, updated; limit 1-50, no tags filter (not in the MCP tool) |
 | `<name>_pages_read` | get_page | one page as markdown with frontmatter (synthesized), updated |
 
-Needs Hindsight >= 1.2.1 (it renamed the page tools from get_knowledge_base_tree, search_knowledge_base, get_knowledge_page). Tested with 1.2.3, the `server_version` in `contract.lock.json`; another version adds `upstream_drift` only where it changes the definition of an upstream tool the facade uses. Without HINDSIGHT_API_MCP_ENABLED_TOOLS Hindsight offers every tool; with an allowlist the three page tools must be on it, otherwise every result of the source carries upstream_drift and thalamus smoke fails (upstream tools missing).
+Needs Hindsight >= 1.2.1 (it renamed the page tools from get_knowledge_base_tree, search_knowledge_base, get_knowledge_page). Tested with 1.2.3, the `server_version` in `contract.lock.json`; another version adds `upstream_drift` only where it changes the definition of an upstream tool the facade uses. Without HINDSIGHT_API_MCP_ENABLED_TOOLS Hindsight offers every tool; with an allowlist the three page tools must be on it, otherwise every result of the source carries upstream_drift and thal smoke fails (upstream tools missing).
 
 Upstream calls use a plain `fastmcp.Client` with the facade's own token; no client header is
 forwarded. Hindsight reports errors as `{"error": ...}` results; the adapter raises `SourceError`.
 
 ## Upgrading Hindsight deliberately
 
-1. `thalamus upstream diff <name>` shows what changed against `contract.lock.json`.
+1. `thal upstream diff <name>` shows what changed against `contract.lock.json`.
 2. Adapt `capabilities.py` (and `USED_BY` if dependencies change), run `uv run pytest`.
-3. `thalamus upstream accept <name>`, then commit the lock file together with the adapter change.
+3. `thal upstream accept <name>`, then commit the lock file together with the adapter change.
 
 The lock pins only the upstream tools the facade uses (`USED_BY`) and the server version. A changed
 or missing upstream tool adds an `upstream_drift` warning to every result of the source; no facade

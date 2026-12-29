@@ -50,7 +50,7 @@ class WikiSource:
         self.mirror = mirror
         self.semantic = semantic
         self.writer = writer
-        self.forge = forge  # `thalamus smoke` checks the token's rights with it
+        self.forge = forge  # `thal smoke` checks the token's rights with it
         self._index: SectionIndex | None = None
         self._head: str | None = None  # HEAD that _index was built from
         self._building: asyncio.Task | None = None  # the running build of a new index
@@ -223,7 +223,7 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
         semantic = Semantic(tei, EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite"))
     forge, writer = None, None
     if config.token_env or config.token_file:  # a token: a writer; whether agents may write, the wiki says
-        forge = FORGES[config.forge.type](config.forge.api_url, token)  # `thalamus smoke` checks the token's rights
+        forge = FORGES[config.forge.type](config.forge.api_url, token)  # `thal smoke` checks the token's rights
         # writes go through a clone of their own, never the read mirror (spec §9.6)
         clone_dir, clone_git = data / "wikis" / f"{name}.write", Git(data / "git-home", token, identity=IDENTITY)
         clone = WikiMirror(f"{name} (write)", config.repo_url, config.branch, clone_dir, clone_git, 0.0)

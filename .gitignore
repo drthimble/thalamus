@@ -16,7 +16,7 @@ build/
 data/
 secrets/
 logs/
-# The app's instance files beside a thalamus.toml (thalamus app)
+# The app's instance files beside a thalamus.toml (thal app)
 thalamus.db
 thalamus.db-wal
 thalamus.db-shm

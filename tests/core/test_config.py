@@ -330,7 +330,7 @@ def test_invalid_configs(tmp_path, text, needle):
 
 
 def test_secrets_are_not_echoed_in_errors(tmp_path):
-    secret = "Zx9" * 14 + "q"  # 43 chars, like the token printed by `thalamus token new`
+    secret = "Zx9" * 14 + "q"  # 43 chars, like the token printed by `thal token new`
     with pytest.raises(ConfigError) as exc:
         load_config(write(tmp_path, f'[clients.a]\ntoken_sha256 = "{secret}"'), env={})
     assert secret not in str(exc.value)

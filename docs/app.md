@@ -1,12 +1,12 @@
 # The app
 
-`thalamus app` serves `/mcp` and five pages in the browser, on `127.0.0.1` (see "Clients on other computers"), in
+`thal app` serves `/mcp` and five pages in the browser, on `127.0.0.1` (see "Clients on other computers"), in
 English or German. Its users, groups
 and tokens live in the instance's database, so a client gets its token on a page, not from the config file.
 
 ## Starting and stopping
 
-`thalamus app [--config PATH] [--include PATH] [--no-browser | --quit | --url]`:
+`thal app [--config PATH] [--include PATH] [--no-browser | --quit | --url]`:
 
 - without options it serves the pages and `/mcp` on `127.0.0.1:<port>` and opens the browser; if the app of this
   instance runs already, it opens that one (not with `--no-browser`), prints its address and exits.
@@ -19,7 +19,7 @@ and tokens live in the instance's database, so a client gets its token on a page
   `secrets/app.secret` is gone, neither can reach it: exit 2; quit it on its page.
 
 "Quit" in the sidebar stops Thalamus, the pages and `/mcp`. The browser opens a start URL with a key; a tab without
-it shows "Locked": run `thalamus app` again.
+it shows "Locked": run `thal app` again.
 
 ### Clients on other computers
 
@@ -86,13 +86,13 @@ a client on Access.
   change alike; "Remove" takes an own entry out of the file. A source's own token (rare: one that differs from its
   connection's) is under "Advanced". A token is set as "Local token" (pasted; stored as a
   file in `secrets/`, taken over at once) or "From an environment variable (server)" (the variable's name; for
-  `thalamus serve`, read only at the start). The forms of `[semantic]`, `[search_all]` and `[server]` fold out in
+  `thal serve`, read only at the start). The forms of `[semantic]`, `[search_all]` and `[server]` fold out in
   their cards: `[semantic]` in the parts Embedding and Reranking (each naming the HTTP API its endpoint must speak),
   `[server]` with host, port, public_host, name and log_queries; the minor settings fold under "Advanced". A long
   purpose is written into the file as a `"""` block with line breaks (it reads back unchanged). Every field of a
   form has a line of help.
 - **Check** (a button on Sources for each active source, each connection in use and `[semantic]`): runs the source's
-  smoke test (as `thalamus smoke`), probes the connection with its token (a wiki: `git ls-remote` of its branch and,
+  smoke test (as `thal smoke`), probes the connection with its token (a wiki: `git ls-remote` of its branch and,
   the forge's API for the token's rights; Hindsight: the MCP tool list of a bank a source names on it, a warning when
   none does; LightRAG: the first page of documents) or one embedding and one rerank of a fixed probe text, in the
   running app; a panel at the top of the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
@@ -128,12 +128,13 @@ it never calls `spine-app --quit`. Beyond including `spine.toml`, Thalamus reads
 there, for its link to Colliculus, and never writes the file.
 
 Thalamus' row on Spine's card "Companion apps" starts Thalamus with
-`thalamus app --include <spine.toml> --no-browser`, opens the output of `thalamus app --url` in a tab (exit 0 means
-running) and stops it with `thalamus app --quit`. Spine never reads or writes `thalamus.toml`.
+`thal app --include <spine.toml> --no-browser`, opens the output of `thal app --url` in a tab (exit 0 means
+running) and stops it with `thal app --quit`. Spine never reads or writes `thalamus.toml`.
 
 What Spine and [Dr.Thimble](https://github.com/drthimble/drthimble) (the package that installs Spine,
-Thalamus and Colliculus together) rely on, so a change here needs a change there: the project and command name `thalamus`;
-`thalamus app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
+Thalamus and Colliculus together) rely on, so a change here needs a change there: the project name `thalamus` and the command
+`thal`, also under its older name `thalamus`, which Spine and the installers call;
+`thal app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
 `--quit`; the instance folder above, which the installers name; `spine-app --url --config` and
 `spine-app --config … --no-browser` (exit 0 also when Spine runs already); the connection blocks `[wikis.*]` and
 `[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; the shared files, byte-identical in the apps that have them (below `interfaces/web/` `static/base.css`,

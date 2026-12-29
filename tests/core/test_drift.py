@@ -98,7 +98,7 @@ def test_diff_markdown_shows_what_changed():
     assert '+  "description": "new description",' in md
     assert "## reflect" in md
     assert "hindsight_reflect" in md
-    assert "thalamus upstream accept hindsight" in md
+    assert "thal upstream accept hindsight" in md
 
 
 def test_reordered_contract_is_not_a_change(tmp_path):
@@ -196,7 +196,7 @@ async def test_watch_notice_names_changed_and_missing_tools(tmp_path):
     watch = DriftWatch(source, interval=3600.0)
     await watch.check()
     assert [(n.code, n.message) for n in watch.notices()] == [
-        ("upstream_drift", "Upstream tools changed (recall, reflect): facade update due – thalamus upstream diff up")
+        ("upstream_drift", "Upstream tools changed (recall, reflect): facade update due – thal upstream diff up")
     ]
 
 
@@ -273,9 +273,9 @@ async def test_watch_keeps_running_without_an_upstream_and_stops(tmp_path, caplo
 
 
 def test_smoke_warnings_for_a_missing_lock_and_changed_tools():
-    assert smoke_warnings("up", DriftReport(no_lock=True)) == ["no contract lock – run `thalamus upstream accept up`"]
+    assert smoke_warnings("up", DriftReport(no_lock=True)) == ["no contract lock – run `thal upstream accept up`"]
     assert smoke_warnings("up", DriftReport(changed={"reflect", "recall"})) == [
-        "upstream changed ['recall', 'reflect'] – run `thalamus upstream diff up`"
+        "upstream changed ['recall', 'reflect'] – run `thal upstream diff up`"
     ]
     assert smoke_warnings("up", DriftReport()) == []
 

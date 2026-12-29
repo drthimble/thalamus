@@ -1,4 +1,4 @@
-"""The web layer of `thalamus app`: Starlette routes and Jinja templates behind the guards of a web app on 127.0.0.1,
+"""The web layer of `thal app`: Starlette routes and Jinja templates behind the guards of a web app on 127.0.0.1,
 in the look and structure of Spine's app (spine_app/web).
 
 Each page has a module with its routes (`routes`, the counterpart of a Spine blueprint): `session` (the start URL,

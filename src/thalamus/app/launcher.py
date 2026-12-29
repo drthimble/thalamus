@@ -1,8 +1,8 @@
-"""The start of the app (`thalamus app`): it opens the instance, hands over to an app of the same instance that already
+"""The start of the app (`thal app`): it opens the instance, hands over to an app of the same instance that already
 runs (or waits for its turn while another start of the instance comes up or goes down), or takes the instance's lock,
 binds the port of `[server] port` on 127.0.0.1 (or on every address with `[server] host = "0.0.0.0"`, see APP_HOSTS)
 and serves the pages and FastMCP's /mcp there with uvicorn, opening the browser on the start URL; the app runs until
-its page "Quit" or `thalamus app --quit` (which asks it over HTTP, as the page does) quits it, or until Ctrl-C or
+its page "Quit" or `thal app --quit` (which asks it over HTTP, as the page does) quits it, or until Ctrl-C or
 SIGTERM.
 
 Unlike Spine there is no choice of port: the clients know it, so a taken port is a start error (bind_port). uvicorn,
@@ -70,7 +70,7 @@ class StartError(Exception):
 def main(
     config: str | None, include: str | None, *, browser: bool = True, quit: bool = False, url: bool = False
 ) -> int:
-    """thalamus app [--config PATH] [--include PATH] [--no-browser | --quit | --url]. Exit code 0 once the app has
+    """thal app [--config PATH] [--include PATH] [--no-browser | --quit | --url]. Exit code 0 once the app has
     quit, after handing over to a running one, after --quit or once --url has printed the start URL; 1 only for --url
     when no app of the instance runs; 2 when the instance cannot be opened, the own file is in error (`config error:
     …`), the port is taken, another start holds the lock and does not answer within START_TIMEOUT, or --quit does not
@@ -88,7 +88,7 @@ def main(
         instance = open_instance(config)
         handler = configure_logging(instance)
     except (InstanceError, OSError) as exc:
-        return fail(f"thalamus app: {exc}")
+        return fail(f"thal app: {exc}")
     try:
         return _start(instance, include, browser=browser)
     finally:
@@ -104,13 +104,13 @@ def _start(instance: Instance, include: str | None, *, browser: bool) -> int:
         except ConfigError as exc:
             return fail(f"config error: {exc}", logged=True)
         except OSError as exc:
-            return fail(f"thalamus app: cannot write {instance.config_path}: {exc}", logged=True)
+            return fail(f"thal app: cannot write {instance.config_path}: {exc}", logged=True)
 
     timeout = START_TIMEOUT  # read now, so that a test can lower it
     try:
         lock, running, secret = wait_for_turn(instance, timeout=timeout)
     except (InstanceError, OSError) as exc:  # a broken secret, an app.lock that cannot be opened
-        return fail(f"thalamus app: {exc}", logged=True)
+        return fail(f"thal app: {exc}", logged=True)
     if running is not None:
         if browser:
             webbrowser.open(start_url(running, secret))
@@ -118,7 +118,7 @@ def _start(instance: Instance, include: str | None, *, browser: bool) -> int:
         return 0
     if lock is None:
         return fail(
-            f"thalamus app: another start of this instance holds {instance.app_lock} and does not answer within "
+            f"thal app: another start of this instance holds {instance.app_lock} and does not answer within "
             f"{timeout:g} s",
             logged=True,
         )
@@ -126,7 +126,7 @@ def _start(instance: Instance, include: str | None, *, browser: bool) -> int:
         try:
             secret = load_or_create_secret(instance)
         except (InstanceError, OSError) as exc:
-            return fail(f"thalamus app: {exc}", logged=True)
+            return fail(f"thal app: {exc}", logged=True)
         return _serve_locked(instance, secret, browser=browser)
 
 
@@ -147,9 +147,9 @@ def _serve_locked(instance: Instance, secret: str, *, browser: bool) -> int:
     try:
         sock = bind_port(port, host)
     except PortTaken as exc:
-        return fail(f"thalamus app: {exc}; change [server] port in {instance.config_path}", logged=True)
+        return fail(f"thal app: {exc}; change [server] port in {instance.config_path}", logged=True)
     except OSError as exc:
-        return fail(f"thalamus app: cannot serve on {host}:{port}: {exc}", logged=True)
+        return fail(f"thal app: cannot serve on {host}:{port}: {exc}", logged=True)
     # uvicorn re-raises SIGTERM after its graceful shutdown; as KeyboardInterrupt it unwinds through run_app, so the
     # sources are closed and app.json removed (as cmd_serve). Signal handlers can only be set in the main thread; an
     # ignored SIGTERM stays ignored.
@@ -165,12 +165,12 @@ def _serve_locked(instance: Instance, secret: str, *, browser: bool) -> int:
         return fail(f"config error: {exc}", logged=True)
     except OSError as exc:  # app.json or the call log: name the file
         if exc.filename is not None:
-            return fail(f"thalamus app: {exc.filename}: {exc.strerror or exc}", logged=True)
-        return fail(f"thalamus app: cannot serve on {host}:{port}: {exc}", logged=True)
+            return fail(f"thal app: {exc.filename}: {exc.strerror or exc}", logged=True)
+        return fail(f"thal app: cannot serve on {host}:{port}: {exc}", logged=True)
     except sqlite3.Error as exc:  # its text names no file; such as a folder without write permission
-        return fail(f"thalamus app: {instance.db_path}: {exc}", logged=True)
+        return fail(f"thal app: {instance.db_path}: {exc}", logged=True)
     except StartError as exc:
-        return fail(f"thalamus app: cannot serve on {host}:{port}: {exc}", logged=True)
+        return fail(f"thal app: cannot serve on {host}:{port}: {exc}", logged=True)
     finally:
         if remap:
             signal.signal(signal.SIGTERM, signal.SIG_DFL if previous is None else previous)
@@ -332,7 +332,7 @@ async def _serve(
 def _stop_on_hangup(stop: Callable[[], None]) -> Callable[[], None]:
     """Have SIGHUP (POSIX) call `stop`, as Spine does: a closed terminal or a logout stops the app as a quit does,
     with its cleanup, instead of ending the process (uvicorn handles SIGINT and SIGTERM only). Only in the main thread
-    (only there can Python set handlers), and a SIGHUP that is ignored stays ignored: under `nohup thalamus app &`
+    (only there can Python set handlers), and a SIGHUP that is ignored stays ignored: under `nohup thal app &`
     closing the terminal must not stop the app. Returns the function that puts the previous handler back. `stop` only
     sets a flag uvicorn polls, so it may run in the handler."""
     signum = getattr(signal, "SIGHUP", None)

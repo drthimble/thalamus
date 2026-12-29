@@ -127,7 +127,7 @@ class AccessStore(Protocol):
 
 
 class TomlClients(AccessStore):
-    """`[clients.<n>]` (thalamus serve): each client is a user with exactly one token, named like the client, and one
+    """`[clients.<n>]` (thal serve): each client is a user with exactly one token, named like the client, and one
     bundle of its own rights."""
 
     def __init__(self, clients: Mapping[str, ClientConfig]):

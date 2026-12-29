@@ -54,16 +54,16 @@ def test_token_new_prints_v2_block(capsys):
     assert "scopes" not in out
 
 
-def test_cli_is_called_thalamus(capsys):
+def test_cli_is_called_thal(capsys):
     with pytest.raises(SystemExit) as exc:
         main(["--help"])
     assert exc.value.code == 0
-    assert capsys.readouterr().out.startswith("usage: thalamus")
+    assert capsys.readouterr().out.startswith("usage: thal ")
 
 
 @pytest.fixture
 def app_calls(monkeypatch):
-    """The calls of launcher.main that `thalamus app` makes (none starts anything)."""
+    """The calls of launcher.main that `thal app` makes (none starts anything)."""
     from thalamus.app import launcher
 
     calls = []

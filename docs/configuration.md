@@ -1,8 +1,8 @@
 # Configuration
 
 One TOML file: **connections** say where data lives, **sources** what Thalamus offers from it. The key reference is
-[`thalamus.toml.example`](../thalamus.toml.example): it explains every key, with its default. Under `thalamus app` the
-page Sources edits the file and keeps your comments ([app.md](app.md)); under `thalamus serve` you edit it by hand.
+[`thalamus.toml.example`](../thalamus.toml.example): it explains every key, with its default. Under `thal app` the
+page Sources edits the file and keeps your comments ([app.md](app.md)); under `thal serve` you edit it by hand.
 Either way a change takes effect while Thalamus runs ([architecture.md](architecture.md), "The live state").
 
 The own file is strict: an unknown section or key is an error. In short:
@@ -88,15 +88,15 @@ else, unknown keys inside these blocks too, is passed over, and its own `include
 ## Server, search and clients
 
 - `[server]`: `name` (the MCP server name clients see, default `thalamus`), `host`, `port`, `public_host` (the
-  address clients reach this computer by, for the snippets of `thalamus app`; unset: `127.0.0.1`), `log_queries` and
+  address clients reach this computer by, for the snippets of `thal app`; unset: `127.0.0.1`), `log_queries` and
   the job limits (`job_ttl`, `max_running_jobs`, `max_jobs`; see [clients.md](clients.md)). It takes effect at the
   next start, except `log_queries` and `public_host`, which take effect at once.
 - `[semantic]` (optional): the embedding server and the reranker for the wiki search by meaning and for
   `memory_search_all`. `max_concurrent` counts per endpoint for the whole process (all wikis and
   `memory_search_all` share it); a waiting search goes before the wikis' background embedding.
 - `[search_all]` (optional, needs `[semantic]`): the tool `memory_search_all` ([tools.md](tools.md)).
-- `[clients.<name>]` (only `thalamus serve`): `token_sha256` from `thalamus token new <client>`, the rights `read`,
-  `write`, `max_trust` ([architecture.md](architecture.md), "Rights") and optionally `wait`. Under `thalamus app`
+- `[clients.<name>]` (only `thal serve`): `token_sha256` from `thal token new <client>`, the rights `read`,
+  `write`, `max_trust` ([architecture.md](architecture.md), "Rights") and optionally `wait`. Under `thal app`
   users, groups and tokens live in the instance's database instead, and `[clients.*]` is passed over.
 - `[experimental.<name>]` (optional, needs `unlock = ["experimental"]`): prototypes that may change or be
   removed ([experimental/README.md](experimental/README.md)).

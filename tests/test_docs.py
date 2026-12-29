@@ -28,7 +28,8 @@ V1 = {  # pattern -> what replaced it
     # Only the V1 config forms: the forge's internal field api_url (forge.py) may be described.
     r"\bapi_url\s*=": "web_url + forge",
     r"\bforge\s*=\s*\{": "web_url + forge",
-    r"\bkp (serve|app|smoke|token|upstream|validate)\b": "thalamus <command>",
+    r"\bkp (serve|app|smoke|token|upstream|validate)\b": "thal <command>",
+    r"(?<![\w-])thalamus (serve|app|smoke|token|upstream|validate)\b": "thal <command>",  # the older name still runs
     r"\bKP_[A-Z_]+": "THALAMUS_* or your own variable name",
     r"\bkp-[a-z]+": "thalamus-… (volume, smoke dir, sync marker)",
     r"knowledge[-_]proxy(?!-design\.md)": "thalamus",  # the V1 spec's file name stays a valid reference
@@ -39,11 +40,11 @@ V1 = {  # pattern -> what replaced it
 
 @pytest.fixture
 def commands(capsys) -> list[str]:
-    """The subcommands of the thalamus parser, read from its --help (the parser is built inside main)."""
+    """The subcommands of the thal parser, read from its --help (the parser is built inside main)."""
     with pytest.raises(SystemExit):
         main(["--help"])
     group = re.search(r"\{([a-z,_-]+)\}", capsys.readouterr().out)
-    assert group, "no {command,...} group in thalamus --help"
+    assert group, "no {command,...} group in thal --help"
     return group.group(1).split(",")
 
 
@@ -57,8 +58,8 @@ def test_no_v1_terms(path):
 def test_readme_names_every_command(commands):
     readme = (ROOT / "README.md").read_text(encoding="utf-8")
     assert commands  # app, serve, smoke, token, upstream, validate
-    missing = [command for command in commands if f"thalamus {command}" not in readme]
-    assert not missing, "README.md does not name: " + ", ".join(f"thalamus {c}" for c in missing)
+    missing = [command for command in commands if f"thal {command}" not in readme]
+    assert not missing, "README.md does not name: " + ", ".join(f"thal {c}" for c in missing)
 
 
 

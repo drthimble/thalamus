@@ -501,7 +501,7 @@ class LiveTools(Provider):
 def build_server(
     live: Live, access: Callable[[], AccessStore], call_log: CallLog, *, server: ServerConfig
 ) -> FastMCP:
-    """Build the MCP server on `live`; `access` gives the current access store (`thalamus serve`:
+    """Build the MCP server on `live`; `access` gives the current access store (`thal serve`:
     `lambda: live.access`). Serve it over HTTP: only there does a request carry a token (without one it sees no
     tools). The server closes its jobs when it stops; `live` belongs to the caller, who cancels `watch()` and closes
     it after the server."""

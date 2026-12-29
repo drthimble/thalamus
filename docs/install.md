@@ -10,17 +10,17 @@ macOS and Windows (and Linux, without a shortcut), with exactly the package vers
 README says how to install, update and uninstall.
 
 Dr.Thimble makes no shortcut for Thalamus and does not start it. Thalamus runs when Spine's switch **Start Thalamus
-with Spine** is on (Spine's settings page **Data & instance**), or by hand: `thalamus app --include <spine.toml>`
-once, then `thalamus app`. Then connect your clients on the page Access ([the app](app.md)).
+with Spine** is on (Spine's settings page **Data & instance**), or by hand: `thal app --include <spine.toml>`
+once, then `thal app`. Then connect your clients on the page Access ([the app](app.md)).
 
 ## From PyPI with uv
 
 ```bash
 uv tool install drthimble-thalamus
-thalamus app
+thal app
 ```
 
-The package is called `drthimble-thalamus`, as PyPI's `thalamus` is a different project; the command is `thalamus`. uv
+The package is called `drthimble-thalamus`, as PyPI's `thalamus` is a different project; the command is `thal`. uv
 takes the newest versions of the packages Thalamus needs, Dr.Thimble the ones it was tested with.
 
 To try it without installing it: `uvx drthimble-thalamus app`.
@@ -31,27 +31,27 @@ In a checkout:
 
 ```bash
 uv sync                  # the locked versions of uv.lock, into .venv
-uv run thalamus app      # the app; or uv run thalamus serve
+uv run thal app      # the app; or uv run thal serve
 ```
 
-Or install the command `thalamus` as a uv tool (uv lists it as `drthimble-thalamus`):
+Or install the command `thal` as a uv tool (uv lists it as `drthimble-thalamus`):
 
 ```bash
 uv tool install .        # fetches Python 3.14 if needed; resolves the dependencies anew (it does not read uv.lock)
-thalamus app
+thal app
 ```
 
-`thalamus app` opens the pages in the browser; [app.md](app.md) describes them, the instance folder and the options.
+`thal app` opens the pages in the browser; [app.md](app.md) describes them, the instance folder and the options.
 
-### thalamus serve
+### thal serve
 
-`thalamus serve` runs only `/mcp`, without pages and without a database: its clients are the `[clients.*]` of the
+`thal serve` runs only `/mcp`, without pages and without a database: its clients are the `[clients.*]` of the
 file. A local start from the example:
 
 ```bash
 uv sync
 cp thalamus.toml.example thalamus.local.toml    # git-ignored (*.local.toml)
-uv run thalamus token new laptop
+uv run thal token new laptop
 ```
 
 `token new` prints the token once, then the block for the config:
@@ -83,8 +83,8 @@ The example is the container's and does not start unchanged. In `thalamus.local.
 ```bash
 export THALAMUS_CONFIG=thalamus.local.toml FACTS_WIKI_TOKEN=<forgejo token> HINDSIGHT_TOKEN=<hindsight token> RERANK_TOKEN=<reranker api key>
 export LIGHTRAG_TOKEN=<lightrag api key>    # only if you keep LightRAG
-uv run thalamus smoke    # one test query per source
-uv run thalamus serve    # /mcp on 127.0.0.1:8000
+uv run thal smoke    # one test query per source
+uv run thal serve    # /mcp on 127.0.0.1:8000
 ```
 
 ### Development
@@ -98,7 +98,7 @@ uv run pytest
 
 The `Dockerfile` builds a two-stage image on `python:3.14-alpine`: the build stage installs the locked dependencies
 of `uv.lock` (`uv sync --locked --no-dev`), the runtime stage holds the virtualenv and git, no uv. The image runs
-`thalamus serve` with `THALAMUS_CONFIG=/config/thalamus.toml` and `THALAMUS_DATA_DIR=/data` as uid 10001 (user
+`thal serve` with `THALAMUS_CONFIG=/config/thalamus.toml` and `THALAMUS_DATA_DIR=/data` as uid 10001 (user
 `thalamus`) and exposes port 8000; its clients are the `[clients.*]` of that file. `<version>` is the one in
 `pyproject.toml`.
 
@@ -115,7 +115,7 @@ container run -d --init --name thalamus \
   thalamus:<version>
 ```
 
-- **`--init`.** `thalamus serve` runs git subprocesses; an init process reaps them (PID 1 would not).
+- **`--init`.** `thal serve` runs git subprocesses; an init process reaps them (PID 1 would not).
 - **Mounted files.** `/path/to/config/thalamus.toml` (a copy of `thalamus.toml.example` with real hashes and `url`s; it
   keeps `[server] host = "0.0.0.0"` and `port = 8000`), `/path/to/secrets/hindsight_token` (the Hindsight API key),
   `/path/to/secrets/facts_wiki_token` (Forgejo token: `read:repository`, `write:repository` if agents may write there),
@@ -124,13 +124,13 @@ container run -d --init --name thalamus \
   must be printable ASCII (no BOM, no line break inside). Alternative to the secrets mount: pass a token with
   `-e HINDSIGHT_TOKEN=…` and use `token_env = "HINDSIGHT_TOKEN"` instead of `token_file` (likewise for the wiki, the
   reranker and LightRAG).
-- **Data volume.** A fresh named volume may be root-owned. If `thalamus serve` reports "cannot create the call log
+- **Data volume.** A fresh named volume may be root-owned. If `thal serve` reports "cannot create the call log
   directory", fix it once:
   `container run --rm -u 0 --entrypoint chown -v thalamus-data:/data thalamus:<version> 10001 /data`
 - **After start:** `container logs thalamus`, then
-  `container exec thalamus env THALAMUS_DATA_DIR=/tmp/thalamus-smoke thalamus smoke`. With its own data directory the
+  `container exec thalamus env THALAMUS_DATA_DIR=/tmp/thalamus-smoke thal smoke`. With its own data directory the
   smoke clones the wikis afresh into the container's `/tmp` and leaves the server's mirrors alone (see "Wiki check"
-  in [operations.md](operations.md)). `container exec thalamus ps` shows the init process as PID 1, `thalamus` as
+  in [operations.md](operations.md)). `container exec thalamus ps` shows the init process as PID 1, `thal` as
   PID 2.
 - **Networks.** The first network (`ai_shared`) carries the published port and egress; Hindsight and LightRAG are
   reached by container name via `ai_internal`. If a host process or a web UI on the host needs their ports, publish
@@ -138,7 +138,7 @@ container run -d --init --name thalamus \
   `127.0.0.1` is not reachable).
 
 > **DNS fallback.** Bare hostnames may not resolve across custom networks (apple/container#1809).
-> If `thalamus smoke` cannot reach `hindsight`, take the container's IP from `container inspect hindsight`
+> If `thal smoke` cannot reach `hindsight`, take the container's IP from `container inspect hindsight`
 > and put it into the `url` of the `[hindsight.*]` connection (`http://<ip>:8888`).
 
 Before others use it, go through the hardening checklist in [operations.md](operations.md).
@@ -157,13 +157,13 @@ docker run -d --init --name thalamus \
   -v /path/to/config:/config:ro \
   -v /path/to/secrets:/run/secrets:ro \
   thalamus:dev
-docker exec thalamus env THALAMUS_DATA_DIR=/tmp/thalamus-smoke thalamus smoke
+docker exec thalamus env THALAMUS_DATA_DIR=/tmp/thalamus-smoke thal smoke
 ```
 
 ## Windows
 
 The tests run on Linux, macOS and Windows. Prerequisite: Git for Windows (`git` on `PATH`).
-`uv tool install .` in a checkout fetches Python 3.14 itself and installs `thalamus`. Built for Windows: the instance
+`uv tool install .` in a checkout fetches Python 3.14 itself and installs `thal`. Built for Windows: the instance
 folder `%LOCALAPPDATA%\thalamus` (not the roaming `%APPDATA%`, which may lie on a network share, where SQLite's WAL
 mode fails), the instance lock with `msvcrt`, live changes by the same time-and-size check, and a PowerShell
 command for Claude Code on the page Access: `claude mcp add --transport http … --header`, without the 10-minute

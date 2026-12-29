@@ -53,7 +53,7 @@ class LightRagUpstream:
         default_workspace: bool = False,
     ) -> dict[str, Any]:
         """One request; `timeout` caps every read and the whole call. `op` names the tool in messages;
-        `default_workspace` leaves out the workspace header (thalamus smoke compares both)."""
+        `default_workspace` leaves out the workspace header (thal smoke compares both)."""
         headers = self._headers(default_workspace)
         try:
             async with asyncio.timeout(timeout):

@@ -168,7 +168,7 @@ restart = "Neustart nötig"
 # Titel des Chips: wo die App gerade lauscht.
 restart_title = "Die App lauscht noch auf {host}:{port}; host und port der Datei gelten ab ihrem nächsten Start."
 # Neben den Namen der [clients.*] der Datei: die Oberfläche übergeht sie, ihre Tokens stehen unter Zugänge.
-clients_hint = "gilt nur für thalamus serve; die Tokens der Oberfläche stehen unter Zugänge"
+clients_hint = "gilt nur für thal serve; die Tokens der Oberfläche stehen unter Zugänge"
 
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
 # _source_forms.html).
@@ -237,7 +237,7 @@ value = "Eingefügtes Token"
 variable = "Umgebungsvariable"
 via_connection = "über die Verbindung gesetzt"
 help_paste_html = "Für die App auf diesem Rechner. Das Token liegt danach als Datei in <code>secrets/</code> neben der Konfiguration (nur für dich lesbar), wird nie wieder angezeigt und gilt sofort."
-help_env_html = "Für <code>thalamus serve</code> auf einem Server oder im Container. Thalamus liest die Variable nur beim Start; eine Änderung braucht einen Neustart."
+help_env_html = "Für <code>thal serve</code> auf einem Server oder im Container. Thalamus liest die Variable nur beim Start; eine Änderung braucht einen Neustart."
 source_help = "Ohne eigenes Token nimmt die Quelle das ihrer Verbindung."
 
 # Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
@@ -658,7 +658,7 @@ not_running = "Spine läuft nicht – starte es über seine Verknüpfung."
 [forbidden]
 title = "Abgelehnt"
 heading = "Diese Anfrage nimmt Thalamus nicht an"
-text = "Thalamus lässt sich nur über seine eigenen Seiten bedienen. Öffne es mit thalamus app."
+text = "Thalamus lässt sich nur über seine eigenen Seiten bedienen. Öffne es mit thal app."
 
 [forbidden.reasons]
 host = "Sie ging nicht an die Adresse von Thalamus, sondern an einen anderen Namen."
@@ -669,8 +669,8 @@ key = "Der Schlüssel im Aufruf passt nicht zu diesem Start von Thalamus."
 # Die Seite einer Anfrage ohne das Cookie dieses Starts (locked.html).
 [locked]
 title = "Gesperrt"
-heading = "Bitte mit thalamus app öffnen"
-text = "Starte thalamus app noch einmal: Es öffnet diese Seite mit ihrem Schlüssel. Thalamus lässt nur Aufrufe mit diesem Schlüssel zu, damit fremde Webseiten im selben Browser es weder lesen noch bedienen können."
+heading = "Bitte mit thal app öffnen"
+text = "Starte thal app noch einmal: Es öffnet diese Seite mit ihrem Schlüssel. Thalamus lässt nur Aufrufe mit diesem Schlüssel zu, damit fremde Webseiten im selben Browser es weder lesen noch bedienen können."
 
 # Die Seite nach dem Beenden (bye.html).
 [bye]

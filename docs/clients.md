@@ -2,10 +2,10 @@
 
 A client speaks MCP over streamable HTTP to `http://127.0.0.1:<port>/mcp` and sends its token in the header
 `Authorization: Bearer <token>`. A client on another computer or in a container uses Thalamus' address instead of
-`127.0.0.1`; under `thalamus app` that needs `[server] host = "0.0.0.0"` ([app.md](app.md)). It sees only the tools of the sources its token may use
+`127.0.0.1`; under `thal app` that needs `[server] host = "0.0.0.0"` ([app.md](app.md)). It sees only the tools of the sources its token may use
 ([architecture.md](architecture.md), "Rights").
 
-Under `thalamus app`, "Connect …" for the client on the page Access makes a token for a user and shows it once, with
+Under `thal app`, "Connect …" for the client on the page Access makes a token for a user and shows it once, with
 the snippet that connects the client; Thalamus keeps only its hash. The snippets, with port and token filled in:
 
 Claude Code (a call may take up to 10 minutes):
@@ -77,7 +77,7 @@ mcp_servers:
 
 Other client: URL `http://127.0.0.1:<port>/mcp` (streamable HTTP) and the header `Authorization: Bearer <token>`.
 
-Under `serve`, use the same snippets by hand with the token from `thalamus token new` (port `8000` by default); give
+Under `serve`, use the same snippets by hand with the token from `thal token new` (port `8000` by default); give
 a Claude Desktop client `wait = "40s"`. Read the token into a variable first, so it stays out of the shell history:
 
 ```bash

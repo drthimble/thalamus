@@ -16,7 +16,7 @@ from thalamus.sources.hindsight.memories import evidence_items, linked_items, me
 from thalamus.sources.hindsight.pages import hit_items, page_item, tree_items
 from thalamus.sources.hindsight.upstream import HindsightUpstream
 
-# Upstream tool -> facade tool suffixes that depend on it (drift check and `thalamus upstream accept` pin these).
+# Upstream tool -> facade tool suffixes that depend on it (drift check and `thal upstream accept` pin these).
 USED_BY: dict[str, tuple[str, ...]] = {
     "recall": ("recall", "explore"),
     "reflect": ("reflect", "explore"),

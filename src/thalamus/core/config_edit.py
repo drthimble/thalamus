@@ -1,6 +1,6 @@
-"""Edit Thalamus's own config file (never an included one) for `thalamus app`: tomlkit keeps comments and layout,
+"""Edit Thalamus's own config file (never an included one) for `thal app`: tomlkit keeps comments and layout,
 a change is written to a draft beside the file and probe-loaded before it replaces the file atomically. Also the
-`include` entry of `thalamus app --include` and the token files below `secrets/`."""
+`include` entry of `thal app --include` and the token files below `secrets/`."""
 # Counterparts: Spine's spine_app/config_edit.py and Colliculus' colliculus/config_edit.py, each with code of its own
 # for the same job. What all three need of TOML stands in toml_file.py, the same file in all three.
 

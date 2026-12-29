@@ -50,7 +50,7 @@ class Forge(Protocol):
     def __init__(self, api_url: str, token: str | None, transport: httpx2.AsyncBaseTransport | None = None): ...
 
     async def check(self) -> tuple[list[str], list[str]]:
-        """(errors, warnings) about the rights of the token's user on the repository, for `thalamus smoke`.
+        """(errors, warnings) about the rights of the token's user on the repository, for `thal smoke`.
         Never raises.
 
         The token's own scope (e.g. write:repository) shows only on a real push."""

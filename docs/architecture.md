@@ -12,7 +12,7 @@ Design: V2 (modes, configuration, rights, live changes, app)
 
 One program and one TOML file, two ways to run them:
 
-| | `thalamus app` | `thalamus serve` |
+| | `thal app` | `thal serve` |
 |---|---|---|
 | For | anyone, locally; started by hand or from Spine's card "Companion apps" | headless runs: development, the container |
 | Pages | five, in the browser ([the app](app.md)) | none |
@@ -21,10 +21,10 @@ One program and one TOML file, two ways to run them:
 | Port | `[server] port`: default `8000`, the `thalamus.toml` the app creates sets `8700` | `[server] port`, default `8000` |
 | Config | `thalamus.toml` in the instance folder, or `--config PATH` | `--config PATH`, else `$THALAMUS_CONFIG`, else `./thalamus.toml` |
 | Data (clones, caches, call log) | `data/` in the instance folder | `$THALAMUS_DATA_DIR`, default `./data` |
-| New client token | page Access | `thalamus token new <client>` |
+| New client token | page Access | `thal token new <client>` |
 
 Everything else is the same in both: configuration, `include`, rights, live changes, the MCP side, the call log.
-For `serve`, `smoke` and `upstream`, `--config` stands before the command (`thalamus --config x.toml smoke`). For
+For `serve`, `smoke` and `upstream`, `--config` stands before the command (`thal --config x.toml smoke`). For
 `app` it follows the command and makes the folder of that file the instance, so `app` and `serve` can share one
 file; `$THALAMUS_CONFIG` does not apply to `app`. `token new` and `validate` read no config.
 
@@ -111,12 +111,12 @@ running jobs and forgets results. Which client needs `wait`, and the limits: [cl
 
 | Folder | What |
 |---|---|
-| `src/thalamus/cli.py` | the command `thalamus` and its subcommands |
+| `src/thalamus/cli.py` | the command `thal` and its subcommands |
 | `src/thalamus/core/` | config (`config.py`, `connections.py`, `include.py`, `resolve.py`), the live state (`live.py`, `guard.py`), rights and tokens (`access.py`, `userdb.py`), the result envelope, the call log, drift checks, `memory_search_all` |
 | `src/thalamus/sources/<kind>/` | one folder per kind: `wiki`, `hindsight`, `lightrag`, each with a README |
 | `src/thalamus/interfaces/mcp/` | the MCP side (FastMCP): tools, rights and instructions per request, time limits, jobs |
-| `src/thalamus/interfaces/web/` | the pages of `thalamus app` (Starlette, Jinja, htmx), with the catalogs `i18n/en.toml` and `i18n/de.toml` |
-| `src/thalamus/app/` | the start of `thalamus app`: the instance folder, its lock, handing over to a running app; `instance.py` and `running.py` are the same files in Spine and Colliculus, `names.py` holds what is Thalamus' own in them |
+| `src/thalamus/interfaces/web/` | the pages of `thal app` (Starlette, Jinja, htmx), with the catalogs `i18n/en.toml` and `i18n/de.toml` |
+| `src/thalamus/app/` | the start of `thal app`: the instance folder, its lock, handing over to a running app; `instance.py` and `running.py` are the same files in Spine and Colliculus, `names.py` holds what is Thalamus' own in them |
 
 ## Glossary
 
@@ -126,7 +126,7 @@ running jobs and forgets results. Which client needs `wait`, and the limits: [cl
 - **Included file**: another config whose connections and banks Thalamus reads (Spine's `spine.toml`).
 - **Override**: a `[sources.<name>]` without a connection key: it changes trust, purpose, token or `enabled` of a
   source derived from an included file.
-- **Instance**: the folder of `thalamus app` with `thalamus.toml`, `thalamus.db`, `secrets/`, `data/` and `logs/`.
+- **Instance**: the folder of `thal app` with `thalamus.toml`, `thalamus.db`, `secrets/`, `data/` and `logs/`.
 - **Live state**: the config and the running sources built from it; a change makes a new one.
 - **Trust**: how far agents may trust a source, 1 (`curated`) to 5 (`external`).
 - **Job**: a slow call handed out as a ticket to a token with `wait`.

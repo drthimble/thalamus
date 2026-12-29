@@ -9,11 +9,11 @@ CONFIG_NAME = "thalamus.toml"
 LOG_NAME = "thalamus.log"  # the app log in logs/: the launcher writes it, the page Log reads it
 FOLDERS = ("logs", "data")  # what an instance has besides secrets/
 PRIVATE = ("thalamus.db*",)  # what else no other user of the computer may read
-COMMAND = "thalamus app"
+COMMAND = "thal app"
 APP_NAME = "thalamus"  # in its messages and in the answer of GET /health
 NOT_FOUND = "config file not found: "
 MINIMAL_CONFIG = (
-    "# thalamus.toml of this instance, created by `thalamus app`; its pages edit this file and keep\n"
+    "# thalamus.toml of this instance, created by `thal app`; its pages edit this file and keep\n"
     "# your comments.\n"
     "[server]\n"
     "port = 8700\n"

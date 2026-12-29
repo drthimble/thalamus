@@ -25,7 +25,7 @@ log = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="thalamus", description="Thalamus: one MCP endpoint for memory")
+    parser = argparse.ArgumentParser(prog="thal", description="Thalamus: one MCP endpoint for memory")
     parser.add_argument(
         "--config",
         help="path to the TOML config (default: $THALAMUS_CONFIG, else ./thalamus.toml); put it before the command",
@@ -119,7 +119,7 @@ def cmd_validate(repo: Path, changed_since: str | None, fmt: str) -> int:
 
 
 def sources_of(config: AppConfig) -> list[Source]:
-    """The sources `thalamus serve` would serve for `config` and its included files, built but not started (smoke,
+    """The sources `thal serve` would serve for `config` and its included files, built but not started (smoke,
     upstream). The warnings about the others go to stderr before any result."""
     included, warnings = read_includes(config, {})
     resolved = resolve(config, included)

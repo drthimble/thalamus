@@ -25,4 +25,4 @@ ENV PATH="/app/.venv/bin:$PATH" \
 USER thalamus
 EXPOSE 8000
 # The mounted config must set [server] host = "0.0.0.0"; the default 127.0.0.1 is unreachable from outside.
-CMD ["thalamus", "serve"]
+CMD ["thal", "serve"]

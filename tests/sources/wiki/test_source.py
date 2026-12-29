@@ -115,7 +115,7 @@ def test_build_gives_writes_their_own_clone(remote, tmp_path, monkeypatch):
     assert clone.git._env["GIT_CONFIG_VALUE_0"] == auth_header("tok")  # the source's one token
     assert (clone.git._env["GIT_AUTHOR_NAME"], clone.git._env["GIT_COMMITTER_EMAIL"]) == (IDENTITY[0], IDENTITY[1])
     assert "GIT_AUTHOR_NAME" not in source.mirror.git._env
-    assert isinstance(source.forge, ForgejoForge) and source.forge.api_url == API  # for `thalamus smoke` only
+    assert isinstance(source.forge, ForgejoForge) and source.forge.api_url == API  # for `thal smoke` only
     assert make_source(remote, tmp_path).writer is None and make_source(remote, tmp_path).forge is None
 
 

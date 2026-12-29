@@ -110,7 +110,7 @@ async def render_tab(
         connections=connection_rows(stand),
         connection_kinds=tuple(CONNECTION_KINDS),
         settings=file_settings(stand.config),
-        skipped_clients=stand.config.skipped_clients,  # [clients.*] of the file: only `thalamus serve` reads them
+        skipped_clients=stand.config.skipped_clients,  # [clients.*] of the file: only `thal serve` reads them
         warnings=[*stand.warnings, *rights_warnings(live.access, stand.info)],  # rights change without a reload
         notices=live.notices[::-1],
         last_error=core_text(current_language(request), live.last_error) if live.last_error else None,

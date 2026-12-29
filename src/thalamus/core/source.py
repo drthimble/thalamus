@@ -23,7 +23,7 @@ def elapsed_ms(started: float) -> int:
 
 
 def describe(exc: BaseException) -> str:
-    """An exception for `thalamus smoke` and CLI output: `Type: message`, the bare type without a message."""
+    """An exception for `thal smoke` and CLI output: `Type: message`, the bare type without a message."""
     return f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
 
 
@@ -56,7 +56,7 @@ def smoke_status(result: SmokeResult) -> Literal["OK", "WARN", "FAIL"]:
 
 
 def smoke_lines(result: SmokeResult) -> list[str]:
-    """A smoke result as `thalamus smoke` prints it and the app's check shows it: a line that starts with its
+    """A smoke result as `thal smoke` prints it and the app's check shows it: a line that starts with its
     smoke_status, then one line per warning."""
     line = f"{smoke_status(result):<4} {result.source:<16} {result.latency_ms:>6} ms  {result.detail}"
     return [line, *(f"     ! {warning}" for warning in result.warnings)]

@@ -74,7 +74,7 @@ async def _timed(name: str, limit: float, work: Awaitable[SmokeResult]) -> Smoke
 
 
 async def run_source(live: Live, name: str) -> list[str]:
-    """The smoke test of the active source `name`, as `thalamus smoke` prints it, within the largest timeout of its
+    """The smoke test of the active source `name`, as `thal smoke` prints it, within the largest timeout of its
     tools plus MARGIN."""
     source = live.current.sources.get(name)
     if source is None:

@@ -19,7 +19,7 @@ from thalamus.core.config import (
 )
 
 WHERE = "[experimental.systemone_proxy]"
-TokenHash = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]  # the hash printed by `thalamus token new`
+TokenHash = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]  # the hash printed by `thal token new`
 
 
 class SystemOneProxyConfig(StrictModel):

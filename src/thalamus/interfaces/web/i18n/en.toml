@@ -169,7 +169,7 @@ restart = "restart needed"
 # The chip's title: where the app listens now.
 restart_title = "The app still listens on {host}:{port}; the file's host and port take effect at its next start."
 # Beside the names of the file's [clients.*]: the app passes them over, its tokens are on the page Access.
-clients_hint = "used by thalamus serve only; the app's tokens are on Access"
+clients_hint = "used by thal serve only; the app's tokens are on Access"
 
 # The forms of own connections, own sources and overrides (sources.html, _source_forms.html).
 [sources.edit]
@@ -237,7 +237,7 @@ value = "Pasted token"
 variable = "Environment variable"
 via_connection = "set through the connection"
 help_paste_html = "For the app on this computer. The token is then stored as a file in <code>secrets/</code> beside the configuration (readable only by you), is never shown again and takes effect at once."
-help_env_html = "For <code>thalamus serve</code> on a server or in a container. Thalamus reads the variable only at startup; a change needs a restart."
+help_env_html = "For <code>thal serve</code> on a server or in a container. Thalamus reads the variable only at startup; a change needs a restart."
 source_help = "Without a token of its own, the source uses its connection's."
 
 # Why a form was not saved; none repeats a value.
@@ -656,7 +656,7 @@ not_running = "Spine is not running – start it through its shortcut."
 [forbidden]
 title = "Refused"
 heading = "Thalamus does not accept this request"
-text = "Thalamus can only be used through its own pages. Open it with thalamus app."
+text = "Thalamus can only be used through its own pages. Open it with thal app."
 
 [forbidden.reasons]
 host = "It was sent to another host name, not to the address of Thalamus."
@@ -667,8 +667,8 @@ key = "The key in the address does not match this start of Thalamus."
 # The page of a request without the cookie of this start (locked.html).
 [locked]
 title = "Locked"
-heading = "Please open Thalamus with thalamus app"
-text = "Run thalamus app again: it opens this page with its key. Thalamus only accepts requests that carry that key, so other websites in the same browser can neither read nor use it."
+heading = "Please open Thalamus with thal app"
+text = "Run thal app again: it opens this page with its key. Thalamus only accepts requests that carry that key, so other websites in the same browser can neither read nor use it."
 
 # The page after quitting (bye.html).
 [bye]

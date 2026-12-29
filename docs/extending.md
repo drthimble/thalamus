@@ -45,7 +45,7 @@ kinds Spine's file can carry.
      [architecture.md](architecture.md)); a source derived from an included file whose tool is taken is skipped with
      a warning.
    - Optional: `core.drift.HasContract` (`lock_path`, `used_by`, `contract()`) gives you
-     `thalamus upstream diff/accept`; a `core.drift.DriftWatch(self, interval)` adds the runtime check and the
+     `thal upstream diff/accept`; a `core.drift.DriftWatch(self, interval)` adds the runtime check and the
      `upstream_drift` notice (start and stop it with the source, pass `watch.notices` to the envelopes, use
      `watch.current()` with `smoke_warnings()` in `smoke()`; see `HindsightSource`).
    - Optional: `core.search_all.Searchable` (`async search_hits(query) -> Envelope`) lets the source take part

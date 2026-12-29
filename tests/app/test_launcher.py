@@ -1,4 +1,4 @@
-"""thalamus.app.launcher: `thalamus app` takes the instance's lock, serves the pages and /mcp on one port of 127.0.0.1,
+"""thalamus.app.launcher: `thal app` takes the instance's lock, serves the pages and /mcp on one port of 127.0.0.1,
 hands over to an app of the instance that runs already, and stops one (--quit) or names its start URL (--url)."""
 
 import asyncio
@@ -146,7 +146,7 @@ def test_a_missing_key_is_not_taken_for_an_app_that_does_not_run(tmp_path, monke
         for call in ({"quit": True}, {"url": True}):
             assert main(str(config), None, **call) == 2
             out, err = capsys.readouterr()
-            assert out == "" and str(instance.secret_path) in err and err.startswith("thalamus app: ")
+            assert out == "" and str(instance.secret_path) in err and err.startswith("thal app: ")
     assert main(str(config), None, quit=True) == 0 and main(str(config), None, url=True) == 1
     assert not instance.secret_path.exists()
 
@@ -199,7 +199,7 @@ def test_a_start_beside_an_app_whose_secret_is_gone_says_so_soon(tmp_path, monke
         assert main(str(path), None, browser=False) == 2
         assert 0.2 <= time.monotonic() - began < 5
     err = capsys.readouterr().err
-    assert err.startswith("thalamus app: an app of ") and f"{instance.secret_path} is missing" in err
+    assert err.startswith("thal app: an app of ") and f"{instance.secret_path} is missing" in err
     assert not instance.secret_path.exists()
 
 
@@ -214,7 +214,7 @@ def test_a_database_that_cannot_be_written_is_a_message(tmp_path, capsys):
         assert main(str(path), None, browser=False) == 2
     finally:
         instance.db_path.chmod(0o600)
-    assert capsys.readouterr().err.startswith(f"thalamus app: {instance.db_path}: ")
+    assert capsys.readouterr().err.startswith(f"thal app: {instance.db_path}: ")
 
 
 def test_main_creates_the_secret_only_with_the_lock(tmp_path, monkeypatch, capsys):
@@ -347,7 +347,7 @@ def test_include_added_on_start(tmp_path, capsys):
         config = config_file(tmp_path, port=port)
         assert main(str(config), str(spine), browser=False) == 2
     err = capsys.readouterr().err
-    assert err == f"thalamus app: port {port} is taken; change [server] port in {config}\n"
+    assert err == f"thal app: port {port} is taken; change [server] port in {config}\n"
     assert tomllib.loads(config.read_text(encoding="utf-8"))["include"] == [str(spine)]
     assert (tmp_path / "logs" / "thalamus.log").read_text().count("is taken") == 1
 
@@ -370,7 +370,7 @@ async def test_sighup_stops_the_app_cleanly(tmp_path):
 
 @pytest.mark.skipif(not hasattr(signal, "SIGHUP"), reason="no SIGHUP on Windows")
 async def test_an_ignored_sighup_stays_ignored(tmp_path):
-    previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)  # nohup thalamus app &
+    previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)  # nohup thal app &
     try:
         instance, secret, port, task = await started(tmp_path)
         assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN

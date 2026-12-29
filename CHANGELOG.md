@@ -8,8 +8,10 @@ in Dr.Thimble's docs); each entry says which Spine it works with.
 
 Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
 
+- The command is now `thal`, short like `colli`: `thal app`, `thal serve` and so on. `thalamus` still runs, so
+  nothing that calls it needs a change.
 - `uvx drthimble-thalamus app` starts the app without installing it: the package has a second
-  command with its own name, beside `thalamus`.
+  command with its own name, beside `thal`.
 - "Connect Hermes Agent" on the page Access shows one command, `hermes mcp add …`, for Hermes Desktop,
   Hermes in the browser and the terminal, instead of a block for `config.yaml` and a line for `.env`.
   A Hermes that is connected already needs no change.
@@ -26,7 +28,7 @@ Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
   it claims to be sent to `127.0.0.1`. `/mcp` is as before.
 - Saving a new key or a new source puts it above the comment of the next section of `thalamus.toml`, no
   longer below it, and removing a source or connection leaves that comment there.
-- `thalamus app --quit` and `--url` no longer say that Thalamus is not running when it runs and only its
+- `thal app --quit` and `--url` no longer say that Thalamus is not running when it runs and only its
   key `secrets/app.secret` was deleted: they end with exit code 2 and say so. A second start says so
   as well, after three seconds.
 - A `thalamus.db` that cannot be written, as in a folder without write permission, is a message at the start

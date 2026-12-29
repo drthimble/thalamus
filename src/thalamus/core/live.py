@@ -183,7 +183,7 @@ class Live:
         self.notices: list[Notice] = []  # since the start, newest last
         self.last_error: str | None = None  # why the last reload() failed; None after one that worked
         self._rights: list[str] = []  # the rights warnings at the last switch: a new one is logged once
-        self._clients = clients  # False: `[clients]` is skipped (`thalamus app`, see load_config)
+        self._clients = clients  # False: `[clients]` is skipped (`thal app`, see load_config)
         self._access = access
         self._env = env
         self._builders = builders

@@ -1,4 +1,4 @@
-"""Users, groups and tokens of the app (`thalamus app`, spec §5.5) in SQLite, instead of `[clients.*]` in the TOML.
+"""Users, groups and tokens of the app (`thal app`, spec §5.5) in SQLite, instead of `[clients.*]` in the TOML.
 Tokens are stored as SHA-256 only. `DbAccess` serves the same small protocol as `TomlClients`."""
 
 from __future__ import annotations
