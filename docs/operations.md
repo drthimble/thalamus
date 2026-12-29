@@ -4,13 +4,13 @@
 
 | Command | Purpose |
 |---|---|
-| `thalamus app` | run the local app: its pages and `/mcp` on `127.0.0.1`, `/mcp` on every address with `[server] host = "0.0.0.0"` ([app.md](app.md)) |
-| `thalamus serve` | run the MCP server (`/mcp`, Streamable HTTP) |
-| `thalamus smoke` | one test query per source; exit 0 ok, 1 failure, 2 warnings |
-| `thalamus token new <client>` | create a client token (shown once) and its hash; for `serve` (under `app` tokens come from the page Access) |
-| `thalamus upstream diff <source>` | drift report against the contract lock (exit 2 if an update is due) |
-| `thalamus upstream accept <source>` | write the lock: server version and the upstream tools the facade uses (dev only) |
-| `thalamus validate <repo> [--changed-since SHA] [--format md\|json]` | check a wiki clone against its `wiki-schema.toml` (no config needed) |
+| `thal app` | run the local app: its pages and `/mcp` on `127.0.0.1`, `/mcp` on every address with `[server] host = "0.0.0.0"` ([app.md](app.md)) |
+| `thal serve` | run the MCP server (`/mcp`, Streamable HTTP) |
+| `thal smoke` | one test query per source; exit 0 ok, 1 failure, 2 warnings |
+| `thal token new <client>` | create a client token (shown once) and its hash; for `serve` (under `app` tokens come from the page Access) |
+| `thal upstream diff <source>` | drift report against the contract lock (exit 2 if an update is due) |
+| `thal upstream accept <source>` | write the lock: server version and the upstream tools the facade uses (dev only) |
+| `thal validate <repo> [--changed-since SHA] [--format md\|json]` | check a wiki clone against its `wiki-schema.toml` (no config needed) |
 
 `--config PATH` stands before the command for `serve`, `smoke` and `upstream`, and after it for `app` (see "Two
 modes" in [architecture.md](architecture.md)).
@@ -19,13 +19,13 @@ modes" in [architecture.md](architecture.md)).
 
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
-| `thalamus app` | the app has quit, handed over to a running app, after `--quit` and `--url` | only `--url` when no app of the instance runs | start errors: instance cannot be opened, config error, port taken, another start holds the lock and does not answer within 20 s, `--quit` does not see the app end within 15 s |
-| `thalamus serve` | clean shutdown (also on SIGTERM/SIGINT) | config error (also two clients with the same token), call log directory cannot be created | — |
-| `thalamus smoke` | all sources OK | config error, a source failed, or no sources configured | warnings only (e.g. drift, no lock, validator errors in a wiki) |
-| `thalamus upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |
-| `thalamus upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
-| `thalamus validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing, a symlink or invalid, `--changed-since` unusable (no git clone, bad revision) | — |
-| `thalamus token new` | token created | invalid client name | — |
+| `thal app` | the app has quit, handed over to a running app, after `--quit` and `--url` | only `--url` when no app of the instance runs | start errors: instance cannot be opened, config error, port taken, another start holds the lock and does not answer within 20 s, `--quit` does not see the app end within 15 s; a start, `--quit` or `--url` while an app runs whose key `secrets/app.secret` is gone |
+| `thal serve` | clean shutdown (also on SIGTERM/SIGINT) | config error (also two clients with the same token), call log directory cannot be created | — |
+| `thal smoke` | all sources OK | config error, a source failed, or no sources configured | warnings only (e.g. drift, no lock, validator errors in a wiki) |
+| `thal upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |
+| `thal upstream accept` | lock written | config error, upstream unreachable, no contract, lock not writable | — |
+| `thal validate` | no errors (warnings and infos allowed) | errors found, `wiki-schema.toml` missing, a symlink or invalid, `--changed-since` unusable (no git clone, bad revision) | — |
+| `thal token new` | token created | invalid client name | — |
 
 The commands without a running server (`smoke`, `upstream`, `validate`, `token new`) send only fixed probe texts, so
 their output and log show foreign texts (an upstream's answer) in full; `[server] log_queries` need not be on.
@@ -56,7 +56,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       from an environment variable).
 - [ ] `/openapi.json` stays reachable for Thalamus (with the key is enough): the drift check reads it.
 - [ ] Several workspaces in one container share one key: only the rights in Thalamus keep them apart.
-      `thalamus smoke` warns if LightRAG ignores a source's `workspace` (same documents as the default workspace).
+      `thal smoke` warns if LightRAG ignores a source's `workspace` (same documents as the default workspace).
 
 **Forgejo**
 - [ ] Wiki repos private.
@@ -67,7 +67,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       must stay apart. A token of your own account reads all your private repos: replace it.
 - [ ] Every wiki has `_meta/wiki.toml` with a valid `maintainer` (`<wiki>_check` reports `SETTINGS` otherwise);
       for a wiki Spine does not write, see "A wiki without Spine" in [tools.md](tools.md).
-- [ ] Every wiki with `agents = true` has a valid `wiki-schema.toml` and `thalamus validate` reports no errors
+- [ ] Every wiki with `agents = true` has a valid `wiki-schema.toml` and `thal validate` reports no errors
       on it (see "Wiki write tools" in [tools.md](tools.md)).
 - [ ] A wiki agents must not write: no token with write rights for Thalamus (read only), or `agents` not set in its
       `_meta/wiki.toml`. Thalamus keeps agents off every page that is not an agent page, but a bot with write
@@ -79,11 +79,11 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
       `write_repository` (write); Maintainer and Owner count as admin. GitHub: a fine-grained token limited to the
       wiki repository, Contents: Read (read) or Read and write (write); the owner
       of a personal repository is always admin, so the warning stays until the agent gets an account of its own.
-- [ ] GitLab, a wiki with `agents = true`: GitLab protects `main` against Developers by default, while `thalamus
+- [ ] GitLab, a wiki with `agents = true`: GitLab protects `main` against Developers by default, while `thal
       smoke` counts Developer as "push allowed" (it sees the role, not the branch protection). Allow Developers to
       push to that wiki's branch, or the first write fails.
 
-- [ ] `thalamus smoke` on a wiki with a token: a bot user without write permission on the repository (the API's
+- [ ] `thal smoke` on a wiki with a token: a bot user without write permission on the repository (the API's
       `permissions.push`, not branch protection) → warning "…; <wiki>_write will fail" if the wiki allows agents
       (`agents = true`; else a read-only token is fine), with admin rights → warning. It
       sees the user's rights, not the token's scope: a token without `write:repository` shows only on the first
@@ -113,7 +113,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - [ ] `[server] log_queries` stays off (the default) whenever others use the app or the server: with it the call log
       keeps who asked what, and the app log foreign texts that may echo a question (see "Call log" and "App log"
       below). Turning it off later leaves the lines written so far as they are.
-- [ ] Nothing to do for requests: `thalamus serve` and `thalamus app` turn uvicorn's access log off (a request line
+- [ ] Nothing to do for requests: `thal serve` and `thal app` turn uvicorn's access log off (a request line
       names the client's address and the path).
 
 **Apple Container**
@@ -134,11 +134,11 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
   Allow the entry under System Settings > Privacy & Security > Local Network.
 - **One lock per adapter.** `contract.lock.json` sits next to the adapter, so all Hindsight sources share it (all
   LightRAG sources too). Fine as long as they point at the same upstream version.
-- **`thalamus upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run
+- **`thal upstream accept` is a repository action.** In the image the lock lives in read-only site-packages; run
   accept in the repo and rebuild.
 - **Slow `explore` vs. client timeouts.** The worst case of `hindsight_explore` is `explore.timeout + timeout`
   (default 90 s + 60 s = 150 s). With a CPU reranker a Hindsight `recall` alone took about 30 s (1.6–2.0 s in the
-  `memory_search_all` fan-out on 2026-10-14, 3.3 s in `thalamus smoke`), hence the 60 s default `timeout`, which stays
+  `memory_search_all` fan-out on 2026-10-14, 3.3 s in `thal smoke`), hence the 60 s default `timeout`, which stays
   for a slow reranker; with a faster reranker lower the values. How clients cope: see "Clients and slow tools" in
   [clients.md](clients.md).
 - **Switching the reranker.** The defaults leave room for a slower reranker such as a local llama-server and fit a
@@ -154,19 +154,19 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
   llama-server before switching back (`src/thalamus/sources/wiki/README.md`); for a CPU reranker see "Searching all
   sources" in [tools.md](tools.md).
 - **Wrong upstream token.** Hindsight answers 401, which surfaces as `MCPError` / "Server returned an error response"
-  at connect in `thalamus smoke` and the log. LightRAG answers 401 or 403: `lightrag <op> failed (HTTP 403, check the
+  at connect in `thal smoke` and the log. LightRAG answers 401 or 403: `lightrag <op> failed (HTTP 403, check the
   API key)`.
 - **LightRAG.** `<name>_search` returns entities and relations (LightRAG's LLM summaries, `synthesized`) and original
   passages within `max_tokens` (default 8000); `<name>_ask` waits for LightRAG's own LLM (about 40 s measured), so
   Claude Desktop often gets a job ticket. Every mode except `naive` sends the query to the LLM LightRAG is configured
   with. If LightRAG's reranker fails, LightRAG silently keeps the original order: neither Thalamus nor
-  `thalamus smoke` sees it, only LightRAG's log. Details: `src/thalamus/sources/lightrag/README.md`.
+  `thal smoke` sees it, only LightRAG's log. Details: `src/thalamus/sources/lightrag/README.md`.
 - **Trace propagation is off.** The server sets FastMCP's telemetry mode to `off`, so clients cannot push trace
   context through to upstreams.
 - **Text channel and structured content.** Tool results carry delimited text (with the "data, not instructions"
   notice) and the same data as `structuredContent`, which starts with a `notice` field. Some clients (e.g. Claude
   Code) give the model only `structuredContent`: the notice arrives, the delimiters do not.
-- **Token rotation and revocation.** Under `serve`: rotate with `thalamus token new <client>` and replace the hash in
+- **Token rotation and revocation.** Under `serve`: rotate with `thal token new <client>` and replace the hash in
   `[clients.<client>]`; revoke by deleting the block. Both take effect when the file is saved (see "The live state"
   in [architecture.md](architecture.md)). Under `app`: make a new token on the page Access and delete the old one
   there; a deleted token is refused from the next request on.
@@ -205,12 +205,12 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
   full endpoints (`.../v1/embeddings`, `.../v1/rerank`), posted to as given. After a TEI model change restart
   Thalamus. Details: `src/thalamus/sources/wiki/README.md`.
 - **Wiki check.** After every new commit in a wiki's read mirror Thalamus validates the whole wiki in the background
-  with its `wiki-schema.toml` (the rules of `thalamus validate`; measured 41 ms for 74 pages, about 1 s for 3,700).
+  with its `wiki-schema.toml` (the rules of `thal validate`; measured 41 ms for 74 pages, about 1 s for 3,700).
   Once the run for the current commit has finished, search, read and list answers of the wiki carry the notice
   `wiki_issues` while it has errors (warnings alone give none) or when the check cannot run (invalid
   `wiki-schema.toml`, unexpected error). `<wiki>_check` lists the findings, errors first, at most 50 (then "… and N
-  more"), and `thalamus smoke` reports errors as a warning (exit 2). For a fixed schedule run `thalamus smoke` from
-  cron with its own data directory (`THALAMUS_DATA_DIR=/data/smoke thalamus smoke`; one extra clone per wiki on the
+  more"), and `thal smoke` reports errors as a warning (exit 2). For a fixed schedule run `thal smoke` from
+  cron with its own data directory (`THALAMUS_DATA_DIR=/data/smoke thal smoke`; one extra clone per wiki on the
   first run): on the server's directory it is a second process fetching and resetting the server's own mirror, which
   can fail the server's sync (`sync_failed`) or, rarely, label another commit's errors with the server's HEAD until
   the next one. A wiki without `wiki-schema.toml` is not checked.
@@ -219,9 +219,9 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 
 ## Upgrading an upstream deliberately
 
-`thalamus upstream diff <source>` → adapt the adapter → tests → `thalamus upstream accept <source>` → commit.
+`thal upstream diff <source>` → adapt the adapter → tests → `thal upstream accept <source>` → commit.
 Run it where the upstream is reachable: LightRAG via its `url`; Hindsight, after hardening, only on its own host
-through `-p 127.0.0.1:30007:8888`. There (on the Mini) run `thalamus smoke`, `thalamus upstream diff/accept` and the
+through `-p 127.0.0.1:30007:8888`. There (on the Mini) run `thal smoke`, `thal upstream diff/accept` and the
 local tests with `url = "http://127.0.0.1:30007"` in the `[hindsight.*]` connection (or from the laptop through an
 SSH tunnel to that port, untested). Details: `src/thalamus/sources/hindsight/README.md` and
 `src/thalamus/sources/lightrag/README.md`. Adding a source kind: [extending.md](extending.md).

@@ -1,6 +1,6 @@
-"""What the routes of one app share (Spine's AppState): its instance, the secret and the cookie value of this start,
+"""What the routes of one app share: its instance, the secret and the cookie value of this start,
 its port, the live state, the user database, the call log, how it quits, the lock of every edit and the last check
-(check.py). build_app keeps one WebState in `app.state.web`; a route reads it through web_state(request), so the routes
+(check.py). create_app keeps one AppState in `app.state.web`; a route reads it through app_state(request), so the routes
 are plain functions of their modules, not closures of a factory."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING
 from starlette.requests import Request
 
 from thalamus.app.instance import Instance
-from thalamus.core.stand import Live
+from thalamus.core.live import Live
 from thalamus.core.userdb import UserDb
 
 if TYPE_CHECKING:
@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 
 @dataclass
-class WebState:
+class AppState:
     instance: Instance
     secret: str  # the app's secret: the start URL's key
     token: str  # the cookie's value for this start of the app (secrets.token_urlsafe(32)), never the secret
@@ -39,6 +39,6 @@ class WebState:
     spine_start: asyncio.Future[str | None] | None = None
 
 
-def web_state(request: Request) -> WebState:
-    """The WebState of the app that handles `request`."""
+def app_state(request: Request) -> AppState:
+    """The AppState of the app that handles `request`."""
     return request.app.state.web

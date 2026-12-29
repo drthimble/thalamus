@@ -29,10 +29,10 @@ from starlette.routing import Route
 
 from thalamus.app.launcher import APP_HOSTS
 from thalamus.core.config import ServerConfig
+from thalamus.core.config_edit import remove_table, set_table
+from thalamus.core.live import Stand
 from thalamus.core.search_all import SearchAllConfig
 from thalamus.core.semantic import SemanticConfig
-from thalamus.core.stand import Stand
-from thalamus.core.toml_edit import remove_table, set_table
 from thalamus.interfaces.web.fields import REQUIRED, FormField, read_form, section_fields
 from thalamus.interfaces.web.forms import Form, Refusal, Refused
 from thalamus.interfaces.web.language import current_language
@@ -50,7 +50,7 @@ from thalamus.interfaces.web.sources_edit import (
     _token_values,
 )
 from thalamus.interfaces.web.sources_render import EntryForm
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 
 TOKENS = ("embed_", "rerank_")  # the token pairs of [semantic]: <prefix>token_env, <prefix>token_file
 SECTIONS: dict[str, tuple[type[BaseModel], tuple[str, ...]]] = {
@@ -145,7 +145,7 @@ async def _settings(
 ) -> Response:
     """The tab Search & server with this form unfolded, refused; never a pasted token of the section's prefixes."""
     at = f"settings-{page['section']}"
-    forms = settings_forms(web_state(request).live.current)
+    forms = settings_forms(app_state(request).live.current)
     return await _refused(request, "search", at, page, refusal, inputs, prefixes=page["tokens"], forms=forms)
 
 
@@ -154,7 +154,7 @@ def _location(section: str) -> str:
 
 
 async def save_settings(request: Request) -> Response:
-    stand = web_state(request).live.current
+    stand = app_state(request).live.current
     section = request.path_params["section"]
     page = _found(settings_page(stand, section))
     model, tokens = SECTIONS[section]
@@ -181,7 +181,7 @@ async def save_settings(request: Request) -> Response:
 
 
 async def delete_settings(request: Request) -> Response:
-    stand = web_state(request).live.current
+    stand = app_state(request).live.current
     section = request.path_params["section"]
     page = _found(settings_page(stand, section))
     if page["delete"] is None:

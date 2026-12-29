@@ -23,12 +23,12 @@ from thalamus.app.launcher import APP_HOSTS
 from thalamus.core import lan
 from thalamus.core.config import ServerConfig
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
-from thalamus.core.stand import rights_warnings
+from thalamus.core.live import rights_warnings
 from thalamus.interfaces.web.forms import Form
 from thalamus.interfaces.web.language import current_language
 from thalamus.interfaces.web.render import core_text, render
 from thalamus.interfaces.web.sources import SourceRow, connection_rows, file_settings, source_rows
-from thalamus.interfaces.web.state import WebState, web_state
+from thalamus.interfaces.web.state import AppState, app_state
 
 Tab = Literal["connections", "sources", "search"]
 TABS: dict[Tab, str] = {"connections": "/sources/connections", "sources": "/sources", "search": "/sources/search"}
@@ -77,7 +77,7 @@ def opened(rows: list[SourceRow], asked: list[str], refused: str) -> frozenset[s
     return frozenset(trouble | {card_of(at, kinds) for at in [*asked, refused] if at})
 
 
-def needs_restart(state: WebState, server: ServerConfig) -> bool:
+def needs_restart(state: AppState, server: ServerConfig) -> bool:
     """Whether the file's [server] host or port is not where the app listens: the next start applies it."""
     return (APP_HOSTS.get(server.host, server.host), server.port) != (state.address, state.port)
 
@@ -89,7 +89,7 @@ async def render_tab(
     settings_edit.settings_forms); `refused` takes its entry's place, unfolded."""
     if refused is not None:
         forms = {**forms, refused.at: refused}
-    state = web_state(request)
+    state = app_state(request)
     live = state.live
     stand = live.current  # the state source_rows reads too: it takes live.current before its first await
     sources = await source_rows(live)
@@ -110,7 +110,7 @@ async def render_tab(
         connections=connection_rows(stand),
         connection_kinds=tuple(CONNECTION_KINDS),
         settings=file_settings(stand.config),
-        skipped_clients=stand.config.skipped_clients,  # [clients.*] of the file: only `thalamus serve` reads them
+        skipped_clients=stand.config.skipped_clients,  # [clients.*] of the file: only `thal serve` reads them
         warnings=[*stand.warnings, *rights_warnings(live.access, stand.info)],  # rights change without a reload
         notices=live.notices[::-1],
         last_error=core_text(current_language(request), live.last_error) if live.last_error else None,

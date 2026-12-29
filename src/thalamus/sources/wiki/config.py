@@ -67,7 +67,7 @@ class WikiConfig(StrictModel):
     # globs (PurePosixPath.full_match, where ** also matches no segment): not indexed, not listed, not writable.
     # Default: a path segment starting with "_" is infrastructure (_template.md, _meta/review.md, a/_Sidebar.md).
     ignore: list[str] = ["**/_*", "**/_*/**"]
-    forge: ForgeConfig  # only `thalamus smoke` uses it: the rights of the token's user
+    forge: ForgeConfig  # only `thal smoke` uses it: the rights of the token's user
     max_changes: int = Field(20, ge=1, le=100)  # changes per write call
     max_page_kb: int = Field(100, ge=1, le=1024)  # size of every changed page after the change
 

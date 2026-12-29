@@ -12,12 +12,16 @@ from thalamus.core.privacy import detail
 from thalamus.core.source import SourceError
 from thalamus.sources.wiki.authors import SPINE
 from thalamus.sources.wiki.page import Page, parse_page
-from thalamus.sources.wiki.settings import SettingsError, read_settings
+from thalamus.sources.wiki.settings import WikiSettingsError, read_settings
 
 log = logging.getLogger(__name__)
 
 # Spine's fixed files: Spine writes them without a head, so in a wiki with topic pages they are Spine's by their path.
 SPINE_FILES = re.compile(r"README\.md|INDEX\.md|SCHEMA\.md|chats/[0-9]{4}/README\.md")
+
+# A part of a path that is the repository's own directory: `.git` in any case (a case-insensitive file system), and as
+# Windows may read it: with dots and spaces at the end, by its short name `git~1`, or with a stream (`.git::$…`).
+_GIT_FOLDER = re.compile(r"(\.git|git~[0-9]+)[. ]*(:.*)?", re.IGNORECASE)
 
 _HIDDEN = {"Cc", "Cf", "Cs", "Zl", "Zp"}  # control, format (bidi overrides, zero-width), surrogate, line, paragraph
 
@@ -32,13 +36,13 @@ def page_path(path: str) -> str:
     """Client path -> repo-relative POSIX path of a .md file; SourceError for anything else.
 
     No hidden characters (a path is shown in answers, commit diffs and lines of text: no control or bidi characters
-    that spoof a name), and no `.git` in any case: on a case-insensitive file system `.Git` is the repository's own
-    directory. No backslash and no drive (`C:`), on any system: on Windows they lead out of the wiki."""
+    that spoof a name), and no `.git` in any spelling a file system takes for it (_GIT_FOLDER). No backslash
+    and no drive (`C:`), on any system: on Windows they lead out of the wiki."""
     text = path.strip().lstrip("/")
     rel = PurePosixPath(text)
     unsafe = has_hidden_characters(text) or ".." in rel.parts or "\\" in text  # NUL included
     unsafe = unsafe or any(PureWindowsPath(part).drive for part in rel.parts)
-    if unsafe or any(part.casefold() == ".git" for part in rel.parts) or rel.suffix != ".md":
+    if unsafe or any(_GIT_FOLDER.fullmatch(part) for part in rel.parts) or rel.suffix != ".md":
         raise SourceError(f"invalid page path: {path[:200]!r} (expected a .md path inside the wiki)")
     return rel.as_posix()
 
@@ -53,7 +57,7 @@ def spine_files(root: Path) -> bool:
     `pages = true`."""
     try:
         return read_settings(root).pages
-    except SettingsError:
+    except WikiSettingsError:
         return False
 
 

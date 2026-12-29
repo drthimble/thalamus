@@ -1,3 +1,6 @@
+import os
+from contextlib import closing
+
 import pytest
 
 from thalamus.core.access import Rights, hash_token
@@ -265,3 +268,16 @@ def test_check_rights_messages_match_client_config():
         check_rights(("@included",), ())
     with pytest.raises(ValueError, match="no groups"):
         ClientConfig(token_sha256="0" * 64, write=["@all"])
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
+def test_a_new_database_is_the_users_alone_and_one_that_is_there_keeps_its_mode(tmp_path):
+    path = tmp_path / "x.db"
+    before = os.umask(0o022)
+    try:
+        for mode in (0o600, 0o640):
+            with closing(UserDb(path)):
+                assert path.stat().st_mode & 0o777 == mode
+            path.chmod(0o640)
+    finally:
+        os.umask(before)

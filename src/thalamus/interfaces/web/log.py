@@ -1,5 +1,6 @@
-"""The page "Log" (GET /log): the problems of the last 24 hours bundled (log_view.problems) and the amount of calls of the last 7 days (log_view.amount). The page reads the
-call log (calls.jsonl, with .1) and the app log (logs/thalamus.log, with .1) on every request, in a thread.
+"""The page "Log" (GET /log): the problems of the last 24 hours bundled (log_view.problems) and the amount of
+calls of the last 7 days (log_view.amount). The page reads the call log (calls.jsonl, with .1) and the app log
+(logs/thalamus.log, with .1) on every request, in a thread.
 
 Only with [server] log_queries the card "Calls" lists the latest tool calls (GET /log?user=&tool=&outcome=), newest
 first: filters choose a user, a tool and an outcome among those of the entries read; the table shows at most MAX_ROWS
@@ -27,12 +28,12 @@ from starlette.requests import Request
 from starlette.responses import Response
 from starlette.routing import Route
 
-from thalamus.app.instance import LOG_NAME
+from thalamus.app.names import LOG_NAME
 from thalamus.core.observability import read_all
 from thalamus.core.source import SourceStatus
 from thalamus.interfaces.web.log_view import Amount, Problem, amount, problems, read_app_log
 from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 
 READ = 500  # entries read from the log; the filters offer their values
 MAX_ROWS = 200  # rows shown of those that match
@@ -174,7 +175,7 @@ def tiles(statuses: list[SourceStatus], switched_at: datetime, logs: Logs) -> Ti
 
 
 async def page(request: Request) -> Response:
-    state = web_state(request)
+    state = app_state(request)
     queries = state.live.current.config.server.log_queries
     now = datetime.now().astimezone()
     logs = await asyncio.to_thread(read_logs, state.call_log, state.instance.logs_dir / LOG_NAME, now, queries)
@@ -194,9 +195,9 @@ async def page(request: Request) -> Response:
 
 async def rows(request: Request) -> Response:
     """The table's rows alone, for htmx's "Refresh"; only with [server] log_queries."""
-    if not web_state(request).live.current.config.server.log_queries:
+    if not app_state(request).live.current.config.server.log_queries:
         raise HTTPException(404)
-    calls, unreadable = await asyncio.to_thread(read_calls, web_state(request).call_log)  # off the loop of /mcp
+    calls, unreadable = await asyncio.to_thread(read_calls, app_state(request).call_log)  # off the loop of /mcp
     view = log_view(calls, dict(request.query_params), unreadable)
     return render(request, "_log_rows.html", view=view, outcomes=OUTCOMES)
 

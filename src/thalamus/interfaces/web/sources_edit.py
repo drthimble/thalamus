@@ -37,18 +37,18 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from thalamus.core.config import ConfigError, source_kind, valid_name
+from thalamus.core.config_edit import ConfigEditor, probe_config, remove_table, set_table, write_secret
 from thalamus.core.connections import CONNECTION_KINDS, SOURCE_KEY
 from thalamus.core.envelope import Trust
+from thalamus.core.live import Stand
 from thalamus.core.registry import source_models
 from thalamus.core.resolve import SourceSpec, resolve
-from thalamus.core.stand import Stand
-from thalamus.core.toml_edit import ConfigEditor, probe_config, remove_table, set_table, write_secret
 from thalamus.forges import FORGES
 from thalamus.interfaces.web.fields import PREFIX, FormField, advanced_fields, flatten, nest, read_form, show
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
 from thalamus.interfaces.web.sources import env_name, source_token
 from thalamus.interfaces.web.sources_render import EntryForm, Tab, render_tab
-from thalamus.interfaces.web.state import WebState, web_state
+from thalamus.interfaces.web.state import AppState, app_state
 
 NEW = "new"  # the last part of the address a new entry's form posts to (with the field `new`)
 TABLE = {key: table for table, key in SOURCE_KEY.items()}  # source kind -> its connections' table
@@ -332,7 +332,7 @@ def tab_forms(stand: Stand, tab: Tab) -> dict[str, EntryForm]:
 # --- saving ---
 
 
-def _probe(state: WebState, pending: _Pending) -> Callable[[Path], None]:
+def _probe(state: AppState, pending: _Pending) -> Callable[[Path], None]:
     """Probe-load a draft against the live state's included files; once it passes, write the pending pasted
     tokens."""
     included = list(state.live.current.included.values())
@@ -354,7 +354,7 @@ async def _save(
 ) -> Response:
     """Apply `change` to the own file and reload the live state, then 303 to `location`; a refusal (of the form,
     the probe or the file system) is `refused`'s page and leaves the file as it was."""
-    state = web_state(request)
+    state = app_state(request)
     async with state.edit_lock:
         editor = ConfigEditor(state.instance.config_path, _probe(state, pending))
         try:
@@ -391,7 +391,7 @@ async def _refused(
     shown = translated(request, refusal)
     shown = replace(shown, at=at) if shown is not None else None
     if forms is None:
-        forms = tab_forms(web_state(request).live.current, tab)
+        forms = tab_forms(app_state(request).live.current, tab)
     return await render_tab(request, tab, forms, EntryForm(at, page, Form(values, shown, at)), status=400)
 
 
@@ -424,7 +424,7 @@ def _connection_values(kind: str, form: Mapping[str, str]) -> dict[str, Any]:
 
 
 async def save_connection(request: Request) -> Response:
-    stand = web_state(request).live.current
+    stand = app_state(request).live.current
     kind, path_name = request.path_params["kind"], request.path_params["name"]
     form = await _form(request)
     new = form.get("new") == "1"
@@ -449,7 +449,8 @@ async def save_connection(request: Request) -> Response:
             raise Refused("sources.edit.errors.gone")
         set_table(doc, [kind, name], values | _token(form, current or {}, kind, name, pending))
 
-    return await _save(request, change, pending, f"/sources/connections?saved=1&open=connection-{kind}-{name}#connection-{kind}-{name}", refused)
+    target = f"/sources/connections?saved=1&open=connection-{kind}-{name}#connection-{kind}-{name}"
+    return await _save(request, change, pending, target, refused)
 
 
 def _derived_users(stand: Stand, kind: str, name: str) -> list[str]:
@@ -463,7 +464,7 @@ def _derived_users(stand: Stand, kind: str, name: str) -> list[str]:
 
 
 async def delete_connection(request: Request) -> Response:
-    stand = web_state(request).live.current
+    stand = app_state(request).live.current
     kind, name = request.path_params["kind"], request.path_params["name"]
     page = _found(connection_page(stand, kind, name))
 
@@ -478,7 +479,8 @@ async def delete_connection(request: Request) -> Response:
             raise Refused("sources.edit.errors.connection_used", names=", ".join(users))
         remove_table(doc, [kind, name])
 
-    return await _save(request, change, _Pending(), f"/sources/connections?saved=1&open=new-connection-{kind}#connections-{kind}", refused)
+    target = f"/sources/connections?saved=1&open=new-connection-{kind}#connections-{kind}"
+    return await _save(request, change, _Pending(), target, refused)
 
 
 # --- own sources ---
@@ -509,7 +511,7 @@ def _source_values(kind: str, form: Mapping[str, str], advanced: Mapping[str, An
 
 
 async def save_source(request: Request) -> Response:
-    stand = web_state(request).live.current
+    stand = app_state(request).live.current
     path_name = request.path_params["name"]
     form = await _form(request)
     new = form.get("new") == "1"
@@ -571,7 +573,7 @@ async def _reset(
 
 
 async def delete_source(request: Request) -> Response:
-    stand = web_state(request).live.current
+    stand = app_state(request).live.current
     name = request.path_params["name"]
     page = _found(source_page(stand, name))
 
@@ -592,7 +594,7 @@ async def delete_source(request: Request) -> Response:
 
 
 async def save_override(request: Request) -> Response:
-    stand = web_state(request).live.current
+    stand = app_state(request).live.current
     name = request.path_params["name"]
     page = _found(override_page(stand, name))
     form = await _form(request)
@@ -624,7 +626,7 @@ async def save_override(request: Request) -> Response:
 
 
 async def delete_override(request: Request) -> Response:
-    stand = web_state(request).live.current
+    stand = app_state(request).live.current
     name = request.path_params["name"]
     page = _found(override_page(stand, name))
 

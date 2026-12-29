@@ -10,7 +10,7 @@ from pathlib import Path
 from markupsafe import escape
 
 from fakes import FakeSource
-from thalamus.app.instance import LOG_NAME
+from thalamus.app.names import LOG_NAME
 from thalamus.core.source import SourceStatus
 from thalamus.core.userdb import Group, Rights
 from thalamus.interfaces.web import spine
@@ -297,7 +297,7 @@ async def test_four_tiles_in_one_row_and_cards_side_by_side(web, login):
 
 async def test_start_runs_in_a_daemon_thread(make_web, login, post, monkeypatch):
     # A start may take 20 s; quitting Thalamus must not wait for it (asyncio.run joins its default executor's threads,
-    # which are no daemons), or `thalamus app --quit` gives up after 15 s.
+    # which are no daemons), or `thal app --quit` gives up after 15 s.
     state, client, _ = await _with_spine(make_web, login, monkeypatch)
     daemons = []
     monkeypatch.setattr(spine, "start", lambda *args, **kwargs: daemons.append(threading.current_thread().daemon))

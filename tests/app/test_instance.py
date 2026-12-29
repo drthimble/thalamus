@@ -2,7 +2,6 @@
 instance."""
 
 import os
-import secrets
 import stat
 
 import pytest
@@ -10,7 +9,6 @@ import pytest
 from thalamus.app.instance import (
     CONFIG_NAME,
     HEALTH_NONCE,
-    MINIMAL_CONFIG,
     Instance,
     InstanceError,
     default_home,
@@ -18,8 +16,10 @@ from thalamus.app.instance import (
     load_or_create_secret,
     locate_instance,
     open_instance,
+    read_secret,
     try_lock,
 )
+from thalamus.app.names import MINIMAL_CONFIG
 from thalamus.core.config import load_config
 
 
@@ -103,19 +103,25 @@ def test_secrets_dir_and_secret_are_private(tmp_path):
     assert [p.name for p in inst.secrets_dir.iterdir()] == ["app.secret"]  # no draft left
 
 
-def test_a_secret_created_meanwhile_counts(tmp_path, monkeypatch):
-    # Two first starts at once: both miss app.secret, the other one links its secret first. This start takes the
-    # other's secret instead of failing or overwriting it.
+def test_read_secret_creates_none(tmp_path):
+    # What a start without the lock reads, and --quit and --url: a missing secret is None, and nothing is created.
+    inst = open_instance(None, home=tmp_path)
+    assert read_secret(inst) is None
+    assert list(inst.secrets_dir.iterdir()) == []
+    secret = load_or_create_secret(inst)
+    assert read_secret(inst) == secret
+    assert [p.name for p in inst.secrets_dir.iterdir()] == ["app.secret"]  # no draft left
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a symlink needs a privilege on Windows")
+def test_a_dangling_symlink_as_the_secret_file_is_refused(tmp_path):
+    # It reads as missing, yet blocks the link into place, and it is never overwritten.
     inst = open_instance(None, home=tmp_path)
     path = inst.secrets_dir / "app.secret"
-    real = secrets.token_urlsafe
-
-    def the_other_start_was_quicker(nbytes):
-        path.write_text("theirs\n", encoding="utf-8")
-        return real(nbytes)
-
-    monkeypatch.setattr(secrets, "token_urlsafe", the_other_start_was_quicker)
-    assert load_or_create_secret(inst) == "theirs"
+    path.symlink_to(tmp_path / "gone")
+    with pytest.raises(InstanceError, match="app.secret cannot be read, yet it is there"):
+        load_or_create_secret(inst)
+    assert path.is_symlink() and not (tmp_path / "gone").exists()
     assert [p.name for p in inst.secrets_dir.iterdir()] == ["app.secret"]
 
 
@@ -151,3 +157,32 @@ def test_health_proof_depends_on_secret():
     assert health_proof("a", nonce) != health_proof("b", nonce)
     assert health_proof("a", nonce) == health_proof("a", nonce)
     assert health_proof("a", nonce) != health_proof("a", "1" * 32)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
+def test_what_the_app_creates_is_the_users_alone(tmp_path):
+    inst = open_instance(None, home=tmp_path / "home")
+    chosen = tmp_path / "chosen"
+    chosen.mkdir(mode=0o755)
+    (chosen / "thalamus.toml").write_text("", encoding="utf-8")
+    other = open_instance(str(chosen / "thalamus.toml"))
+    folders = [inst.home, *(p for i in (inst, other) for p in i.home.iterdir() if p.is_dir())]
+    assert {stat.S_IMODE(p.stat().st_mode) for p in folders} == {0o700}
+    assert stat.S_IMODE(chosen.stat().st_mode) == 0o755  # the user's own folder
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX modes")
+def test_an_instance_of_an_earlier_version_is_made_private(tmp_path):
+    """What is the app's own; a wiki in the folder may be shared on purpose, and the folder of --config is the
+    user's."""
+    for home, config in ((tmp_path / "home", None), (tmp_path / "chosen", "thalamus.toml")):
+        for folder in ("secrets", "logs", "wikis"):
+            (home / folder).mkdir(parents=True)
+        for file in ("thalamus.toml", "thalamus.db", "thalamus.db-wal"):
+            (home / file).write_text("", encoding="utf-8")
+        for path in (home, *home.iterdir()):
+            path.chmod(0o755 if path.is_dir() else 0o644)
+        open_instance(None if config is None else str(home / config), home=home if config is None else None)
+        private = {p.name for p in home.iterdir() if stat.S_IMODE(p.stat().st_mode) & 0o077 == 0} - {"data"}
+        expected = {"secrets", "logs", "thalamus.db", "thalamus.db-wal"} if config is None else set()
+        assert private == expected and stat.S_IMODE(home.stat().st_mode) == 0o755

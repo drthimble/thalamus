@@ -15,17 +15,17 @@ from thalamus.core import privacy
 from thalamus.core.access import TomlClients, new_token
 from thalamus.core.config import NAME_RULE, AppConfig, ConfigError, load_config, valid_name
 from thalamus.core.drift import HasContract, compare, diff_markdown, load_lock, pin, write_lock
+from thalamus.core.live import Live
 from thalamus.core.observability import CallLog
 from thalamus.core.registry import SourceBuilder, build_sources
 from thalamus.core.resolve import read_includes, resolve
 from thalamus.core.source import SmokeResult, Source, describe, smoke_lines, smoke_status
-from thalamus.core.stand import Live
 
 log = logging.getLogger(__name__)
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="thalamus", description="Thalamus: one MCP endpoint for memory")
+    parser = argparse.ArgumentParser(prog="thal", description="Thalamus: one MCP endpoint for memory")
     parser.add_argument(
         "--config",
         help="path to the TOML config (default: $THALAMUS_CONFIG, else ./thalamus.toml); put it before the command",
@@ -119,7 +119,7 @@ def cmd_validate(repo: Path, changed_since: str | None, fmt: str) -> int:
 
 
 def sources_of(config: AppConfig) -> list[Source]:
-    """The sources `thalamus serve` would serve for `config` and its included files, built but not started (smoke,
+    """The sources `thal serve` would serve for `config` and its included files, built but not started (smoke,
     upstream). The warnings about the others go to stderr before any result."""
     included, warnings = read_includes(config, {})
     resolved = resolve(config, included)

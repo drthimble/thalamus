@@ -12,16 +12,16 @@ from thalamus.interfaces.web.settings_edit import settings_forms
 from thalamus.interfaces.web.sources import connection_rows
 from thalamus.interfaces.web.sources_edit import tab_forms
 from thalamus.interfaces.web.sources_render import TABS, Tab, render_tab
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 
 
 async def _tab(request: Request, tab: Tab) -> Response:
-    stand = web_state(request).live.current
+    stand = app_state(request).live.current
     return await render_tab(request, tab, settings_forms(stand) if tab == "search" else tab_forms(stand, tab))
 
 
 async def sources(request: Request) -> Response:
-    if not connection_rows(web_state(request).live.current):
+    if not connection_rows(app_state(request).live.current):
         return RedirectResponse(TABS["connections"], status_code=303)
     return await _tab(request, "sources")
 

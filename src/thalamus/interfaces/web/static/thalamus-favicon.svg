@@ -55,7 +55,6 @@
 <filter id="night-drop" x="-20%" y="-20%" width="140%" height="140%">
 <feDropShadow dx="1" dy="1.5" stdDeviation="1.2" flood-color="#000" flood-opacity="0.85"/>
 </filter>
-<filter id="night-soft"><feGaussianBlur stdDeviation="0.3"/></filter>
 <filter id="night-grain" x="0" y="0" width="100%" height="100%">
 <feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" seed="11"/>
 <feColorMatrix type="saturate" values="0"/>
@@ -65,7 +64,6 @@
 </defs>
 <rect width="64" height="64" fill="#000"/>
 <g clip-path="url(#night-ic)">
-<g filter="url(#night-soft)">
 <rect x="2" y="2" width="60" height="60" fill="url(#night-bg)"/>
 <g filter="url(#night-haze)" opacity="0.6">
   <ellipse cx="18" cy="52" rx="14" ry="6" fill="#1f5a55"/>
@@ -97,7 +95,7 @@
   <ellipse cx="33.3" cy="33" rx="2.4" ry="3.3" transform="rotate(-20 33.3 33)"/>
   <ellipse cx="36.9" cy="33" rx="2.4" ry="3.3" transform="rotate(20 36.9 33)"/>
 </g>
-</g>
+
 
 <rect x="2" y="2" width="60" height="60" fill="url(#night-vig)"/>
 <rect x="2" y="2" width="60" height="60" filter="url(#night-grain)" opacity="0.3" style="mix-blend-mode:overlay"/>

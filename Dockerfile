@@ -2,12 +2,12 @@
 # The venv's scripts and python symlink hard-code /app/.venv and /usr/local/bin/python3.14:
 # keep that path and the Python version identical in both stages.
 FROM python:3.14-alpine AS build
-COPY --from=ghcr.io/astral-sh/uv:0.13.9 /uv /usr/local/bin/uv
+COPY --from=ghcr.io/astral-sh/uv:0.14.0 /uv /usr/local/bin/uv
 # Compile .pyc now (site-packages is read-only at runtime); use the image's Python, never a downloaded one.
 ENV UV_COMPILE_BYTECODE=1 \
     UV_PYTHON_DOWNLOADS=never
 WORKDIR /app
-COPY pyproject.toml uv.lock README.md ./
+COPY pyproject.toml uv.lock README.md LICENSE NOTICE ./
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
@@ -25,4 +25,4 @@ ENV PATH="/app/.venv/bin:$PATH" \
 USER thalamus
 EXPOSE 8000
 # The mounted config must set [server] host = "0.0.0.0"; the default 127.0.0.1 is unreachable from outside.
-CMD ["thalamus", "serve"]
+CMD ["thal", "serve"]

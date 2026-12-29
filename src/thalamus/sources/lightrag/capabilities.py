@@ -21,7 +21,7 @@ from thalamus.sources.lightrag.upstream import LightRagUpstream
 log = logging.getLogger(__name__)
 
 SEARCH, ASK, DOCUMENTS = "POST /query/data", "POST /query", "POST /documents/paginated"  # upstream operations
-# Upstream operation -> facade tool suffixes that depend on it (drift check and `thalamus upstream accept` pin these).
+# Upstream operation -> facade tool suffixes that depend on it (drift check and `thal upstream accept` pin these).
 USED_BY: dict[str, tuple[str, ...]] = {SEARCH: ("search",), ASK: ("ask",), DOCUMENTS: ("documents",)}
 
 Mode = Literal["local", "global", "hybrid", "naive", "mix"]  # no "bypass": it only relays to the LLM

@@ -29,7 +29,7 @@ from thalamus.core.userdb import DbError, TokenRow, UserDb
 from thalamus.interfaces.web.forms import Form, Refusal, Refused, translated
 from thalamus.interfaces.web.render import render
 from thalamus.interfaces.web.snippets import DEFAULT_WAIT, KINDS, snippets
-from thalamus.interfaces.web.state import web_state
+from thalamus.interfaces.web.state import app_state
 
 NO_STORE = {"Cache-Control": "no-store"}  # the answer that shows a token: never kept by the browser
 
@@ -115,7 +115,7 @@ def _page(
     """The page: the token just made on top (`created`), then per kind a card with its tokens and its form
     (`refused` in place of its kind's, unfolded). The cards fold as Spine's; open are the one of a refused form, of
     the token just made, and those `?open=` names (back from "Delete")."""
-    db = web_state(request).db
+    db = app_state(request).db
     users = [user.name for user in db.users()]
     forms = []
     opened = set(request.query_params.getlist("open"))
@@ -152,7 +152,7 @@ def _found(form_data: dict[str, Any] | None) -> dict[str, Any]:
 async def create(request: Request) -> Response:
     """Make the token and show it once on top of the page, with its snippets; a refused form comes back open with
     status 400."""
-    state = web_state(request)
+    state = app_state(request)
     form = {key: value for key, value in (await request.form()).items() if isinstance(value, str)}
     kind = form.get("kind", "")
     form_data = _found(new_form(state.db, kind))
@@ -190,7 +190,7 @@ def _refused(request: Request, form_data: dict[str, Any], refusal: Refusal, inpu
 
 async def delete(request: Request) -> Response:
     """Delete the token and go back to its card, or, from a user's page (the field `back` = "user"), to that page."""
-    state = web_state(request)
+    state = app_state(request)
     user, name = request.path_params["user"], request.path_params["name"]
     back = (await request.form()).get("back")
     async with state.edit_lock:

@@ -22,8 +22,8 @@ import httpx2
 
 from thalamus.core.config import ConfigError, optional_secret
 from thalamus.core.connections import CONNECTION_KINDS, clone_url, forge_urls, hindsight_mcp_url
+from thalamus.core.live import Stand
 from thalamus.core.source import SmokeResult, describe, elapsed_ms, smoke_lines
-from thalamus.core.stand import Stand
 from thalamus.forges import FORGES
 from thalamus.sources.hindsight.upstream import HindsightUpstream
 from thalamus.sources.lightrag.upstream import LightRagUpstream
@@ -74,7 +74,7 @@ async def _wiki(block: dict[str, Any], token: str | None, banks: list[str]) -> S
         errors, notes = await forge(api_url, token, transport=TRANSPORT).check()
         if errors and errors[0].startswith("forge API not usable"):
             # git took the token: a token that may read the repository but not the API (GitLab's
-            # read_repository) is enough for reading. Only writing needs more, which `thalamus smoke` checks.
+            # read_repository) is enough for reading. Only writing needs more, which `thal smoke` checks.
             detail += ("; forge API not usable with this token (enough for reading; writing agent pages needs the "
                        "token's write rights there)")
         else:

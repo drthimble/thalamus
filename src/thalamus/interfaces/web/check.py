@@ -1,12 +1,12 @@
-""""Check" (spec §3.7): a source's smoke test, a probe of a connection (connection_check) or of `[semantic]`, run in the app on its live state, as
-Spine's check buttons; the panel under the page's head (_check.html) shows its result and the log lines of the check
-itself.
+""""Check" (spec §3.7): a source's smoke test, a probe of a connection (connection_check) or of `[semantic]`, run in
+the app on its live state, as Spine's check buttons; the panel under the page's head (_check.html) shows its result and
+the log lines of the check itself.
 
 A check sends only fixed probe texts, nothing of a user, so its task marks its context (privacy.begin_check): its
 foreign texts (an upstream's error) reach the panel and the app's log in full, even with `[server] log_queries` off.
 The panel takes a log record only if it was logged in the context of the running check (privacy.in_check): its task
 and the tasks it starts while it runs, never another call running at the same time, nor a task it started that
-lives on after it. One check at a time; the app keeps the last one (WebState.check)."""
+lives on after it. One check at a time; the app keeps the last one (AppState.check)."""
 
 from __future__ import annotations
 
@@ -24,14 +24,14 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 
 from thalamus.core.config import AppConfig, ConfigError
+from thalamus.core.live import Live
 from thalamus.core.privacy import begin_check, end_check, in_check
 from thalamus.core.semantic import TeiClient, semantic_client
 from thalamus.core.source import SmokeResult, describe, elapsed_ms, smoke_lines
-from thalamus.core.stand import Live
 from thalamus.interfaces.web.connection_check import find_connection, run_connection
 from thalamus.interfaces.web.language import local_target
 from thalamus.interfaces.web.render import render
-from thalamus.interfaces.web.state import WebState, web_state
+from thalamus.interfaces.web.state import AppState, app_state
 
 MARGIN = 5.0  # seconds a check may take beyond the largest timeout of what it checks
 PROBE = "thalamus check"  # the only text a [semantic] check sends
@@ -74,7 +74,7 @@ async def _timed(name: str, limit: float, work: Awaitable[SmokeResult]) -> Smoke
 
 
 async def run_source(live: Live, name: str) -> list[str]:
-    """The smoke test of the active source `name`, as `thalamus smoke` prints it, within the largest timeout of its
+    """The smoke test of the active source `name`, as `thal smoke` prints it, within the largest timeout of its
     tools plus MARGIN."""
     source = live.current.sources.get(name)
     if source is None:
@@ -138,7 +138,7 @@ async def _run(check: Check, work: Callable[[], Awaitable[list[str]]]) -> None:
     check.state = _state(lines)
 
 
-def start(state: WebState, title: str, work: Callable[[], Awaitable[list[str]]]) -> Check | None:
+def start(state: AppState, title: str, work: Callable[[], Awaitable[list[str]]]) -> Check | None:
     """Start `work` as the app's check of `title`; None while another one runs."""
     if state.check is not None and state.check.state == "running":
         return None
@@ -155,7 +155,7 @@ async def _back(request: Request) -> str:
 
 
 async def check_source(request: Request) -> Response:
-    state = web_state(request)
+    state = app_state(request)
     name = request.path_params["name"]
     if name not in state.live.current.sources:
         raise HTTPException(404)
@@ -165,7 +165,7 @@ async def check_source(request: Request) -> Response:
 
 
 async def check_semantic(request: Request) -> Response:
-    state = web_state(request)
+    state = app_state(request)
     config = state.live.current.config
     if config.semantic is None:
         raise HTTPException(404)
@@ -175,7 +175,7 @@ async def check_semantic(request: Request) -> Response:
 
 
 async def check_connection(request: Request) -> Response:
-    state = web_state(request)
+    state = app_state(request)
     kind, name = request.path_params["kind"], request.path_params["name"]
     stand = state.live.current
     if find_connection(stand, kind, name) is None:
@@ -187,7 +187,7 @@ async def check_connection(request: Request) -> Response:
 
 async def panel(request: Request) -> Response:
     # The panel alone, for its poll (htmx) while the check runs.
-    return render(request, "_check.html", check=web_state(request).check)
+    return render(request, "_check.html", check=app_state(request).check)
 
 
 routes = [

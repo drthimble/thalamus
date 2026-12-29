@@ -1,4 +1,4 @@
-"""thalamus.app.launcher: `thalamus app` takes the instance's lock, serves the pages and /mcp on one port of 127.0.0.1,
+"""thalamus.app.launcher: `thal app` takes the instance's lock, serves the pages and /mcp on one port of 127.0.0.1,
 hands over to an app of the instance that runs already, and stops one (--quit) or names its start URL (--url)."""
 
 import asyncio
@@ -8,6 +8,7 @@ import os
 import re
 import signal
 import socket
+import time
 import tomllib
 
 import httpx2
@@ -18,9 +19,10 @@ from mcp.shared.exceptions import MCPError
 
 from fakes import SERVED, FakeSource
 from thalamus.app import instance as instance_module
-from thalamus.app import launcher
-from thalamus.app.instance import load_or_create_secret, open_instance
-from thalamus.app.launcher import PortTaken, bind_port, find_running, main, run_app, start_url, stop_running
+from thalamus.app import launcher, running
+from thalamus.app.instance import InstanceLock, load_or_create_secret, open_instance, try_lock
+from thalamus.app.launcher import PortTaken, bind_port, main, run_app
+from thalamus.app.running import find_running, start_url, stop_running, wait_for_turn
 from thalamus.core.privacy import set_log_queries
 from thalamus.core.userdb import UserDb
 
@@ -134,6 +136,110 @@ def test_quit_not_running_creates_nothing(tmp_path, monkeypatch, capsys):
     assert not home.exists()
 
 
+def test_a_missing_key_is_not_taken_for_an_app_that_does_not_run(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(launcher, "QUIT_TIMEOUT", 0.1)
+    config = config_file(tmp_path)
+    instance = open_instance(str(config))
+    load_or_create_secret(instance)
+    with try_lock(instance):  # as a running app holds it
+        instance.secret_path.unlink()
+        for call in ({"quit": True}, {"url": True}):
+            assert main(str(config), None, **call) == 2
+            out, err = capsys.readouterr()
+            assert out == "" and str(instance.secret_path) in err and err.startswith("thal app: ")
+    assert main(str(config), None, quit=True) == 0 and main(str(config), None, url=True) == 1
+    assert not instance.secret_path.exists()
+
+
+def test_wait_for_turn_asks_no_app_before_the_holder_made_the_secret(tmp_path, monkeypatch):
+    # The start that holds the lock creates the secret; until then no app of the instance can answer, and a waiting
+    # start asks none and creates none.
+    instance = open_instance(str(config_file(tmp_path)))
+    calls = []
+
+    def answers_once_asked(instance, secret):
+        calls.append(secret)
+        return 4711
+
+    monkeypatch.setattr(running, "find_running", answers_once_asked)
+    with try_lock(instance):
+        assert wait_for_turn(instance, timeout=0.1, interval=0.01) == (None, None, None)
+        assert calls == [] and not instance.secret_path.exists()
+        secret = load_or_create_secret(instance)  # the holder's, under its lock
+        assert wait_for_turn(instance, timeout=5, interval=0.01) == (None, 4711, secret)
+
+
+def test_wait_for_turn_takes_the_lock_once_the_holder_ends(tmp_path, monkeypatch):
+    instance = open_instance(str(config_file(tmp_path)))
+    secret = load_or_create_secret(instance)
+    held = try_lock(instance)
+    calls = []
+
+    def ends_on_the_second_call(instance, secret):
+        calls.append(secret)
+        if len(calls) == 2:
+            held.release()  # the other start quits: it answers no more and lets go
+
+    monkeypatch.setattr(running, "find_running", ends_on_the_second_call)
+    lock, port, read = wait_for_turn(instance, timeout=5, interval=0.01)
+    try:
+        assert isinstance(lock, InstanceLock) and port is None and read == secret
+        assert calls == [secret] * 2
+    finally:
+        lock.release()
+
+
+def test_a_start_beside_an_app_whose_secret_is_gone_says_so_soon(tmp_path, monkeypatch, capsys):
+    # Spine shows the output of this start and waits no longer for it than the start waits for its turn.
+    path = config_file(tmp_path)
+    instance = open_instance(str(path))
+    monkeypatch.setattr(running, "KEY_GRACE", 0.2)
+    with try_lock(instance):
+        began = time.monotonic()
+        assert main(str(path), None, browser=False) == 2
+        assert 0.2 <= time.monotonic() - began < 5
+    err = capsys.readouterr().err
+    assert err.startswith("thal app: an app of ") and f"{instance.secret_path} is missing" in err
+    assert not instance.secret_path.exists()
+
+
+def test_a_database_that_cannot_be_written_is_a_message(tmp_path, capsys):
+    with socket.create_server(("127.0.0.1", 0)) as free:
+        port = free.getsockname()[1]
+    path = config_file(tmp_path, port=port)
+    instance = open_instance(str(path))
+    UserDb(instance.db_path).close()
+    instance.db_path.chmod(0o400)
+    try:
+        assert main(str(path), None, browser=False) == 2
+    finally:
+        instance.db_path.chmod(0o600)
+    assert capsys.readouterr().err.startswith(f"thal app: {instance.db_path}: ")
+
+
+def test_main_creates_the_secret_only_with_the_lock(tmp_path, monkeypatch, capsys):
+    # The first start of an instance whose lock another start holds creates no secret: the holder does, once.
+    path = config_file(tmp_path)
+    instance = open_instance(str(path))
+    monkeypatch.setattr(launcher, "START_TIMEOUT", 0.2)
+    served = []
+    monkeypatch.setattr(launcher, "_serve_locked", lambda instance, secret, *, browser: served.append(secret) or 0)
+    with try_lock(instance):
+        assert main(str(path), None, browser=False) == 2
+    assert "another start of this instance holds" in capsys.readouterr().err
+    assert served == [] and not instance.secret_path.exists()
+    assert main(str(path), None, browser=False) == 0
+    assert served == [load_or_create_secret(instance)]
+
+
+def test_main_refuses_an_empty_secret(tmp_path, capsys):
+    path = config_file(tmp_path)
+    instance = open_instance(str(path))
+    instance.secret_path.write_text("\n", encoding="utf-8")
+    assert main(str(path), None, browser=False) == 2
+    assert "app.secret is empty" in capsys.readouterr().err
+
+
 async def test_find_running_rejects_wrong_proof(tmp_path):
     instance = open_instance(str(config_file(tmp_path)))
     secret = load_or_create_secret(instance)
@@ -183,6 +289,19 @@ async def test_run_app_end_to_end(tmp_path):
     assert await asyncio.to_thread(stop_running, instance, secret) == "not running"
 
 
+async def test_forwarded_headers_do_not_name_the_client(tmp_path, monkeypatch):
+    """The pages look at the connection's address: a header could name another one, with FORWARDED_ALLOW_IPS=* also
+    from another computer. A reverse proxy on this computer counts as this computer."""
+    monkeypatch.setenv("FORWARDED_ALLOW_IPS", "*")
+    instance, secret, port, task = await started(tmp_path)
+    try:
+        async with httpx2.AsyncClient(base_url=f"http://127.0.0.1:{port}") as web:
+            r = await web.get("/health", headers={"X-Forwarded-For": "192.168.1.7"})
+        assert r.status_code == 200
+    finally:
+        await stopped(instance, secret, task)
+
+
 async def test_stop_running_stops_a_locked_app(tmp_path):
     instance, secret, port, task = await started(tmp_path)
     lock = instance_module.try_lock(instance)
@@ -199,6 +318,7 @@ async def test_stop_running_stops_a_locked_app(tmp_path):
 
 async def test_second_start_hands_over(tmp_path, capsys, opened):
     instance, secret, port, task = await started(tmp_path)
+    lock = try_lock(instance)  # as main does
     try:
         assert await asyncio.to_thread(main, str(instance.config_path), None, browser=False) == 0
         assert opened == []
@@ -208,6 +328,7 @@ async def test_second_start_hands_over(tmp_path, capsys, opened):
         assert await asyncio.to_thread(main, str(instance.config_path), None, url=True) == 0
         assert capsys.readouterr().out.strip() == start_url(port, secret)
     finally:
+        lock.release()
         await stopped(instance, secret, task)
 
 
@@ -226,7 +347,7 @@ def test_include_added_on_start(tmp_path, capsys):
         config = config_file(tmp_path, port=port)
         assert main(str(config), str(spine), browser=False) == 2
     err = capsys.readouterr().err
-    assert err == f"thalamus app: port {port} is taken; change [server] port in {config}\n"
+    assert err == f"thal app: port {port} is taken; change [server] port in {config}\n"
     assert tomllib.loads(config.read_text(encoding="utf-8"))["include"] == [str(spine)]
     assert (tmp_path / "logs" / "thalamus.log").read_text().count("is taken") == 1
 
@@ -249,7 +370,7 @@ async def test_sighup_stops_the_app_cleanly(tmp_path):
 
 @pytest.mark.skipif(not hasattr(signal, "SIGHUP"), reason="no SIGHUP on Windows")
 async def test_an_ignored_sighup_stays_ignored(tmp_path):
-    previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)  # nohup thalamus app &
+    previous = signal.signal(signal.SIGHUP, signal.SIG_IGN)  # nohup thal app &
     try:
         instance, secret, port, task = await started(tmp_path)
         assert signal.getsignal(signal.SIGHUP) is signal.SIG_IGN

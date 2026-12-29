@@ -1,9 +1,10 @@
-"""The instance folder: one folder holds a thalamus.toml and what the app keeps next to it (thalamus.db, secrets/,
-logs/, data/, app.json, app.lock). Without --config the app uses a folder of the user (default_home) and creates it
-with a minimal thalamus.toml; with --config the folder of that file is the instance, so the app and `thalamus serve`
-can point at the same one."""
-# Counterpart: Spine's spine_app/instance.py.
-# The same pattern, adapted to each side: a change to what both share goes to both.
+"""The instance folder: one folder holds the config file and what the app keeps next to it (its database, secrets/,
+logs/, app.json, app.lock). Without --config the app uses a folder of the user (default_home) and creates it with a
+minimal config file; with --config the folder of that file is the instance, so the app and the command line can point
+at the same one.
+
+The same file, byte for byte, in Spine, Thalamus and Colliculus: a change goes to all three (Dr.Thimble's build_zip.py
+compares them). What is an app's own stands in names.py beside it."""
 
 from __future__ import annotations
 
@@ -13,11 +14,14 @@ import hmac
 import os
 import re
 import secrets
+import stat
 import sys
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
+
+from .names import APP_NAME, CONFIG_NAME, DIR_NAME, FOLDERS, NOT_FOUND, PRIVATE, OwnPaths, minimal_config
 
 # The lock of try_lock, chosen once: a lock of the first byte with msvcrt on Windows, flock on POSIX; _HELD is the
 # error _lock_now raises when another holder has the lock.
@@ -45,15 +49,6 @@ else:
 
     _HELD = BlockingIOError
 
-DIR_NAME = "thalamus"  # the instance folder's name below the user's data folder
-CONFIG_NAME = "thalamus.toml"
-LOG_NAME = "thalamus.log"  # the app log in logs/: the launcher writes it, the page Log reads it
-MINIMAL_CONFIG = (
-    "# thalamus.toml of this instance, created by `thalamus app`; its pages edit this file and keep\n"
-    "# your comments.\n"
-    "[server]\n"
-    "port = 8700\n"
-)
 HEALTH_NONCE = re.compile(r"[0-9a-f]{32}")  # the challenge of GET /health: secrets.token_hex(16)
 
 
@@ -78,13 +73,13 @@ def default_home(
 
 
 @dataclass(frozen=True)
-class Instance:
+class Instance(OwnPaths):
     home: Path  # the instance folder
-    config_path: Path  # its thalamus.toml
+    config_path: Path  # its config file
 
     @property
     def secrets_dir(self) -> Path:
-        """Upstream tokens and the app's secret, readable by the user alone (mode 0o700)."""
+        """Tokens and the app's secret, readable by the user alone (mode 0o700)."""
         return self.home / "secrets"
 
     @property
@@ -95,15 +90,6 @@ class Instance:
     @property
     def logs_dir(self) -> Path:
         return self.home / "logs"
-
-    @property
-    def data_dir(self) -> Path:
-        return self.home / "data"
-
-    @property
-    def db_path(self) -> Path:
-        """The app's database: users, groups and the hashes of their tokens."""
-        return self.home / "thalamus.db"
 
     @property
     def app_json(self) -> Path:
@@ -134,10 +120,10 @@ def locate_instance(config: str | None, *, home: Path | None = None) -> Instance
             config_path = Path(config).expanduser().resolve()
         except RuntimeError:  # a ~ that cannot be expanded
             raise InstanceError(
-                f"config file not found: {config!r}: the ~ cannot be expanded (no such user or no home folder)"
+                f"{NOT_FOUND}{config!r}: the ~ cannot be expanded (no such user or no home folder)"
             ) from None
         if not config_path.is_file():
-            raise InstanceError(f"config file not found: {config_path}")
+            raise InstanceError(f"{NOT_FOUND}{config_path}")
         return Instance(home=config_path.parent, config_path=config_path)
     home = home if home is not None else default_home()
     return Instance(home=home, config_path=home / CONFIG_NAME)
@@ -146,19 +132,37 @@ def locate_instance(config: str | None, *, home: Path | None = None) -> Instance
 def open_instance(config: str | None, *, home: Path | None = None) -> Instance:
     """The instance of the config file at `config` (~ expanded, resolved), whose folder is the instance; a `config`
     that is no file is an InstanceError. Without `config`, the folder `home` (by default default_home()), created
-    with a thalamus.toml holding MINIMAL_CONFIG unless it has one: an existing thalamus.toml is left as it is.
-    Either way secrets/ (mode 0o700 when created), logs/ and data/ are created. `config` and `home` together are a
-    ValueError."""
+    with its config file (names.minimal_config) unless it has one: an existing one is left as it is.
+    Either way secrets/ and FOLDERS are created. `config` and `home` together are a ValueError.
+
+    What is created is the user's alone (POSIX; on Windows the user's data folder is). In the app's own folder that also
+    holds for what an earlier version created (_keep_private); in one the user chose with `config` it stays as it
+    is."""
     instance = locate_instance(config, home=home)
     if config is None:
-        instance.home.mkdir(parents=True, exist_ok=True)
-        # "x" creates the file only if it is missing: a thalamus.toml written meanwhile is never overwritten.
+        instance.home.mkdir(mode=0o700, parents=True, exist_ok=True)
+        # "x" creates the file only if it is missing: a config file written meanwhile is never overwritten.
         with contextlib.suppress(FileExistsError), open(instance.config_path, "x", encoding="utf-8") as fh:
-            fh.write(MINIMAL_CONFIG)
-    instance.secrets_dir.mkdir(mode=0o700, exist_ok=True)
-    instance.logs_dir.mkdir(exist_ok=True)
-    instance.data_dir.mkdir(exist_ok=True)
+            fh.write(minimal_config(instance.home))
+    for folder in ("secrets", *FOLDERS):
+        (instance.home / folder).mkdir(mode=0o700, exist_ok=True)
+    if config is None:
+        _keep_private(instance)
     return instance
+
+
+def _keep_private(instance: Instance) -> None:
+    """Take the rights of other users of the computer from secrets/, FOLDERS and PRIVATE. Not from the instance folder
+    itself: what else lies in it, such as a wiki, the user may share on purpose. A link and what cannot be changed (a
+    file system without modes) stay as they are."""
+    if os.name == "nt":
+        return
+    for name in ("secrets", *FOLDERS, *PRIVATE):
+        for path in instance.home.glob(name):
+            with contextlib.suppress(OSError):
+                mode = path.lstat().st_mode
+                if not stat.S_ISLNK(mode) and mode & 0o077:
+                    path.chmod(mode & 0o700)
 
 
 class InstanceLock:
@@ -202,39 +206,45 @@ def try_lock(instance: Instance) -> InstanceLock | None:
     return InstanceLock(fd)
 
 
-def load_or_create_secret(instance: Instance) -> str:
-    """The app's secret from secrets/app.secret, without surrounding whitespace. A missing file is created with a new
-    secrets.token_urlsafe(32): written to a draft of its own (mode 0o600 on POSIX) and linked into place, so that it
-    never overwrites one that appeared meanwhile and no reader sees it half written. When another start of the
-    instance created it first, its secret counts. An empty file is an InstanceError, since an empty secret would let
-    anyone in, and so is one that is no UTF-8 text, and one that reads as missing yet blocks the link into place
-    twice in a row (a dangling symlink). Messages name the file, never the secret."""
+def read_secret(instance: Instance) -> str | None:
+    """The app's secret from secrets/app.secret, without surrounding whitespace; None while there is none (no start of
+    the instance has made it yet: load_or_create_secret). What a start reads before it has the instance's lock, and
+    `--quit` and `--url`, which never take it. An empty file is an InstanceError, since an empty secret
+    would let anyone in, and so is one that is no UTF-8 text. Messages name the file, never the secret."""
     path = instance.secret_path
-    # Two rounds: the second reads the secret another start linked into place meanwhile.
-    for _ in range(2):
-        try:
-            secret = path.read_text(encoding="utf-8").strip()
-        except UnicodeDecodeError:
-            raise InstanceError(f"{path} is not UTF-8 text") from None
-        except FileNotFoundError:
-            created = _create_secret(path)
-            if created is not None:
-                return created
-            continue
-        if not secret:
-            raise InstanceError(f"the app secret file {path} is empty; delete it to get a new one")
+    try:
+        secret = path.read_text(encoding="utf-8").strip()
+    except UnicodeDecodeError:
+        raise InstanceError(f"{path} is not UTF-8 text") from None
+    except FileNotFoundError:
+        return None
+    if not secret:
+        raise InstanceError(f"the app secret file {path} is empty; delete it to get a new one")
+    return secret
+
+
+def load_or_create_secret(instance: Instance) -> str:
+    """The app's secret (read_secret), created when there is none: a new secrets.token_urlsafe(32), written to a draft
+    of its own (mode 0o600 on POSIX) and linked into place, so that no reader sees it half written and it never
+    overwrites a file. Called by the start that holds the instance's lock (try_lock), so no other start creates it
+    meanwhile. A file that reads as missing yet blocks the link into place (a dangling symlink) is an InstanceError."""
+    secret = read_secret(instance)
+    if secret is not None:
         return secret
-    raise InstanceError(
-        f"the app secret file {path} cannot be read, yet it is there (a symlink to a missing file?); delete it to "
-        "get a new one"
-    )
+    path = instance.secret_path
+    try:
+        return _create_secret(path)
+    except FileExistsError:
+        raise InstanceError(
+            f"the app secret file {path} cannot be read, yet it is there (a symlink to a missing file?); delete it to "
+            "get a new one"
+        ) from None
 
 
-def _create_secret(path: Path) -> str | None:
-    """A new secret, written to a draft beside `path` and hard linked to `path`; None when `path` exists by then (two
-    first starts at once: the other one was quicker). The draft is removed either way, as far as it can be: on
-    Windows a virus scanner may hold it open, and a draft left behind must not fail a start whose secret is in
-    place."""
+def _create_secret(path: Path) -> str:
+    """A new secret, written to a draft beside `path` and hard linked to `path`; FileExistsError when `path` is there.
+    The draft is removed either way, as far as it can be: on Windows a virus scanner may hold it open, and a draft
+    left behind must not fail a start whose secret is in place."""
     secret = secrets.token_urlsafe(32)
     draft = path.with_name(f".{path.name}.{secrets.token_hex(8)}")
     fd = os.open(draft, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
@@ -242,8 +252,6 @@ def _create_secret(path: Path) -> str | None:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             fh.write(secret + "\n")
         os.link(draft, path)
-    except FileExistsError:
-        return None
     finally:
         with contextlib.suppress(OSError):
             draft.unlink(missing_ok=True)
@@ -252,7 +260,7 @@ def _create_secret(path: Path) -> str | None:
 
 def health_proof(secret: str, nonce: str) -> str:
     """The app's answer to the challenge `nonce` (HEALTH_NONCE) of GET /health: HMAC-SHA256 with the app's `secret`
-    over "thalamus health <nonce>", as hex. It shows the launcher that the server on the port of app.json holds the
+    over "<APP_NAME> health <nonce>", as hex. It shows the launcher that the server on the port of app.json holds the
     instance's secret, without showing the secret; the instance id alone is no proof, anyone can compute it from the
     folder."""
-    return hmac.new(secret.encode("utf-8"), b"thalamus health " + nonce.encode("ascii"), hashlib.sha256).hexdigest()
+    return hmac.new(secret.encode("utf-8"), f"{APP_NAME} health {nonce}".encode("ascii"), hashlib.sha256).hexdigest()

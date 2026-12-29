@@ -213,16 +213,16 @@ async def test_server_card(make_web, login):
 
 
 async def test_clients_in_the_file_get_a_notice(make_web, login):
-    """`thalamus app` passes [clients.*] over unread: the page says so, the start does not fail."""
+    """`thal app` passes [clients.*] over unread: the page says so, the start does not fail."""
     toml = TOML + '\n[clients.hermes]\ntoken_sha256 = "x"\nread = ["@all"]\n\n[clients.desktop]\nread = []\n'
     state, client = await make_web(toml=toml)
     await login(client, state)
     assert state.live.current.config.clients == {}
     server = _row((await client.get("/sources/search")).text, "server", "data-section")
-    hint = "(used by thalamus serve only; the app's tokens are on Access)"
+    hint = "(used by thal serve only; the app's tokens are on Access)"
     assert f'<code>[clients]</code> hermes, desktop <span class="hint" data-hint="clients">{escape(hint)}</span>' in server
     german = (await client.get("/sources/search", headers={"Accept-Language": "de"})).text
-    assert "gilt nur für thalamus serve; die Tokens der Oberfläche stehen unter Zugänge" in german
+    assert "gilt nur für thal serve; die Tokens der Oberfläche stehen unter Zugänge" in german
 
 
 async def test_connection_token_never_shown(make_web, login):

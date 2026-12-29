@@ -89,7 +89,7 @@ and, on a human page, `template` and `stale_after`. The wiki's own `wiki-schema.
 extra rules per kind of page (`[kinds.human]`, `[kinds.chat]`, `[kinds.topic]`, `[kinds.agent]`) and the default
 review age `max_age_days` (365). A human page with `template: <name>` must have the `##` sections of
 `_templates/<name>.md` and should have its `- **Key**:` lines. `stale_after` (whole days, at least 1, or `never`)
-replaces `max_age_days` for one page: past it the check gives the hint `FRESH`. `thalamus validate <repo>` checks a
+replaces `max_age_days` for one page: past it the check gives the hint `FRESH`. `thal validate <repo>` checks a
 clone against all this (working tree): Markdown report by default, `--format json` for programs. `--changed-since
 <sha>` checks only the pages that differ between `<sha>` and `HEAD` plus the pages linking to them (all pages if
 `wiki-schema.toml` changed); it needs a git clone and ignores uncommitted edits. For a PR branch pass the merge base.
@@ -142,7 +142,7 @@ before `author: "agent:<name>"`: a page without `author` counts as a person's, r
 On every page an agent writes from then on, Thalamus sets `author` and `updated` itself. A `SCHEMA.md` at the top is
 optional: the write tool points agents to it for the front matter the wiki's pages have.
 
-Check the clone before you push: `thalamus validate <clone>` must report no errors. Once Thalamus has pulled,
+Check the clone before you push: `thal validate <clone>` must report no errors. Once Thalamus has pulled,
 `<wiki>_check` must report no `SETTINGS` finding, and a write through `<wiki>_write` must go through.
 
 ## Wiki write tools
@@ -155,11 +155,11 @@ pushed to the wiki's branch, without review. Agents write agent pages only: they
 delete pages whose `author` starts with `agent:`; a change that touches any other page (a person's, or Spine's), or
 moves a page onto one, refuses the whole call and writes nothing. Every page whose text a `put` or `edit` changes
 gets `author: agent:<user>` (the token's user; under `serve` the client) and `updated` of today. The forge is used
-only by `thalamus smoke`, which checks the bot's rights there and reports problems as warnings.
+only by `thal smoke`, which checks the bot's rights there and reports problems as warnings.
 
 Every write needs a valid `wiki-schema.toml` in the repository: without one every write is refused. Errors that
 already exist on a changed page or on a page linking to it block a write as well (no baseline yet), so run
-`thalamus validate` on the wiki before you set `agents = true`.
+`thal validate` on the wiki before you set `agents = true`.
 
 `changes` is a list of `put` (whole page), `edit` (`old` → `new`; `old` must occur exactly once,
 overlapping matches count), `move` and `delete`; at most `max_changes` (20) per call, every page that

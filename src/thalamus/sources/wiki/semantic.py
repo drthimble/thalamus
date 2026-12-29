@@ -24,6 +24,7 @@ from thalamus.sources.wiki.index import SectionIndex
 from thalamus.sources.wiki.page import Page, Section
 
 log = logging.getLogger(__name__)
+MAX_RETRY_PAUSE = 3600.0  # a server that gives nothing is still asked once an hour
 
 
 def embed_text(page: Page, section: Section) -> str:
@@ -81,11 +82,15 @@ class Semantic:
         self._index: SectionIndex | None = None
         self._task: asyncio.Task | None = None
         self._attempt: float | None = None  # monotonic start of the last fill
+        self._timer: asyncio.TimerHandle | None = None  # the next attempt after a fill that did not get through
+        self._pause: float | None = None  # seconds before that attempt
         self._progress: tuple[int, int] | None = None  # (texts with a vector, texts) of the current index's fill
 
     def use(self, index: SectionIndex) -> None:
-        """A new index (new HEAD): its vectors start empty; a running fill finishes and fills the cache."""
+        """A new index (new HEAD): its vectors start empty; a running fill ends after its chunk, which the cache keeps,
+        and the new index's fill follows it."""
         self._index, self.vectors, self._attempt, self._progress = index, {}, None, None
+        self._pause = None
 
     def progress(self) -> tuple[int, int] | None:
         """(distinct section texts embedded, all of them) while the current index lacks vectors, for the page's chip;
@@ -105,20 +110,43 @@ class Semantic:
         if self._attempt is not None and time.monotonic() - self._attempt < interval:
             return
         self._attempt = time.monotonic()
-        self._task = asyncio.create_task(self._fill_in_background(index))
+        self._task = asyncio.create_task(self._fill_in_background(index, interval))
 
-    async def _fill_in_background(self, index: SectionIndex) -> None:
+    async def _fill_in_background(self, index: SectionIndex, interval: float) -> None:
+        """One fill. If it fails, the next one starts by itself, without a search: after `interval`, and after twice
+        the last pause (up to MAX_RETRY_PAUSE) while no attempt gains a vector. A kick may come before it."""
+        before = len(self.vectors)
         try:
             await self.fill(index)
         except SemanticError:
-            pass  # logged by the client; the next kick after the interval retries
+            pass  # logged by the client
         except Exception as exc:
             log.error("embedding fill failed: %s", type(exc).__name__, exc_info=exc_info(exc))
+        if index is not self._index:
+            self._retry_after(0, interval)
+        elif len(self.vectors) < len(index.sections):
+            if self._pause is None or len(self.vectors) > before:
+                self._pause = interval
+            else:
+                self._pause = max(interval, min(2 * self._pause, MAX_RETRY_PAUSE))
+            self._retry_after(self._pause, interval)
+
+    def _retry_after(self, pause: float, interval: float) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+        self._timer = asyncio.get_running_loop().call_later(pause, self._retry, interval)
+
+    def _retry(self, interval: float) -> None:
+        self._timer = self._attempt = None  # the pause is over, whatever the clocks say
+        self.kick(interval)
 
     async def fill(self, index: SectionIndex) -> None:
-        """Vectors for every section of `index`: cached ones from disk, the missing ones from TEI."""
+        """Vectors for every section of `index`, the current one: cached ones from disk, the missing ones from TEI. A
+        search uses each as soon as it is there. Ends when another index takes its place."""
         timeout = self.config.index_timeout
         model = await self.tei.model(timeout, background=True)
+        if index is not self._index:
+            return
         texts = [embed_text(page, section) for page, section in index.sections]
         keys = [EmbeddingCache.key(model, text) for text in texts]
         try:
@@ -128,26 +156,31 @@ class Semantic:
             known = {}
         unique = dict(zip(keys, texts))  # identical texts once
         missing = [(key, text) for key, text in unique.items() if key not in known]
-        current = index is self._index
-        if current:
-            self._progress = (len(unique) - len(missing), len(unique))
-        # Chunks of one "round" of requests: a chunk that arrived is kept (cache, `known`), a timeout loses at most one,
+        ids: dict[str, list[int]] = {}  # key -> the sections with that text
+        for i, key in enumerate(keys):
+            ids.setdefault(key, []).append(i)
+
+        def use(vectors: dict[str, Vector]) -> None:
+            self.vectors.update((i, vector) for key, vector in vectors.items() for i in ids[key])
+
+        use(known)
+        self._progress = (len(unique) - len(missing), len(unique))
+        # Chunks of one "round" of requests: a chunk that arrived is kept (vectors, cache), a timeout loses at most one,
         # and a query embedding never queues behind more than the chunk in flight.
         step = self.config.batch_size * self.config.max_concurrent
         for start in range(0, len(missing), step):
             chunk = missing[start : start + step]
             vectors = await self.tei.embed([text for _, text in chunk], timeout, background=True)
             fresh = dict(zip((key for key, _ in chunk), vectors))
-            known.update(fresh)
-            if current and index is self._index:
-                self._progress = (len(unique) - len(missing) + start + len(chunk), len(unique))
             try:
                 self.cache.put(fresh)
             except sqlite3.Error as exc:  # keep the vectors in memory
                 log.warning("embedding cache not writable: %s: %s", type(exc).__name__, detail(exc))
-        if index is self._index:
-            self.vectors = {i: known[key] for i, key in enumerate(keys)}
-            log.info("embedded %d sections (%d new)", len(keys), len(missing))
+            if index is not self._index:
+                return
+            use(fresh)
+            self._progress = (len(unique) - len(missing) + start + len(chunk), len(unique))
+        log.info("embedded %d sections (%d new)", len(keys), len(missing))
 
     def nearest(
         self, index: SectionIndex, vector: Vector, k: int, keep: Callable[[Page], bool] | None = None
@@ -167,6 +200,9 @@ class Semantic:
         return [i for _, i in heapq.nlargest(k, scored)]
 
     async def stop(self) -> None:
+        if self._timer is not None:
+            self._timer.cancel()
+            self._timer = None
         await cancel(self._task)
         self._task = None
         await self.tei.close()

@@ -19,7 +19,7 @@ sources = "Quellen"
 tokens = "Zugänge"
 users = "Nutzer & Gruppen"
 log = "Log"
-spine = "Spine"
+spine = "Spine ↗"
 
 # Die Bausteine, die alle Seiten teilen (_ui.html).
 [ui]
@@ -46,7 +46,7 @@ env = "gesetzt (Umgebungsvariable {name})"
 set = "gesetzt"
 unset = "nicht gesetzt"
 
-# Die vier Seiten; ihre Köpfe.
+# Die Seiten; ihre Köpfe.
 [sources]
 title = "Quellen"
 own_file = "eigene Datei"
@@ -168,7 +168,7 @@ restart = "Neustart nötig"
 # Titel des Chips: wo die App gerade lauscht.
 restart_title = "Die App lauscht noch auf {host}:{port}; host und port der Datei gelten ab ihrem nächsten Start."
 # Neben den Namen der [clients.*] der Datei: die Oberfläche übergeht sie, ihre Tokens stehen unter Zugänge.
-clients_hint = "gilt nur für thalamus serve; die Tokens der Oberfläche stehen unter Zugänge"
+clients_hint = "gilt nur für thal serve; die Tokens der Oberfläche stehen unter Zugänge"
 
 # Die Formulare eigener Verbindungen, eigener Quellen und der Überschreibungen (sources.html,
 # _source_forms.html).
@@ -237,7 +237,7 @@ value = "Eingefügtes Token"
 variable = "Umgebungsvariable"
 via_connection = "über die Verbindung gesetzt"
 help_paste_html = "Für die App auf diesem Rechner. Das Token liegt danach als Datei in <code>secrets/</code> neben der Konfiguration (nur für dich lesbar), wird nie wieder angezeigt und gilt sofort."
-help_env_html = "Für <code>thalamus serve</code> auf einem Server oder im Container. Thalamus liest die Variable nur beim Start; eine Änderung braucht einen Neustart."
+help_env_html = "Für <code>thal serve</code> auf einem Server oder im Container. Thalamus liest die Variable nur beim Start; eine Änderung braucht einen Neustart."
 source_help = "Ohne eigenes Token nimmt die Quelle das ihrer Verbindung."
 
 # Warum ein Formular nicht gespeichert wurde; keine Meldung wiederholt einen Wert.
@@ -345,7 +345,7 @@ no_users = "Es gibt noch keinen Nutzer: Lege einen auf der Seite Nutzer & Gruppe
 [tokens.new.help]
 claude_code = "Erzeugt ein Token für Claude Code und zeigt es einmal, mit dem Befehl, der Claude Code anbindet."
 claude_desktop = "Erzeugt ein Token für Claude Desktop und zeigt es einmal, mit dem Block für dessen Konfigurationsdatei. Claude Desktop bricht einen Aufruf nach 60 Sekunden ab: Als Vorgabe gibt ein langsamerer Aufruf nach 40 Sekunden ein Job-Ticket zurück."
-hermes = "Erzeugt ein Token für Hermes Agent und zeigt es einmal, mit dem Block für dessen config.yaml und der Zeile für dessen .env."
+hermes = "Erzeugt ein Token für Hermes Agent und zeigt es einmal, mit dem Befehl, der Hermes anbindet, in dessen App oder im Terminal."
 other = "Erzeugt ein Token für einen anderen Client und zeigt es einmal, mit der Adresse und dem Header, mit denen er sich verbindet."
 
 # Die Antwort auf das Formular: das Token, nur jetzt gezeigt, und die Schnipsel.
@@ -359,8 +359,6 @@ command = "Befehl"
 powershell = "Befehl (PowerShell)"
 desktop = "Block für claude_desktop_config.json"
 other = "Adresse und Header"
-hermes_config = "Block für ~/.hermes/config.yaml"
-hermes_env = "Zeile für ~/.hermes/.env"
 
 # Die Hinweise unter einem Schnipsel.
 [tokens.notes]
@@ -372,10 +370,9 @@ desktop_path_other = "Den Block in ~/.config/Claude/claude_desktop_config.json e
 desktop_quit = "Claude Desktop erst beenden, dann die Datei bearbeiten: Claude Desktop schreibt sie beim Beenden neu."
 desktop_node = "Braucht Node.js: npx holt mcp-remote, das Claude Desktop mit Thalamus verbindet."
 other = "Der Client spricht MCP über HTTP (Streamable HTTP) und sendet den Header mit jeder Anfrage."
-hermes_config = "In ~/.hermes/config.yaml einfügen (unter mcp_servers, falls es das schon gibt)."
-hermes_reload = "In einer laufenden Hermes-Sitzung lädt /reload-mcp die Server neu."
-hermes_container = "Läuft Hermes in einem Container, steht statt 127.0.0.1 die Adresse, unter der der Container Thalamus erreicht."
-hermes_env = "In ~/.hermes/.env einfügen: Hermes setzt das Token von dort in den Header ein."
+hermes_app = "In Hermes Desktop oder Hermes im Browser: unter Fähigkeiten → Konnektoren „MCP-Server hinzufügen“ wählen und den Befehl in das oberste Feld einfügen. Der Typ muss „Streamable HTTP“ sein, nur dann gibt es ein Feld für das Token: bei Authentifizierung „Bearer-Token“ wählen, das Token von oben eintragen und speichern."
+hermes_terminal = "Im Terminal: den Befehl auf dem Rechner ausführen, auf dem Hermes läuft, und das Token von oben eingeben, wenn Hermes danach fragt."
+hermes_address = "Hermes selbst ruft die Adresse auf, nicht dein Browser: Läuft Hermes auf einem anderen Rechner oder in einem Container, steht statt 127.0.0.1 die Adresse, unter der es Thalamus von dort erreicht."
 other_computer = "Thalamus lauscht auf allen Adressen ([server] host = \"0.0.0.0\"): auf einem anderen Rechner oder in einem Container steht statt 127.0.0.1 die Adresse dieses Rechners (z. B. seine IP im LAN). Unter Quellen → Suche & Server → Server setzt public_host sie in die Snippets ein."
 
 # Warum ein Token nicht erzeugt wurde; keine Meldung wiederholt einen Wert.
@@ -643,6 +640,14 @@ ok = "bestanden"
 warn = "bestanden mit Warnungen"
 fail = "fehlgeschlagen"
 
+# Die andere Begleit-App: ihre Zeile in der Karte Begleit-Apps und die Seite ihres Links in der
+# Seitenleiste, wenn sie sich nicht öffnen lässt. Nur Spine startet sie.
+[companion]
+purpose = "Fragen, über die es sich zu sprechen lohnt"
+not_installed = "{name} ist nicht installiert."
+running = "{name} läuft."
+not_running = "{name} läuft nicht oder antwortet nicht. Starten kannst du es in Spine."
+
 # Die Seite des Menüpunkts „Spine“, wenn er Spine nicht öffnen kann (spine.html).
 [spine]
 title = "Spine"
@@ -653,18 +658,19 @@ not_running = "Spine läuft nicht – starte es über seine Verknüpfung."
 [forbidden]
 title = "Abgelehnt"
 heading = "Diese Anfrage nimmt Thalamus nicht an"
-text = "Thalamus lässt sich nur über seine eigenen Seiten bedienen. Öffne es mit thalamus app."
+text = "Thalamus lässt sich nur über seine eigenen Seiten bedienen. Öffne es mit thal app."
 
 [forbidden.reasons]
 host = "Sie ging nicht an die Adresse von Thalamus, sondern an einen anderen Namen."
+remote = "Sie kam von einem anderen Rechner. Von dort ist nur /mcp erreichbar, nicht die Seiten der App."
 origin = "Sie kam nicht von einer Seite der App. Eine fremde Webseite darf Thalamus nicht bedienen; es wurde nichts geändert."
 key = "Der Schlüssel im Aufruf passt nicht zu diesem Start von Thalamus."
 
 # Die Seite einer Anfrage ohne das Cookie dieses Starts (locked.html).
 [locked]
 title = "Gesperrt"
-heading = "Bitte mit thalamus app öffnen"
-text = "Starte thalamus app noch einmal: Es öffnet diese Seite mit ihrem Schlüssel. Thalamus lässt nur Aufrufe mit diesem Schlüssel zu, damit fremde Webseiten im selben Browser es weder lesen noch bedienen können."
+heading = "Bitte mit thal app öffnen"
+text = "Starte thal app noch einmal: Es öffnet diese Seite mit ihrem Schlüssel. Thalamus lässt nur Aufrufe mit diesem Schlüssel zu, damit fremde Webseiten im selben Browser es weder lesen noch bedienen können."
 
 # Die Seite nach dem Beenden (bye.html).
 [bye]
@@ -710,7 +716,7 @@ embed_max_chars = "Jeder Text wird vor dem Embedding darauf gekürzt: Über die 
 rerank_url = "Der volle Endpunkt, an den so gepostet wird, wie er dasteht: llama-server oder LiteLLM `.../v1/rerank`, Cohere-/Jina-API."
 rerank_model = "Geht als `model` in jeder Rerank-Anfrage mit: LiteLLM/vLLM leiten danach weiter; leer für einen llama-server mit einem Modell."
 rerank_token_env = "API-Schlüssel des Rerankers (llama-server --api-key); geht als Bearer nur an rerank_url, nie an embed_url."
-batch_size = "= max_client_batch_size von TEI; der Reranker bekommt dieselben Stücke."
+batch_size = "Texte je Anfrage, an den Embedding-Server und an den Reranker. Höchstens max_client_batch_size von TEI (32). Eine schnelle GPU schafft mit mehr vielleicht mehr; ein langsamer Server läuft mit zu vielen in index_timeout."
 max_concurrent = "Gleichzeitige Anfragen je Endpunkt für die ganze App (alle Wikis und memory_search_all zusammen); wartende Suchanfragen kommen vor der Einbettung im Hintergrund dran."
 query_timeout = "Jede Embed- und Rerank-Anfrage einer Wiki-Suche."
 index_timeout = "Jede Embed-Anfrage (ein Stück von batch_size Texten), während ein Wiki seinen Index füllt; die Wartezeit auf einen freien Platz zählt nicht mit."

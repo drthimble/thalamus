@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+from pathlib import Path
 from typing import Any
 
 from thalamus.core.capability import Capability
@@ -49,9 +50,10 @@ class WikiSource:
         self.mirror = mirror
         self.semantic = semantic
         self.writer = writer
-        self.forge = forge  # `thalamus smoke` checks the token's rights with it
+        self.forge = forge  # `thal smoke` checks the token's rights with it
         self._index: SectionIndex | None = None
         self._head: str | None = None  # HEAD that _index was built from
+        self._building: asyncio.Task | None = None  # the running build of a new index
         self._started = False
         self._task: asyncio.Task | None = None
         self._warm_error: str | None = None  # why the warm-up failed, until a refresh() works
@@ -95,26 +97,45 @@ class WikiSource:
         return await self._tools.search_hits(query)
 
     async def refresh(self) -> SectionIndex:
-        """Pull if due; rebuild pages and index on a new HEAD; start the wiki check and the embedding fill if needed."""
+        """Pull if due; rebuild pages and index on a new HEAD; start the wiki check and the embedding fill if needed.
+
+        The index returned is the one of `mirror.head`: nothing is awaited between comparing the two and the return,
+        so a caller that reads `mirror.head` before its next await has a pair."""
         await self.mirror.ensure()
-        head = self.mirror.head
-        if head is None:
-            raise SourceError(f"{self.name} is unavailable (no successful sync yet)")
-        if self._index is None or head != self._head:
-            spine = spine_files(self.mirror.directory)
-            pages = load_pages(self.mirror.directory, self.config.ignore, spine)
-            self._index = SectionIndex(pages, spine)
-            self._head = head
-            sections = len(self._index.sections)
-            log.info("%s: indexed %d pages (%d sections) at %s", self.name, len(pages), sections, head[:10])
-            if self.semantic is not None:
-                self.semantic.use(self._index)
+        while self._index is None or self.mirror.head != self._head:  # again if a pull came between build and here
+            if self.mirror.head is None:
+                raise SourceError(f"{self.name} is unavailable (no successful sync yet)")
+            if self._building is None or self._building.done():
+                self._building = asyncio.create_task(self._rebuild())
+                # Read a failure also if every caller gave up, else asyncio logs it; the next call tries again.
+                self._building.add_done_callback(lambda task: task.cancelled() or task.exception())
+            # All callers wait for the one build, and it is not theirs to cancel: the worker thread cannot be stopped,
+            # and its index is good for the next call.
+            await asyncio.shield(self._building)
         if self._started:
             self.check.kick()
             if self.semantic is not None:
                 self.semantic.kick(max(self.config.pull_ttl, MIN_FILL_INTERVAL))
         self._warm_error = None
         return self._index
+
+    async def _rebuild(self) -> None:
+        """Pages and index of the current HEAD, built in a worker thread (seconds for thousands of pages) under the
+        mirror's lock, so no sync changes the files meanwhile. If it fails, the old index stays and the next call
+        tries again."""
+        built = await self.mirror.examine(self._load)
+        if built is None:
+            return
+        self._index, self._head = built
+        pages, sections = len(self._index.pages), len(self._index.sections)
+        log.info("%s: indexed %d pages (%d sections) at %s", self.name, pages, sections, self._head[:10])
+        if self.semantic is not None:
+            self.semantic.use(self._index)
+
+    def _load(self, root: Path, head: str) -> tuple[SectionIndex, str]:
+        """Runs in a worker thread under the mirror lock."""
+        spine = spine_files(root)
+        return SectionIndex(load_pages(root, self.config.ignore, spine), spine), head
 
     async def start(self) -> None:
         self._started = True
@@ -146,8 +167,9 @@ class WikiSource:
         return SourceStatus("ready", embedding=embedding)
 
     async def stop(self) -> None:
-        """Cancel the background work, then wait for the git work that is not the caller's to cancel (syncs and
-        writes run to their end, see WikiMirror.ensure): a successor may start in the same folder right after."""
+        """Cancel the background work, then wait for what is not the caller's to cancel (syncs and writes run to their
+        end, see WikiMirror.ensure, and so does a running index build): a successor may start in the same folder right
+        after. A call still under way may start a build later; it only reads the folder."""
         self._started = False
         await cancel(self._task)
         self._task = None
@@ -156,7 +178,7 @@ class WikiSource:
             await self.semantic.stop()
         if self.writer is not None:  # first: a write may make the read mirror due, never sync it
             await self.writer.idle()
-        await self.mirror.idle()
+        await self.mirror.idle()  # a running index build holds the mirror's lock as well
 
     async def smoke(self) -> SmokeResult:
         started = time.perf_counter()
@@ -201,7 +223,7 @@ def build(name: str, section: dict[str, Any], app: AppConfig) -> WikiSource:
         semantic = Semantic(tei, EmbeddingCache(data / "wikis" / f"{name}.embeddings.sqlite"))
     forge, writer = None, None
     if config.token_env or config.token_file:  # a token: a writer; whether agents may write, the wiki says
-        forge = FORGES[config.forge.type](config.forge.api_url, token)  # `thalamus smoke` checks the token's rights
+        forge = FORGES[config.forge.type](config.forge.api_url, token)  # `thal smoke` checks the token's rights
         # writes go through a clone of their own, never the read mirror (spec §9.6)
         clone_dir, clone_git = data / "wikis" / f"{name}.write", Git(data / "git-home", token, identity=IDENTITY)
         clone = WikiMirror(f"{name} (write)", config.repo_url, config.branch, clone_dir, clone_git, 0.0)

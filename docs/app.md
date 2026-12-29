@@ -1,12 +1,12 @@
 # The app
 
-`thalamus app` serves `/mcp` and five pages in the browser, on `127.0.0.1` (see "Clients on other computers"), in
+`thal app` serves `/mcp` and five pages in the browser, on `127.0.0.1` (see "Clients on other computers"), in
 English or German. Its users, groups
 and tokens live in the instance's database, so a client gets its token on a page, not from the config file.
 
 ## Starting and stopping
 
-`thalamus app [--config PATH] [--include PATH] [--no-browser | --quit | --url]`:
+`thal app [--config PATH] [--include PATH] [--no-browser | --quit | --url]`:
 
 - without options it serves the pages and `/mcp` on `127.0.0.1:<port>` and opens the browser; if the app of this
   instance runs already, it opens that one (not with `--no-browser`), prints its address and exits.
@@ -15,16 +15,19 @@ and tokens live in the instance's database, so a client gets its token on a page
   picks it up too).
 - `--no-browser`: starts without opening the browser.
 - `--quit`: stops the running app and waits until it has stopped (up to 15 s).
-- `--url`: prints the start URL of the running app. `--quit` and `--url` create nothing.
+- `--url`: prints the start URL of the running app. `--quit` and `--url` create nothing. When an app runs whose key
+  `secrets/app.secret` is gone, neither can reach it: exit 2; quit it on its page.
 
 "Quit" in the sidebar stops Thalamus, the pages and `/mcp`. The browser opens a start URL with a key; a tab without
-it shows "Locked": run `thalamus app` again.
+it shows "Locked": run `thal app` again.
 
 ### Clients on other computers
 
 The app listens on `[server] host` of its `thalamus.toml`: `127.0.0.1` (the default, this computer only) or
 `0.0.0.0` (every address, so that clients on other computers and in containers reach `/mcp`). The pages answer only
-under `127.0.0.1` or `localhost` either way: a request under another address gets 403. `/mcp` needs a token anyway.
+under `127.0.0.1` or `localhost` and only to this computer either way: a request under another address or from
+another computer gets 403. What a reverse proxy on this computer passes on counts as from this computer
+(`X-Forwarded-For` is ignored). `/mcp` needs a token anyway.
 Another value of `host` stops the start with exit 2; the launcher, Spine and the pages need `127.0.0.1`. It is set
 on the Server card (Sources → Search & server) or in the file and takes effect at the next start; until then the
 card shows "restart needed". The snippets on Access name `[server] public_host` (e.g. `myhost.local` or the LAN
@@ -42,6 +45,10 @@ Without `--config` the instance folder is `~/Library/Application Support/thalamu
 `thalamus.toml` (created on the first start with `[server] port = 8700`; the pages edit it and keep your comments),
 `thalamus.db` (users, groups, token hashes), `secrets/` (mode 0700: the app's secret and upstream tokens pasted on
 the pages), `data/` (wiki clones, caches, the call log `data/logs/calls.jsonl`) and `logs/` (`thalamus.log`).
+The folder of your user, `secrets/`, `data/`, `logs/` and the database are created so that only your own user account can
+read them (macOS, Linux). In that folder each start also takes the rights of others from the database, `secrets/`,
+`data/` and `logs/`; in a folder you chose with `--config`, what is there already keeps its rights.
+
 Whenever the database has no user, the start creates one named after your OS account (`me` if that name breaks the
 name rule) who reads `@all`.
 
@@ -59,14 +66,16 @@ a client on Access.
   address there together with its token. The card **Companion apps** shows only while the
   config includes a `spine.toml`, with Spine's row: "**Spine**: collects your chats and writes the wikis and banks".
   The row loads on its own, so the page never waits for Spine: `spine-app --url --config <spine.toml>` (at most 3 s)
-  says whether it runs. **Spine is running.** comes with **Open ↗** (as **Spine** in the sidebar), **Spine is not
+  says whether it runs. **Spine is running.** comes with **Open ↗** (as **Spine ↗** in the sidebar), **Spine is not
   running or does not answer.** with **Start**, which starts Spine as `spine-app --config <spine.toml> --no-browser`,
   detached, its output appended to `logs/spine.log`, and waits until it answers (up to 20 s); meanwhile the row says
   **Spine is starting …** and updates itself every second. A start that fails says so with the last lines it wrote
   to `logs/spine.log` ("no output, see logs/spine.log" when it wrote none) and offers **Start** again. Without
   `spine-app` the row says Spine is not installed. A second click while a start runs starts nothing; one while Spine
   runs already is harmless (Spine starts no second app and ends with 0). There is no **Stop**: Spine is the base the
-  wikis and banks come from, and quitting Thalamus never ends it.
+  wikis and banks come from, and quitting Thalamus never ends it. A second row shows Colliculus while its switch
+  is on in that `spine.toml` (`[app] colliculus`, **Start Colliculus with Spine**): whether it runs
+  (`colli app --url`, at most 3 s), with **Open ↗** when it does. Thalamus neither starts nor stops it; Spine does.
 - **Sources**: three tabs. **Sources** lists the own and included sources, one row each with chips for state
   (ready, warming up, error, "not reachable since …"; a wiki embedding for the search by meaning shows "embedding
   done/total" until it is through), trust, token and the like, with purpose, warnings, notices
@@ -77,13 +86,13 @@ a client on Access.
   change alike; "Remove" takes an own entry out of the file. A source's own token (rare: one that differs from its
   connection's) is under "Advanced". A token is set as "Local token" (pasted; stored as a
   file in `secrets/`, taken over at once) or "From an environment variable (server)" (the variable's name; for
-  `thalamus serve`, read only at the start). The forms of `[semantic]`, `[search_all]` and `[server]` fold out in
+  `thal serve`, read only at the start). The forms of `[semantic]`, `[search_all]` and `[server]` fold out in
   their cards: `[semantic]` in the parts Embedding and Reranking (each naming the HTTP API its endpoint must speak),
   `[server]` with host, port, public_host, name and log_queries; the minor settings fold under "Advanced". A long
   purpose is written into the file as a `"""` block with line breaks (it reads back unchanged). Every field of a
   form has a line of help.
 - **Check** (a button on Sources for each active source, each connection in use and `[semantic]`): runs the source's
-  smoke test (as `thalamus smoke`), probes the connection with its token (a wiki: `git ls-remote` of its branch and,
+  smoke test (as `thal smoke`), probes the connection with its token (a wiki: `git ls-remote` of its branch and,
   the forge's API for the token's rights; Hindsight: the MCP tool list of a bank a source names on it, a warning when
   none does; LightRAG: the first page of documents) or one embedding and one rerank of a fixed probe text, in the
   running app; a panel at the top of the page shows the result and the log lines of the check. A check sends only fixed probe texts, nothing of a user,
@@ -105,6 +114,8 @@ a client on Access.
 - **Spine** (only while the config includes a `spine.toml`): opens the running Spine app in a new tab, through
   `spine-app --url --config <spine.toml>` (a Spine version with `--url` is needed); if Spine is not installed or not
   running, a page says so.
+- **Colliculus** (only while its switch is on in the included `spine.toml`; without the file, or while it cannot be
+  read, there is no link): the same, through `colli app --url`.
 
 The pages follow the system's light or dark mode. Their texts are in the catalogs
 `src/thalamus/interfaces/web/i18n/en.toml` and `de.toml`.
@@ -113,19 +124,24 @@ The pages follow the system's light or dark mode. Their texts are in the catalog
 
 Thalamus' card "Companion apps" (Overview) starts Spine with `spine-app --config <spine.toml> --no-browser`
 (detached, output in `logs/spine.log` of Thalamus' instance) and asks it with `spine-app --url --config <spine.toml>`;
-it never calls `spine-app --quit`. Thalamus never reads or writes `spine.toml` beyond including it.
+it never calls `spine-app --quit`. Beyond including `spine.toml`, Thalamus reads only the switch `[app] colliculus`
+there, for its link to Colliculus, and never writes the file.
 
 Thalamus' row on Spine's card "Companion apps" starts Thalamus with
-`thalamus app --include <spine.toml> --no-browser`, opens the output of `thalamus app --url` in a tab (exit 0 means
-running) and stops it with `thalamus app --quit`. Spine never reads or writes `thalamus.toml`.
+`thal app --include <spine.toml> --no-browser`, opens the output of `thal app --url` in a tab (exit 0 means
+running) and stops it with `thal app --quit`. Spine never reads or writes `thalamus.toml`.
 
-What Spine and [Dr.Thimble](https://github.com/drthimble/drthimble) (the package that installs Spine and
-Thalamus together) rely on, so a change here needs a change there: the project and command name `thalamus`;
-`thalamus app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
+What Spine and [Dr.Thimble](https://github.com/drthimble/drthimble) (the package that installs Spine,
+Thalamus and Colliculus together) rely on, so a change here needs a change there: the project name `thalamus` and the command
+`thal`, also under its older name `thalamus`, which Spine and the installers call;
+`thal app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
 `--quit`; the instance folder above, which the installers name; `spine-app --url --config` and
 `spine-app --config … --no-browser` (exit 0 also when Spine runs already); the connection blocks `[wikis.*]` and
-`[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; the shared files below `interfaces/web/` (`static/base.css`, `static/htmx.min.js`, the two favicons,
-`templates/locked.html` and `templates/bye.html`), byte-identical with Spine's; and both tools in the same uv tool bin folder: a start from the bundle or the Start menu
+`[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; the shared files, byte-identical in the apps that have them (below `interfaces/web/` `static/base.css`,
+`static/htmx.min.js`, the icons of the apps, day and night, `templates/locked.html` and `templates/bye.html`; `instance.py`
+and `running.py` below `app/`, `core/toml_file.py`; with Colliculus alone also `security.py`, `session.py`, `language.py`,
+`sidebar.py`, `companion.py`, `i18n/__init__.py` and `templates/` `forbidden.html`, `companion.html` and
+`_companion.html` below `interfaces/web/`); and both tools in the same uv tool bin folder: a start from the bundle or the Start menu
 has no PATH with that folder, so Spine finds `thalamus`, and Thalamus finds `spine-app`, next to its own program
 first. Dr.Thimble lists its whole contract in
 [docs/contract.md](https://github.com/drthimble/drthimble/blob/main/docs/contract.md).

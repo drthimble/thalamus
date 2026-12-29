@@ -4,5 +4,7 @@
 !pyproject.toml
 !uv.lock
 !README.md
+!LICENSE
+!NOTICE
 !src
 **/__pycache__

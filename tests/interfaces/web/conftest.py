@@ -1,4 +1,4 @@
-"""Fixtures of the web pages: a WebState on a live config in tmp_path, and a client of the app.
+"""Fixtures of the web pages: a AppState on a live config in tmp_path, and a client of the app.
 
 `make_web(toml=..., files=..., builders=..., mcp=False)` builds one: `files` (name -> text) are written beside the
 thalamus.toml first (an included spine.toml, a token file), `builders` replace the fake builders, and `mcp=True` mounts
@@ -16,12 +16,12 @@ import pytest
 from fakes import FakeSource
 from thalamus.app.instance import open_instance
 from thalamus.core.config import ServerConfig
+from thalamus.core.live import Live
 from thalamus.core.observability import CallLog
-from thalamus.core.stand import Live
 from thalamus.core.userdb import DbAccess, UserDb
 from thalamus.interfaces.mcp.server import build_server
-from thalamus.interfaces.web import build_app, render
-from thalamus.interfaces.web.state import WebState
+from thalamus.interfaces.web import create_app, render
+from thalamus.interfaces.web.state import AppState
 
 PORT = 8700
 OWN = f"http://127.0.0.1:{PORT}"  # the app's origin, as the client's base_url
@@ -78,7 +78,7 @@ async def make_web(tmp_path):
             clients=False,
         )
         call_log = instance.data_dir / "logs" / "calls.jsonl"
-        state = WebState(
+        state = AppState(
             instance=instance,
             secret=SECRET,
             token="cookie-of-this-start",
@@ -92,7 +92,7 @@ async def make_web(tmp_path):
         if mcp:
             server = build_server(live, lambda: store, CallLog(call_log), server=ServerConfig())
             mcp_app = server.http_app(path="/mcp")
-        app = build_app(state, mcp_app)
+        app = create_app(state, mcp_app)
         client = httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app), base_url=OWN)
         opened.append((live, db, client))
         return state, client

@@ -144,7 +144,7 @@ class WikiTools:
     async def search(self, query: str, limit: int, whole: bool = False) -> Envelope:
         """`whole`: each hit with its whole best section instead of a snippet (memory_search_all, spec §11a)."""
         index = await self.refresh()
-        head = self.mirror.head  # the HEAD of `index`: refresh() returns it without another await in between
+        head = self.mirror.head  # the HEAD of `index`: refresh() awaits nothing after comparing the two
         # TEI awaits: a refresh may run; pages the caller may not see take no place among the `limit` hits
         hits, notices = await hybrid_search(query, limit, index, self.semantic, self._readable)
         items = [

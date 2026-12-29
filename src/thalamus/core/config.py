@@ -132,7 +132,7 @@ class ServerConfig(StrictModel):
 class ClientConfig(StrictModel):
     """A client's token hash and rights: the sources it may read and write, and the lowest trust it is shown."""
 
-    token_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")  # the hash printed by `thalamus token new`
+    token_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")  # the hash printed by `thal token new`
     read: list[str] = Field(default_factory=list)  # source names, or @all
     write: list[str] = Field(default_factory=list)  # source names only: writing is granted one source at a time
     max_trust: Trust | None = None  # sources below this trust stay hidden; None = no limit
@@ -394,7 +394,7 @@ def _check_source(name: str, section: Any) -> None:
 def load_config(
     path: str | Path | None = None, env: Mapping[str, str] | None = None, *, clients: bool = True
 ) -> AppConfig:
-    """`clients=False` (`thalamus app`, whose users live in its database): `[clients]` is neither checked nor read,
+    """`clients=False` (`thal app`, whose users live in its database): `[clients]` is neither checked nor read,
     `AppConfig.clients` is empty; only its names go to `skipped_clients`, for the page to say so."""
     env = os.environ if env is None else env
     path = Path(path or env.get("THALAMUS_CONFIG") or "thalamus.toml").resolve()
@@ -462,6 +462,8 @@ def _printable(value: str, refused: Message) -> str:
     return value
 
 
+# Counterparts: Spine's read_secret in spine/secret.py, Colliculus' _key in colliculus/spine.py.
+# The same pattern, adapted to each side: a change to what they share goes to all.
 def resolve_secret(
     section: Mapping[str, Any],
     key: str,

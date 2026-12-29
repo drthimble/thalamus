@@ -1,10 +1,12 @@
-"""Users, groups and tokens of the app (`thalamus app`, spec §5.5) in SQLite, instead of `[clients.*]` in the TOML.
+"""Users, groups and tokens of the app (`thal app`, spec §5.5) in SQLite, instead of `[clients.*]` in the TOML.
 Tokens are stored as SHA-256 only. `DbAccess` serves the same small protocol as `TomlClients`."""
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
+import os
 import sqlite3
 import threading
 import time
@@ -135,6 +137,8 @@ class UserDb:
 
     def __init__(self, path: Path):
         self._lock = threading.Lock()
+        with contextlib.suppress(OSError):  # a new file is the user's alone; its -wal and -shm take its mode
+            os.close(os.open(path, os.O_CREAT | os.O_EXCL, 0o600))
         self._con = sqlite3.connect(path, check_same_thread=False)
         self._con.row_factory = sqlite3.Row
         self._con.execute("PRAGMA journal_mode=WAL")

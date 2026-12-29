@@ -14,10 +14,10 @@ from thalamus.core.capability import Capability
 from thalamus.core.config import AppConfig, ClientConfig, ServerConfig
 from thalamus.core.connections import CONNECTION_KINDS
 from thalamus.core.envelope import Envelope, Item, Trust
+from thalamus.core.live import Live
 from thalamus.core.observability import CallLog
 from thalamus.core.search_all import SearchAll
 from thalamus.core.source import SmokeResult, Source
-from thalamus.core.stand import Live
 from thalamus.interfaces.mcp.server import build_server
 
 

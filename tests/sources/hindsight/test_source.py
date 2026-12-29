@@ -49,7 +49,7 @@ async def test_changed_upstream_adds_a_warning(hindsight_server, tmp_path):
     recall = next(c for c in source.capabilities() if c.name == "hindsight_recall")
     env = await recall.handler(query="q")
     assert env.warnings[0].code == "upstream_drift"
-    assert "thalamus upstream diff hindsight" in env.warnings[0].message
+    assert "thal upstream diff hindsight" in env.warnings[0].message
 
 
 async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_server, tmp_path):
@@ -74,7 +74,7 @@ async def test_missing_upstream_tool_adds_a_warning_and_hides_no_tool(hindsight_
     assert recall.structured_content["warnings"] == [
         {
             "code": "upstream_drift",
-            "message": "Upstream tools changed (reflect): facade update due – thalamus upstream diff hindsight",
+            "message": "Upstream tools changed (reflect): facade update due – thal upstream diff hindsight",
         }
     ]
     assert reflect.is_error

@@ -20,7 +20,7 @@ sources = "Sources"
 tokens = "Access"
 users = "Users & groups"
 log = "Log"
-spine = "Spine"
+spine = "Spine ↗"
 
 # The building blocks every page shares (_ui.html).
 [ui]
@@ -47,7 +47,7 @@ env = "set (environment variable {name})"
 set = "set"
 unset = "not set"
 
-# The four pages; their heads.
+# The pages; their heads.
 [sources]
 title = "Sources"
 own_file = "own file"
@@ -169,7 +169,7 @@ restart = "restart needed"
 # The chip's title: where the app listens now.
 restart_title = "The app still listens on {host}:{port}; the file's host and port take effect at its next start."
 # Beside the names of the file's [clients.*]: the app passes them over, its tokens are on the page Access.
-clients_hint = "used by thalamus serve only; the app's tokens are on Access"
+clients_hint = "used by thal serve only; the app's tokens are on Access"
 
 # The forms of own connections, own sources and overrides (sources.html, _source_forms.html).
 [sources.edit]
@@ -237,7 +237,7 @@ value = "Pasted token"
 variable = "Environment variable"
 via_connection = "set through the connection"
 help_paste_html = "For the app on this computer. The token is then stored as a file in <code>secrets/</code> beside the configuration (readable only by you), is never shown again and takes effect at once."
-help_env_html = "For <code>thalamus serve</code> on a server or in a container. Thalamus reads the variable only at startup; a change needs a restart."
+help_env_html = "For <code>thal serve</code> on a server or in a container. Thalamus reads the variable only at startup; a change needs a restart."
 source_help = "Without a token of its own, the source uses its connection's."
 
 # Why a form was not saved; none repeats a value.
@@ -345,7 +345,7 @@ no_users = "There is no user yet: add one on the page Users & groups."
 [tokens.new.help]
 claude_code = "Makes a token for Claude Code and shows it once, with the command that connects Claude Code."
 claude_desktop = "Makes a token for Claude Desktop and shows it once, with the block for its configuration file. Claude Desktop gives up on a call after 60 seconds: by default a slower call returns a job ticket after 40 seconds."
-hermes = "Makes a token for Hermes Agent and shows it once, with the block for its config.yaml and the line for its .env."
+hermes = "Makes a token for Hermes Agent and shows it once, with the command that connects Hermes, in its app or in the terminal."
 other = "Makes a token for another client and shows it once, with the address and header it connects with."
 
 # The answer to the form: the token, shown only now, and the snippets.
@@ -359,8 +359,6 @@ command = "Command"
 powershell = "Command (PowerShell)"
 desktop = "Block for claude_desktop_config.json"
 other = "Address and header"
-hermes_config = "Block for ~/.hermes/config.yaml"
-hermes_env = "Line for ~/.hermes/.env"
 
 # The notes below a snippet.
 [tokens.notes]
@@ -372,10 +370,9 @@ desktop_path_other = "Add the block to ~/.config/Claude/claude_desktop_config.js
 desktop_quit = "Quit Claude Desktop first, then edit the file: Claude Desktop writes it anew when it quits."
 desktop_node = "Needs Node.js: npx fetches mcp-remote, which connects Claude Desktop to Thalamus."
 other = "The client speaks MCP over HTTP (streamable HTTP) and sends the header with every request."
-hermes_config = "Add it to ~/.hermes/config.yaml (into its mcp_servers if it has one already)."
-hermes_reload = "In a running Hermes session /reload-mcp loads the servers anew."
-hermes_container = "If Hermes runs in a container, use the address under which the container reaches Thalamus instead of 127.0.0.1."
-hermes_env = "Add it to ~/.hermes/.env: Hermes puts the token from there into the header."
+hermes_app = "In Hermes Desktop or Hermes in the browser: under Capabilities → Connectors choose “Add MCP server” and paste the command into the top field. The type must be “Streamable HTTP”, only then is there a field for the token: set Auth to “Bearer token”, enter the token from above and save."
+hermes_terminal = "In the terminal: run the command on the computer Hermes runs on, and enter the token from above when Hermes asks for it."
+hermes_address = "Hermes itself calls the address, not your browser: if Hermes runs on another computer or in a container, use the address under which it reaches Thalamus from there instead of 127.0.0.1."
 other_computer = "Thalamus listens on every address ([server] host = \"0.0.0.0\"): on another computer or in a container, put this computer's address (e.g. its IP in the LAN) in place of 127.0.0.1. public_host under Sources → Search & server → Server puts it into the snippets."
 
 # Why a token was not made; none repeats a value.
@@ -641,6 +638,14 @@ ok = "passed"
 warn = "passed with warnings"
 fail = "failed"
 
+# The other companion app: its row in the card Companion apps, and the page of its link in the
+# sidebar when it cannot be opened. Only Spine starts it.
+[companion]
+purpose = "questions worth talking about"
+not_installed = "{name} is not installed."
+running = "{name} is running."
+not_running = "{name} is not running or does not answer. You start it in Spine."
+
 # The page of the sidebar's item "Spine" when it cannot open Spine (spine.html).
 [spine]
 title = "Spine"
@@ -651,18 +656,19 @@ not_running = "Spine is not running – start it through its shortcut."
 [forbidden]
 title = "Refused"
 heading = "Thalamus does not accept this request"
-text = "Thalamus can only be used through its own pages. Open it with thalamus app."
+text = "Thalamus can only be used through its own pages. Open it with thal app."
 
 [forbidden.reasons]
 host = "It was sent to another host name, not to the address of Thalamus."
+remote = "It came from another computer. There only /mcp can be used, not the pages of the app."
 origin = "It did not come from a page of the app. Another website may not use Thalamus; nothing was changed."
 key = "The key in the address does not match this start of Thalamus."
 
 # The page of a request without the cookie of this start (locked.html).
 [locked]
 title = "Locked"
-heading = "Please open Thalamus with thalamus app"
-text = "Run thalamus app again: it opens this page with its key. Thalamus only accepts requests that carry that key, so other websites in the same browser can neither read nor use it."
+heading = "Please open Thalamus with thal app"
+text = "Run thal app again: it opens this page with its key. Thalamus only accepts requests that carry that key, so other websites in the same browser can neither read nor use it."
 
 # The page after quitting (bye.html).
 [bye]
@@ -708,7 +714,7 @@ embed_max_chars = "Every text is cut to this before embedding: the OpenAI API ca
 rerank_url = "The full endpoint, posted to as given: llama-server or LiteLLM `.../v1/rerank`, Cohere/Jina API."
 rerank_model = "Sent as `model` in every rerank request: LiteLLM/vLLM route by it; unset for a single-model llama-server."
 rerank_token_env = "API key of the reranker (llama-server --api-key); sent as Bearer to rerank_url only, never to embed_url."
-batch_size = "= max_client_batch_size of TEI; the reranker gets the same chunks."
+batch_size = "Texts per request, to the embedding server and to the reranker. At most max_client_batch_size of TEI (32). A fast GPU may do better with more; a slow server runs into index_timeout with too many."
 max_concurrent = "Requests at once per endpoint for the whole app (all wikis and memory_search_all together); waiting searches go before the background embedding."
 query_timeout = "Each embed and rerank request of a wiki search."
 index_timeout = "Each embed request (one batch of batch_size texts) while a wiki fills its index; the wait for a free slot does not count."

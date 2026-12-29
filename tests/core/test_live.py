@@ -7,15 +7,15 @@ from pathlib import Path
 import pytest
 
 from fakes import WhoAmISource
-from thalamus.core import stand as stand_module
+from thalamus.core import live as live_module
 from thalamus.core.access import GRANT, Grant, TomlClients, hash_token
 from thalamus.core.capability import Capability
 from thalamus.core.config import ConfigError
 from thalamus.core.envelope import Envelope, Item, Trust
+from thalamus.core.live import Live, Notice, rights_warnings
 from thalamus.core.privacy import log_queries
 from thalamus.core.routing import Route
 from thalamus.core.source import SourceError, cancel
-from thalamus.core.stand import Live, Notice, rights_warnings
 
 HERMES = hash_token("tok-hermes")
 LAPTOP = hash_token("tok-laptop")
@@ -299,7 +299,7 @@ async def test_last_error_of_an_unexpected_failure_names_only_the_type(files, st
     def broken(*args, **kwargs):
         raise RuntimeError("secret value")
 
-    monkeypatch.setattr(stand_module, "read_includes", broken)
+    monkeypatch.setattr(live_module, "read_includes", broken)
     assert await live.reload() is False
     assert live.last_error == "reading failed: RuntimeError"
 
@@ -527,7 +527,7 @@ async def test_token_file_made_readable_builds_the_source(files, fake, started):
 
 async def test_reload_logs_the_sources_built_anew(files, started, caplog):
     live = await started(files[0])
-    with caplog.at_level(logging.INFO, logger="thalamus.core.stand"):
+    with caplog.at_level(logging.INFO, logger="thalamus.core.live"):
         assert await live.reload()  # nothing changed: everything carries over, no line
         files[1].write_text(wiki_block("team", branch="dev") + wiki_block("x"), encoding="utf-8")
         assert await live.reload()
@@ -601,15 +601,15 @@ async def test_non_string_semantic_token_file_is_a_semantic_error(files, started
 
 
 async def test_include_finished_after_its_read_is_reloaded(files, started, monkeypatch):
-    read_includes = stand_module.read_includes
+    read_includes = live_module.read_includes
 
     def read_then_finish(config, previous):  # Spine finishes the file right after Thalamus read it
         found = read_includes(config, previous)
         files[1].write_text(wiki_block("team") + wiki_block("x"), encoding="utf-8")
-        monkeypatch.setattr(stand_module, "read_includes", read_includes)
+        monkeypatch.setattr(live_module, "read_includes", read_includes)
         return found
 
-    monkeypatch.setattr(stand_module, "read_includes", read_then_finish)
+    monkeypatch.setattr(live_module, "read_includes", read_then_finish)
     live = await started(files[0], watch=True, interval=0.01)
     assert list(live.current.sources) == ["alpha", "team"]
     await until(lambda: "x" in live.current.sources)

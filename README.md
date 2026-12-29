@@ -8,8 +8,8 @@ where it comes from and how far to trust it.
 The endpoint is `/mcp`, and only Thalamus holds the upstream tokens. A result carries its source and a trust level
 (a wiki page by its author: a person, Spine or an agent), and agents get tools per source (`facts_wiki_search`, `hindsight_recall`, …) plus one search across all of them.
 
-Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thalamus app`), or
-headless as a server, also in a container (`thalamus serve`).
+Thalamus runs as a local app with an overview and pages for sources, access, users and the log (`thal app`), or
+headless as a server, also in a container (`thal serve`).
 
 [![A tour of Thalamus' app: the sources with their trust levels, a user's rights, and a token that connects Claude Code](docs/images/thalamus-tour.gif)](docs/thalamus-tour.md)
 
@@ -28,14 +28,16 @@ Too fast? [The same tour, step by step](docs/thalamus-tour.md).
   commit (`read` with `at`) and `check` it against the wiki's schema; in a wiki that allows it
   an agent with write access writes pages of its own, never a person's or Spine's.
 
-## Spine, Thalamus and Dr.Thimble
+## Spine, Thalamus, Colliculus and Dr.Thimble
 
 [Spine](https://github.com/drthimble/spine) collects your chats with AI tools and writes them
 into Hindsight banks and git wikis; [Thalamus](https://github.com/drthimble/thalamus) is the MCP
 server that lets your agents read them, with a token and rights per agent;
-[Dr.Thimble](https://github.com/drthimble/drthimble) installs both together. Each runs on its own
-as well: Spine without Thalamus, Thalamus alone (also in a container), Spine's core as a CLI
-without the app. Which wikis and banks to set up:
+[Colliculus](https://github.com/drthimble/colliculus) finds the questions in them that are worth
+talking about, and your agent asks you; [Dr.Thimble](https://github.com/drthimble/drthimble)
+installs all three together. Spine and Thalamus run on their own as well: Spine without Thalamus,
+Thalamus alone (also in a container), Spine's core as a CLI without the app. Which wikis and banks
+to set up:
 [a recommended memory setup](https://github.com/drthimble/drthimble#a-recommended-memory-setup).
 
 Thalamus reads the same connection blocks as Spine (`[wikis.*]`, `[hindsight.*]`): `include`
@@ -68,30 +70,30 @@ enter the address. Each is optional; with git alone Thalamus serves your wikis.
   uv sync --locked
   ```
 
-- **Server:** the `Dockerfile` builds an image that runs `thalamus serve`.
+- **Server:** the `Dockerfile` builds an image that runs `thal serve`.
 
-Details: [docs/installation.md](docs/installation.md).
+Details: [docs/install.md](docs/install.md).
 
 ## Quick start
 
 ```bash
-uv run thalamus app    # or just: thalamus app, when installed
+uv run thal app    # or just: thal app, when installed
 ```
 
 The browser opens the app. On **Sources** add a connection and a source (or start once with
-`thalamus app --include <spine.toml>`), on **Access** connect a client: "Connect Claude Code" makes a token and shows
+`thal app --include <spine.toml>`), on **Access** connect a client: "Connect Claude Code" makes a token and shows
 the command that connects it. See [docs/app.md](docs/app.md) and [docs/clients.md](docs/clients.md).
 
 ## Commands
 
 | Command | Purpose |
 |---|---|
-| `thalamus app` | the local app: its pages and `/mcp` on `127.0.0.1` (`/mcp` on every address with `[server] host = "0.0.0.0"`) |
-| `thalamus serve` | the MCP server alone, its clients in the config file |
-| `thalamus smoke` | one test query per source |
-| `thalamus token new <client>` | a client token for `serve` |
-| `thalamus upstream diff <source>`, `accept` | drift against the upstream contract lock |
-| `thalamus validate <repo>` | check a wiki clone against its `wiki-schema.toml` |
+| `thal app` | the local app: its pages and `/mcp` on `127.0.0.1` (`/mcp` on every address with `[server] host = "0.0.0.0"`) |
+| `thal serve` | the MCP server alone, its clients in the config file |
+| `thal smoke` | one test query per source |
+| `thal token new <client>` | a client token for `serve` |
+| `thal upstream diff <source>`, `accept` | drift against the upstream contract lock |
+| `thal validate <repo>` | check a wiki clone against its `wiki-schema.toml` |
 
 Options and exit codes: [docs/operations.md](docs/operations.md).
 
@@ -99,11 +101,11 @@ Options and exit codes: [docs/operations.md](docs/operations.md).
 
 - [docs/architecture.md](docs/architecture.md): the two modes, connections and sources, trust, the live state, rights,
   jobs, module map and glossary.
-- [docs/installation.md](docs/installation.md): Dr.Thimble, from source with uv, `thalamus serve`, the container,
+- [docs/install.md](docs/install.md): Dr.Thimble, from source with uv, `thal serve`, the container,
   Windows.
 - [docs/configuration.md](docs/configuration.md): the config file and included files; every key is explained in
   [thalamus.toml.example](thalamus.toml.example).
-- [docs/app.md](docs/app.md): `thalamus app`, its instance folder and its pages.
+- [docs/app.md](docs/app.md): `thal app`, its instance folder and its pages.
 - [docs/clients.md](docs/clients.md): connecting Claude Code, Claude Desktop, Hermes and other clients; slow tools.
 - [docs/tools.md](docs/tools.md): the MCP tools, `memory_search_all`, the wiki format and the wiki write tools.
 - [docs/operations.md](docs/operations.md): commands and exit codes, the hardening checklist, logs, operations
@@ -130,7 +132,7 @@ maintainer's own Mac before every release.
 
 ## About this project
 
-Thalamus, Spine and Dr.Thimble are a private project by Dr. Thimo-Christian Göllnitz.
+Thalamus, Spine, Colliculus and Dr.Thimble are a private project by Dr. Thimo-Christian Göllnitz.
 Most of the code was written by AI coding agents (Claude Code), steered, reviewed and tested by
 me; the design documents behind that work are in `docs/superpowers/`, in German.
 Support is best effort: issues are welcome, but there are no guarantees on response times, and I

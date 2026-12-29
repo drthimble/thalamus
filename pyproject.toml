@@ -49,7 +49,9 @@ Issues = "https://github.com/drthimble/thalamus/issues"
 Changelog = "https://github.com/drthimble/thalamus/blob/main/CHANGELOG.md"
 
 [project.scripts]
-thalamus = "thalamus.cli:main"
+thal = "thalamus.cli:main"
+thalamus = "thalamus.cli:main"  # the name up to 2.1: Spine, the installers and older setups still call it
+drthimble-thalamus = "thalamus.cli:main"  # the package's name, so that uvx drthimble-thalamus app works
 
 [dependency-groups]
 dev = [
@@ -84,6 +86,7 @@ target-version = "py314"
 src = ["src", "tests"]  # the test helpers (fakes, pages, ...) are first-party, as thalamus
 
 [tool.ruff.lint]
+extend-select = ["E501"]  # line-length: the default rules do not check it
 ignore = [
     "BLE001",  # `except Exception` stands only at boundaries (smoke, checks, warm-up, forge calls), each commented
     "RUF012",  # the "mutable" class defaults are pydantic fields (copied per instance) and a test recorder
@@ -93,7 +96,9 @@ ignore = [
 "tests/**" = [
     "RUF059",  # fixtures hand out tuples (state, client, ...): a test unpacks what it does not use
     "ISC004",  # expected messages split over lines inside tuples, on purpose
+    "E501",    # test data and expected texts stand in one line
 ]
+"icon/**" = ["E501"]  # the SVG of a drawing: one shape per line
 
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["thalamus.core.access.Rights"]  # a frozen dataclass: safe as a dataclass default

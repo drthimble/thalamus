@@ -1,0 +1,46 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.drthimble/thalamus",
+  "title": "Thalamus",
+  "description": "One long-term memory for your AI agents: Hindsight, git wikis and LightRAG, with rights per agent",
+  "version": "2.1.0",
+  "websiteUrl": "https://github.com/drthimble/thalamus#readme",
+  "repository": {
+    "url": "https://github.com/drthimble/thalamus",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "drthimble-thalamus",
+      "version": "2.1.0",
+      "runtimeHint": "uvx",
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "app"
+        }
+      ],
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://127.0.0.1:8700/mcp",
+        "headers": [
+          {
+            "name": "Authorization",
+            "description": "Bearer <token>; the app's page Access makes the token for a client",
+            "value": "Bearer {token}",
+            "isRequired": true,
+            "isSecret": true,
+            "variables": {
+              "token": {
+                "description": "The client's token from the page Access",
+                "isRequired": true,
+                "isSecret": true
+              }
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

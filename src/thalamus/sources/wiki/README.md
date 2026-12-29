@@ -54,13 +54,13 @@ since agents need the schema to search and to write. A set `ignore` replaces the
 in your own list. With them, `_…` paths of an agent wiki are neither listed nor writable. A page path (`read` and the
 write tools, `pages.page_path`)
 is a `.md` file inside the wiki: no `..`, no backslash, no drive (`C:`), no `.git` in any letter case (on a case-insensitive file system `.Git` is the
-repository's own directory), no control or format characters (Unicode Cc, Cf, Cs, Zl, Zp); `./`, `//` and a
+repository's own directory) nor in a spelling Windows may take for it (`.git.`, `git~1`), no control or format characters (Unicode Cc, Cf, Cs, Zl, Zp); `./`, `//` and a
 leading `/` are normalized away.
 
 ## Sync
 
-`$THALAMUS_DATA_DIR` is the data directory: `./data` by default under `thalamus serve`, `<instance>/data` under
-`thalamus app` (the app sets `THALAMUS_DATA_DIR` to it for its own config).
+`$THALAMUS_DATA_DIR` is the data directory: `./data` by default under `thal serve`, `<instance>/data` under
+`thal app` (the app sets `THALAMUS_DATA_DIR` to it for its own config).
 
 - Full clone into `$THALAMUS_DATA_DIR/wikis/<name>` (git `HOME` is `$THALAMUS_DATA_DIR/git-home`): cloned into
   `<name>.clone` first and then moved into place, so a killed clone is never adopted. The first
@@ -82,11 +82,11 @@ leading `/` are normalized away.
   list.
 - A missing or wrong token shows in the log as `could not read Username … terminal prompts disabled`
   (git has no prompt to fall back to), not as 401.
-- Run `thalamus smoke` only after the server logged `<name>: indexed N pages …`: two processes working on
+- Run `thal smoke` only after the server logged `<name>: indexed N pages …`: two processes working on
   one mirror disturb each other (e.g. a smoke run during the server's first clone). The locks are per process, so
   overlapping syncs fail with `cannot lock ref …` (the server's answers then carry `sync_failed`) and a smoke
-  reset can change the tree under the server's wiki check. A scheduled `thalamus smoke` therefore gets its own data
-  directory: `THALAMUS_DATA_DIR=/data/smoke thalamus smoke` (one extra clone per wiki on the first run).
+  reset can change the tree under the server's wiki check. A scheduled `thal smoke` therefore gets its own data
+  directory: `THALAMUS_DATA_DIR=/data/smoke thal smoke` (one extra clone per wiki on the first run).
 - Stopping the server during a sync kills git at shutdown, which can (rarely) leave a git lock file
   (e.g. `index.lock`); every later sync then fails with `sync_failed` until you remove the lock under
   `$THALAMUS_DATA_DIR/wikis/<name>/.git/` by hand (for the write clone: `<name>.write/.git/`, and writes fail
@@ -106,8 +106,10 @@ leading `/` are normalized away.
   `embed_url` only. Vectors are cached in
   `$THALAMUS_DATA_DIR/wikis/<name>.embeddings.sqlite` (key = model + text, so only changed sections are
   embedded again). One background task fills them after a new HEAD, in chunks of
-  `batch_size × max_concurrent`, each chunk cached at once (`index_timeout` per chunk); a search
-  never waits for it.
+  `batch_size × max_concurrent`, each chunk cached at once (`index_timeout` per request); a search
+  never waits for it and uses the vectors that are there. A fill that fails starts again by itself,
+  after `pull_ttl` (at least a minute), and more rarely, down to once an hour, while no attempt gets
+  further.
 - A search takes the FTS top `rerank_candidates/2` pages (their best section) plus the vector top
   `rerank_candidates/2` sections, cuts query and candidate texts to `rerank_max_chars` and lets the
   reranker order them; the best section per page is kept. The reranker is llama-server (llama.cpp)
@@ -177,7 +179,7 @@ with `at` a date of the newer page reads that page and says it no longer exists.
 Search, read and list use front matter (`author`, `updated`, `status` as meta fields; the trust by `author` and
 `status: draft`, see the top) but not `wiki-schema.toml` (the wiki check reads it, see below), and they do not judge
 age: the source's `purpose` tells agents how to read `updated` and `stale_after`. The write tool loads
-`wiki-schema.toml` from the write clone (see "Write tools"). `thalamus validate <repo>` checks the format; its rules
+`wiki-schema.toml` from the write clone (see "Write tools"). `thal validate <repo>` checks the format; its rules
 (`base = 2`, one function per code) are in `schema/rules.py`. The validator refuses a symlinked
 `wiki-schema.toml` and `$ref`, `$dynamicRef` or `$recursiveRef` in its front matter schemas, so it never reads
 outside the clone or the network. Heading anchors are checked the way the forge builds them: `anchors =
@@ -201,12 +203,13 @@ them as `meta.facts`; the keys of a page's template warn (`KEYS`, case ignored) 
 ## Wiki check
 
 `check.py` (V1 spec §9.7). On a new HEAD of the read mirror `refresh()` starts one background run of
-`validate_repo` over the whole wiki (only after `start()`; `<name>_check` and `thalamus smoke` run it on demand). The
+`validate_repo` over the whole wiki (only after `start()`; `<name>_check` and `thal smoke` run it on demand). The
 run holds the mirror's lock (`WikiMirror.examine`, a worker thread) and reads the HEAD under it: no sync resets
 the working tree midway, and the result belongs to exactly that HEAD. Search, read and list calls whose mirror is
-not due never touch the lock; a due sync and `invalidate()` (around a write) wait at most one run (measured: 41 ms
-for 74 pages, 0.94 s for 3,700). A result counts only for its own HEAD: until the run for a new HEAD is done no
-answer carries the notice. Hints (`FRESH`) are as of the run: a wiki without new commits keeps the hints of its
+not due and whose index is of the current HEAD never touch the lock; a due sync and `invalidate()` (around a write)
+wait for what holds it: at most the index build of a new HEAD, which takes the same lock (measured: about 5 s for
+3,700 pages of 7 KB), and the check run after it (41 ms for 74 pages, 0.94 s for 3,700). A result counts only for its
+own HEAD: until the run for a new HEAD is done no answer carries the notice. Hints (`FRESH`) are as of the run: a wiki without new commits keeps the hints of its
 last run.
 
 - Notice `wiki_issues` on search, read and list answers whose HEAD has validator errors: "<E> errors and <W>
@@ -220,7 +223,7 @@ last run.
   `wiki-schema.toml` the wiki is not checked and gets no notice.
 - The write clone never feeds the check: after a write the read mirror is due at once, and the next read starts the
   run for the new commit.
-- `thalamus smoke` waits for the run: errors → warning "check: <E> errors, <W> warnings; list them with <name>_check",
+- `thal smoke` waits for the run: errors → warning "check: <E> errors, <W> warnings; list them with <name>_check",
   an invalid schema or an unexpected error → "check could not run: …" (exit 2). A scheduled smoke run needs its
   own `THALAMUS_DATA_DIR` (see "Sync").
 
@@ -281,10 +284,10 @@ to 200 characters. No force push, no ref deletion; every refspec is built in `wr
 
 The forges live in `src/thalamus/forges/`, one file per forge (`forgejo.py`, `gitlab.py`, `github.py`), their
 protocol and shared parts in `base.py`, the registry `FORGES` in `__init__.py`. Each class has its name on the pages
-(`NAME`), its address rules (`api_of`, `page_prefix`), its anchor rule (`slug`) and `check`; only `thalamus smoke`
+(`NAME`), its address rules (`api_of`, `page_prefix`), its anchor rule (`slug`) and `check`; only `thal smoke`
 calls the forge's API. `check` reads the rights of the token's user, not the token's scope: Forgejo and GitHub
 `GET {api_url}` → `permissions`; GitLab the user's role (`GET /user`, `GET {api_url}/members/all/<id>`: Developer may
-push, Maintainer counts as admin). Both are warnings in `thalamus smoke`, never errors (the reads decide whether the
+push, Maintainer counts as admin). Both are warnings in `thal smoke`, never errors (the reads decide whether the
 source works): no push right → "forge: … cannot push …; <name>_write will fail", only if the wiki allows agents
 (`_meta/wiki.toml`; else a read-only token is enough), admin rights → "forge: … use a bot user without admin" (on
 GitHub the owner of a personal repository is always admin: give the agent an account of its own). The token goes

@@ -1,11 +1,12 @@
 """The guard of the pages: host, origin and cookie; /mcp and the System One proxy untouched."""
 
 import httpx2
+import pytest
 from starlette.routing import Route
 
 from thalamus.core.access import hash_token
 from thalamus.experimental.systemone_proxy import PATH as SYSTEMONE_PATH
-from thalamus.interfaces.web import build_app
+from thalamus.interfaces.web import create_app
 from thalamus.interfaces.web.security import NO_FRAMING, allowed_hosts, cookie_name, matches
 
 OWN = "http://127.0.0.1:8700"  # the app's origin (conftest.OWN)
@@ -27,6 +28,21 @@ async def test_foreign_host_refused(web, login):
     assert "another host name" in r.text
     r = await client.get("/sources", headers={"Host": "127.0.0.1:8701"})  # another port is another app
     assert r.status_code == 403
+
+
+@pytest.mark.parametrize("address", ["192.168.1.7", "172.17.0.1", "not-an-address"])
+async def test_a_request_from_another_computer_refused(make_web, login, address):
+    """With `[server] host = "0.0.0.0"` another computer reaches the port and may send any Host; /mcp is for it."""
+    state, client = await make_web(mcp=True)
+    await login(client, state)
+    elsewhere = httpx2.ASGITransport(app=create_app(state), client=(address, 5000))
+    async with httpx2.AsyncClient(transport=elsewhere, base_url=OWN, cookies=client.cookies) as other:
+        for path in ("/", "/sources", "/health", "/start", "/static/base.css"):
+            r = await other.get(path)
+            assert r.status_code == 403 and "from another computer" in r.text, path
+    mcp = httpx2.ASGITransport(app=client._transport.app, client=(address, 5000))
+    async with httpx2.AsyncClient(transport=mcp, base_url=OWN) as other:
+        assert (await other.post("/mcp", json={})).status_code == 401  # FastMCP's answer: only the token is missing
 
 
 async def test_post_from_foreign_origin_refused(web, login):
@@ -68,7 +84,8 @@ async def test_open_paths_without_cookie(web):
         r = await client.get(f"/static/{name}")
         assert r.status_code == 200 and r.headers["X-Frame-Options"] == "DENY"
         assert r.headers["content-type"].startswith("text/css") and r.text.strip()
-    for name in ("thalamus-logo.svg", "thalamus-day.svg", "thalamus-favicon.svg", "spine-favicon.svg"):
+    for name in ("thalamus-logo.svg", "thalamus-day.svg", "thalamus-favicon.svg", "spine-day.svg",
+                 "spine-logo.svg"):
         assert (await client.get(f"/static/{name}")).status_code == 200
     ico = await client.get("/static/thalamus.ico")
     assert ico.status_code == 200 and ico.content[:4] == b"\x00\x00\x01\x00"  # an icon file (ICONDIR)
@@ -112,7 +129,7 @@ clients = {{ hindsight = "{hash_token("right")}" }}
 
 async def test_other_scopes_refused(web):
     state, _ = web
-    app = build_app(state)
+    app = create_app(state)
     sent = []
 
     async def receive():
@@ -127,7 +144,7 @@ async def test_other_scopes_refused(web):
 
 async def test_lifespan_passes(web):
     state, _ = web
-    app = build_app(state)
+    app = create_app(state)
     events = iter([{"type": "lifespan.startup"}, {"type": "lifespan.shutdown"}])
     sent = []
 
@@ -143,7 +160,7 @@ async def test_lifespan_passes(web):
 
 async def test_server_error_forbids_framing(web):
     state, _ = web
-    app = build_app(state)
+    app = create_app(state)
 
     async def boom(request):
         raise RuntimeError("boom")

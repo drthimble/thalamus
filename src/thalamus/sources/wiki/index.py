@@ -37,8 +37,8 @@ class SectionIndex:
         self.pages = pages
         self.spine = spine  # pages.spine_files at this HEAD: pages read outside the index take their author by it
         self.sections: list[tuple[Page, Section]] = [(page, s) for page in pages.values() for s in page.sections]
-        # Queried from the event loop only. check_same_thread=False for __del__: the cyclic garbage collector may
-        # run in a worker thread (asyncio.to_thread) and close a replaced index there.
+        # Built in a worker thread, then queried from the event loop only: never in two threads at once. __del__ may
+        # run in any thread as well (the cyclic garbage collector). Hence check_same_thread=False.
         self._db = sqlite3.connect(":memory:", check_same_thread=False)
         self._db.execute(
             "CREATE VIRTUAL TABLE sections USING fts5(path, title, heading, tags, body, "

@@ -31,12 +31,12 @@ from thalamus.core.access import CLIENT, GRANT, AccessStore, Grant, Principal, h
 from thalamus.core.capability import Capability
 from thalamus.core.config import ServerConfig
 from thalamus.core.envelope import Trust
+from thalamus.core.live import Live, Stand
 from thalamus.core.observability import CallLog
 from thalamus.core.privacy import exc_info, log_queries
 from thalamus.core.routing import WIKI_PAGES, Route, routing_text, trust_label
 from thalamus.core.search_all import NAME, TOOL, SearchAll
 from thalamus.core.source import SourceError, elapsed_ms
-from thalamus.core.stand import Live, Stand
 from thalamus.experimental import systemone_proxy
 from thalamus.interfaces.mcp.jobs import Job, JobStore, Owner
 from thalamus.interfaces.mcp.render import jobs_result, only_sources, ticket_result, to_tool_result
@@ -501,7 +501,7 @@ class LiveTools(Provider):
 def build_server(
     live: Live, access: Callable[[], AccessStore], call_log: CallLog, *, server: ServerConfig
 ) -> FastMCP:
-    """Build the MCP server on `live`; `access` gives the current access store (`thalamus serve`:
+    """Build the MCP server on `live`; `access` gives the current access store (`thal serve`:
     `lambda: live.access`). Serve it over HTTP: only there does a request carry a token (without one it sees no
     tools). The server closes its jobs when it stops; `live` belongs to the caller, who cancels `watch()` and closes
     it after the server."""
