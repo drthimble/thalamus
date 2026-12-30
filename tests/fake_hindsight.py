@@ -1,5 +1,5 @@
 """Fake Hindsight MCP server (importable as `fake_hindsight` through `pythonpath`): same tool names and result shapes
-as Hindsight 1.2 (the version the shipped contract lock pins), plus the default data it answers with."""
+as Hindsight 1.4 (the version the shipped contract lock pins), plus the default data it answers with."""
 
 import asyncio
 from typing import Any
@@ -107,6 +107,27 @@ def default_page_hits(query: str) -> list[dict[str, Any]]:
     ]
 
 
+def with_context_refs(answer: dict[str, Any]) -> dict[str, Any]:
+    """A recall answer as Hindsight sends it from 1.3.2 on: each distinct context once in `contexts`, named by the
+    `context_ref` of its memories (up to 1.3.1 every memory carried its own `context`)."""
+    refs: dict[str, str] = {}
+
+    def compact(memory: Any) -> Any:
+        if not isinstance(memory, dict):
+            return memory
+        context = memory.get("context")
+        ref = refs.setdefault(context, f"c{len(refs) + 1}") if context else None
+        return {**{k: v for k, v in memory.items() if k != "context"}, "context_ref": ref}
+
+    results, facts = answer["results"], answer["source_facts"]
+    if isinstance(results, list):
+        results = [compact(m) for m in results]
+    if isinstance(facts, dict):
+        facts = {fact_id: compact(fact) for fact_id, fact in facts.items()}
+    contexts = {ref: context for context, ref in refs.items()}
+    return {**answer, "results": results, "source_facts": facts, "contexts": contexts}
+
+
 def make_fake_hindsight(
     *,
     memories=default_memories,
@@ -122,8 +143,9 @@ def make_fake_hindsight(
     recall_description="Search memories.",
     source_facts=None,
     sources_truncated=False,
+    inline_contexts=False,
 ):
-    mcp = FastMCP("fake-hindsight", version="1.2.3")
+    mcp = FastMCP("fake-hindsight", version="1.4.1")
     tree = DEFAULT_TREE if pages_tree is None else pages_tree
     hits = default_page_hits if pages_hits is None else pages_hits
     page_store = DEFAULT_PAGES if pages is None else pages
@@ -150,9 +172,11 @@ def make_fake_hindsight(
         if fail_recall(query) if callable(fail_recall) else fail_recall:
             return {"error": "recall exploded", "results": []}
         if not include_source_facts:  # Hindsight 1.1.0 always sends the keys, null unless asked for
-            return {"results": memories(query), "source_facts": None, "source_facts_truncated": None}
-        facts = source_facts(query) if callable(source_facts) else source_facts
-        return {"results": memories(query), "source_facts": facts, "source_facts_truncated": sources_truncated}
+            answer = {"results": memories(query), "source_facts": None, "source_facts_truncated": None}
+        else:
+            facts = source_facts(query) if callable(source_facts) else source_facts
+            answer = {"results": memories(query), "source_facts": facts, "source_facts_truncated": sources_truncated}
+        return answer if inline_contexts else with_context_refs(answer)
 
     if include_reflect:
 
@@ -191,7 +215,7 @@ def make_fake_hindsight(
             return {"roots": tree}
 
         @mcp.tool(description="Search the knowledge base.", annotations={"readOnlyHint": True})
-        async def search_pages(query: str, limit: int = 10) -> dict:
+        async def search_pages(query: str, limit: int = 10, min_scores: dict | None = None) -> dict:
             state["headers"].append(get_http_headers(include_all=True))
             state["calls"].append(("search_pages", query, limit))
             found = hits(query)

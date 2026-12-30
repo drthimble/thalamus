@@ -12,7 +12,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.envelope import Envelope, Item, Notice
 from thalamus.core.source import SourceError
 from thalamus.sources.hindsight.config import HindsightConfig
-from thalamus.sources.hindsight.memories import evidence_items, linked_items, memory_item
+from thalamus.sources.hindsight.memories import evidence_items, linked_items, memory_item, restore_contexts
 from thalamus.sources.hindsight.pages import hit_items, page_item, tree_items
 from thalamus.sources.hindsight.upstream import HindsightUpstream
 
@@ -90,6 +90,7 @@ class HindsightTools:
         data = await self.upstream.call("recall", arguments, timeout=self.config.timeout)
         if not isinstance(data.get("results"), list):
             raise SourceError("hindsight recall returned no result list")
+        restore_contexts(data)
         return data
 
     async def _recall(

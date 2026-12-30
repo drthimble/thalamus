@@ -33,6 +33,17 @@ def memory_item(memory: dict[str, Any]) -> Item:
     )
 
 
+def restore_contexts(data: dict[str, Any]) -> None:
+    """Give each memory of a recall answer its `context` back, in place. From 1.3.2 on Hindsight sends each distinct
+    context once in `contexts`, and a memory only names its own by `context_ref`; before, it carried the text."""
+    contexts, facts = data.get("contexts"), data.get("source_facts")
+    if not isinstance(contexts, dict):
+        return
+    for memory in [*data["results"], *(facts.values() if isinstance(facts, dict) else [])]:
+        if isinstance(memory, dict) and not memory.get("context"):
+            memory["context"] = contexts.get(str(memory.get("context_ref")))
+
+
 def _ids(memory: dict[str, Any]) -> list[str]:
     ids = memory.get("source_fact_ids")
     return [str(i) for i in ids if i] if isinstance(ids, list) else []
