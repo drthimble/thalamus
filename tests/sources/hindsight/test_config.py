@@ -29,6 +29,8 @@ def test_default_purpose():
     [
         {"timeout": "0s"},
         {"drift_check_interval": 0},
+        {"weak_below": -0.1},
+        {"weak_below": 1.1},
         {"url": "hindsight:8888"},
         {"explore": {"timeout": "0s"}},
         {"tokn_env": "X"},  # an unknown key

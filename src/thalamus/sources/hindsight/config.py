@@ -41,6 +41,10 @@ class HindsightConfig(StrictModel):
     timeout: PositiveDuration = 60.0
     reflect_timeout: PositiveDuration = 120.0
     sources_max_tokens: int = Field(4096, ge=1)  # recall with sources: size limit of the source facts
+    # recall and explore: below this best reranker score (0-1) the result says that probably nothing fits; 0 = never.
+    # bge-reranker-v2-m3 on 2026-12-30, 90 recalls: 44 of 45 off-topic questions stayed below 0.1, those on topic
+    # scored 0.33 or more.
+    weak_below: float = Field(0.1, ge=0, le=1)
     drift_check_interval: PositiveDuration = 3600.0
     explore: ExploreConfig = Field(default_factory=ExploreConfig)
 

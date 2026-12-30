@@ -102,7 +102,7 @@ discussions may be outdated, so cross-check the current state in facts_wiki. For
 decisions Hindsight wins over the wiki. For Hindsight alone, start with hindsight_explore; use \
 hindsight_recall for specifics and hindsight_reflect for analysis. Prepared overviews on chosen \
 topics, if any were created: hindsight_pages_tree."""
-# Needs Hindsight >= 1.2.1 (renamed the page tools); an allowlist (HINDSIGHT_API_MCP_ENABLED_TOOLS) needs recall,
+# Supports Hindsight 1.3.0 to 1.4.1; an allowlist (HINDSIGHT_API_MCP_ENABLED_TOOLS) needs recall,
 # reflect, get_page_tree, search_pages, get_page.
 trust = "conversational"
 smoke_query = "Which projects are currently active?"
@@ -113,6 +113,7 @@ smoke_query = "Which projects are currently active?"
 timeout = "60s"
 reflect_timeout = "120s"
 sources_max_tokens = 4096      # hindsight_recall(sources=true): size limit of the source facts (Hindsight's default)
+weak_below = 0.1               # best reranker score below this: a notice that probably nothing fits; 0 = never
 drift_check_interval = "1h"
 # hindsight_explore: one reflect, then up to max_followups recalls. prefer_observations: explore leaves out world
 # facts an observation already restates.

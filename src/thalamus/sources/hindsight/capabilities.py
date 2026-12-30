@@ -12,7 +12,7 @@ from thalamus.core.capability import Capability
 from thalamus.core.envelope import Envelope, Item, Notice
 from thalamus.core.source import SourceError
 from thalamus.sources.hindsight.config import HindsightConfig
-from thalamus.sources.hindsight.memories import evidence_items, linked_items, memory_item, restore_contexts
+from thalamus.sources.hindsight.memories import best_score, evidence_items, linked_items, memory_item, restore_contexts
 from thalamus.sources.hindsight.pages import hit_items, page_item, tree_items
 from thalamus.sources.hindsight.upstream import HindsightUpstream
 
@@ -95,13 +95,24 @@ class HindsightTools:
 
     async def _recall(
         self, query: str, budget: str, max_tokens: int | None = None, prefer_observations: bool = False
-    ) -> list[Item]:
+    ) -> list[dict[str, Any]]:
         data = await self._recall_data(query, budget, max_tokens, prefer_observations)
-        return [memory_item(m) for m in data["results"] if isinstance(m, dict)]
+        return [m for m in data["results"] if isinstance(m, dict)]
+
+    def _weak(self, memories: list[Any]) -> list[Notice]:
+        """A notice when no memory fits the question: a recall always returns its nearest memories. Nothing is cut."""
+        best, limit = best_score(memories), self.config.weak_below
+        if best is None or best >= limit:
+            return []
+        message = (
+            f"No memory fits well (best reranker score {best:.2f}, setting weak_below={limit:g}): probably nothing is "
+            "stored on this. Do not answer from these memories unless one clearly fits"
+        )
+        return [Notice("weak_matches", message)]
 
     async def search_hits(self, query: str) -> Envelope:
         """Candidates for memory_search_all: recall with budget mid and a smaller size (spec §11a)."""
-        return self._envelope(await self._recall(query, "mid", SEARCH_ALL_TOKENS))
+        return self._envelope([memory_item(m) for m in await self._recall(query, "mid", SEARCH_ALL_TOKENS)])
 
     async def _orient(self, question: str, warnings: list[Notice]) -> tuple[str, list[str]]:
         cfg = self.config.explore
@@ -139,16 +150,15 @@ class HindsightTools:
             if isinstance(result, BaseException) and not isinstance(result, SourceError):
                 raise result  # programming errors stay masked by the interface, never shown as warnings
         errors = [r for r in results if isinstance(r, SourceError)]
+        memories = [m for result in results if not isinstance(result, BaseException) for m in result]
+        warnings += self._weak(memories)
         items: list[Item] = []
         seen: set[str] = set()
-        for result in results:
-            if isinstance(result, SourceError):
+        for item in map(memory_item, memories):
+            if item.ref and item.ref in seen:
                 continue
-            for item in result:
-                if item.ref and item.ref in seen:
-                    continue
-                seen.add(item.ref)
-                items.append(item)
+            seen.add(item.ref)
+            items.append(item)
         if errors and len(errors) == len(results) and not summary:
             raise errors[0]
         if errors:
@@ -171,9 +181,10 @@ class HindsightTools:
             sources: bool = False,
         ) -> Envelope:
             if not sources:
-                return self._envelope(await self._recall(query, budget, max_tokens))
+                memories = await self._recall(query, budget, max_tokens)
+                return self._envelope([memory_item(m) for m in memories], self._weak(memories))
             data = await self._recall_data(query, budget, max_tokens, sources=True)
-            extra = []
+            extra = self._weak(data["results"])
             if data.get("source_facts_truncated") is True:
                 extra.append(
                     Notice(

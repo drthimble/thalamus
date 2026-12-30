@@ -41,7 +41,7 @@ Do the items of every source you use, then Hermes, Clients, Rotation and Verify.
 - [ ] Container only in `ai_internal`; no LAN port. If a host process (e.g. Spine) needs
       access: `-p 127.0.0.1:30007:8888`. Its web UI, if used, on `127.0.0.1` as well.
 - [ ] `HINDSIGHT_API_MCP_ENABLED_TOOLS` limited to read tools; Thalamus needs `recall`, `reflect`, `get_page_tree`,
-      `search_pages` and `get_page` (Hindsight 1.2.1 or later; the exact upstream tool definitions are pinned in
+      `search_pages` and `get_page` (Hindsight 1.3.0 to 1.4.1; the exact upstream tool definitions are pinned in
       `contract.lock.json`).
 - [ ] Rotate the API key, then put the new key in Thalamus's token file (taken over live; restart only if it comes
       from an environment variable); the new key goes only to Thalamus and Spine (and to the web UI's

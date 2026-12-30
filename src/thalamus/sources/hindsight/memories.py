@@ -33,6 +33,19 @@ def memory_item(memory: dict[str, Any]) -> Item:
     )
 
 
+def best_score(memories: list[Any]) -> float | None:
+    """The best reranker score (0-1) of recalled memories; None where one has none, as without a reranker: Hindsight's
+    other scores do not tell a good match from a bad one."""
+    scores = []
+    for memory in memories:
+        found = memory.get("scores") if isinstance(memory, dict) else None
+        score = found.get("reranker") if isinstance(found, dict) else None
+        if not isinstance(score, int | float):
+            return None
+        scores.append(score)
+    return max(scores, default=None)
+
+
 def restore_contexts(data: dict[str, Any]) -> None:
     """Give each memory of a recall answer its `context` back, in place. From 1.3.2 on Hindsight sends each distinct
     context once in `contexts`, and a memory only names its own by `context_ref`; before, it carried the text."""
