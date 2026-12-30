@@ -298,6 +298,47 @@ async def test_recall_warns_when_hindsight_cut_the_sources(hindsight_server):
     assert "narrower query or a smaller max_tokens" in message  # what the agent itself can do
 
 
+def scored(*scores):
+    return lambda q: [{"id": f"{q}-{n}", "text": "t", "scores": {"reranker": s}} for n, s in enumerate(scores)]
+
+
+@pytest.mark.parametrize(
+    ("scores", "overrides", "weak"),
+    [
+        ((0.02, 0.09), {}, True),
+        ((0.02, 0.1), {}, False),  # one memory fits
+        ((0.2,), {"weak_below": 0.3}, True),
+        ((0.0,), {"weak_below": 0}, False),  # switched off
+        ((), {}, False),  # an empty result says it already
+        ((None, None), {}, False),  # Hindsight without a reranker
+        ((0.02, None), {}, False),  # not every memory was judged
+    ],
+)
+@pytest.mark.parametrize("sources", [False, True])
+async def test_recall_says_when_no_memory_fits(hindsight_server, scores, overrides, weak, sources):
+    url, _ = await hindsight_server(memories=scored(*scores))
+    env = await tools(url, **overrides)["recall"].handler(query="q", sources=sources)
+    assert [w.code for w in env.warnings] == (["weak_matches"] if weak else [])
+    assert len(env.items) == len(scores)  # nothing is cut
+
+
+async def test_the_weak_matches_notice_names_score_and_setting(hindsight_server):
+    url, _ = await hindsight_server(memories=scored(0.024, 0.01))
+    [notice] = (await tools(url)["recall"].handler(query="q")).warnings
+    assert "best reranker score 0.02" in notice.message
+    assert "setting weak_below=0.1" in notice.message
+
+
+@pytest.mark.parametrize(("best", "weak"), [(0.05, True), (0.8, False)])
+async def test_explore_judges_its_recalls_together(hindsight_server, best, weak):
+    answer = {"text": "s", "structured_output": {"summary": "s", "queries": ["a", "b"]}}
+    memories = lambda q: scored(best if q == "b" else 0.01)(q)
+    url, _ = await hindsight_server(memories=memories, reflect_result=answer)
+    env = await tools(url)["explore"].handler(question="Q?")
+    assert [w.code for w in env.warnings] == (["weak_matches"] if weak else [])
+    assert len(env.items) == 3  # the orientation and both memories
+
+
 async def test_explore_never_asks_for_sources(hindsight_server):
     url, state = await hindsight_server()
     await tools(url)["explore"].handler(question="Q?")

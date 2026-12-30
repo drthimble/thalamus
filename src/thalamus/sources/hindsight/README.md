@@ -13,7 +13,13 @@ Read-only adapter for a bank-scoped Hindsight MCP endpoint: each source names it
 | `<name>_pages_search` | search_pages | ranked pages with snippet (synthesized), question, updated; limit 1-50, no tags filter (not in the MCP tool) |
 | `<name>_pages_read` | get_page | one page as markdown with frontmatter (synthesized), updated |
 
-Needs Hindsight >= 1.2.1 (it renamed the page tools from get_knowledge_base_tree, search_knowledge_base, get_knowledge_page). Tested with 1.4.1, the `server_version` in `contract.lock.json`; another version adds `upstream_drift` only where it changes the definition of an upstream tool the facade uses, not where only the shape of a result changes (as `context_ref` in 1.3.2): read the release notes too. Without HINDSIGHT_API_MCP_ENABLED_TOOLS Hindsight offers every tool; with an allowlist the three page tools must be on it, otherwise every result of the source carries upstream_drift and thal smoke fails (upstream tools missing).
+Supports Hindsight 1.3.0 to 1.4.1. All tools ran against 1.2.1, 1.3.0 and 1.4.1 on 2026-12-30; before 1.2.1 the page tools had other names. The range moves with new releases: the newest is added, old ones drop out. `contract.lock.json` pins the newest, its `server_version`; another version adds `upstream_drift` only where it changes the definition of an upstream tool the facade uses, not where only the shape of a result changes (as `context_ref` in 1.3.2): read the release notes too. Without HINDSIGHT_API_MCP_ENABLED_TOOLS Hindsight offers every tool; with an allowlist the three page tools must be on it, otherwise every result of the source carries upstream_drift and thal smoke fails (upstream tools missing).
+
+A recall always returns its nearest memories, also on a topic the bank knows nothing about. Where the best reranker
+score stays below `weak_below` (default 0.1, 0 = never), `<name>_recall` and `<name>_explore` add the notice
+`weak_matches`; no memory is left out. Without a reranker in Hindsight there is no score and no notice. The scale depends
+on the reranker: the default is measured with bge-reranker-v2-m3 (90 recalls: 44 of 45 off-topic questions
+below 0.1). `memory_search_all` reranks and shows a `score` of its own.
 
 Upstream calls use a plain `fastmcp.Client` with the facade's own token; no client header is
 forwarded. Hindsight reports errors as `{"error": ...}` results; the adapter raises `SourceError`.
@@ -22,7 +28,9 @@ forwarded. Hindsight reports errors as `{"error": ...}` results; the adapter rai
 
 1. `thal upstream diff <name>` shows what changed against `contract.lock.json`.
 2. Adapt `capabilities.py` (and `USED_BY` if dependencies change), run `uv run pytest`.
-3. `thal upstream accept <name>`, then commit the lock file together with the adapter change.
+3. Keep reading the result shapes of every version in the supported range, with a test for each, and see in the release
+   notes what else is new for the facade. Move the range here, in `thalamus.toml.example` and `docs/operations.md`.
+4. `thal upstream accept <name>`, then commit the lock file together with the adapter change.
 
 The lock pins only the upstream tools the facade uses (`USED_BY`) and the server version. A changed
 or missing upstream tool adds an `upstream_drift` warning to every result of the source; no facade

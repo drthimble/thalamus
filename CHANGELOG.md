@@ -37,6 +37,10 @@ Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
   and the database. In an instance folder from before, `secrets/`, `data/`, `logs/` and the database lose
   the rights of others at the next start; a folder you chose with `--config` keeps its own. Nothing
   changes on Windows.
+- `<name>_recall` and `<name>_explore` say when no memory of a Hindsight bank fits the question (notice `weak_matches`),
+  instead of only listing the nearest ones; they still list them. `weak_below` in the source sets the limit, 0
+  switches it off. It needs a reranker in Hindsight.
+- Thalamus names the versions of Hindsight it supports: 1.3.0 to 1.4.1.
 - `docs/installation.md` is called `docs/install.md`.
 
 ## 2.1.1 (2026-12-30)
