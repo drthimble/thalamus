@@ -201,7 +201,8 @@ async def test_search_hits_recall_mid_with_a_smaller_budget(hindsight_server, tm
     assert state["observations"] == [False]  # sent explicitly, not left to the bank's default
 
 
-async def test_search_hits_carry_the_new_memory_fields(hindsight_server, tmp_path):
+@pytest.mark.parametrize("inline", [False, True])  # Hindsight from 1.3.2 on, and before
+async def test_search_hits_carry_the_new_memory_fields(hindsight_server, tmp_path, inline):
     memory = {
         "id": "m",
         "text": "t",
@@ -211,7 +212,7 @@ async def test_search_hits_carry_the_new_memory_fields(hindsight_server, tmp_pat
         "mentioned_at": "2026-07-09T00:00:00Z",
         "context": "a test",
     }
-    url, _ = await hindsight_server(memories=lambda q: [memory])
+    url, _ = await hindsight_server(memories=lambda q: [memory], inline_contexts=inline)
     meta = (await make_source(url, tmp_path).search_hits("q")).items[0].meta
     assert (meta["until"], meta["mentioned"], meta["context"]) == ("2026-10-14", "2026-07-09", "a test")
 

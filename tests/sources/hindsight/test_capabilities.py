@@ -264,6 +264,30 @@ async def test_recall_with_sources_returns_the_facts_behind_observations(hindsig
     assert env.warnings == []
 
 
+@pytest.mark.parametrize("inline", [False, True])  # Hindsight from 1.3.2 on, and before
+async def test_recall_names_the_context_of_results_and_sources(hindsight_server, inline):
+    results = [*SOURCED, *({"id": i, "text": i, "context": "standup"} for i in ("w-1", "w-2"))]
+    facts = {"f-1": {**FACT["f-1"], "context": "review"}}
+    url, _ = await hindsight_server(memories=lambda q: results, source_facts=facts, inline_contexts=inline)
+    env = await tools(url)["recall"].handler(query="q", sources=True)
+    expected = {"o-1": None, "w-1": "standup", "w-2": "standup", "f-1": "review"}
+    assert {i.ref: i.meta.get("context") for i in env.items} == expected
+
+
+async def test_explore_names_the_context_of_its_memories(hindsight_server):
+    memory = {"id": "w-1", "text": "t", "context": "standup"}
+    url, _ = await hindsight_server(memories=lambda q: [memory])
+    env = await tools(url)["explore"].handler(question="Q?")
+    assert [(i.ref, i.meta.get("context")) for i in env.items] == [("orientation", None), ("w-1", "standup")]
+
+
+async def test_recall_tolerates_a_context_ref_without_its_text(hindsight_server):
+    memory = {"id": "w-1", "text": "t", "context_ref": "c9"}
+    url, _ = await hindsight_server(memories=lambda q: [memory], inline_contexts=True)  # sent as is, no `contexts`
+    env = await tools(url)["recall"].handler(query="q")
+    assert [(i.ref, i.meta) for i in env.items] == [("w-1", {})]
+
+
 async def test_recall_warns_when_hindsight_cut_the_sources(hindsight_server):
     url, _ = await hindsight_server(memories=lambda q: SOURCED, source_facts={}, sources_truncated=True)
     env = await tools(url)["recall"].handler(query="q", sources=True)

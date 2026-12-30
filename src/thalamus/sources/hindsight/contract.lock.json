@@ -1,5 +1,5 @@
 {
-  "server_version": "1.2.3",
+  "server_version": "1.4.1",
   "tools": {
     "get_page": {
       "annotations": {
@@ -322,6 +322,19 @@
             "default": 10,
             "description": "Maximum pages to return (1-50, default: 10)",
             "type": "integer"
+          },
+          "min_scores": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Optional score floors as an object with \"semantic\" (minimum vector similarity,\n0-1) and/or \"keyword\" (minimum BM25 score), e.g. {\"semantic\": 0.5}. Each prunes only its\nown search arm. Omit for no filtering; \"reranker\"/\"final\" are not supported here."
           },
           "query": {
             "description": "What to search for",

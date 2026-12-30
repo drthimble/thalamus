@@ -4,6 +4,16 @@ What changed in each release of Thalamus. A release counts major.feature.bugfix 
 apart from Spine's (see [Versions](https://github.com/drthimble/drthimble/blob/main/docs/versions.md)
 in Dr.Thimble's docs); each entry says which Spine it works with.
 
+## 2.1.1 (2026-12-30)
+
+A fix for Hindsight 1.3.2 and later. Works with Spine 2.1.x, as 2.1.0 does.
+
+- The memories of `<name>_recall`, `<name>_explore` and `memory_search_all` show their `context` again
+  (the occasion a memory was noted in). Hindsight sends it in another place since 1.3.2, and Thalamus
+  left it out without a word. Older versions of Hindsight work as before.
+- With Hindsight 1.3.3 and later, results no longer carry the warning `upstream_drift` about
+  `search_pages`: Thalamus is now checked against Hindsight 1.4.1.
+
 ## 2.1.0 (2026-12-23)
 
 Works with Spine 2.1.x: wiki format `base = 2`.
