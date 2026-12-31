@@ -8,6 +8,8 @@ in Dr.Thimble's docs); each entry says which Spine it works with.
 
 Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
 
+- `thal app --backup-list` names what an update must save of an instance, as JSON: the database, the
+  config file and `secrets/`. Spine's one-click update of Dr.Thimble asks for it.
 - The command is now `thal`, short like `colli`: `thal app`, `thal serve` and so on. `thalamus` still runs, so
   nothing that calls it needs a change.
 - `uvx drthimble-thalamus app` starts the app without installing it: the package has a second

@@ -19,7 +19,7 @@ modes" in [architecture.md](architecture.md)).
 
 | Command | 0 | 1 | 2 |
 |---|---|---|---|
-| `thal app` | the app has quit, handed over to a running app, after `--quit` and `--url` | only `--url` when no app of the instance runs | start errors: instance cannot be opened, config error, port taken, another start holds the lock and does not answer within 20 s, `--quit` does not see the app end within 15 s; a start, `--quit` or `--url` while an app runs whose key `secrets/app.secret` is gone |
+| `thal app` | the app has quit, handed over to a running app, after `--quit`, `--url` and `--backup-list` | only `--url` when no app of the instance runs | start errors: instance cannot be opened, config error, port taken, another start holds the lock and does not answer within 20 s, `--quit` does not see the app end within 15 s; a start, `--quit` or `--url` while an app runs whose key `secrets/app.secret` is gone; `--backup-list` when it cannot tell what there is |
 | `thal serve` | clean shutdown (also on SIGTERM/SIGINT) | config error (also two clients with the same token), call log directory cannot be created | — |
 | `thal smoke` | all sources OK | config error, a source failed, or no sources configured | warnings only (e.g. drift, no lock, validator errors in a wiki) |
 | `thal upstream diff` | lock matches | config error, upstream unreachable, no contract | facade update due, or no lock yet |

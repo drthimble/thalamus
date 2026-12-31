@@ -46,6 +46,9 @@ def main(argv: list[str] | None = None) -> int:
     exclusive.add_argument(
         "--url", action="store_true", help="print the start URL of the running app (exit code 1 when none runs)"
     )
+    exclusive.add_argument(
+        "--backup-list", action="store_true", help="print as JSON what an update must save of the instance"
+    )
     sub.add_parser("serve", help="run the MCP server")
     sub.add_parser("smoke", help="send one test query per source")
     token = sub.add_parser("token", help="client tokens").add_subparsers(dest="token_cmd", required=True)
@@ -61,6 +64,10 @@ def main(argv: list[str] | None = None) -> int:
     validate.add_argument("--format", choices=["md", "json"], default="md", help="report format (default: md)")
     args = parser.parse_args(argv)
 
+    if args.cmd == "app" and args.backup_list:  # before logging is set up: its output is read by a program
+        from thalamus.app import launcher
+
+        return launcher.main(args.app_config or args.config, None, backup_list=True)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     for noisy in ("httpx", "httpx2", "mcp.client.streamable_http"):
         logging.getLogger(noisy).setLevel(logging.WARNING)

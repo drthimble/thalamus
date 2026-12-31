@@ -6,7 +6,7 @@ and tokens live in the instance's database, so a client gets its token on a page
 
 ## Starting and stopping
 
-`thal app [--config PATH] [--include PATH] [--no-browser | --quit | --url]`:
+`thal app [--config PATH] [--include PATH] [--no-browser | --quit | --url | --backup-list]`:
 
 - without options it serves the pages and `/mcp` on `127.0.0.1:<port>` and opens the browser; if the app of this
   instance runs already, it opens that one (not with `--no-browser`), prints its address and exits.
@@ -17,6 +17,11 @@ and tokens live in the instance's database, so a client gets its token on a page
 - `--quit`: stops the running app and waits until it has stopped (up to 15 s).
 - `--url`: prints the start URL of the running app. `--quit` and `--url` create nothing. When an app runs whose key
   `secrets/app.secret` is gone, neither can reach it: exit 2; quit it on its page.
+- `--backup-list`: prints what an update of Dr.Thimble must save of the instance, as one JSON object in ASCII:
+  `{"version": 1, "build": …, "databases": […], "files": […], "folders": […]}`, with the absolute paths (links
+  resolved) of `thalamus.db`, `thalamus.toml` and `secrets/`, only those that exist. `data/` and `logs/` are left
+  out. `build` is the Dr.Thimble build of the installed version, `null` without one. It creates nothing and does not
+  read the config file; if it cannot tell (such as a path it may not look at), it says why and exits with 2.
 
 "Quit" in the sidebar stops Thalamus, the pages and `/mcp`. The browser opens a start URL with a key; a tab without
 it shows "Locked": run `thal app` again.
@@ -134,8 +139,8 @@ running) and stops it with `thal app --quit`. Spine never reads or writes `thala
 What Spine and [Dr.Thimble](https://github.com/drthimble/drthimble) (the package that installs Spine,
 Thalamus and Colliculus together) rely on, so a change here needs a change there: the project name `thalamus` and the command
 `thal`, also under its older name `thalamus`, which Spine and the installers call;
-`thal app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not) and
-`--quit`; the instance folder above, which the installers name; `spine-app --url --config` and
+`thal app` with `--include`, `--no-browser`, `--url` (exit 0 and the URL when the app runs, 1 when not),
+`--quit` and `--backup-list`; the instance folder above, which the installers name; `spine-app --url --config` and
 `spine-app --config … --no-browser` (exit 0 also when Spine runs already); the connection blocks `[wikis.*]` and
 `[hindsight.*]`, whose keys Dr.Thimble's build compares with Spine's; the shared files, byte-identical in the apps that have them (below `interfaces/web/` `static/base.css`,
 `static/htmx.min.js`, the icons of the apps, day and night, `templates/locked.html` and `templates/bye.html`; `instance.py`
