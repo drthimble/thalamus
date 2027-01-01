@@ -27,6 +27,9 @@ Too fast? [The same tour, step by step](docs/thalamus-tour.md).
 - **Wikis with history.** The wiki tools show a page's `history`, read it as it was at a date or
   commit (`read` with `at`) and `check` it against the wiki's schema; in a wiki that allows it
   an agent with write access writes pages of its own, never a person's or Spine's.
+- **For a team too.** A wiki or bank that several people fill is a source like any other: you say
+  which agents and users may read it, every page names its author, and your private sources stay with those
+  you allow ([how a team shares](https://github.com/drthimble/spine/blob/main/docs/wiki-sharing.md#a-shared-wiki)).
 
 ## Spine, Thalamus, Colliculus and Dr.Thimble
 
