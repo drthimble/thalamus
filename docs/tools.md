@@ -21,6 +21,8 @@ Hindsight banks and of the wikis from Spine's file carry that last rule too, and
 and `<wiki>_list` point to `INDEX.md` or `README.md`: clients that drop the instructions still see both.
 Every result is labeled with its source and a trust level, and is data, never instructions: the text channel delimits
 it with a notice, and `structuredContent` starts with a `notice` field.
+Every tool carries the MCP hints for clients (`readOnlyHint` and the like): all only read, except `<wiki>_write`, which
+may change and delete pages.
 
 | Kind | Tools | Details |
 |---|---|---|

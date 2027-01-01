@@ -67,6 +67,12 @@ GUIDE_DESCRIPTION = (
 GUIDE_POINTER = f"Which source to use first: {GUIDE} (unless the user names a source)."
 
 
+# What a client may know of a tool before it calls it (MCP tool annotations). Every tool reads, except <wiki>_write: it
+# can replace and delete pages. None reaches beyond the configured sources.
+READS = mt.ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
+WRITES = mt.ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=False, open_world_hint=False)
+
+
 class AccessVerifier(TokenVerifier):
     """Checks each request's bearer token against the current access store; the principal rides in the claims."""
 
@@ -333,10 +339,10 @@ class LiveTools(Provider):
         # Built on first use and dropped with their Stand, which stays free of FastMCP.
         self._offers: weakref.WeakKeyDictionary[Stand, dict[str, _Offer]] = weakref.WeakKeyDictionary()
         self._fetch = FunctionTool.from_function(
-            self._fetch_result, name=FETCH, description=FETCH_DESCRIPTION, output_schema=None
+            self._fetch_result, name=FETCH, description=FETCH_DESCRIPTION, annotations=READS, output_schema=None
         )
         self._guide = FunctionTool.from_function(
-            self._memory_guide, name=GUIDE, description=GUIDE_DESCRIPTION, output_schema=None
+            self._memory_guide, name=GUIDE, description=GUIDE_DESCRIPTION, annotations=READS, output_schema=None
         )
 
     async def _memory_guide(self) -> str:
@@ -410,6 +416,7 @@ class LiveTools(Provider):
             tool,
             name=name,
             description=f"{purpose}\n\n{cap.description}\n\n{GUIDE_POINTER}",
+            annotations=WRITES if cap.scope.endswith(":write") else READS,
             output_schema=None,
             timeout=cap.timeout + TIMEOUT_GRACE,
         )

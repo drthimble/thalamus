@@ -53,6 +53,33 @@ async def test_client_sees_only_permitted_tools(log_path):
             assert sorted(t.name for t in await client.list_tools()) == ["alpha_echo", "beta_echo", "memory_guide"]
 
 
+async def test_every_tool_says_whether_it_writes(log_path):
+    class WritableSource(FakeSource):
+        def capabilities(self):
+            (echo,) = super().capabilities()
+            return [echo, Capability(f"{self.name}_write", "Writes.", f"{self.name}:write", echo.handler, timeout=10.0)]
+
+    tei = TeiClient(SemanticConfig(embed_url="http://tei/v1/embeddings", rerank_url="http://rerank/v1/rerank"))
+    search_all = SearchAll(SearchAllConfig(), [HitSource("alpha")], tei)
+    async with serve(
+        [WritableSource("alpha")], log_path, {"agent": ["alpha"]}, {"agent": 1.0}, {"agent": ["alpha"]},
+        search_all=search_all,
+    ) as mcp, asgi_client(mcp, auth="tok-agent") as client:
+        hints = {
+            tool.name: (a.read_only_hint, a.destructive_hint, a.idempotent_hint, a.open_world_hint)
+            for tool in await client.list_tools()
+            if (a := tool.annotations)
+        }
+    reads = (True, False, True, False)
+    assert hints == {
+        "alpha_echo": reads,
+        "alpha_write": (False, True, False, False),
+        "memory_search_all": reads,
+        "memory_guide": reads,
+        "fetch_result": reads,
+    }
+
+
 async def test_forbidden_tool_is_not_callable(log_path):
     async with server([FakeSource("alpha"), FakeSource("beta")], log_path) as mcp, asgi_client(
         mcp, auth="tok-hermes"

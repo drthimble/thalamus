@@ -4,6 +4,12 @@ What changed in each release of Thalamus. A release counts major.feature.bugfix 
 apart from Spine's (see [Versions](https://github.com/drthimble/drthimble/blob/main/docs/versions.md)
 in Dr.Thimble's docs); each entry says which Spine it works with.
 
+## Unreleased
+
+- Every MCP tool says whether it only reads or may change and delete (the MCP hints `readOnlyHint`,
+  `destructiveHint`, `idempotentHint` and `openWorldHint`), so a client can ask you before `<wiki>_write` and need
+  not ask before a search.
+
 ## 2.1.2 (2027-01-01)
 
 Works with Spine 2.1.x to 2.3.x: wiki format `base = 2`.
